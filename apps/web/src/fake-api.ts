@@ -516,6 +516,10 @@ export interface FakeApi {
   lastProcessedDay: string
   /** The days the channel summary answers in every window: none unless set, so no chart draws. */
   summaryDays: ChannelSummaryAnswer['daily']
+  /**
+   * The days the channel summary answers for a format, in place of `summaryDays`: absent unless
+   * set. Set, the answer follows the query's format.
+   */
   summaryDaysByFormat?: Partial<Record<VideoFormatFilter, ChannelSummaryAnswer['daily']>>
   /** The uploads the channel summary answers in every window: none unless set, so no marker draws. */
   summaryUploads: ChannelSummaryAnswer['uploads']
@@ -546,8 +550,9 @@ export interface FakeApi {
   summaryEarlier?: ChannelSummaryAnswer['earlier']
   /**
    * YouTube's own average view percentage the channel summary answers for each format the query
-   * asks for, a percent as Google gives it (stillstats#634): absent unless set, when the answer
-   * leaves it out, as the previous API image's did, and for a format the record leaves out.
+   * asks for, a percent as Google gives it (stillstats#634): 42.5 with no format chosen by default
+   * (`installFakeApi`). A format the record leaves out is answered without the figure; delete the
+   * record for an answer with none at all, as the previous API image's.
    */
   summaryAverageViewPercentage?: Partial<Record<VideoFormatFilter, number>>
   /**

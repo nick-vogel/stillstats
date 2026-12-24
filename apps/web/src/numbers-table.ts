@@ -57,6 +57,10 @@ type CellText = (value: number, locale?: string) => string
 export const averageColumns = ['averageViewDuration', 'averageViewPercentage'] as const
 export type AverageColumn = (typeof averageColumns)[number]
 
+export function isAverageColumn(column: string): column is AverageColumn {
+  return (averageColumns as readonly string[]).includes(column)
+}
+
 /**
  * Each average column's cell text, and whether the days carry its figure: average view duration in
  * minutes and seconds, and Average viewed a percent in full past 100%, each as its card shows it.
@@ -69,7 +73,7 @@ const averageCells: Record<AverageColumn, { textOf: CellText; carried: typeof da
 
 /** The average columns a screen shows: those of its charts shown, in their order. */
 export function averageColumnsOf(shown: readonly ChartCard[]): AverageColumn[] {
-  return shown.filter((chart): chart is AverageColumn => chart in averageCells)
+  return shown.filter(isAverageColumn)
 }
 
 /** The columns that hold a number: every day's, then the history's, the revenue's and the averages'. */
@@ -172,8 +176,7 @@ function valueCellsOf(
 function columnShownIn(column: ValueColumn, metrics: MetricSet): boolean {
   if (column === 'estimatedMinutesWatched') return metrics.has('watchTime')
   if (column === 'rpm') return rpmShownIn(metrics)
-  // An average column shows by `averages`, the charts shown, which the set already holds.
-  if (column in averageCells) return true
+  if (isAverageColumn(column)) return true
   if (
     column === 'engagedViews' ||
     column === 'views' ||
@@ -203,7 +206,8 @@ export function tableExpectedIn(metrics: MetricSet, revenueConsented: boolean): 
 /**
  * Every column the numbers table under the charts can show: the day, then its numbers, then the
  * history's columns, which show only when the days carry the stored history, then the revenue
- * columns, which show only when the days carry revenue.
+ * columns, which show only when the days carry revenue, then the average columns, which show only
+ * where `averages` names them and the days carry their figure.
  */
 export const viewsColumns = [
   'day',
@@ -230,7 +234,8 @@ export function tableSortLabelOf(
 /**
  * YouTube's own total over the window, never a sum of its days, with its revenue and the currency
  * every revenue amount, the days' included, is in, when the days carry revenue, and the stored
- * history's impressions and channel CTR over the range, when the days carry it.
+ * history's impressions and channel CTR over the range, when the days carry it, and YouTube's own
+ * average view duration and Average viewed for the range, for the average columns' total row.
  */
 export type ViewsTotal = Record<NumberColumn, number> &
   Partial<RevenueAmounts> &
@@ -292,8 +297,7 @@ function columnValueOf(
   column: ValueColumn,
   adsAndPremiumOnly: boolean,
 ): number | null {
-  if (isHistoryColumn(column) || column in averageCells)
-    return numbers[column as HistoryColumn | AverageColumn] ?? null
+  if (isHistoryColumn(column) || isAverageColumn(column)) return numbers[column] ?? null
   if (column === 'rpm')
     return rpmOf(rpmRevenueOf(amountsOf(numbers), adsAndPremiumOnly), numbers.engagedViews)
   if (column !== 'otherSources') return numbers[column] ?? 0

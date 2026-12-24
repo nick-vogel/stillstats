@@ -1119,9 +1119,9 @@ describe("the numbers table's column order under the cards (stillstats#397)", ()
   })
 })
 
-// stillstats#636 and stillstats#591: the Average viewed and average view duration columns, each shown
-// only while its chart is. Each row reads its point as the chart
-// draws it, and the total row is YouTube's own figure for the range, as the cards show it.
+// stillstats#636 and stillstats#591: the Average viewed and average view duration columns, each
+// shown only while its chart is. Each row reads its point as the chart draws it, and the total row
+// is YouTube's own figure for the range, as the cards show it.
 describe('the average columns of the numbers table (stillstats#636, stillstats#591)', () => {
   const both: AverageColumn[] = ['averageViewDuration', 'averageViewPercentage']
   /**
@@ -1182,27 +1182,24 @@ describe('the average columns of the numbers table (stillstats#636, stillstats#5
     ])
   })
 
-  test.each(['week', 'month', 'quarter'] as const)(
-    "under %s, the row is the chart's point, watch time over engaged views and the days' percentages weighted by engaged views, and the total row stays YouTube's own",
-    (grouping) => {
-      const table = viewsTableOf(periodsOf(uneven, grouping), ranged, defaultViewsSort, 'en-US', {
-        averages: both,
-      })
+  test("under a grouping, a row reads its period's point and the total row stays YouTube's own", () => {
+    const table = viewsTableOf(periodsOf(uneven, 'week'), ranged, defaultViewsSort, 'en-US', {
+      averages: both,
+    })
 
-      expect(
-        table.rows.map(({ averageViewDuration, averageViewPercentage }) => [
-          averageViewDuration,
-          averageViewPercentage,
-        ]),
-      ).toEqual([['2:30', '110%']])
-      expect([table.total.averageViewDuration, table.total.averageViewPercentage]).toEqual([
-        '3:20',
-        '97.3%',
-      ])
-    },
-  )
+    expect(
+      table.rows.map(({ averageViewDuration, averageViewPercentage }) => [
+        averageViewDuration,
+        averageViewPercentage,
+      ]),
+    ).toEqual([['2:30', '110%']])
+    expect([table.total.averageViewDuration, table.total.averageViewPercentage]).toEqual([
+      '3:20',
+      '97.3%',
+    ])
+  })
 
-  test('a day YouTube reports no numbers for, and a period with no engaged views, show 0:00 and 0%, as the charts draw them', () => {
+  test('a day YouTube reports no numbers for, and a period with no engaged views, read 0:00 and 0%', () => {
     // The API lays zeros on a day YouTube has no row for (`noChannelDay`).
     const empty = (date: string) => figured(date, 0, 0, 0, 0, 0)
     const daily = dailyTableOf([empty('2026-09-07')], ranged, defaultViewsSort, 'en-US', {

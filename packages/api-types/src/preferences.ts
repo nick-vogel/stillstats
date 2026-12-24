@@ -31,6 +31,7 @@ export const chartCards = [
   'subscribersGained',
   // The average view duration card's chart, YouTube's own figure for each day (stillstats#295).
   'averageViewDuration',
+  // The Average viewed card's chart, YouTube's own figure for each day (stillstats#635).
   'averageViewPercentage',
   'impressions',
   'ctr',

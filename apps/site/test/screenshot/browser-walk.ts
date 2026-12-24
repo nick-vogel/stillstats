@@ -189,14 +189,14 @@
 // and on Last 365 days and the channel's too-new first 28 days, at 3, 4, 5 and 6 columns on a
 // 640px grid and at 1440px, 375px and 320px, when a change line is taller than one line or wider than
 // its card, or on Last 365 days when the impressions or CTR line is not "No history". With
-// both phone flags on and Everything holding the Average viewed card
-// (stillstats#634), it fails when any card's left edge, top or height in the placeholder is not the
+// both phone flags on and Everything holding the Average viewed card (stillstats#634), it
+// fails when any card's left edge, top or height in the placeholder is not the
 // landed card's on Last 28 days, at 1280px and 375px in light and dark mode, when the card shows no
 // percent, or at 1280px when it is not as tall as its row's other cards. With the same flags and
 // layout (stillstats#636, stillstats#591), it fails when the numbers table's top or height, or the
 // charts card's top or height, in the placeholder is not the landed one's on Last 28 days at 1280px
 // and 375px, with both average columns shown in light and dark mode and with either alone and
-// neither in light mode, when the table shows another column than the charts shown give, at 1280px
+// neither in light mode, when the table's average columns are not the shown charts', at 1280px
 // when the table runs past its box, at 375px when it does not scroll sideways in its box, or when
 // the page scrolls sideways, and the same in light mode with the revenue sources shown, at 1280px
 // with both columns and with one and at 375px with both. With neither column, it fails when a cell
@@ -11183,7 +11183,9 @@ try {
     // summary lands in its placeholder's places on Last 28 days, where the card holds the change
     // line's place, at 1280px and 375px, in light and dark mode: every card's left edge, top and
     // height, the Average viewed card's among them, and the charts' top. The card lands with its
-    // figure as a percent, and at 1280px it is as tall as its row's other cards.
+    // figure as a percent, and at 1280px it is as tall as its row's other cards. With Average
+    // viewed as the only chart, the chart's height and the table's top land in place too
+    // (stillstats#635).
     for (const [width, metrics] of [
       ['1280px', wideAt(1280)],
       ['375px', narrow],
@@ -11228,7 +11230,8 @@ try {
                       )
                     }
                   }
-                  // Check the chart height and the table below it with Average viewed first.
+                  // Check the chart height and the table below it with Average viewed as the only
+                  // chart.
                   await chartsLanding(where, ['Average viewed'], problems, {
                     path: '/app/?window=last28&card=averageViewPercentage',
                   })
@@ -11246,8 +11249,8 @@ try {
     }
 
     // stillstats#636 and stillstats#591: with the phone flags on as production runs them, and
-    // Everything applied with the Average viewed card, the numbers table
-    // lands in its placeholder's place, its top and its height, with the charts card's top and
+    // Everything applied with the Average viewed card, the numbers table lands in its
+    // placeholder's place, its top and its height, with the charts card's top and
     // height, on Last 28 days at 1280px and 375px: with both average columns shown, in light and
     // dark mode, and in light mode with either alone and with neither. The landed table shows
     // each shown chart's column and no other, at 1280px fits its box with no sideways scroll, and
@@ -11255,8 +11258,8 @@ try {
     // cells keep 0.75rem of padding either side. At 1280px, in light and dark mode, the table fits
     // its box by week on Last 28 days, by month on Last 90 days, by quarter on Last 365 days, and
     // by week and by month on Lifetime, whose periods' names carry their year, with both average
-    // columns and with either alone, and on Last 7 days with both it does not
-    // scroll up and down, and in light mode with the revenue sources shown too. At 1280px no body
+    // columns and with either alone, and on Last 7 days with both it does not scroll up and
+    // down, and in light mode with the revenue sources shown too. At 1280px no body
     // row is taller than the one-line total row, since the placeholder counts one line a row
     // (stillstats#653).
     for (const [width, metrics] of [

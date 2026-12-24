@@ -1,8 +1,9 @@
 /**
  * A metric the screens can show, under the key the code already gives it: the chart card and the
  * video list's column name watch time `watchTime`. `averageViewPercentage` is the channel
- * summary's Average viewed card's alone (stillstats#634): the video list, one video's screen and
- * Retention show their own "Average viewed" by `averageViewDuration`, never by it.
+ * summary's Average viewed card's alone (stillstats#634): the video list and one video's screen
+ * show their own "Average viewed" by `averageViewDuration`, never by it, and Retention shows each
+ * video's own whatever the metric set.
  */
 export type Metric =
   | 'engagedViews'
@@ -150,9 +151,8 @@ export const maxLayoutCards = 32
  * charts and the numbers table the whole row. Impressions, CTR and the Subscribers card
  * (stillstats#152) make a row of thirds. The Average viewed card (stillstats#634) follows average
  * view duration at a third, so impressions and CTR share its row and the Subscribers card takes
- * one of its own. Migration 0051 wrote these
- * layouts as JSON before the Subscribers card, with impressions and CTR half each; a stored copy
- * keeps what it was given.
+ * one of its own. Migration 0051 wrote these layouts as JSON before the Subscribers card, with
+ * impressions and CTR half each; a stored copy keeps what it was given.
  */
 export const builtInLayouts: Readonly<Record<BuiltInLayoutKey, Readonly<Layout>>> = {
   everything: {

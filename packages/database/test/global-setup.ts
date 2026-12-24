@@ -10,10 +10,10 @@ import { forceRowLevelSecurity, migrate } from '../src/migrate.ts'
 import * as schema from '../src/schema.ts'
 import type { DatabaseUrls } from './database-urls.ts'
 import * as fixtures from './fixtures.ts'
+import { droppedRoles } from './roles.ts'
 
 const database = 'creator_analytics_test'
 const workerDatabasePrefix = `${database}_worker_`
-const roles = ['app_test', 'bypass_test', 'app_web', 'app_worker', 'app_claim', 'app_migrator']
 
 function urlFor(adminUrl: string, role?: string, name = database): string {
   const url = new URL(adminUrl)
@@ -63,7 +63,7 @@ async function prepare(adminUrl: string, workers: number): Promise<DatabaseUrls[
     )
     for (const { datname } of rows) await admin.query(`drop database ${datname} with (force)`)
     await admin.query(`drop database if exists ${database} with (force)`)
-    for (const role of roles) await admin.query(`drop role if exists ${role}`)
+    for (const role of droppedRoles) await admin.query(`drop role if exists ${role}`)
     await admin.query(`create role app_migrator login createrole password 'app_migrator'`)
     await admin.query(`create role app_test login password 'app_test'`)
     await admin.query(`create role bypass_test login bypassrls password 'bypass_test'`)
