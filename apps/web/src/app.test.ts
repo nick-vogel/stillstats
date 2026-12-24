@@ -8270,6 +8270,59 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
     expect(api.preferences.layout?.from).toEqual({ builtIn: 'everything' })
   })
 
+  // Edits whose save is still out when "Reset preferences" is pressed, and edit mode started again
+  // over them with nothing edited since.
+  async function editedThenReset() {
+    const api = installFakeApi(revenueOnlySaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    await click(switchNamed(editBarIn(container), 'Audience'))
+    const save = api.hold(savePreferences)
+    await openMenuFrom(container)
+    await click(menuItemNamed('Settings'))
+    await click(buttonNamed(container, 'Reset preferences'))
+    await startEditMode(container)
+    return { api, container, save }
+  }
+  async function endEditModeBy(way: string, container: HTMLElement): Promise<void> {
+    if (way === 'Done') await click(buttonNamed(editBarIn(container), way))
+    else if (way === 'A video') await click(linkNamed(container, way))
+    else {
+      await openMenuFrom(container)
+      await click(menuItemNamed(way))
+    }
+  }
+
+  test.each(['Sign out', 'Done'])(
+    '"%s" with no change, pressed while an earlier edit and the reset after it are still out, saves nothing over the reset (stillstats#171)',
+    async (way) => {
+      const { api, container, save } = await editedThenReset()
+
+      await endEditModeBy(way, container)
+      await act(async () => save.release())
+      await settle()
+
+      expect(savesOf(api)).toHaveLength(1)
+      expect(api.preferences.layout?.from).toEqual({ builtIn: 'everything' })
+    },
+  )
+
+  test.each(['Sign out', 'Done', 'A video'])(
+    '"%s" with no change, once an earlier edit failed to save and the reset after it landed, saves nothing over the reset (stillstats#171)',
+    async (way) => {
+      const { api, container, save } = await editedThenReset()
+      await act(async () => save.fail())
+      await settle()
+
+      await endEditModeBy(way, container)
+      await settle()
+
+      expect(savesOf(api)).toHaveLength(1)
+      expect(api.preferences.layout?.from).toEqual({ builtIn: 'everything' })
+    },
+  )
+
   test('an apply that fails during edit mode stays undone: "Done" with no change does not save it (stillstats#171)', async () => {
     const api = installFakeApi(everythingSaved)
     api.summaryDays = fakeDays

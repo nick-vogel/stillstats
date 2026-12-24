@@ -692,7 +692,7 @@ export function App({
   const editFocusTaken = useRef(0)
   // The edit session on view, null outside edit mode (stillstats#171).
   const editSession = useRef<EditSession | null>(null)
-  // The last edited layout whose save is still on its way.
+  // The last edited layout whose save is still on its way, with no reset asked for since.
   const savingEdit = useRef<SavingEdit | null>(null)
   // The draft an apply in edit mode took off the page, held until the apply's save settles, so a
   // failed one brings it back (stillstats#185). None once the creator leaves the summary or starts
@@ -1105,6 +1105,9 @@ export function App({
 
   async function resetPreferences() {
     if (!window.confirm(resetPreferencesWarning)) return
+    // The reset replaces the edits whose save is still out, so an edit session started from here on
+    // does not hold them as its own to save again (stillstats#171).
+    savingEdit.current = null
     const mark = saves.count()
     // The server answers a reset with a copy of the Everything layout (stillstats#126), and the
     // comparison switch and the chart grouping at their defaults (stillstats#245). Once the status
