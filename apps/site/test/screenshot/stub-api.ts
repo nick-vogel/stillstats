@@ -1299,7 +1299,9 @@ export async function startStubApi(
       return sendJson(response, 200, preferencesAnswerOf(preferences))
     }
     if (route === 'GET /api/me/support') return sendJson(response, 200, sampleSupport)
-    // Every channel the sample user's own and free, with no block and no grant. Unless Pro is offered
+    // Every channel the sample user's own, with no block and no grant, the sample channel paid while
+    // it answers its history, as the API carries a history only for a channel whose entitlement lets
+    // it be read, and the rest free. Unless Pro is offered
     // (`setTier('free')`), none to subscribe, as with Pro not configured, so Settings draws as it
     // did before Pro, with no Pro section.
     if (route === 'GET /api/me/entitlements') {
@@ -1316,9 +1318,9 @@ export async function startStubApi(
         slotsInUse: 0,
         channels: listed.map(({ id }) => ({
           channelId: id,
-          tier: 'free',
+          tier: history && id === sampleChannel.id ? 'paid' : 'free',
           owner: true,
-          picked: false,
+          picked: history && id === sampleChannel.id,
           purgeDate: null,
           canSubscribe: paidTierOffered,
           canManage: false,

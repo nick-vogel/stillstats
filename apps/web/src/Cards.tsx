@@ -6,7 +6,7 @@ import type { ToggletipNote } from './card-notes.ts'
 import type { Card, NoConsentCard } from './cards.ts'
 import type { ChartCardChoice } from './metric-charts.ts'
 import { QuietButton } from './QuietButton.tsx'
-import type { StudioLink } from './studio-links.ts'
+import { getMoreViewsText, type StudioLink } from './studio-links.ts'
 import { Toggletip } from './Toggletip.tsx'
 
 type ConsentProps = { onGiveRevenueConsent: () => void } | { onGiveRevenueConsent?: undefined }
@@ -170,5 +170,18 @@ export function ShortCard({ link }: { link: StudioLink }) {
       {link.text}
       <ExternalLink aria-hidden="true" className="short-card-icon" />
     </a>
+  )
+}
+
+/**
+ * The short card's place while the summary is read: the card's own classes, text and icon, hidden in
+ * the fill, so it wraps to the lines the landed card does at every width (stillstats#331).
+ */
+export function ShortCardPlace() {
+  return (
+    <div className="placeholder placeholder-short-card short-card" aria-hidden="true">
+      {getMoreViewsText}
+      <ExternalLink className="short-card-icon" />
+    </div>
   )
 }

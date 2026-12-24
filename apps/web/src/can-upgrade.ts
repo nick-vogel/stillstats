@@ -35,6 +35,21 @@ export function channelPaidOf(
   )
 }
 
+/**
+ * Whether the channel's stored history may be read, by the API's own rule (`historyReadable` in
+ * packages/entitlements): paid, or ended with its purge date ahead. Null while the entitlements
+ * answer is not in. It decides whether the summary's placeholder holds the places of the
+ * impressions and CTR charts, which land only with that history (stillstats#364).
+ */
+export function historyReadableOf(
+  entitlements: EntitlementsAnswer | null,
+  channelId: string | null,
+): boolean | null {
+  if (!entitlements || channelId === null) return null
+  const entry = entitlements.channels.find((channel) => channel.channelId === channelId)
+  return entry !== undefined && (entry.tier === 'paid' || entry.purgeDate !== null)
+}
+
 /** Whether the user may subscribe the channel on view, which `App` sets. */
 export const CanUpgradeContext = createContext(false)
 

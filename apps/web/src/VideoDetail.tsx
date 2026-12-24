@@ -54,6 +54,8 @@ import {
   rememberAwaitingProcessingOf,
 } from './processing.ts'
 import { RouteLink } from './RouteLink.tsx'
+import { revenueExpectedFor } from './reported-revenue.ts'
+import { revenueConsentExpectedOf, revenueText } from './revenue.ts'
 import {
   type Navigate,
   type Route,
@@ -70,6 +72,7 @@ import {
   sincePublishPlaceholderRowsFor,
 } from './since-publish.ts'
 import { sponsorReportText } from './sponsor-report.ts'
+import { historyKnownFor, rememberHistoryOf } from './stored-history.ts'
 import { editInStudioText, editLinkOf } from './studio-links.ts'
 import { Thumbnail } from './Thumbnail.tsx'
 import { TrafficSourceReach, TrafficSources } from './TrafficSources.tsx'
@@ -81,6 +84,7 @@ import {
   type DetailSections,
   detailCardCountOf,
   detailCharts,
+  detailCurrencyNoteExpectedOf,
   detailCurrencyNoteOf,
   detailDaysOf,
   detailSectionsOf,
@@ -329,6 +333,8 @@ export function VideoDetailScreen({
   navigate,
   onGiveRevenueConsent,
   revenueConsented = false,
+  revenueExpected = revenueConsented,
+  historyExpected = false,
   phoneRetention = false,
   phoneControls = false,
 }: {
@@ -343,8 +349,18 @@ export function VideoDetailScreen({
   route: Route
   navigate: Navigate
   onGiveRevenueConsent: () => void
-  /** Whether the channel on view has revenue consent, for the placeholder's chart places. */
+  /**
+   * Whether the channel on view has revenue consent, as far as the page knows
+   * (`revenueConsentExpectedOf`), for the placeholder's chart places.
+   */
   revenueConsented?: boolean
+  /**
+   * Whether the page expects the channel to report revenue (`revenueExpectedFor`), for the currency
+   * note's and the revenue sources button's places: with its consent when absent.
+   */
+  revenueExpected?: boolean
+  /** Whether the page expects the channel's stored history, for the history cards' places. */
+  historyExpected?: boolean
   /** Whether `release_phone_retention` is on (stillstats#576), which App reads: off when absent. */
   phoneRetention?: boolean | undefined
   /**
@@ -418,6 +434,8 @@ export function VideoDetailScreen({
             metrics={metrics}
             sections={sections}
             revenueConsented={revenueConsented}
+            revenueExpected={revenueExpected}
+            historyExpected={historyExpected}
             phone={phone}
             layoutKnown={layoutKnown}
           />
@@ -459,8 +477,11 @@ export function VideoDetailScreen({
 /**
  * The screen's place while its read is in flight, one placeholder per section the answer fills:
  * the head unless its video's list row heads the screen, the cards, with the revenue card's place
- * only when the answer will carry revenue as far as the page knows (`detailCardCountOf`), so the
- * cards row keeps its rows when the answer lands, the smaller figures, the
+ * only when the answer will carry revenue as far as the page knows and the impressions and CTR
+ * cards' only where it expects the stored history (`detailCardCountOf`), so the
+ * cards row keeps its rows when the answer lands, the currency note where it expects reported
+ * revenue (`detailCurrencyNoteExpectedOf`), its own text hidden in the fill, so it wraps where the
+ * landed note does (stillstats#366), the smaller figures, the
  * charts with the note on how current the numbers are, the since publish table, then audience
  * retention's (AudienceRetention) and traffic sources and the subscriber split in the grid they
  * share (`BreakdownsPlaceholder`), which the screen places after these. No heading
@@ -486,6 +507,8 @@ function VideoDetailPlaceholder({
   metrics,
   sections,
   revenueConsented,
+  revenueExpected,
+  historyExpected,
   phone,
   layoutKnown,
 }: {
@@ -495,6 +518,8 @@ function VideoDetailPlaceholder({
   metrics: MetricSet
   sections: DetailSections
   revenueConsented: boolean
+  revenueExpected: boolean
+  historyExpected: boolean
   /** Whether the charts' place holds the phone's Chart options button (stillstats#572). */
   phone: boolean
   /** Whether the metric set is the creator's; without it, only the head holds a place. */
@@ -526,14 +551,21 @@ function VideoDetailPlaceholder({
       </>
     )
   if (!layoutKnown) return head
+  const known = sincePublishKnownFor(video)
   return (
     <>
       {head}
-      <CardsPlaceholder count={detailCardCountOf(sincePublishKnownFor(video), route, metrics)} />
+      <CardsPlaceholder count={detailCardCountOf(known, route, metrics, historyExpected)} />
+      {detailCurrencyNoteExpectedOf(known, route, metrics, revenueExpected) && (
+        <p className="note placeholder-note" aria-hidden="true">
+          {revenueText.currencyNote}
+        </p>
+      )}
       {figureCount > 0 && <FiguresPlaceholder count={figureCount} smaller />}
       <MetricChartsPlaceholder
         route={route}
         revenueConsented={revenueConsented}
+        revenueExpected={revenueExpected}
         charts={detailCharts}
         uploadMarkers={false}
         phone={phone}
@@ -691,6 +723,7 @@ export function VideoDetail({
   phoneControls = false,
   channelBounds = null,
   onBounds,
+  historyReadable = null,
   phoneRetention = false,
 }: {
   channel: ListedChannel | null
@@ -711,11 +744,16 @@ export function VideoDetail({
   channelBounds?: RangeBounds | null
   /** Takes the bounds of each landed answer for the channel on view. */
   onBounds?: ((bounds: RangeBounds) => void) | undefined
+  /**
+   * Whether the channel's stored history may be read (`historyReadableOf`), or null while the page
+   * does not know, as outside App: the placeholder then holds no history card's place.
+   */
+  historyReadable?: boolean | null | undefined
   /** Whether `release_phone_retention` is on (stillstats#576), which App reads: off when absent. */
   phoneRetention?: boolean | undefined
 }) {
   const channelId = channel === null ? null : channel.id
-  const revenueConsented = channel !== null && channel.revenueConsentedAt !== null
+  const revenueConsented = revenueConsentExpectedOf(channel)
   const [held, setHeld] = useState<{ channelId: string; view: VideoDetailView } | null>(null)
   const view = held?.channelId === channelId ? viewOfVideo(held.view, video) : null
   const opened = useRef<string | null>(null)
@@ -764,6 +802,11 @@ export function VideoDetail({
     takeBounds(landed)
     onBounds?.(landed)
   }, [view, channelId, takeBounds, onBounds])
+  // The channel's stored history, which the next placeholder reads (`historyKnownFor`).
+  useEffect(() => {
+    if (view?.kind !== 'detail' || channelId === null) return
+    rememberHistoryOf(channelId, view.answer.history)
+  }, [view, channelId])
   const reading = useRangeFallback(view, route, navigate) === null
   // The video's publish day for the bar (stillstats#398): its landed answer's, else what the page
   // last had answered of it, as the since publish placeholder reads it, so the bar decides the same
@@ -846,6 +889,8 @@ export function VideoDetail({
             navigate={navigate}
             onGiveRevenueConsent={onGiveRevenueConsent}
             revenueConsented={revenueConsented}
+            revenueExpected={revenueExpectedFor(channel)}
+            historyExpected={historyKnownFor(channelId, historyReadable) === true}
             phoneRetention={phoneRetention}
             phoneControls={phoneControls}
           />

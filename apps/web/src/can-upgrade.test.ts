@@ -1,6 +1,6 @@
 import type { ChannelEntitlement, EntitlementsAnswer } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
-import { canUpgradeOf, channelPaidOf } from './can-upgrade.ts'
+import { canUpgradeOf, channelPaidOf, historyReadableOf } from './can-upgrade.ts'
 
 /** A free channel the user owns, not picked for a slot, with no purge date. */
 const ownedFree: ChannelEntitlement = {
@@ -81,5 +81,24 @@ describe('whether the channel on view is paid', () => {
     expect(channelPaidOf(null, 'c-1')).toBe(false)
     expect(channelPaidOf(subscribed, 'c-2')).toBe(false)
     expect(channelPaidOf(subscribed, null)).toBe(false)
+  })
+})
+
+describe("whether the channel's stored history may be read (stillstats#364)", () => {
+  /** The user's entitlements with their one channel's own fields changed. */
+  const withChannel = (changes: Partial<ChannelEntitlement>): EntitlementsAnswer => ({
+    ...free,
+    channels: [{ ...ownedFree, ...changes }],
+  })
+
+  test.each([
+    ['a paid channel', withChannel({ tier: 'paid' }), 'c-1', true],
+    ['an ended channel before its purge', withChannel({ purgeDate: '2027-01-20' }), 'c-1', true],
+    ['a free channel', withChannel({}), 'c-1', false],
+    ['a channel the answer does not name', withChannel({ tier: 'paid' }), 'c-2', false],
+    ['a page with no entitlements yet', null, 'c-1', null],
+    ['a page with no channel yet', withChannel({ tier: 'paid' }), null, null],
+  ])('%s', (_case, entitlements, channelId, readable) => {
+    expect(historyReadableOf(entitlements, channelId)).toBe(readable)
   })
 })

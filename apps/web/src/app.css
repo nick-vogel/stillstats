@@ -3560,9 +3560,17 @@
   border-radius: 1rem;
 }
 
+/* The short card's place holds the card's own text and icon, hidden in the fill, in the card's box
+   (stillstats issue 331). It never reacts to the pointer, so the card's hover never shows on it. */
 .placeholder-short-card {
-  height: var(--short-card-place);
+  border-color: var(--line);
   border-radius: 1rem;
+  color: var(--line);
+  pointer-events: none;
+}
+
+.placeholder-short-card .short-card-icon {
+  color: var(--line);
 }
 
 /* A figure's label above its 1.75rem number, or its 1.125rem number among the smaller figures. */
@@ -3726,6 +3734,13 @@
 
 .placeholder-video-links > span {
   border-radius: 0.5rem;
+  background: var(--line);
+  color: var(--line);
+}
+
+/* A note's place: the note's own classes and text, hidden in the fill, so it wraps where the landed
+   one does at every width. */
+.placeholder-note {
   background: var(--line);
   color: var(--line);
 }

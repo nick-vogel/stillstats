@@ -7896,7 +7896,7 @@ try {
   /** How the summary's short card breaks its rules, as one line each. */
   async function shortCardProblems(phone: boolean): Promise<string[]> {
     const read = (await evaluate(`(() => {
-      const shortCards = [...document.querySelectorAll('.short-card')]
+      const shortCards = [...document.querySelectorAll('a.short-card')]
       const link = shortCards[0]
       link?.scrollIntoView({ block: 'center' })
       const box = link?.getBoundingClientRect()
@@ -8096,10 +8096,10 @@ try {
         const place = await underCardsBoxOf('.placeholder-short-card')
         await send('Fetch.disable')
         await waitFor(
-          `document.querySelector('.short-card') !== null`,
+          `document.querySelector('a.short-card') !== null`,
           'The short card never landed',
         )
-        const card = await underCardsBoxOf('.short-card')
+        const card = await underCardsBoxOf('a.short-card')
         const off =
           !place ||
           !card ||
@@ -11026,10 +11026,8 @@ try {
   // step on the charts' top (stillstats#167). In Everything in light mode, with the summary's read
   // held by the DevTools Fetch domain, each grid child of the summary's placeholder that carries a
   // card type is where the landed grid's is once the read lands: its card's left edge, top on the
-  // page and height, and the charts' top alone, as their height is their content's. The numbers
-  // table's top is not compared: the charts' placeholder holds no place for the revenue, RPM,
-  // impressions and CTR charts (creator-analytics#509), so the table lands under taller charts than
-  // the placeholder held, a move left for a later issue. On the paid sample channel, whose currency,
+  // page and height, and the charts' and the numbers table's tops alone, as their heights are their
+  // content's (the table's top since stillstats#310). On the paid sample channel, whose currency,
   // no-format and history notes show, at 1440px and 375px, the placeholder holds every card of the
   // layout since stillstats#133 (stillstats#135), and on the Live summary, at zero engaged views,
   // too (creator-analytics#242); at 1440x900 a label-and-number card, views, is
@@ -11040,8 +11038,7 @@ try {
   // their row's other cards and no taller than the paid channel's impressions card.
   {
     type SummaryBox = { type: string; left: number; top: number; height: number }
-    // The charts and the numbers table, whose height is their content's: the charts' top alone
-    // counts, and nothing of the numbers table's.
+    // The charts and the numbers table, whose height is their content's: their tops alone count.
     const sectionCards = ['charts', 'numbersTable']
     // The metric cards and the Subscribers card, each as tall as its type's lines.
     const rowSharers = everythingCards.filter(
@@ -11073,13 +11070,14 @@ try {
         })
       })()`) as Promise<SummaryBox[] | null>
     /**
-     * How the landed grid's boxes differ from the placeholder's, one line each; the charts' top only
-     * with `charts`, and the numbers table's never.
+     * How the landed grid's boxes differ from the placeholder's, one line each; the charts' and the
+     * numbers table's tops only with `charts`, and the table's only with `table` too.
      */
     const landingProblems = (
       place: SummaryBox[],
       landed: SummaryBox[] | null,
       charts: boolean,
+      table: boolean,
     ): string[] => {
       if (!landed) return ['no landed summary grid shows']
       const typesOf = (boxes: SummaryBox[]) => boxes.map(({ type }) => type).join(', ')
@@ -11089,7 +11087,8 @@ try {
       return place.flatMap((held, index) => {
         const card = landed[index] as SummaryBox
         const section = sectionCards.includes(held.type)
-        if (held.type === 'numbersTable' || (section && !charts)) return []
+        if (section && !charts) return []
+        if (held.type === 'numbersTable' && !table) return []
         const keys = section ? (['top'] as const) : (['left', 'top', 'height'] as const)
         return keys
           .filter((key) => Math.abs(held[key] - card[key]) > 0.5)
@@ -11102,12 +11101,16 @@ try {
      * Loads the channel summary at `path`, /app/ by default, with its read held, reads the
      * placeholder's boxes, lets the read go and reads the landed grid's until they are the
      * placeholder's or 10 seconds pass, as the charts' chunk can land after the numbers. Returns the
-     * landed boxes and how they differ from the placeholder's, the charts' top counted only with
-     * `charts`.
+     * landed boxes and how they differ from the placeholder's, the charts' and the numbers
+     * table's tops counted only with `charts`, and the table's only with `table` too.
      */
     async function summaryLanding(
       where: string,
-      { charts = true, path = '/app/' }: { charts?: boolean; path?: string } = {},
+      {
+        charts = true,
+        table = true,
+        path = '/app/',
+      }: { charts?: boolean; table?: boolean; path?: string } = {},
     ): Promise<{ landed: SummaryBox[]; problems: string[] }> {
       heldSummaryReads.length = 0
       await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/channels/*/summary*' }] })
@@ -11122,11 +11125,11 @@ try {
         if (!place) throw new Error(`${where} no summary placeholder shows`)
         await send('Fetch.disable')
         let landed = await summaryBoxesOf(false)
-        let problems = landingProblems(place, landed, charts)
+        let problems = landingProblems(place, landed, charts, table)
         for (let attempt = 0; attempt < 100 && problems.length > 0; attempt++) {
           await delay(100)
           landed = await summaryBoxesOf(false)
-          problems = landingProblems(place, landed, charts)
+          problems = landingProblems(place, landed, charts, table)
         }
         if (!landed) throw new Error(`${where} the summary never landed`)
         return {
@@ -11150,8 +11153,13 @@ try {
           await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
           const { landed, problems } = await summaryLanding(where)
           // The sample channel has no live video, so its Live summary answers zero engaged views,
-          // and the engaged views card, with no ratio line, lands in its place too.
-          const live = await summaryLanding(`${where} on Live`, { path: '/app/?format=live' })
+          // and the engaged views card, with no ratio line, lands in its place too. The window holds
+          // no live upload, so the numbers table moves up by the upload marker row, the cost
+          // creator-analytics#509 accepted, and its top is not compared.
+          const live = await summaryLanding(`${where} on Live`, {
+            path: '/app/?format=live',
+            table: false,
+          })
           problems.push(...live.problems.map((problem) => `on Live ${problem}`))
           if (width === '1440px') {
             const views = boxOf(landed, 'views', where)
@@ -11940,6 +11948,39 @@ try {
           }
         } finally {
           stub.setTier('paid')
+          await preferencesCall('DELETE')
+          if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+        }
+        if (problems.length > 0) throw new Error(problems.join('; '))
+      }),
+    )
+
+    // stillstats#331: with "Get more views" 3 columns wide, the catalog's least, at 1000px and
+    // 720px, where its card is narrow enough to wrap its text, the summary's read held: its
+    // placeholder is as tall as the card that lands, so nothing under it moves.
+    await walk('state: a narrow "Get more views" lands in its placeholder\'s place', () =>
+      withFlags({}, async () => {
+        const saved = (await preferencesCall('GET')) as object
+        const { from: _from, ...everything } = appliedCopyOf('everything')
+        const narrowLink = {
+          ...everything,
+          cards: everything.cards.map((card) =>
+            card.type === 'getMoreViews' ? { ...card, width: 3 } : card,
+          ),
+        }
+        const problems: string[] = []
+        try {
+          await preferencesCall('PUT', { ...saved, layout: narrowLink })
+          for (const windowWidth of [1000, 720]) {
+            await send('Emulation.setDeviceMetricsOverride', {
+              ...wideAt(windowWidth),
+              mobile: false,
+            })
+            const where = `At ${windowWidth}px`
+            const landing = await summaryLanding(where)
+            problems.push(...landing.problems.map((problem) => `${where} ${problem}`))
+          }
+        } finally {
           await preferencesCall('DELETE')
           if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
         }
@@ -12969,10 +13010,9 @@ try {
     // holds two chart places, and the charts part's height is the placeholder's when the numbers
     // land. The detail's charts and numbers table share one section, so the charts part runs from
     // the section's top to the bottom of the axis, the note on how current the numbers are sitting
-    // in the controls bar (stillstats#385). The section's own
-    // top is not compared: the cards and what sits between them and the charts move it as they
-    // land, and the revenue sources button under the axis moves the table, the cost
-    // creator-analytics#509 accepted, neither of them the charts'.
+    // in the controls bar (stillstats#385). The section's own top on the page is the placeholder's
+    // too, under the cards, the paid channel's impressions and CTR cards among them, and the note
+    // on the currency (stillstats#366).
     const detailPath = `/app/videos/${encodeURIComponent(newestVideo.id)}`
     for (const [width, metrics] of widths) {
       await walk(`state: a video's charts land in their placeholder's places at ${width}`, () =>
@@ -12995,8 +13035,8 @@ try {
             )
           }
           /**
-           * The charts part's height in the section, held or landed: from the section's top to
-           * the bottom of the axis, the last of the charts part in daily mode, as the note on how
+           * The section's top on the page and the charts part's height in it, held or landed: from
+           * the section's top to the bottom of the axis, the last of the charts part in daily mode, as the note on how
            * current the numbers are is the controls bar's (stillstats#385).
            */
           const chartsPartOf = (section: string, axis: string) =>
@@ -13004,9 +13044,12 @@ try {
                 const section = document.querySelector('${section}')
                 const axis = Array.from(section?.querySelectorAll(':scope > ${axis}') ?? []).at(-1)
                 return section && axis
-                  ? { chartsHeight: axis.getBoundingClientRect().bottom - section.getBoundingClientRect().top }
+                  ? {
+                      chartsTop: section.getBoundingClientRect().top + scrollY,
+                      chartsHeight: axis.getBoundingClientRect().bottom - section.getBoundingClientRect().top,
+                    }
                   : null
-              })()`) as Promise<{ chartsHeight: number } | null>
+              })()`) as Promise<{ chartsTop: number; chartsHeight: number } | null>
           heldSummaryReads.length = 0
           await send('Fetch.enable', {
             patterns: [
@@ -15884,7 +15927,7 @@ try {
         list: texts('.video-list-rows thead th'),
         columns: document.querySelector('.column-switches') !== null,
         headLinks: texts('.video-detail-links a'),
-        shortCards: document.querySelectorAll('.short-card').length,
+        shortCards: document.querySelectorAll('a.short-card').length,
         player: document.querySelector('.video-player, iframe') !== null,
         viewSelect,
       }

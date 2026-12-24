@@ -34,7 +34,6 @@ import { listRowsExpectedFor, publishDayTopRowsExpectedFor } from './video-list.
 /** The shapes a placeholder takes, each about the size of what it stands in for. */
 export type PlaceholderShape =
   | 'card'
-  | 'short-card'
   | 'figure'
   | 'heading'
   | 'toolbar'
@@ -132,11 +131,12 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * lands with its views line and legend on the channel summary and a video's detail screen alike
  * (stillstats#481), so its place holds the legend's on both. It holds no place for the note on how
  * current the numbers are, the controls bar's (stillstats#385). It holds the revenue sources
- * button's place once the user has saved a choice of the sources; the note on other sources is in
- * a revenue heading's toggletip (stillstats#383), so no line under the table holds a place. They
- * made the choice on a channel with revenue, and it is theirs on every channel, a channel without
- * revenue included: there the page moves up the button's height when the numbers land, a cost
- * accepted for a still page on a channel with revenue (creator-analytics#509). The mode and the
+ * button's place where the page expects the channel to report revenue (`revenueExpected`) with
+ * revenue in the metric set, whether or not a choice of the sources is saved (stillstats#310); the
+ * note on other sources is in a revenue heading's toggletip (stillstats#383), so no line under the
+ * table holds a place. On a channel with revenue consent whose answers report none, the page moves
+ * up the button's height when its first numbers land, the cost creator-analytics#509 accepted for a
+ * still page on a channel with revenue. The mode and the
  * choice are the ones `MetricCharts` takes from the route and the saved preference. With a `part`,
  * as `MetricCharts` takes it on the channel summary's grid (stillstats#127), it holds that part's
  * places alone: `charts`, up to the running total note; `table`, the revenue sources button and the
@@ -146,11 +146,13 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * (stillstats#280). The row sits under the last chart's axis and a stack repeats it under the first
  * chart's axis. Before the answer the placeholder cannot know whether the window holds an upload.
  * A window with none moves up by the rows when the numbers land, the cost creator-analytics#509
- * accepted for the revenue sources button.
+ * accepted for the revenue sources button too.
  * Without `revenueConsented`, the channel on view's revenue consent, it holds no revenue or RPM
- * chart's place, as none lands; a channel with consent but no revenue, or without the stored
- * history, moves up by the places of those charts when the numbers land, since only the answer
- * tells. Only the screen's own `charts` hold a place, every chart by default; a video's detail
+ * chart's place, as none lands, and without `historyExpected`, as on a free channel (stillstats#364) or in
+ * a window the page knows the stored history does not reach (stillstats#623), no impressions or CTR
+ * chart's; a channel with consent but no revenue, or a paid one whose
+ * history holds no day of the window, moves up by the places of those charts when the numbers land,
+ * since only the answer tells. Only the screen's own `charts` hold a place, every chart by default; a video's detail
  * screen passes its `detailCharts` (stillstats#292). The toggles' and the charts' places follow
  * `charts`' order, the screen's cards', as they land (stillstats#394): the channel summary passes
  * its layout's (`chartOrderOf`). The net subscribers chart holds a place only
@@ -192,9 +194,11 @@ export function MetricChartsPlaceholder({
   route,
   part,
   revenueConsented = true,
+  revenueExpected = revenueConsented,
   charts,
   uploadMarkers = true,
   subscribersCard = false,
+  historyExpected = true,
   grouped = false,
   bounds = null,
   phone = false,
@@ -203,6 +207,11 @@ export function MetricChartsPlaceholder({
   part?: 'charts' | 'table'
   revenueConsented?: boolean
   /**
+   * Whether the page expects the channel to report revenue (`revenueExpectedFor`), as its revenue
+   * consent says when absent.
+   */
+  revenueExpected?: boolean
+  /**
    * The screen's charts, in the order of its cards, which the places follow (stillstats#394);
    * every chart in the fixed chart order when absent.
    */
@@ -210,6 +219,8 @@ export function MetricChartsPlaceholder({
   uploadMarkers?: boolean
   /** Whether the layout holds the Subscribers card, whose net subscribers chart then lands. */
   subscribersCard?: boolean
+  /** Whether the page expects the days to carry the stored history; it does when absent. */
+  historyExpected?: boolean
   /**
    * Whether the charts group their days, as the channel summary's do (stillstats#357): off when
    * absent, as on the video detail.
@@ -235,13 +246,20 @@ export function MetricChartsPlaceholder({
   // worked out as the landed charts card works them out (stillstats#357); otherwise Day alone.
   const offered = grouped ? groupingsExpectedOf(windowDaysOf(route, bounds)) : ['day' as const]
   const grouping = groupingInForceOf(chartGroupingOf(route, saved), offered)
-  const expected = chartsExpectedOf(metrics, revenueConsented, charts, subscribersCard)
+  const expected = chartsExpectedOf(
+    metrics,
+    revenueConsented,
+    charts,
+    subscribersCard,
+    historyExpected,
+  )
   const held = chartsHeldOf(
     chartChoiceOf(route, saved),
     metrics,
     revenueConsented,
     charts,
     subscribersCard,
+    historyExpected,
   )
   // Where "Show numbers as" lands (stillstats#391): over the charts held.
   const modesHeld = chartModesShownOf(held)
@@ -276,7 +294,7 @@ export function MetricChartsPlaceholder({
   // A part holds a place only where the page expects it to draw, as the landed charts draw it
   // (stillstats#333).
   const chartsHeld = part !== 'table' && expected.length > 0
-  const tableHeld = part !== 'charts' && tableExpectedIn(metrics, revenueConsented)
+  const tableHeld = part !== 'charts' && tableExpectedIn(metrics, revenueConsented, historyExpected)
   // Any first chart can carry the upload row under its axis, including Revenue (stillstats#334).
   const markersShown = uploadMarkers && chartsHeld && held.length > 0
   if (!chartsHeld && !tableHeld) return null
@@ -328,7 +346,7 @@ export function MetricChartsPlaceholder({
       )}
       {tableHeld && (
         <>
-          {saved.revenueSources !== undefined && <Placeholder shape="button" />}
+          {revenueExpected && metrics.has('revenue') && <Placeholder shape="button" />}
           <TablePlaceholder
             rows={numbersTableRowsOf(route, revenueSourcesOf(saved), grouping, bounds)}
           />
