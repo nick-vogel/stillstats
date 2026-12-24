@@ -26,6 +26,7 @@ import type { YouTubeGateway } from '@creator-analytics/youtube-gateway'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { sql } from 'drizzle-orm'
 import { type Context, Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import { compress } from 'hono/compress'
 import { HTTPException } from 'hono/http-exception'
 import { routePath } from 'hono/route'
@@ -49,7 +50,7 @@ import { preferencesRoute } from './routes/preferences.ts'
 import { retentionCurvesRoute } from './routes/retention-curves.ts'
 import { savedLayoutsRoute } from './routes/saved-layouts.ts'
 import { sponsorReportRoute } from './routes/sponsor-report.ts'
-import { stripeEventsRoute } from './routes/stripe-events.ts'
+import { stripeEventsPath, stripeEventsRoute } from './routes/stripe-events.ts'
 import { supportRoute } from './routes/support.ts'
 import { upgradeRoute } from './routes/upgrade.ts'
 import { videoDetailRoute } from './routes/video-detail.ts'
@@ -184,6 +185,22 @@ function connectedLanding(landing: ConsentLanding | undefined, channelId: string
   return `${landingPaths.upgrade}?${query}`
 }
 
+/**
+ * The most bytes any request body may hold but Stripe's webhook's. The largest honest body is a
+ * feedback message: 5,000 characters of up to four bytes each in UTF-8, a reply address of 254 and
+ * the other fields, about 20 KB of JSON. A saved layout or the preferences hold 32 cards at most,
+ * a few KB; Google's RISC token and an extension event under 2 KB; every other route none.
+ */
+export const requestBodyLimit = 64 * 1024
+
+/**
+ * The most bytes Stripe's webhook body may hold. Stripe documents no maximum event size, and an
+ * event embeds whole objects, so this leaves room far past the events the API reads (a Checkout
+ * Session, a subscription, an invoice, each a few KB): a refused delivery is retried by Stripe and
+ * then lost.
+ */
+export const stripeEventBodyLimit = 1024 * 1024
+
 /** The path of the connection's Google redirect URI, registered next to sign-in's. */
 export const connectCallbackPath = `/api${connectCallbackRoute}`
 
@@ -250,6 +267,16 @@ export function createApi({
   // Every API request's trace, which leaves for GlitchTip only with a trace sample rate set, and
   // then ID-free (ADR 0023). Inside the timing, whose record of each read gives its cache result.
   app.use(requestTrace())
+
+  // Every request body is bounded before any route reads it: one past its limit, sent with a
+  // content-length or in chunks without one, is refused with 413, and a chunked one is read no
+  // further than the limit. Stripe's webhook alone takes a larger body. Inside the timing, so a
+  // refusal is logged like any other answer.
+  const boundedBody = bodyLimit({ maxSize: requestBodyLimit })
+  const boundedStripeEvent = bodyLimit({ maxSize: stripeEventBodyLimit })
+  app.use((c, next) =>
+    c.req.path === stripeEventsPath ? boundedStripeEvent(c, next) : boundedBody(c, next),
+  )
 
   // The site is meant to be indexed. The web app, the API and /health are not: the web app's entry
   // page is a signed-out sign-in shell and the API answers JSON, so neither holds anything a
