@@ -12,7 +12,7 @@ import {
 } from '@creator-analytics/api-types'
 import { type ComponentType, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { readAnswer } from './api.ts'
-import { MetricCard, ShortCard } from './Cards.tsx'
+import { MetricCard, ShortCard, ShortCardPlace } from './Cards.tsx'
 import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
 import { useCanUpgrade } from './can-upgrade.ts'
 import { changeShownOf } from './card-change.ts'
@@ -428,7 +428,7 @@ function ChannelSummaryPlaceholder({
       >
         {({ type }) =>
           type === 'getMoreViews' ? (
-            <Placeholder shape="short-card" />
+            <ShortCardPlace />
           ) : type === 'charts' ? (
             <MetricChartsPlaceholder
               route={route}

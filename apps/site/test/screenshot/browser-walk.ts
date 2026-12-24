@@ -7896,7 +7896,7 @@ try {
   /** How the summary's short card breaks its rules, as one line each. */
   async function shortCardProblems(phone: boolean): Promise<string[]> {
     const read = (await evaluate(`(() => {
-      const shortCards = [...document.querySelectorAll('.short-card')]
+      const shortCards = [...document.querySelectorAll('a.short-card')]
       const link = shortCards[0]
       link?.scrollIntoView({ block: 'center' })
       const box = link?.getBoundingClientRect()
@@ -8096,10 +8096,10 @@ try {
         const place = await underCardsBoxOf('.placeholder-short-card')
         await send('Fetch.disable')
         await waitFor(
-          `document.querySelector('.short-card') !== null`,
+          `document.querySelector('a.short-card') !== null`,
           'The short card never landed',
         )
-        const card = await underCardsBoxOf('.short-card')
+        const card = await underCardsBoxOf('a.short-card')
         const off =
           !place ||
           !card ||
@@ -11948,6 +11948,39 @@ try {
           }
         } finally {
           stub.setTier('paid')
+          await preferencesCall('DELETE')
+          if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+        }
+        if (problems.length > 0) throw new Error(problems.join('; '))
+      }),
+    )
+
+    // stillstats#331: with "Get more views" 3 columns wide, the catalog's least, at 1000px and
+    // 720px, where its card is narrow enough to wrap its text, the summary's read held: its
+    // placeholder is as tall as the card that lands, so nothing under it moves.
+    await walk('state: a narrow "Get more views" lands in its placeholder\'s place', () =>
+      withFlags({}, async () => {
+        const saved = (await preferencesCall('GET')) as object
+        const { from: _from, ...everything } = appliedCopyOf('everything')
+        const narrowLink = {
+          ...everything,
+          cards: everything.cards.map((card) =>
+            card.type === 'getMoreViews' ? { ...card, width: 3 } : card,
+          ),
+        }
+        const problems: string[] = []
+        try {
+          await preferencesCall('PUT', { ...saved, layout: narrowLink })
+          for (const windowWidth of [1000, 720]) {
+            await send('Emulation.setDeviceMetricsOverride', {
+              ...wideAt(windowWidth),
+              mobile: false,
+            })
+            const where = `At ${windowWidth}px`
+            const landing = await summaryLanding(where)
+            problems.push(...landing.problems.map((problem) => `${where} ${problem}`))
+          }
+        } finally {
           await preferencesCall('DELETE')
           if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
         }
@@ -15894,7 +15927,7 @@ try {
         list: texts('.video-list-rows thead th'),
         columns: document.querySelector('.column-switches') !== null,
         headLinks: texts('.video-detail-links a'),
-        shortCards: document.querySelectorAll('.short-card').length,
+        shortCards: document.querySelectorAll('a.short-card').length,
         player: document.querySelector('.video-player, iframe') !== null,
         viewSelect,
       }

@@ -34,7 +34,6 @@ import { listRowsExpectedFor, publishDayTopRowsExpectedFor } from './video-list.
 /** The shapes a placeholder takes, each about the size of what it stands in for. */
 export type PlaceholderShape =
   | 'card'
-  | 'short-card'
   | 'figure'
   | 'heading'
   | 'toolbar'
