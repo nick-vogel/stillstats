@@ -1043,6 +1043,9 @@ function answerOf(api: FakeApi, { method, path, query, body }: FakeRequest): Ans
   if (route === 'POST /api/auth/sign-in/google' || route === 'POST /api/channels/connect') {
     return ok({ url: fakeGoogleUrl })
   }
+  if (route === `POST /api/channels/${fakeChannel.id}/revenue-consent`) {
+    return ok({ url: fakeGoogleUrl })
+  }
   if (route === 'POST /api/feedback') return { status: 201, body: null }
   const admin = adminAnswerOf(api, { method, path, query, body })
   if (admin) return admin

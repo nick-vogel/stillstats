@@ -8366,6 +8366,81 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
       savesOf(api).map((body) => (body as Preferences).layout?.cards.map(({ type }) => type)),
     ).toEqual([withoutCharts, withoutCharts])
   })
+
+  test('"Continue to Google" for the revenue consent a card asks for in edit mode leaves the page with the draft saved (stillstats#172)', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Watch hours'))
+    // The page goes to Google here, so only what the server holds by now outlives it.
+    let heldAtLeave: (string | undefined)[] | undefined
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {
+      heldAtLeave = api.preferences.layout?.cards.map(({ type }) => type)
+    })
+
+    try {
+      await click(buttonNamed(editCardOf(container, 'revenue'), 'Give revenue consent'))
+      await click(buttonNamed(container, 'Continue to Google'))
+
+      expect(assign.mock.calls).toEqual([[fakeGoogleUrl]])
+      expect(heldAtLeave).toEqual(
+        everythingSaved.layout?.cards
+          .map(({ type }) => type)
+          .filter((type) => type !== 'watchTime'),
+      )
+    } finally {
+      assign.mockRestore()
+    }
+  })
+
+  test('a failed save on "Continue to Google" from edit mode says so and keeps the page, edit mode and the draft (stillstats#172)', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Watch hours'))
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {})
+
+    try {
+      await click(buttonNamed(editCardOf(container, 'revenue'), 'Give revenue consent'))
+      api.failNext(savePreferences)
+      await click(buttonNamed(container, 'Continue to Google'))
+
+      expect(assign).not.toHaveBeenCalled()
+      expect(toastText()).toBe(failedSaveNotice)
+      expect(buttonsNamed(container, 'Continue to Google')).toEqual([])
+      expect(editCardsIn(container).map((card) => card.dataset.cardType)).not.toContain('watchTime')
+    } finally {
+      assign.mockRestore()
+    }
+  })
+
+  test('"Cancel" while "Continue to Google" waits for the draft\'s save keeps the page once it lands, and an edit undone after it is saved by "Done" (stillstats#172)', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    await click(switchNamed(editBarIn(container), 'Audience'))
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {})
+
+    try {
+      await click(buttonNamed(editCardOf(container, 'revenue'), 'Give revenue consent'))
+      const save = api.hold(savePreferences)
+      await click(buttonNamed(container, 'Continue to Google'))
+      await click(buttonNamed(container, 'Cancel'))
+      await act(async () => save.release())
+      await settle()
+
+      expect(assign).not.toHaveBeenCalled()
+      expect(api.preferences.layout?.audience).toBe(false)
+      await click(switchNamed(editBarIn(container), 'Audience'))
+      await click(buttonNamed(editBarIn(container), 'Done'))
+      expect(api.preferences.layout).toEqual(everythingSaved.layout)
+    } finally {
+      assign.mockRestore()
+    }
+  })
 })
 
 // The rest of the metric cards (stillstats#133): views, subscribers gained and average view

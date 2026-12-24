@@ -525,7 +525,10 @@ async function deleteUser(): Promise<string> {
 
 /** One stay in edit mode, from its start to its end. */
 interface EditSession {
-  /** The layout on view when edit mode started; undefined when the creator held none. */
+  /**
+   * The layout on view when edit mode started, or the draft last saved since with edit mode kept
+   * (`saveDraft`); undefined when the creator held none.
+   */
   startedFrom: Layout | undefined
 }
 
@@ -618,6 +621,9 @@ export function App({
   const [signedOutNotice, setSignedOutNotice] = useState<string | null>(null)
   const [failedSave, setFailedSave] = useState<FailedSave | null>(null)
   const [consentRequest, setConsentRequest] = useState<ConsentRequest | null>(null)
+  // The consent screen on view when a wait ends, which a Cancel may have closed meanwhile.
+  const consentOnView = useRef(consentRequest)
+  consentOnView.current = consentRequest
   // What the video list shows, which the summary's place draws in a window after publish, and the
   // video whose list row is hovered or whose launch chart line is selected: the list is the chart's
   // legend, so the two share it. A mark from either surface replaces the other's, but a clear from
@@ -1406,6 +1412,42 @@ export function App({
     }
     if (returnFocus) layoutReturnFocus.current?.focus()
   }
+  // Saves the draft, when it is a change to save, before the page or the session goes, and keeps edit
+  // mode on, as the way out may still be cancelled or fail. Answers whether nothing is left unsaved.
+  // Edit mode takes no edit until the save lands, as for "Done".
+  async function saveDraft(): Promise<boolean> {
+    const session = editSession.current
+    if (!editDraft || !session || !editedIn(session, editDraft.layout)) return true
+    const { layout } = editDraft
+    const held = layoutSavingNow.current
+    if (!held) {
+      layoutSavingNow.current = true
+      setLayoutSaving(true)
+    }
+    const landed = await preferences.save({ layout, view: viewPreferenceOf({ layout }) })
+    if (landed) session.startedFrom = layout
+    if (!held) {
+      layoutSavingNow.current = false
+      setLayoutSaving(false)
+    }
+    return landed
+  }
+
+  // "Continue to Google" leaves the page, so a card's revenue consent in edit mode saves the draft
+  // first (stillstats#172). A failed save closes the consent screen, back to edit mode and the
+  // draft, where the toast says so, and a Cancel during the wait keeps the page.
+  async function continueFromConsent(request: ConsentRequest) {
+    if (editDraft) {
+      const landed = await saveDraft()
+      if (consentOnView.current !== request) return
+      if (!landed) {
+        setConsentRequest(null)
+        return
+      }
+    }
+    await continueToGoogle(request)
+  }
+
   const finishEditingNow = useRef(finishEditing)
   finishEditingNow.current = finishEditing
   // Whether the channel screen, with its summary, is on view: the last branch of the screens below.
@@ -1556,7 +1598,7 @@ export function App({
       {session.state === 'signed-in' && consentRequest && (
         <ConsentScreen
           request={consentRequest}
-          onContinue={() => continueToGoogle(consentRequest)}
+          onContinue={() => continueFromConsent(consentRequest)}
           onError={alertOnFailure()}
           onCancel={() => setConsentRequest(null)}
         />
