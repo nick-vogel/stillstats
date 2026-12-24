@@ -11026,10 +11026,8 @@ try {
   // step on the charts' top (stillstats#167). In Everything in light mode, with the summary's read
   // held by the DevTools Fetch domain, each grid child of the summary's placeholder that carries a
   // card type is where the landed grid's is once the read lands: its card's left edge, top on the
-  // page and height, and the charts' top alone, as their height is their content's. The numbers
-  // table's top is not compared: the charts' placeholder holds no place for the revenue, RPM,
-  // impressions and CTR charts (creator-analytics#509), so the table lands under taller charts than
-  // the placeholder held, a move left for a later issue. On the paid sample channel, whose currency,
+  // page and height, and the charts' and the numbers table's tops alone, as their heights are their
+  // content's (the table's top since stillstats#310). On the paid sample channel, whose currency,
   // no-format and history notes show, at 1440px and 375px, the placeholder holds every card of the
   // layout since stillstats#133 (stillstats#135), and on the Live summary, at zero engaged views,
   // too (creator-analytics#242); at 1440x900 a label-and-number card, views, is
@@ -11040,8 +11038,7 @@ try {
   // their row's other cards and no taller than the paid channel's impressions card.
   {
     type SummaryBox = { type: string; left: number; top: number; height: number }
-    // The charts and the numbers table, whose height is their content's: the charts' top alone
-    // counts, and nothing of the numbers table's.
+    // The charts and the numbers table, whose height is their content's: their tops alone count.
     const sectionCards = ['charts', 'numbersTable']
     // The metric cards and the Subscribers card, each as tall as its type's lines.
     const rowSharers = everythingCards.filter(
@@ -11073,13 +11070,14 @@ try {
         })
       })()`) as Promise<SummaryBox[] | null>
     /**
-     * How the landed grid's boxes differ from the placeholder's, one line each; the charts' top only
-     * with `charts`, and the numbers table's never.
+     * How the landed grid's boxes differ from the placeholder's, one line each; the charts' and the
+     * numbers table's tops only with `charts`, and the table's only with `table` too.
      */
     const landingProblems = (
       place: SummaryBox[],
       landed: SummaryBox[] | null,
       charts: boolean,
+      table: boolean,
     ): string[] => {
       if (!landed) return ['no landed summary grid shows']
       const typesOf = (boxes: SummaryBox[]) => boxes.map(({ type }) => type).join(', ')
@@ -11089,7 +11087,8 @@ try {
       return place.flatMap((held, index) => {
         const card = landed[index] as SummaryBox
         const section = sectionCards.includes(held.type)
-        if (held.type === 'numbersTable' || (section && !charts)) return []
+        if (section && !charts) return []
+        if (held.type === 'numbersTable' && !table) return []
         const keys = section ? (['top'] as const) : (['left', 'top', 'height'] as const)
         return keys
           .filter((key) => Math.abs(held[key] - card[key]) > 0.5)
@@ -11102,12 +11101,16 @@ try {
      * Loads the channel summary at `path`, /app/ by default, with its read held, reads the
      * placeholder's boxes, lets the read go and reads the landed grid's until they are the
      * placeholder's or 10 seconds pass, as the charts' chunk can land after the numbers. Returns the
-     * landed boxes and how they differ from the placeholder's, the charts' top counted only with
-     * `charts`.
+     * landed boxes and how they differ from the placeholder's, the charts' and the numbers
+     * table's tops counted only with `charts`, and the table's only with `table` too.
      */
     async function summaryLanding(
       where: string,
-      { charts = true, path = '/app/' }: { charts?: boolean; path?: string } = {},
+      {
+        charts = true,
+        table = true,
+        path = '/app/',
+      }: { charts?: boolean; table?: boolean; path?: string } = {},
     ): Promise<{ landed: SummaryBox[]; problems: string[] }> {
       heldSummaryReads.length = 0
       await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/channels/*/summary*' }] })
@@ -11122,11 +11125,11 @@ try {
         if (!place) throw new Error(`${where} no summary placeholder shows`)
         await send('Fetch.disable')
         let landed = await summaryBoxesOf(false)
-        let problems = landingProblems(place, landed, charts)
+        let problems = landingProblems(place, landed, charts, table)
         for (let attempt = 0; attempt < 100 && problems.length > 0; attempt++) {
           await delay(100)
           landed = await summaryBoxesOf(false)
-          problems = landingProblems(place, landed, charts)
+          problems = landingProblems(place, landed, charts, table)
         }
         if (!landed) throw new Error(`${where} the summary never landed`)
         return {
@@ -11150,8 +11153,13 @@ try {
           await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
           const { landed, problems } = await summaryLanding(where)
           // The sample channel has no live video, so its Live summary answers zero engaged views,
-          // and the engaged views card, with no ratio line, lands in its place too.
-          const live = await summaryLanding(`${where} on Live`, { path: '/app/?format=live' })
+          // and the engaged views card, with no ratio line, lands in its place too. The window holds
+          // no live upload, so the numbers table moves up by the upload marker row, the cost
+          // creator-analytics#509 accepted, and its top is not compared.
+          const live = await summaryLanding(`${where} on Live`, {
+            path: '/app/?format=live',
+            table: false,
+          })
           problems.push(...live.problems.map((problem) => `on Live ${problem}`))
           if (width === '1440px') {
             const views = boxOf(landed, 'views', where)

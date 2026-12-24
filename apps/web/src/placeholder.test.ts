@@ -218,7 +218,8 @@ describe("the charts placeholder's heading toggles and empty state (stillstats#2
     )
 
     expect(togglePlacesIn(markup)).toHaveLength(10)
-    expect(shapes).toEqual(['charts-empty', 'table'])
+    // The revenue sources button's place sits over the table's (stillstats#310).
+    expect(shapes).toEqual(['charts-empty', 'button', 'table'])
     expect(markup).not.toContain('class="metric-chart"')
   })
 
@@ -368,11 +369,18 @@ test("the charts placeholder holds the numbers table's place at the same height 
   expect(tableOn(chartsPlaceholderOn({ ...defaultRoute, chart: 'aggregate' }))).toBe(daily)
 })
 
-test("the charts placeholder holds the revenue sources button's place once a revenue sources choice is saved, shown or hidden, and none with nothing saved", () => {
+test("the charts placeholder holds the revenue sources button's place on a channel with revenue consent, whatever choice of the sources is saved, and none without the consent (stillstats#310)", () => {
   const button = 'placeholder-button'
-  expect(chartsPlaceholderOn(defaultRoute, { revenueSources: true })).toContain(button)
-  expect(chartsPlaceholderOn(defaultRoute, { revenueSources: false })).toContain(button)
-  expect(chartsPlaceholderOn(defaultRoute)).not.toContain(button)
+  const heldFor = (saved: Preferences, revenueConsented: boolean) =>
+    chartsPlaceholderOn(defaultRoute, saved, revenueConsented).includes(button)
+
+  expect([
+    heldFor({}, true),
+    heldFor({ revenueSources: true }, true),
+    heldFor({ revenueSources: false }, true),
+    heldFor({}, false),
+    heldFor({ revenueSources: true }, false),
+  ]).toEqual([true, true, true, false, false])
 })
 
 /** `element`'s markup under `saved` as the saved preferences. */

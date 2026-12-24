@@ -565,6 +565,7 @@ function VideoDetailPlaceholder({
       <MetricChartsPlaceholder
         route={route}
         revenueConsented={revenueConsented}
+        revenueExpected={revenueExpected}
         charts={detailCharts}
         uploadMarkers={false}
         phone={phone}

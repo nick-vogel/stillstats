@@ -132,11 +132,12 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * lands with its views line and legend on the channel summary and a video's detail screen alike
  * (stillstats#481), so its place holds the legend's on both. It holds no place for the note on how
  * current the numbers are, the controls bar's (stillstats#385). It holds the revenue sources
- * button's place once the user has saved a choice of the sources; the note on other sources is in
- * a revenue heading's toggletip (stillstats#383), so no line under the table holds a place. They
- * made the choice on a channel with revenue, and it is theirs on every channel, a channel without
- * revenue included: there the page moves up the button's height when the numbers land, a cost
- * accepted for a still page on a channel with revenue (creator-analytics#509). The mode and the
+ * button's place where the page expects the channel to report revenue (`revenueExpected`) with
+ * revenue in the metric set, whether or not a choice of the sources is saved (stillstats#310); the
+ * note on other sources is in a revenue heading's toggletip (stillstats#383), so no line under the
+ * table holds a place. On a channel with revenue consent whose answers report none, the page moves
+ * up the button's height when its first numbers land, the cost creator-analytics#509 accepted for a
+ * still page on a channel with revenue. The mode and the
  * choice are the ones `MetricCharts` takes from the route and the saved preference. With a `part`,
  * as `MetricCharts` takes it on the channel summary's grid (stillstats#127), it holds that part's
  * places alone: `charts`, up to the running total note; `table`, the revenue sources button and the
@@ -146,7 +147,7 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * (stillstats#280). The row sits under the last chart's axis and a stack repeats it under the first
  * chart's axis. Before the answer the placeholder cannot know whether the window holds an upload.
  * A window with none moves up by the rows when the numbers land, the cost creator-analytics#509
- * accepted for the revenue sources button.
+ * accepted for the revenue sources button too.
  * Without `revenueConsented`, the channel on view's revenue consent, it holds no revenue or RPM
  * chart's place, as none lands, and without `historyExpected`, as on a free channel (stillstats#364) or in
  * a window the page knows the stored history does not reach (stillstats#623), no impressions or CTR
@@ -194,6 +195,7 @@ export function MetricChartsPlaceholder({
   route,
   part,
   revenueConsented = true,
+  revenueExpected = revenueConsented,
   charts,
   uploadMarkers = true,
   subscribersCard = false,
@@ -205,6 +207,11 @@ export function MetricChartsPlaceholder({
   route: Route
   part?: 'charts' | 'table'
   revenueConsented?: boolean
+  /**
+   * Whether the page expects the channel to report revenue (`revenueExpectedFor`), as its revenue
+   * consent says when absent.
+   */
+  revenueExpected?: boolean
   /**
    * The screen's charts, in the order of its cards, which the places follow (stillstats#394);
    * every chart in the fixed chart order when absent.
@@ -340,7 +347,7 @@ export function MetricChartsPlaceholder({
       )}
       {tableHeld && (
         <>
-          {saved.revenueSources !== undefined && <Placeholder shape="button" />}
+          {revenueExpected && metrics.has('revenue') && <Placeholder shape="button" />}
           <TablePlaceholder
             rows={numbersTableRowsOf(route, revenueSourcesOf(saved), grouping, bounds)}
           />

@@ -17,6 +17,7 @@ import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
 import { useCanUpgrade } from './can-upgrade.ts'
 import { changeShownOf } from './card-change.ts'
 import { cardNoteOf } from './card-notes.ts'
+import { revenueReportedIn } from './cards.ts'
 import {
   type SummaryView,
   summaryPlaceOf,
@@ -52,7 +53,7 @@ import {
   visibilityOf,
 } from './preferences.ts'
 import { RouteLink } from './RouteLink.tsx'
-import { rememberRevenueOf } from './reported-revenue.ts'
+import { rememberRevenueOf, revenueExpectedFor } from './reported-revenue.ts'
 import { revenueConsentExpectedOf } from './revenue.ts'
 import { type Navigate, type Route, routeToSettings, useRangeFallback } from './route.ts'
 import { type GridEdit, SummaryGrid } from './SummaryGrid.tsx'
@@ -277,6 +278,7 @@ function SummaryFiguresView({
               route={route}
               part={part}
               revenueConsented={revenueConsented}
+              revenueExpected={revenueReportedIn(view.daily)}
               charts={chartOrder}
               subscribersCard={subscribersCard}
               historyExpected={daysCarryHistory(view.daily)}
@@ -378,12 +380,14 @@ function ChannelSummaryPlaceholder({
   route,
   bounds,
   revenueConsented,
+  revenueExpected,
   historyExpected,
   compare,
   phoneControls,
 }: {
   route: Route
   revenueConsented: boolean
+  revenueExpected: boolean
   historyExpected: boolean
   compare: boolean
   bounds: RangeBounds | null
@@ -442,6 +446,7 @@ function ChannelSummaryPlaceholder({
               route={route}
               part="table"
               revenueConsented={revenueConsented}
+              revenueExpected={revenueExpected}
               charts={chartOrder}
               subscribersCard={subscribersCard}
               historyExpected={historyExpected}
@@ -780,6 +785,7 @@ export function ChannelSummaryFigures({
           route={route}
           bounds={bounds}
           revenueConsented={revenueConsented}
+          revenueExpected={revenueExpectedFor(channel)}
           historyExpected={historyExpectedIn(route, channelId, historyReadable, bounds)}
           compare={compare}
           phoneControls={phoneControls}
