@@ -3997,6 +3997,12 @@
   border-radius: 50%;
 }
 
+/* A nav link's place, in the column and in the header's Menu panel: a menu button's 2.5rem row, with
+   the radius every placeholder has. */
+.placeholder-sidebar-row {
+  height: 2.5rem;
+}
+
 .placeholders {
   display: grid;
   gap: 1.5rem;
@@ -4756,15 +4762,9 @@
     margin-inline-start: auto;
   }
 
-  /* While the session is read, the places of the column's rows (creator-analytics issue 507): each
-     link's and the toggle's a menu button's 2.5rem row with its radius, the links' 0.25rem apart,
-     and the account row's with the row's padding, gap and height, so the avatar's place sits
+  /* While the session is read, the places of the column's rows (creator-analytics issue 507): the
+     links' (.placeholder-sidebar-row) 0.25rem apart, and the account row's with the row's padding, gap and height, so the avatar's place sits
      where the avatar lands, 0.75rem from the window's edge. Still, as every placeholder is. */
-  .placeholder-sidebar-row {
-    height: 2.5rem;
-    border-radius: 0.5rem;
-  }
-
   .placeholder-sidebar-row + .placeholder-sidebar-row {
     margin-top: 0.25rem;
   }

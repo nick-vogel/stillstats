@@ -761,8 +761,7 @@ export function App({
   const sidebarSupportLink = sidebarSupportLinkOf(support, saved ?? {})
   // The switches that lead Audience and Retention into the sidebar and the Menu, both off in Revenue
   // only (stillstats#101, stillstats#125), the metric set the controls bar reads, and the view the
-  // "Get more views" event reports. Everything until the preferences read lands, as the sidebar is
-  // open until then.
+  // "Get more views" event reports. The last two are Everything's until the preferences read lands.
   // In edit mode the whole app shows the draft at once (stillstats#129): the summary, the list's
   // columns, the nav and the layout dialog's mark read the draft's layout, and nothing is saved
   // until "Done".
@@ -771,9 +770,9 @@ export function App({
     [saved, editDraft],
   )
   // The layout is a guess while the first preferences read is out, unless a reset or an apply has
-  // set one meanwhile, so the summary holds no place of one (stillstats#183).
+  // set one meanwhile, so the nav, the layout dialog and the screens' places name none (stillstats#107).
   const layoutKnown = preferencesRead || serverPreferencesKnown || shownSaved.layout !== undefined
-  const screenSwitches = screenSwitchesOf(shownSaved)
+  const screenSwitches = layoutKnown ? screenSwitchesOf(shownSaved) : null
   const metrics = metricSetOf(shownSaved)
   const studioLinkView = studioLinkViewOf(shownSaved)
   const shownChannelId = channelOnView ? channelOnView.id : null
