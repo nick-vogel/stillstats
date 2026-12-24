@@ -87,10 +87,7 @@ export function LayoutDialog({
   onEdit: (() => void) | null
   /** Whether the creator holds no layout yet, whose summary shows the first-run choice. */
   firstRun: boolean
-  /**
-   * Whether an apply replaces a layout of cards, a card a release flag hides counting
-   * (stillstats#634), so a click on a layout asks first.
-   */
+  /** Whether an apply replaces a layout of cards, so a click on a layout asks first. */
   replaces: boolean
 }) {
   const { saved } = usePreferences()

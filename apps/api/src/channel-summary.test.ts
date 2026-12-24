@@ -5,10 +5,10 @@
 // whether it ever leaves the part out. Nick reading his own channel's summary on the deployed
 // product covers those: the Subscribers card beside the count on his channel page, and again with
 // the count hidden on YouTube. Nor can a recorded answer show whether Google takes the daily
-// series' six metrics, subscribers lost and average view duration among them, in one
-// `dimensions=day` query, for every format and with each format's filter: the live check of
-// 2026-12-07 recorded in `channel-daily-series.ts` showed it does, and Nick reading his own
-// channel's summary on the deployed product covers any change since.
+// series' seven metrics, subscribers lost, average view duration and average view percentage among
+// them, in one `dimensions=day` query, for every format and with each format's filter: the live
+// check of 2026-12-21 recorded in `channel-daily-series.ts` showed it does, and Nick reading his
+// own channel's summary on the deployed product covers any change since.
 import type { ChannelSummaryAnswer } from '@creator-analytics/api-types'
 import {
   earlierRangeExamples,
@@ -353,8 +353,8 @@ describe('seam 1: the channel summary over a calendar window or lifetime', () =>
         averageViewPercentage: 0,
       },
     ])
-    // The new figures ride in the one day by day query the series already sends, the six metrics
-    // in the order the 2026-12-07 live check sent them.
+    // The new figures ride in the one day by day query the series already sends, its metrics in the
+    // order the 2026-12-21 live check sent them.
     const asksEngagedViewsByDay = api.google.analyticsRequests.filter(
       (query) =>
         query.get('dimensions') === 'day' &&

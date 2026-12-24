@@ -217,8 +217,9 @@ export type SummaryOptions = CardOptions & { view?: ViewPreference; compare?: bo
  * What the summary shows for the API's answer: YouTube's own totals for the channel as cards,
  * engaged views with views under them and how many times engaged views the views are, watch hours,
  * estimated revenue with its RPM, or why there is none, then views, subscribers gained and average
- * view duration (stillstats#133); "Get more views" under the cards, whatever the revenue card shows
- * (stillstats#100, stillstats#123); the note on the revenue tied to no format and the note on the
+ * view duration (stillstats#133), and Average viewed when the answer carries it (stillstats#634);
+ * "Get more views" under the cards, whatever the revenue card shows (stillstats#100,
+ * stillstats#123); the note on the revenue tied to no format and the note on the
  * currency; the days the charts draw, the totals their numbers table ends on, revenue and its
  * currency included when it answered and YouTube reports some over the span the revenue card
  * reads, the last processed day the note under the charts names, and the window's uploads, which

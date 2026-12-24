@@ -159,8 +159,9 @@ export interface ChannelDay extends Partial<RevenueAmounts> {
   /**
    * YouTube's own average view percentage on the day, a percent: 22.5 is 22.5%, never a share from
    * 0 to 1, and it can pass 100, as on a Short that loops. 0 on a day YouTube reports no numbers
-   * for, as every figure of such a day is (stillstats#634). Optional so a day of an answer from
-   * before the field still reads.
+   * for, as every figure of such a day is (stillstats#634). The charts weight a period's days by
+   * their engaged views (ADR 0013, stillstats#635). Optional so a day of an answer from before the
+   * field still reads.
    */
   averageViewPercentage?: number
   /** Thumbnail impressions on the day, from the stored history. */

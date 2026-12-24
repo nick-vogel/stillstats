@@ -97,11 +97,17 @@ export function daysCarryAverageViewDuration(days: ChartDay[]): boolean {
   return days.length > 0 && days.every((day) => averageViewDurationOf(day) !== null)
 }
 
-/** Already a percent, including values above 100 for uploads that loop. */
+/**
+ * A point's average view percentage, a percent that can pass 100 on an upload that loops, or null
+ * for one that carries none: a video's day, or a day of an answer from before the field. A day's is
+ * YouTube's own, and a period's a figure Stillstats works out, weighted by engaged views
+ * (`averageViewedPartOf`, ADR 0013, stillstats#635).
+ */
 export function averageViewPercentageOf(day: ChartDay): number | null {
   return 'averageViewPercentage' in day ? (day.averageViewPercentage ?? null) : null
 }
 
+/** Whether every day carries its average view percentage (stillstats#635). */
 export function daysCarryAverageViewPercentage(days: ChartDay[]): boolean {
   return days.length > 0 && days.every((day) => averageViewPercentageOf(day) !== null)
 }

@@ -580,7 +580,12 @@ describe("a period's average view duration", () => {
     if (!first || !third) throw new Error('three days')
     const { averageViewDuration: _, ...older } = third
 
-    expect(periodsOf(days, 'week').map(({ point }) => averageViewDurationOf(point))).toEqual([270])
+    for (const grouping of ['week', 'month', 'quarter'] as const) {
+      expect(
+        periodsOf(days, grouping).map(({ point }) => averageViewDurationOf(point)),
+        grouping,
+      ).toEqual([270])
+    }
     expect(periodsOf(unengaged, 'week').map(({ point }) => averageViewDurationOf(point))).toEqual([
       0,
     ])
@@ -642,9 +647,12 @@ describe('Average viewed under a grouping (stillstats#635)', () => {
     expect(periodsOf(days, grouping)[0]?.point).toHaveProperty('averageViewPercentage', 110)
   })
 
-  test('a period with no engaged views has zero, a missing field leaves no figure', () => {
+  test('a period with no engaged views is 0%', () => {
     const zero = days.map((day) => ({ ...day, engagedViews: 0 }))
     expect(periodsOf(zero, 'week')[0]?.point).toHaveProperty('averageViewPercentage', 0)
+  })
+
+  test('a period with a day missing the figure has none', () => {
     expect(periodsOf([...days, ...daysOf('2026-09-09', 1)], 'week')[0]?.point).not.toHaveProperty(
       'averageViewPercentage',
     )
