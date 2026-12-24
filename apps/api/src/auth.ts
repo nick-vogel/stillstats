@@ -58,7 +58,15 @@ function buildBetterAuth(database: WebDatabase, { baseURL, secret, google, logge
     telemetry: { enabled: false },
     // The product stores only what a feature needs, and no feature needs a session's IP address.
     advanced: { ipAddress: { disableIpTracking: true } },
-    account: { encryptOAuthTokens: true },
+    account: {
+      encryptOAuthTokens: true,
+      // A Google account finds its user by its subject alone, never by its email: Google says an
+      // email may change and be given to another account, and a subject is never reused
+      // (developers.google.com/identity/openid-connect/openid-connect). A second Google account
+      // with an address a user already holds lands on the web app with `account_not_linked`,
+      // signed out, and never reaches that user.
+      accountLinking: { disableImplicitLinking: true },
+    },
     // Creators check in rarely, so a session lasts 14 days, not Better Auth's 7, and the session
     // cookie's max-age follows it. The default updateAge (1 day) stays: any use a day or more after
     // the last refresh moves the expiry to 14 days out. The Privacy Policy states this lifetime.
@@ -78,6 +86,11 @@ function buildBetterAuth(database: WebDatabase, { baseURL, secret, google, logge
             // Identity only. The YouTube scopes are the connection's own consent step.
             scopes: ['openid', 'email', 'profile'],
             requireIdTokenVerification: true,
+            // Each sign-in stores the address and name the Google account holds now, so a creator
+            // who moved to another address no longer holds the old one, which its new holder can
+            // then sign up with. An address another user holds is kept as it was
+            // (auth-database.ts).
+            overrideUserInfo: true,
           },
         ],
       }),
