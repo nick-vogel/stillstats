@@ -523,6 +523,12 @@ async function deleteUser(): Promise<string> {
   return revokedAtGoogle ? deleted : `${deleted} ${unconfirmedRevoke}`
 }
 
+/** One stay in edit mode, from its start to its end. */
+interface EditSession {
+  /** The layout on view when edit mode started; undefined when the creator held none. */
+  startedFrom: Layout | undefined
+}
+
 export function App({
   landingMessage,
   clientSettings,
@@ -653,6 +659,8 @@ export function App({
     request: 0,
   })
   const editFocusTaken = useRef(0)
+  // The edit session on view, null outside edit mode (stillstats#171).
+  const editSession = useRef<EditSession | null>(null)
   const editInstructionsId = useId()
   const editOffered = useEditOffered()
   // The channel screen's visually hidden heading, where focus goes once a pick from the first-run
@@ -1152,6 +1160,7 @@ export function App({
     const applied = appliedLayoutOf(pick)
     if (!applied) return
     // An apply in edit mode drops the draft, and the confirmed layout replaces it.
+    editSession.current = null
     setEditDraft(null)
     preferences.save({ layout: applied.layout, view: applied.view })
     track(layoutAppliedEvent(pick.kind === 'builtIn' ? pick.key : 'saved'))
@@ -1276,6 +1285,7 @@ export function App({
       : routeWithControl(list, { window: defaultVideoWindow })
     if (addressOf(onSummary) !== addressOf(route)) navigate(onSummary)
     const draft = editDraft ?? editDraftOf(from ?? shownSaved.layout ?? appliedCopyOf('everything'))
+    if (!editDraft) editSession.current = { startedFrom: shownSaved.layout }
     if (add) {
       applyEdit(addedTo(draft, add))
       return
@@ -1348,6 +1358,19 @@ export function App({
     )
   }
 
+  // Whether edit mode's `layout` is a change to save: it differs from the layout edit mode started
+  // from, so a draft nobody edited never saves over a stored layout that moved meanwhile, as a reset
+  // or a failed apply moves it (stillstats#171). A first-run user holds no layout, so the Everything
+  // they saw in edit mode is a change to keep. A failed read holds none either, but cannot tell that
+  // user from one with a layout.
+  function editedIn(session: EditSession, layout: Layout): boolean {
+    const { startedFrom } = session
+    if (startedFrom === undefined && serverPreferencesKnown && saved?.layout === undefined) {
+      return true
+    }
+    return !sameLayout(layout, startedFrom ?? layoutOf({}))
+  }
+
   // "Done" saves the draft as the current layout when it changed anything, or when the creator
   // held no layout, with the view beside it, as an apply does, under the edit-mode write lock, and
   // ends edit mode once the save lands; a failed save says so as any save does and keeps edit mode
@@ -1357,13 +1380,12 @@ export function App({
   // layout" and "Save as new layout" end it at once with `finished`, the draft they saved.
   async function finishEditing(returnFocus: boolean, finished?: Layout) {
     const draft = editDraft
-    if (!draft) return
+    const session = editSession.current
+    if (!draft || !session) return
     const layout = finished ?? draft.layout
-    // A first-run user holds no layout, so the Everything they saw in edit mode is a change to keep.
-    // A failed read holds none either, but cannot tell that user from one with a layout.
     const changed =
-      (serverPreferencesKnown && saved?.layout === undefined) ||
-      !sameLayout(layout, layoutOf(saved ?? {}))
+      editedIn(session, layout) &&
+      (saved?.layout === undefined || !sameLayout(layout, saved.layout))
     if (returnFocus && !finished && changed) {
       if (layoutSavingNow.current) return
       layoutSavingNow.current = true
@@ -1375,6 +1397,7 @@ export function App({
         setLayoutSaving(false)
       }
     }
+    editSession.current = null
     setEditDraft(null)
     setEditAnnouncement('')
     setSavingAsNew(false)

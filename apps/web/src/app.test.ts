@@ -8208,6 +8208,48 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
     ])
   })
 
+  // The layout stored under edit mode moves while the creator edits nothing (stillstats#171).
+  /** Presses "Done", or does nothing when edit mode ended by itself as the stored layout moved. */
+  async function endEditMode(container: HTMLElement): Promise<void> {
+    if (editBarOrNullIn(container)) await click(buttonNamed(editBarIn(container), 'Done'))
+    expect(editBarOrNullIn(container)).toBeNull()
+  }
+
+  test('a "Reset preferences" that lands during edit mode stays: "Done" with no change saves nothing over it (stillstats#171)', async () => {
+    const api = installFakeApi(revenueOnlySaved)
+    api.summaryDays = fakeDays
+    const { container } = await render('settings')
+    const reset = api.hold('DELETE /api/me/preferences')
+    await click(buttonNamed(container, 'Reset preferences'))
+    await startEditMode(container)
+    await act(async () => reset.release())
+    await settle()
+    expect(api.preferences.layout?.from).toEqual({ builtIn: 'everything' })
+
+    await endEditMode(container)
+
+    expect(savesOf(api)).toEqual([])
+    expect(api.preferences.layout?.from).toEqual({ builtIn: 'everything' })
+  })
+
+  test('an apply that fails during edit mode stays undone: "Done" with no change does not save it (stillstats#171)', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    const apply = api.hold(savePreferences)
+    await applyLayout(container, 'Revenue only')
+    await startEditMode(container)
+    await act(async () => apply.fail())
+    await settle()
+    expect(toastText()).toBe(failedSaveNotice)
+
+    await endEditMode(container)
+
+    // The failed apply's own save alone.
+    expect(savesOf(api)).toEqual([{ ...revenueOnlySaved, view: 'revenue' }])
+    expect(api.preferences.layout).toEqual(everythingSaved.layout)
+  })
+
   test('a window narrowed below 48rem during edit mode ends it and saves the draft', async () => {
     const api = installFakeApi(everythingSaved)
     api.summaryDays = fakeDays
