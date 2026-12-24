@@ -2939,6 +2939,26 @@ describe('the layout dialog (stillstats#128)', () => {
     expect(layoutEvents()).toEqual([])
   })
 
+  // The page carries no bootstrap here, as when the server's read of it failed (`web-entry.ts`), so
+  // the app reads the preferences itself. The dialog opens during that read (stillstats#129).
+  test('before the preferences read lands, the dialog does not mark Everything for a Revenue only creator (stillstats#169)', async () => {
+    const api = installFakeApi(revenueOnlySaved)
+    const read = api.hold('GET /api/me/preferences')
+    const { container } = await render()
+    const markedNow = () =>
+      layoutChoicesIn(layoutDialog())
+        .filter(({ current, marked }) => current || marked)
+        .map(({ name }) => name)
+
+    await openLayoutDialogFrom(container)
+    const before = markedNow()
+    await act(async () => read.release())
+    await settle()
+
+    expect(markedNow()).toEqual(['Revenue only'])
+    expect(before).not.toContain('Everything')
+  })
+
   test('a click on Revenue only asks first, then saves its layout with the view in one save, closes the dialog with focus back on the item, and sends layout_applied with revenue_only', async () => {
     const api = installFakeApi()
     const { container } = await render()

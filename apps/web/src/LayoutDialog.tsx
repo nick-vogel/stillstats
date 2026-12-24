@@ -91,7 +91,7 @@ export function LayoutDialog({
   /** Whether an apply replaces a layout of cards, so a click on a layout asks first. */
   replaces: boolean
 }) {
-  const { saved } = usePreferences()
+  const { saved, layoutKnown = true } = usePreferences()
   const current = useRef<HTMLButtonElement>(null)
   const builtInList = useRef<HTMLUListElement>(null)
   const id = useId()
@@ -134,7 +134,8 @@ export function LayoutDialog({
     if (!(await onDelete(layout))) focusAfterDelete.current = false
   }
 
-  const choices = layoutChoicesOf(saved, savedLayouts, firstRun)
+  // No layout is marked while the creator's is not known, as on a first run (stillstats#169).
+  const choices = layoutChoicesOf(saved, savedLayouts, firstRun || !layoutKnown)
 
   function choiceButton(choice: LayoutChoice, descriptionId: string) {
     return (
