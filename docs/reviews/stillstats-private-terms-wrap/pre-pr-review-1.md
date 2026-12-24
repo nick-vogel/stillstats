@@ -105,3 +105,21 @@ None.
 ## Verdict
 
 **Not ready to open a PR.** Fix Finding 1 (**MEDIUM** — word-boundary hyphen expansion in `scripts/check-private-terms.mjs:91`) and add its regression tests before opening the PR.
+
+## Remediation, 2026-12-23
+
+| Finding    | Commit                                                                                                         | Proof                                                                                                                                                                                                                                                    | Comments added                    | Verify verdict             |
+| ---------- | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- | -------------------------- |
+| 1 (MEDIUM) | `7dff6c57` stillstats-private-terms-wrap pre-PR review 1 finding 1: Let only a hyphen inside a word end a line | red then green: `pnpm vitest run --config vitest.tooling.config.ts scripts/check-private-terms.test.mjs -t hyphen` (2 new tests) and `node docs/reviews/stillstats-private-terms-wrap/repro/trailing-and-spaced-hyphen.mjs` (3 of 3 failed, then passed) | 0 (one existing comment reworded) | fixed, proved by execution |
+
+### Known regressions, deferred
+
+None.
+
+### Rework briefs
+
+None.
+
+## Approach decisions
+
+- Hyphen wrap in `compileTerms`: only a hyphen with a character of the same word on each side may be followed by a line break (`/(?<=.)-(?=.)/gu`); a hyphen at the edge of a word relies on the word join, as the review recommended.
