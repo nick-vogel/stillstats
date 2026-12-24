@@ -770,6 +770,9 @@ export function App({
     () => (editDraft ? { ...(saved ?? {}), layout: editDraft.layout } : (saved ?? {})),
     [saved, editDraft],
   )
+  // The layout is a guess while the first preferences read is out, unless a reset or an apply has
+  // set one meanwhile, so the summary holds no place of one (stillstats#183).
+  const layoutKnown = preferencesRead || serverPreferencesKnown || shownSaved.layout !== undefined
   const screenSwitches = screenSwitchesOf(shownSaved)
   const metrics = metricSetOf(shownSaved)
   const studioLinkView = studioLinkViewOf(shownSaved)
@@ -911,8 +914,8 @@ export function App({
   )
   // What every screen reads: the preferences, with edit mode's draft as the layout while it lasts.
   const shownPreferences = useMemo(
-    () => ({ ...preferences, saved: shownSaved }),
-    [preferences, shownSaved],
+    () => ({ ...preferences, saved: shownSaved, layoutKnown }),
+    [preferences, shownSaved, layoutKnown],
   )
 
   function openConsentScreen(request: ConsentRequest) {

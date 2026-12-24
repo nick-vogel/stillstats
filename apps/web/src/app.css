@@ -4002,6 +4002,13 @@
   gap: 1.5rem;
 }
 
+/* The summary's space while the layout is not known (stillstats issue 183), a window tall and
+   empty: whatever the layout then lands there, nothing on view moves, as the video list under it is
+   out of view. */
+.summary-layout-unknown {
+  min-height: 100vh;
+}
+
 /* The cards choose the charts that show, at every screen size (stillstats issue 290): the first
    chart shown plots at 10rem, as engaged views, the primary chart, did (Nick, 2026-11-04), and each
    after it at 6rem, and the placeholder's places the same. Any later chart, since the upload marker

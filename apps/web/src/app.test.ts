@@ -10050,6 +10050,22 @@ describe('the first run and the empty grid (stillstats#132)', () => {
       ).toEqual([])
     })
 
+    // The page carries no bootstrap here, as when the server's read of it failed (`web-entry.ts`),
+    // so the app reads the preferences itself.
+    test("before the preferences read lands, the summary's place holds no card the choice then replaces (stillstats#183)", async () => {
+      const api = firstRunApi()
+      const read = api.hold('GET /api/me/preferences')
+      const { container } = await render()
+      const before = summaryCardsIn(container)
+
+      await act(async () => read.release())
+      await settle()
+
+      expect(layoutStartOrNullIn(container)).not.toBeNull()
+      expect(summaryCardsIn(container)).toEqual([])
+      expect(before).toEqual([])
+    })
+
     test.for([
       ['the default', undefined],
       ['Everything', everythingSaved],
