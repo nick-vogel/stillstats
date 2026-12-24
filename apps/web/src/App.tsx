@@ -1851,6 +1851,7 @@ export function App({
                           phoneControls={phoneControls}
                           channelBounds={channelBounds}
                           onBounds={takeListBounds}
+                          historyReadable={historyReadableOf(entitlements, shownChannelId)}
                           phoneRetention={phoneRetention}
                         />
                       </Suspense>

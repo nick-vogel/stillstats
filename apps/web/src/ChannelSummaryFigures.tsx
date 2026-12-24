@@ -52,6 +52,7 @@ import {
   visibilityOf,
 } from './preferences.ts'
 import { RouteLink } from './RouteLink.tsx'
+import { rememberRevenueOf } from './reported-revenue.ts'
 import { revenueConsentExpectedOf } from './revenue.ts'
 import { type Navigate, type Route, routeToSettings, useRangeFallback } from './route.ts'
 import { type GridEdit, SummaryGrid } from './SummaryGrid.tsx'
@@ -724,11 +725,13 @@ export function ChannelSummaryFigures({
       onBounds?.(landed.bounds)
     }
   }, [landed, read, readKey, onBounds])
-  // The channel's stored history, which the next window's placeholder reads (`historyExpectedIn`).
+  // The channel's stored history and whether it reports revenue, which the next placeholder reads
+  // (`historyExpectedIn`, `revenueExpectedFor`).
   useEffect(() => {
     if (channelId === null || read?.kind !== 'read' || read.key !== readKey) return
     if ('refusal' in read.body || 'error' in read.body) return
     rememberHistoryOf(channelId, read.body.history)
+    rememberRevenueOf(channelId, read.body.daily)
   }, [channelId, read, readKey])
   const shown = summary !== null
   // Preload the chart library chunk in the background once the screen mounts so it lands alongside

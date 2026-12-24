@@ -179,28 +179,59 @@ export function headlineOf(
 
 /**
  * How many cards the detail's placeholder holds places for, as far as the page knows the video:
- * the engaged views and watch hours cards, and the revenue card's place when the answer will carry
- * revenue. It mirrors the API's rule for leaving revenue out (apps/api/src/video-detail.ts, where
- * `revenue` is read): no revenue for a video with no publish day, in any window, nor for a window
- * with no day of the video's, which for a video Google has processed is only a custom range that
- * ends before its publish day. A revenue refusal still makes a card (`headlineOf`), so it keeps its
- * place. A video awaiting processing has its own placeholder, and a video the page knows nothing
- * of holds every card's place. Each place counts only with its metric in the metric set
- * (stillstats#125). With revenue the only card metric in the set, as in Revenue only, one: the
- * revenue card, or its message, always shows alone (`headlineOf`, stillstats#104).
+ * the engaged views and watch hours cards, the impressions and CTR cards where the page expects the
+ * channel's stored history (`historyExpected`, stillstats#366), and the revenue card's place when
+ * the answer will carry revenue (`revenueCarriedFor`). A revenue refusal still makes a card
+ * (`headlineOf`), so it keeps its place. A video awaiting processing has its own placeholder. Each
+ * place counts only with its metric in the metric set (stillstats#125). With revenue the only card
+ * metric in the set, as in Revenue only, one: the revenue card, or its message, always shows alone
+ * (`headlineOf`, stillstats#104).
  */
 export function detailCardCountOf(
   known: SincePublishKnown | undefined,
-  { window, range }: WindowChoice,
+  choice: WindowChoice,
   metrics: MetricSet,
+  historyExpected = false,
 ): number {
-  const others = (metrics.has('engagedViews') ? 1 : 0) + (metrics.has('watchTime') ? 1 : 0)
+  const others = [
+    metrics.has('engagedViews'),
+    metrics.has('watchTime'),
+    historyExpected && metrics.has('impressions'),
+    historyExpected && metrics.has('ctr'),
+  ].filter(Boolean).length
   if (!metrics.has('revenue')) return others
-  if (others === 0) return 1
-  if (known === undefined) return others + 1
-  if (known.publishedAt === null) return others
-  if (window === 'custom' && range.to < pacificDayOf(known.publishedAt)) return others
-  return others + 1
+  return others === 0 || revenueCarriedFor(known, choice) ? others + 1 : others
+}
+
+/**
+ * Whether the placeholder holds the place of the note on how YouTube converts revenue
+ * (`detailCurrencyNoteOf`), which lands between the cards and the smaller figures (stillstats#366):
+ * with revenue in the metric set, where the page expects the channel to report revenue
+ * (`revenueExpected`) and the answer to carry the video's.
+ */
+export function detailCurrencyNoteExpectedOf(
+  known: SincePublishKnown | undefined,
+  choice: WindowChoice,
+  metrics: MetricSet,
+  revenueExpected: boolean,
+): boolean {
+  return metrics.has('revenue') && revenueExpected && revenueCarriedFor(known, choice)
+}
+
+/**
+ * Whether the detail's answer will carry the video's revenue on a channel with revenue consent, as
+ * far as the page knows the video, one it knows nothing of included. It mirrors the API's rule for leaving revenue out (apps/api/src/video-detail.ts, where
+ * `revenue` is read): no revenue for a video with no publish day, in any window, nor for a window
+ * with no day of the video's, which for a video Google has processed is only a custom range that
+ * ends before its publish day.
+ */
+function revenueCarriedFor(
+  known: SincePublishKnown | undefined,
+  { window, range }: WindowChoice,
+): boolean {
+  if (known === undefined) return true
+  if (known.publishedAt === null) return false
+  return window !== 'custom' || range.to >= pacificDayOf(known.publishedAt)
 }
 
 /**

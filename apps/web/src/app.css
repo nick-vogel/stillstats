@@ -3730,6 +3730,13 @@
   color: var(--line);
 }
 
+/* A note's place: the note's own classes and text, hidden in the fill, so it wraps where the landed
+   one does at every width. */
+.placeholder-note {
+  background: var(--line);
+  color: var(--line);
+}
+
 /* A quiet button's place, such as "Show revenue sources": its 1rem text at line height 1, its
    padding and its border, as .app .button sets them. 13.5rem wide: "Show revenue sources", the
    wider of its two labels, measured 216px in headless Chromium with the built stylesheet and its

@@ -10,6 +10,7 @@ import { everyMetric, type MetricSet } from './metric-set.ts'
 import { metricSetOf } from './preferences.ts'
 import {
   detailCardCountOf,
+  detailCurrencyNoteExpectedOf,
   detailCurrencyNoteOf,
   detailDaysOf,
   detailSectionsOf,
@@ -402,6 +403,26 @@ describe("the cards the detail's placeholder holds", () => {
         everyMetric,
       ),
     ).toBe(3)
+  })
+
+  test("are five where the page expects the channel's stored history, and less a history card the metric set leaves out (stillstats#366)", () => {
+    const last28 = { window: 'last28' } as const
+    const withoutCtr: MetricSet = new Set([...everyMetric].filter((metric) => metric !== 'ctr'))
+
+    expect(detailCardCountOf(undefined, last28, everyMetric, true)).toBe(5)
+    expect(detailCardCountOf(undefined, last28, withoutCtr, true)).toBe(4)
+    expect(detailCardCountOf(undefined, last28, metricSetOf(revenueOnlySaved), true)).toBe(1)
+  })
+
+  test("the currency note's place is held where the page expects the video's revenue alone (stillstats#366)", () => {
+    const last28 = { window: 'last28' } as const
+    const noPublishDay = { publishedAt: null, lastProcessedDay: '2026-10-03' }
+    const engagedOnly: MetricSet = new Set(['engagedViews'])
+
+    expect(detailCurrencyNoteExpectedOf(undefined, last28, everyMetric, true)).toBe(true)
+    expect(detailCurrencyNoteExpectedOf(undefined, last28, everyMetric, false)).toBe(false)
+    expect(detailCurrencyNoteExpectedOf(undefined, last28, engagedOnly, true)).toBe(false)
+    expect(detailCurrencyNoteExpectedOf(noPublishDay, last28, everyMetric, true)).toBe(false)
   })
 
   test('are three for a published video in a calendar window and in a window after publish', () => {

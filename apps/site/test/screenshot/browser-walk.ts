@@ -12969,10 +12969,9 @@ try {
     // holds two chart places, and the charts part's height is the placeholder's when the numbers
     // land. The detail's charts and numbers table share one section, so the charts part runs from
     // the section's top to the bottom of the axis, the note on how current the numbers are sitting
-    // in the controls bar (stillstats#385). The section's own
-    // top is not compared: the cards and what sits between them and the charts move it as they
-    // land, and the revenue sources button under the axis moves the table, the cost
-    // creator-analytics#509 accepted, neither of them the charts'.
+    // in the controls bar (stillstats#385). The section's own top on the page is the placeholder's
+    // too, under the cards, the paid channel's impressions and CTR cards among them, and the note
+    // on the currency (stillstats#366).
     const detailPath = `/app/videos/${encodeURIComponent(newestVideo.id)}`
     for (const [width, metrics] of widths) {
       await walk(`state: a video's charts land in their placeholder's places at ${width}`, () =>
@@ -12995,8 +12994,8 @@ try {
             )
           }
           /**
-           * The charts part's height in the section, held or landed: from the section's top to
-           * the bottom of the axis, the last of the charts part in daily mode, as the note on how
+           * The section's top on the page and the charts part's height in it, held or landed: from
+           * the section's top to the bottom of the axis, the last of the charts part in daily mode, as the note on how
            * current the numbers are is the controls bar's (stillstats#385).
            */
           const chartsPartOf = (section: string, axis: string) =>
@@ -13004,9 +13003,12 @@ try {
                 const section = document.querySelector('${section}')
                 const axis = Array.from(section?.querySelectorAll(':scope > ${axis}') ?? []).at(-1)
                 return section && axis
-                  ? { chartsHeight: axis.getBoundingClientRect().bottom - section.getBoundingClientRect().top }
+                  ? {
+                      chartsTop: section.getBoundingClientRect().top + scrollY,
+                      chartsHeight: axis.getBoundingClientRect().bottom - section.getBoundingClientRect().top,
+                    }
                   : null
-              })()`) as Promise<{ chartsHeight: number } | null>
+              })()`) as Promise<{ chartsTop: number; chartsHeight: number } | null>
           heldSummaryReads.length = 0
           await send('Fetch.enable', {
             patterns: [

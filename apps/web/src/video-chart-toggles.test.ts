@@ -505,3 +505,37 @@ describe("a video's detail screen's numbers table follows its cards (stillstats#
     ])
   })
 })
+
+// stillstats#366: a card or a note that lands above the charts with no place held moves them down.
+// happy-dom lays nothing out, so this counts what sits above the charts, not its height.
+describe("a video's detail placeholder holds the place of all that lands above the charts (stillstats#366)", () => {
+  /** The cards, and the rows from the first card to the charts: the cards, a note, the figures. */
+  function aboveChartsIn(sections: Element | null) {
+    const rows = [...(sections?.children ?? [])]
+    const cards = rows.findIndex((row) => row.classList.contains('cards'))
+    const charts = rows.findIndex((row) => row.classList.contains('metric-charts'))
+    if (cards === -1 || charts === -1) throw new Error('No cards or no charts in the sections')
+    return { cards: rows[cards]?.childElementCount, rows: charts - cards }
+  }
+
+  test('on a paid channel with revenue, it holds the cards and the rows that land over the charts, the currency note among them', async () => {
+    const api = paidDetailApi()
+    api.entitlements = {
+      ...api.entitlements,
+      channels: api.entitlements.channels.map((channel) => ({ ...channel, tier: 'paid' })),
+    }
+    const reads = [
+      api.hold('GET /api/channels/c-1/videos/video-1'),
+      api.hold('GET /api/channels/c-1/videos/video-1'),
+    ]
+    const container = await render()
+    const held = aboveChartsIn(container.querySelector('.placeholders'))
+
+    await act(async () => {
+      for (const read of reads) read.release()
+    })
+    await settle()
+
+    expect(held).toEqual(aboveChartsIn(container.querySelector('.video-detail-sections')))
+  })
+})
