@@ -65,7 +65,7 @@ const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 // A hard wrap, an editor or a paste can part a term's words, so the words match across a run of white space other
 // than a line break (spaces, a tab, a no-break space), or across one line break with any white space around it and the
-// prefixes that start a wrapped line in a quote, a list or a comment after it. A hyphen in a term may end a line too.
+// prefixes that start a wrapped line in a quote, a list or a comment after it. A hyphen inside a word may end a line too.
 const SPACE = '[^\\S\\r\\n]'
 const BREAK = `${SPACE}*(?:\\r\\n|[\\r\\n])${SPACE}*(?:(?:>|\\*|-|\\+|#|;|//|\\d+[.)])${SPACE}*)*`
 
@@ -88,7 +88,7 @@ export function compileTerms(text) {
       if (term === '') throw new EmptyWordTerm(number)
       const body = term
         .split(/\s+/u)
-        .map((each) => escapeRegExp(each).replaceAll('-', `-(?:${BREAK})?`))
+        .map((each) => escapeRegExp(each).replace(/(?<=.)-(?=.)/gu, `-(?:${BREAK})?`))
         .join(`(?:${SPACE}+|${BREAK})`)
       return {
         number,

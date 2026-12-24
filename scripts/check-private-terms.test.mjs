@@ -303,6 +303,38 @@ describe('pnpm check:private', () => {
     ])
   })
 
+  it('lets only a hyphen inside a word end a line, so a hyphen at the edge of a word takes in no line break', async () => {
+    const first = await scratch()
+    await writeFile(
+      join(dir, 'terms.txt'),
+      `${TERMS}\nacme-\nword:beta-\nfoo - bar\nfoo- bar\n-gamma`,
+    )
+    await commit('a.md', 'prefix acme-\nprefix beta-\n')
+    await commit('c.md', 'prefix acme-\nmiddle\n  indented\n')
+    const before = git('rev-parse', 'HEAD')
+    await writeFile(join(dir, 'c.md'), 'prefix acme-\n  indented\n')
+    git('add', 'c.md')
+    await commit('a.md', 'prefix acme-\nprefix beta-\n  indented clean line\n')
+    expect(check(['--range', `${before}..HEAD`])).toEqual({ status: 0, stderr: '' })
+    expect(check(['--range', `${first}..HEAD`]).status).toBe(1)
+
+    for (const input of ['foo -\nbar', 'foo-\nbar', 'foo\n- bar'])
+      expect(check(['--stdin'], { input }).status).toBe(1)
+    for (const input of ['foo -\n\nbar', 'foo-\n\nbar', '-\ngamma'])
+      expect(check(['--stdin'], { input })).toEqual({ status: 0, stderr: '' })
+  })
+
+  it('reads a long run of spaces after a line break in linear time, for a term with a hyphen at the edge of a word', async () => {
+    await scratch()
+    await writeFile(join(dir, 'terms.txt'), `${TERMS}\nfoo - bar\nfoo- bar`)
+    const result = checkCli(['--stdin'], {
+      input: `foo -\n${' '.repeat(300_000)}x`,
+      timeout: 4_000,
+    })
+    expect(result.signal).toBeNull()
+    expect(result.status).toBe(0)
+  })
+
   it('fails a range in which one commit adds a term and a later one removes it, since the history is public too', async () => {
     const first = await scratch()
     await commit('notes.md', 'retired-host-01.local\n')
