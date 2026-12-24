@@ -8441,6 +8441,68 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
       assign.mockRestore()
     }
   })
+
+  test('"Sign out" in edit mode saves the draft while the session still lasts, and sends no save after it (stillstats#173)', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Watch hours'))
+    await openMenuFrom(container)
+    const before = api.requests.length
+
+    await click(menuItemNamed('Sign out'))
+
+    expect(buttonNamed(container, 'Sign in with Google')).toBeTruthy()
+    const writes = api.requests.slice(before).filter(({ method }) => method !== 'GET')
+    expect(writes.map(({ method, path }) => `${method} ${path}`)).toEqual([
+      savePreferences,
+      'POST /api/auth/sign-out',
+    ])
+  })
+
+  test.each(['fails', 'hangs'])(
+    '"Sign out" in edit mode signs out when the save of the draft %s (stillstats#173)',
+    async (how) => {
+      const api = installFakeApi(everythingSaved)
+      api.summaryDays = fakeDays
+      const { container } = await render()
+      await startEditMode(container)
+      await click(buttonLabelled(container, 'Remove Watch hours'))
+      await openMenuFrom(container)
+      const before = api.requests.length
+      if (how === 'fails') api.failNext(savePreferences)
+      else api.hold(savePreferences)
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+
+      await click(menuItemNamed('Sign out'))
+      if (how === 'hangs') await act(async () => vi.advanceTimersByTime(5000))
+      await settle()
+
+      expect(buttonNamed(container, 'Sign in with Google')).toBeTruthy()
+      const writes = api.requests.slice(before).filter(({ method }) => method !== 'GET')
+      expect(writes.map(({ method, path }) => `${method} ${path}`)).toEqual([
+        savePreferences,
+        'POST /api/auth/sign-out',
+      ])
+    },
+  )
+
+  test('a "Delete me" answered during edit mode sends no save after it (stillstats#173)', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container } = await render('settings')
+    const deletion = api.hold('DELETE /api/me')
+    await click(buttonNamed(container, 'Delete me'))
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Watch hours'))
+
+    await act(async () => deletion.release())
+    await settle()
+
+    expect(buttonNamed(container, 'Sign in with Google')).toBeTruthy()
+    expect(savesOf(api)).toEqual([])
+  })
 })
 
 // The rest of the metric cards (stillstats#133): views, subscribers gained and average view

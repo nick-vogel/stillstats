@@ -523,6 +523,18 @@ async function deleteUser(): Promise<string> {
   return revokedAtGoogle ? deleted : `${deleted} ${unconfirmedRevoke}`
 }
 
+/** How long "Sign out" waits for the save of edit mode's draft, in milliseconds. */
+const signOutSaveWait = 3000
+
+/** Resolves once `work` does, or after `wait` milliseconds. */
+async function settledWithin(work: Promise<unknown>, wait: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const waited = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, wait)
+  })
+  await Promise.race([work, waited]).finally(() => clearTimeout(timer))
+}
+
 /** One stay in edit mode, from its start to its end. */
 interface EditSession {
   /**
@@ -1062,6 +1074,7 @@ export function App({
     track({ name: 'delete_user_clicked' })
     if (!window.confirm(deleteUserWarning)) return
     const notice = await deleteUser()
+    dropDraft()
     clearToasts()
     // The alert of a failed try belongs to the session that has just ended, as the toasts do.
     setError(null)
@@ -1166,8 +1179,7 @@ export function App({
     const applied = appliedLayoutOf(pick)
     if (!applied) return
     // An apply in edit mode drops the draft, and the confirmed layout replaces it.
-    editSession.current = null
-    setEditDraft(null)
+    dropDraft()
     preferences.save({ layout: applied.layout, view: applied.view })
     track(layoutAppliedEvent(pick.kind === 'builtIn' ? pick.key : 'saved'))
   }
@@ -1364,6 +1376,14 @@ export function App({
     )
   }
 
+  // Ends edit mode with nothing saved, as when the session it could be saved in has just ended.
+  function dropDraft() {
+    editSession.current = null
+    setEditDraft(null)
+    setEditAnnouncement('')
+    setSavingAsNew(false)
+  }
+
   // Whether edit mode's `layout` is a change to save: it differs from the layout edit mode started
   // from, so a draft nobody edited never saves over a stored layout that moved meanwhile, as a reset
   // or a failed apply moves it (stillstats#171). A first-run user holds no layout, so the Everything
@@ -1403,10 +1423,7 @@ export function App({
         setLayoutSaving(false)
       }
     }
-    editSession.current = null
-    setEditDraft(null)
-    setEditAnnouncement('')
-    setSavingAsNew(false)
+    dropDraft()
     if (changed && !(returnFocus && !finished)) {
       preferences.save({ layout, view: viewPreferenceOf({ layout }) })
     }
@@ -1513,9 +1530,13 @@ export function App({
     setSuccessToast(null)
   }
 
+  // "Sign out" in edit mode saves the draft first, while the session still lasts (stillstats#173). A
+  // save that fails, or is still out after the wait, does not keep the creator signed in.
   async function signOut() {
+    if (editDraft) await settledWithin(saveDraft(), signOutSaveWait)
     // A failed sign-out leaves the session cookie, so the signed-in screen stays with the alert.
     assertAnswered(await fetch('/api/auth/sign-out', jsonPost))
+    dropDraft()
     clearToasts()
     setError(null)
     sessionNumber.current += 1
