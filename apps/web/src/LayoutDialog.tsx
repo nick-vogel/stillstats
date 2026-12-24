@@ -44,8 +44,9 @@ export function useEditOffered(): boolean {
  * and Revenue only described by its line; then, under "Your layouts", the creator's saved layouts in
  * the order they were saved (stillstats#131), each a button marked as the built-ins' are, with
  * "Rename" and "Delete" beside it; then the close button. It opens with focus on the current layout,
- * and gives focus back to `returnFocus` when it closes. A click on the current layout does nothing.
- * A click on another asks first, as it replaces the current layout: a yes calls `onApply` with it
+ * and gives focus back to `returnFocus` when it closes. A click on the current layout does nothing
+ * while its cards and switches are as it gave them. A click on it once they were edited
+ * (stillstats#196), as on another, asks first, as it replaces the current layout: a yes calls `onApply` with it
  * and closes the dialog, and a no changes nothing and leaves it open. "Rename" opens the name dialog
  * on top of this one, filled with the name; "Delete" calls `onDelete`, which asks first, and focus
  * goes to the current layout's button, or the first, once it is gone. Escape and a press outside
@@ -112,7 +113,7 @@ export function LayoutDialog({
   }
 
   function choose(choice: LayoutChoice) {
-    if (choice.current) return
+    if (choice.current && !choice.edited) return
     if (replaces && !window.confirm(applyLayoutQuestionOf(choice.name))) return
     onApply(choice.kind === 'builtIn' ? choice : { kind: 'saved', id: choice.id })
     onOpenChange(false)

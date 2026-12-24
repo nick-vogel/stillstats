@@ -2991,6 +2991,26 @@ describe('the layout dialog (stillstats#128)', () => {
     expect(layoutDialogOrNull()).not.toBeNull()
   })
 
+  test('a click on the current layout once it was edited asks first, then applies its own cards again (stillstats#196)', async () => {
+    const api = installFakeApi(everythingSaved)
+    const { container } = await render()
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Watch hours'))
+    await click(buttonNamed(editBarIn(container), 'Done'))
+    const asked: string[] = []
+    vi.stubGlobal('confirm', (message: string) => {
+      asked.push(message)
+      return true
+    })
+
+    await applyLayout(container, 'Everything')
+
+    expect(asked).toEqual([applyLayoutQuestionOf('Everything')])
+    expect(api.preferences.layout).toEqual(everythingSaved.layout)
+    expect(summaryWidthsIn(container).map(([type]) => type)).toContain('watchTime')
+    expect(layoutDialogOrNull()).toBeNull()
+  })
+
   test('the saved columns, chart card, chart mode and revenue sources stay through Revenue only and back, and each apply sends layout_applied with its key', async () => {
     const others = {
       viewsColumn: true,
@@ -9518,6 +9538,17 @@ describe('saved layouts (stillstats#131)', () => {
 
     expect(api.savedLayouts).toEqual([{ ...weekly, layout: edited }])
     expect(JSON.stringify(trackCalls())).not.toContain('Weekly check')
+  })
+
+  test('a click on the current saved layout once it was edited applies the saved cards again (stillstats#196)', async () => {
+    const cards = weekly.layout.cards.slice(1)
+    const api = installFakeApi({ layout: { ...weekly.layout, cards, from: { saved: weeklyId } } })
+    api.savedLayouts = [weekly]
+    const { container } = await render()
+
+    await applyLayout(container, 'Weekly check')
+
+    expect(savesOf(api)).toEqual([{ ...fromSaved(weekly), view: 'everything' }])
   })
 
   test('"Rename" opens the name dialog filled with the name, and a new name renames it in the list, the layout dialog staying open; a name another holds is refused there; nothing is sent', async () => {
