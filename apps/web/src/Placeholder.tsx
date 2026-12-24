@@ -148,8 +148,9 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * A window with none moves up by the rows when the numbers land, the cost creator-analytics#509
  * accepted for the revenue sources button.
  * Without `revenueConsented`, the channel on view's revenue consent, it holds no revenue or RPM
- * chart's place, as none lands, and without `historyExpected`, as on a free channel, no impressions
- * or CTR chart's (stillstats#364); a channel with consent but no revenue, or a paid one whose
+ * chart's place, as none lands, and without `historyExpected`, as on a free channel (stillstats#364) or in
+ * a window the page knows the stored history does not reach (stillstats#623), no impressions or CTR
+ * chart's; a channel with consent but no revenue, or a paid one whose
  * history holds no day of the window, moves up by the places of those charts when the numbers land,
  * since only the answer tells. Only the screen's own `charts` hold a place, every chart by default; a video's detail
  * screen passes its `detailCharts` (stillstats#292). The toggles' and the charts' places follow

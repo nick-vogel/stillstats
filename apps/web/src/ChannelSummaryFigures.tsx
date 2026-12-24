@@ -54,6 +54,7 @@ import {
 import { RouteLink } from './RouteLink.tsx'
 import { type Navigate, type Route, routeToSettings, useRangeFallback } from './route.ts'
 import { type GridEdit, SummaryGrid } from './SummaryGrid.tsx'
+import { historyExpectedIn, rememberHistoryOf } from './stored-history.ts'
 import {
   addChartHeading,
   chartFirstOrderOf,
@@ -357,7 +358,8 @@ function SummaryFiguresView({
  * (`compare`, stillstats#277). The charts' place holds the charts the saved choice shows
  * (stillstats#290), the revenue and RPM charts only with
  * `revenueConsented`, the impressions and CTR charts only with `historyExpected`, as they land on no
- * free channel (stillstats#364), and the net subscribers chart only with the Subscribers card in the layout,
+ * free channel (stillstats#364) and in no window the stored history does not reach (stillstats#623),
+ * and the net subscribers chart only with the Subscribers card in the layout,
  * in the order of the layout's cards, as they land (`chartOrderOf`, stillstats#394).
  * It holds the places of the grouping it expects to be in force (stillstats#357), and the
  * toolbar's with its "Group by" control. The numbers table's place holds the rows of that
@@ -721,6 +723,12 @@ export function ChannelSummaryFigures({
       onBounds?.(landed.bounds)
     }
   }, [landed, read, readKey, onBounds])
+  // The channel's stored history, which the next window's placeholder reads (`historyExpectedIn`).
+  useEffect(() => {
+    if (channelId === null || read?.kind !== 'read' || read.key !== readKey) return
+    if ('refusal' in read.body || 'error' in read.body) return
+    rememberHistoryOf(channelId, read.body.history)
+  }, [channelId, read, readKey])
   const shown = summary !== null
   // Preload the chart library chunk in the background once the screen mounts so it lands alongside
   // the summary response without delaying first paint or the video list.
@@ -768,7 +776,7 @@ export function ChannelSummaryFigures({
           route={route}
           bounds={bounds}
           revenueConsented={revenueConsented}
-          historyExpected={historyReadable !== false}
+          historyExpected={historyExpectedIn(route, channelId, historyReadable, bounds)}
           compare={compare}
           phoneControls={phoneControls}
         />

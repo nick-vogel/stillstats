@@ -12,7 +12,16 @@ import { appliedCopyOf, type Layout, type Preferences } from '@creator-analytics
 import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
-import { type FakeApi, installFakeApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
+import {
+  click,
+  type FakeApi,
+  installFakeApi,
+  type RenderedApp,
+  renderApp,
+  requirePickerDialog,
+  requirePickerField,
+  settle,
+} from './fake-api.ts'
 import { revenueOnlySaved } from './layout-seeds.ts'
 import { addChartHeading } from './summary-grid.ts'
 
@@ -279,6 +288,54 @@ describe('the channel screen puts the charted figure first on a phone (stillstat
     expect(placeholderTypes.slice(0, 3)).toEqual(['engagedViews', 'charts', '+'])
     expect(placeholderTypes).toEqual(orderIn(rendered.container))
   })
+
+  test.each(['impressions', 'ctr'] as const)(
+    'with the %s chart chosen, a year before the stored history lands its cards where the placeholder held them (stillstats#623)',
+    async (chart) => {
+      setViewport(phone)
+      const api = chartFirstApi(true, { chartChoice: [chart] })
+      api.entitlements = {
+        ...api.entitlements,
+        channels: api.entitlements.channels.map((channel) => ({ ...channel, tier: 'paid' })),
+      }
+      const days = api.summaryDays
+      api.summaryDays = days.map((day) => ({ ...day, impressions: 100, ctr: 0.05 }))
+      api.summaryHistory = {
+        impressions: 200,
+        ctr: 0.05,
+        firstDay: '2026-10-03',
+        newestDay: '2026-10-04',
+      }
+      rendered = await renderApp('?window=last28')
+      // The history holds these days, so the chosen chart draws and its card leads.
+      expect(orderIn(rendered.container).slice(0, 2)).toEqual([chart, 'charts'])
+
+      // The history starts after 2025, so no day of the year carries impressions. The answer still
+      // names the history's first day, as the API's does for a range before it.
+      api.summaryDays = days.map((day) => ({ ...day, day: day.day.replace('2026', '2025') }))
+      api.summaryHistory = { ...api.summaryHistory, impressions: 0, ctr: null }
+      const held = api.hold('GET /api/channels/c-1/summary')
+      await click(requirePickerField())
+      const year = [...requirePickerDialog().querySelectorAll('button')].find(
+        ({ textContent }) => textContent?.trim() === '2025',
+      )
+      if (!year) throw new Error('No 2025 in the date range picker')
+      await click(year)
+      const placeholderTypes = [
+        ...rendered.container.querySelectorAll('.placeholders .summary-grid > *'),
+      ].map((child) =>
+        child.classList.contains('summary-add-chart')
+          ? '+'
+          : (child as HTMLElement).dataset.cardType,
+      )
+
+      held.release()
+      await settle()
+
+      expect(placeholderTypes).toContain('charts')
+      expect(placeholderTypes).toEqual(orderIn(rendered.container))
+    },
+  )
 
   test('with no remaining metric card able to add a chart, as revenue before consent, neither the placeholder nor the landed summary shows "Add a chart"', async () => {
     setViewport(phone)
