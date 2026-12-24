@@ -220,6 +220,18 @@ export function createApi({
 }: ApiDependencies): Hono {
   const app = new Hono()
 
+  // No other origin may frame any answer of this process: the site, the web app, the API and every
+  // refusal, the Access check's included, so a page cannot be drawn under another site's clicks.
+  // A header, since browsers ignore frame-ancestors in the pages' meta policy. The pages frame
+  // YouTube's player, which frame-src governs, and nothing of ours frames a page of ours.
+  // X-Frame-Options is the same rule for a browser without frame-ancestors. Outermost, so it is
+  // set on whatever answer the middleware and routes below send.
+  app.use(async (c, next) => {
+    await next()
+    c.header('Content-Security-Policy', "frame-ancestors 'none'")
+    c.header('X-Frame-Options', 'DENY')
+  })
+
   // First, so a request that did not pass Cloudflare Access reaches no route and no other
   // middleware: on staging, a request to main-box's IP with the staging host header skips
   // Cloudflare (creator-analytics#593). Stripe's webhook alone gets through with no token, to its
