@@ -34,6 +34,7 @@ export {
 export type { RevenueByVideo, VideoRevenueRequest } from './reads/video-revenue.ts'
 export type { VideoSponsorFigures } from './reads/video-sponsor-figures.ts'
 export type { ReachReport } from './reporting-job.ts'
+export type { UserDailyLimits } from './user-quota.ts'
 export {
   createYouTubeGateway,
   type ExistingVideosResult,

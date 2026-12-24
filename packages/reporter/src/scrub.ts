@@ -63,6 +63,10 @@ const runtimeContexts = new Set([
 ])
 
 const secretPatterns: readonly [RegExp, string][] = [
+  // A failed query's error (drizzle-orm's DrizzleQueryError) ends its message with the query's
+  // parameters, which can be a creator's feedback text, an email address, a session token or a
+  // video id. The statement stays, since it carries only placeholders, and the parameters go.
+  [/(Failed query: [\s\S]*?)\nparams: [\s\S]*/g, '$1'],
   [/\bya29\.[\w.-]+/g, '[token]'],
   [/\b1\/\/[\w.-]+/g, '[token]'],
   [/\beyJ[\w-]+\.[\w-]+\.[\w-]*/g, '[token]'],

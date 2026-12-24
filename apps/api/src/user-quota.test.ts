@@ -1,0 +1,174 @@
+// Limits: packages/fake-google stands in for Google, so these tests cannot observe Google's own
+// quota, its per-minute limits or the units a real report costs; each Analytics query here costs
+// the one unit Google's documentation gives it. The human step is Nick reading the Analytics API's
+// quota page in the Cloud Console after a day of real use.
+import { accounts, quotaUsage, type WebDatabase } from '@creator-analytics/database'
+import { test } from '@creator-analytics/database/testing'
+import type { FakeChannel } from '@creator-analytics/fake-google'
+import { eq } from 'drizzle-orm'
+import { describe, expect } from 'vitest'
+import type { Browser } from '../test/browser.ts'
+import { seedChannel, signIn, userIdOf } from '../test/flows.ts'
+import { type StartedApi, startApi } from '../test/start-api.ts'
+
+const noonToday = new Date('2026-10-07T19:00:00Z')
+// Small, so a test reaches it in a few reads. The API's own limit is far larger.
+const testLimit = 40
+
+const young: FakeChannel = {
+  createdAt: '2026-05-01T12:00:00Z',
+  uploads: [],
+  totals: { engagedViews: 1, views: 1 },
+}
+
+// Emails no other test file signs in with: test files run in parallel against one database.
+async function connected(api: StartedApi, n: number) {
+  const user = { sub: `96000${n}`, email: `user-quota-${n}@example.com`, name: `Quota ${n}` }
+  const browser = await signIn(api, user)
+  const youtubeId = `UC-user-quota-${n}`
+  api.google.setChannel(youtubeId, young)
+  const channelId = await seedChannel(api, browser, youtubeId)
+  return { browser, channelId }
+}
+
+async function audience(browser: Browser, channelId: string, from: string) {
+  const query = new URLSearchParams({ window: 'custom', from, to: '2026-09-01' })
+  const response = await browser.fetch(`/api/channels/${channelId}/audience?${query}`)
+  return { status: response.status, body: await response.json() }
+}
+
+async function analyticsUnits(web: WebDatabase): Promise<number> {
+  const [row] = await web.asUser('quota-reader', (tx) =>
+    tx.sql
+      .select({ units: quotaUsage.units })
+      .from(quotaUsage)
+      .where(eq(quotaUsage.api, 'analytics')),
+  )
+  return row?.units ?? 0
+}
+
+describe('seam 1: one user cannot spend the shared Analytics quota', () => {
+  test("a user's reads stop at their daily limit, and another creator still reads", async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web, { userAnalyticsDailyLimit: testLimit })
+    api.google.setLastProcessedDay('2026-10-04')
+    const heavy = await connected(api, 1)
+    const other = await connected(api, 2)
+
+    // A new range each time, so each one misses the cache and costs Analytics units.
+    const answers = []
+    for (let day = 1; day <= 20; day++) {
+      answers.push(
+        await audience(heavy.browser, heavy.channelId, `2026-06-${String(day).padStart(2, '0')}`),
+      )
+    }
+    const spentByHeavy = await analyticsUnits(web)
+    // A range already read answers from the cache, at no cost, past the limit.
+    const cached = await audience(heavy.browser, heavy.channelId, '2026-06-01')
+    const otherRead = await audience(other.browser, other.channelId, '2026-06-01')
+
+    const refused = answers.filter(({ status }) => status !== 200)
+    expect(refused.length).toBeGreaterThan(0)
+    expect(refused[0]).toEqual({ status: 503, body: { refusal: 'quota_reserved' } })
+    expect(spentByHeavy).toBeLessThanOrEqual(testLimit)
+    expect(cached.status).toBe(200)
+    expect(otherRead.status).toBe(200)
+  })
+
+  test("the worker's reads for a channel are neither counted against its owner nor refused once the owner reaches the limit", async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web, { userAnalyticsDailyLimit: testLimit })
+    api.google.setLastProcessedDay('2026-10-04')
+    const owner = await connected(api, 3)
+    const workerRead = (day: number) =>
+      worker.forChannel(owner.channelId, (tx) =>
+        api.gateway.read(tx, owner.channelId, 'lastProcessedDay', {
+          startDate: `2026-08-${String(day).padStart(2, '0')}`,
+          endDate: '2026-10-07',
+        }),
+      )
+    // The worker spends most of a limit's worth first, on the owner's channel.
+    for (let day = 1; day <= 30; day++) expect((await workerRead(day)).ok).toBe(true)
+    const spentByWorker = await analyticsUnits(web)
+
+    let refusedAt: number | undefined
+    for (let day = 1; day <= 20 && refusedAt === undefined; day++) {
+      const read = await audience(
+        owner.browser,
+        owner.channelId,
+        `2026-07-${String(day).padStart(2, '0')}`,
+      )
+      if (read.status !== 200) refusedAt = day
+    }
+    const spentByOwner = (await analyticsUnits(web)) - spentByWorker
+    const afterTheLimit = await workerRead(31)
+
+    expect(spentByWorker).toBeGreaterThanOrEqual(30)
+    expect(refusedAt).toBeDefined()
+    // The owner had their whole limit, less at most one read's worth they could not fit.
+    expect(spentByOwner).toBeGreaterThan(testLimit - 10)
+    expect(spentByOwner).toBeLessThanOrEqual(testLimit)
+    expect(afterTheLimit.ok).toBe(true)
+  })
+
+  test('deleting the account and signing in again with the same Google account does not give a new limit', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web, { userAnalyticsDailyLimit: testLimit })
+    api.google.setLastProcessedDay('2026-10-04')
+    const google = { sub: '960004', email: 'user-quota-4@example.com', name: 'Quota 4' }
+    const statusesOf = async (browser: Browser, channelId: string, month: string) => {
+      const statuses = []
+      for (let day = 1; day <= 20; day++) {
+        const from = `2026-${month}-${String(day).padStart(2, '0')}`
+        statuses.push((await audience(browser, channelId, from)).status)
+      }
+      return statuses
+    }
+
+    const first = await signIn(api, google)
+    api.google.setChannel('UC-user-quota-4a', young)
+    const before = await statusesOf(first, await seedChannel(api, first, 'UC-user-quota-4a'), '06')
+    const deleted = await first.fetch('/api/me', { method: 'DELETE' })
+    const again = await signIn(api, google)
+    api.google.setChannel('UC-user-quota-4b', young)
+    const after = await statusesOf(again, await seedChannel(api, again, 'UC-user-quota-4b'), '07')
+
+    expect(before).toContain(503)
+    expect(deleted.status).toBe(200)
+    expect(after.filter((status) => status === 200)).toEqual([])
+  })
+
+  test('a user with no Google account on record still stops at their limit', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web, { userAnalyticsDailyLimit: 2 })
+    api.google.setLastProcessedDay('2026-10-04')
+    const { channelId } = await connected(api, 5)
+    const userId = await userIdOf(web, 'user-quota-5@example.com')
+    await web.asUser(userId, (tx) => tx.sql.delete(accounts).where(eq(accounts.userId, userId)))
+    const runScope = <T>(work: Parameters<typeof web.asUser<T>>[1]) => web.asUser(userId, work)
+
+    const reads = []
+    for (const endDate of ['2026-06-02', '2026-06-03', '2026-06-04']) {
+      const read = await api.gateway.readScoped(runScope, channelId, 'channelTotals', {
+        startDate: '2026-06-01',
+        endDate,
+      })
+      reads.push(read.ok ? 'ok' : read.refusal)
+    }
+
+    expect(reads).toEqual(['ok', 'ok', 'quota_reserved'])
+  })
+})

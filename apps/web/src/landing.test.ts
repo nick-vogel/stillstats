@@ -59,6 +59,14 @@ describe('the landing of the web app', () => {
     })
   })
 
+  test('a second Google account with an address a Stillstats account already holds is told why it is not signed in', () => {
+    expect(readLanding('?error=account_not_linked')).toEqual({
+      message:
+        'This email address belongs to a Stillstats account that signs in with a different Google account, so you are not signed in. Sign in with that Google account.',
+      event: null,
+    })
+  })
+
   test('any other sign-in error says to try again, without its code', () => {
     expect(readLanding('?error=state_mismatch').message).toBe('Google sign-in failed. Try again.')
     expect(readLanding('?error=creator%40example.com').message).toBe(

@@ -138,8 +138,12 @@ export function jobHandlers(
 }
 
 /**
- * Runs each queue's jobs through its handler. A handler that throws is reported, then rethrown so
- * pg-boss retries the job: pg-boss itself emits no error for a failed job.
+ * Runs each queue's jobs through its handler. A handler that throws is reported, then the job
+ * fails so pg-boss retries it: pg-boss itself emits no error for a failed job. pg-boss stores what
+ * the callback rejects with in the job's output, every field and cause of it, so the job fails with
+ * an error of its own that names the queue only: a failed query's error carries its parameters,
+ * which can be a creator's video ids or analytics values. The report keeps the whole error, which
+ * the reporter scrubs before the log and GlitchTip.
  */
 export async function work(
   boss: Pick<PgBoss, 'work'>,
@@ -153,8 +157,9 @@ export async function work(
         try {
           await handler(worker, job.data)
         } catch (error) {
-          reporter.report({ message: `A ${name} job failed`, context: { jobId: job.id }, error })
-          throw error
+          const message = `A ${name} job failed`
+          reporter.report({ message, context: { jobId: job.id }, error })
+          throw new Error(message)
         }
       }
     })

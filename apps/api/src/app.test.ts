@@ -8,6 +8,7 @@ import { test } from '@creator-analytics/database/testing'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
 import { describe, expect, onTestFinished } from 'vitest'
+import { fakeCloudflareAccess } from '../test/cloudflare-access.ts'
 import { indexHtml, startApi, webRootWithIndex } from '../test/start-api.ts'
 
 const appJs = 'console.log("web app")'
@@ -79,6 +80,61 @@ describe('seam 1: the private product API', () => {
         error: failure,
       },
     ])
+  })
+
+  // Limits: this reads the headers the API sends. Whether a browser then refuses to draw a page
+  // inside another origin's frame is the browser's part; Nick checks it once on the deployed site.
+  test('no other origin may frame any answer: the site, the web app, the API and its refusals', async ({
+    web,
+  }) => {
+    const { origin, app } = await startApi(web)
+    app.get('/fails', () => {
+      throw new Error('the handler failed')
+    })
+    const requests: [string, RequestInit][] = [
+      ['/', {}],
+      ['/no-such-page', {}],
+      ['/app', {}],
+      ['/app/channels', {}],
+      ['/app/assets/no-such-chunk.js', {}],
+      ['/health', {}],
+      ['/api/me', {}],
+      ['/api/client-settings', {}],
+      ['/api/auth/callback/google?code=forged&state=forged', { redirect: 'manual' }],
+      ['/api/risc/events', { method: 'POST', body: 'not a token' }],
+      ['/api/stripe/events', { method: 'POST', body: '{}' }],
+      ['/api/no-such-route', {}],
+      ['/fails', {}],
+    ]
+
+    const answers = []
+    for (const [path, init] of requests) {
+      const response = await fetch(`${origin}${path}`, init)
+      answers.push({
+        path,
+        policy: response.headers.get('content-security-policy'),
+        frameOptions: response.headers.get('x-frame-options'),
+      })
+    }
+
+    expect(answers).toEqual(
+      requests.map(([path]) => ({
+        path,
+        policy: "frame-ancestors 'none'",
+        frameOptions: 'DENY',
+      })),
+    )
+  })
+
+  test("staging's Access refusal carries the same framing rule", async ({ web }) => {
+    const team = await fakeCloudflareAccess()
+    const { origin } = await startApi(web, { cloudflareAccess: team.access })
+
+    const response = await fetch(`${origin}/app`)
+
+    expect(response.status).toBe(403)
+    expect(response.headers.get('content-security-policy')).toBe("frame-ancestors 'none'")
+    expect(response.headers.get('x-frame-options')).toBe('DENY')
   })
 
   test("the API serves the web app's built files under /app from its own origin", async ({
