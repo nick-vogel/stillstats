@@ -761,8 +761,7 @@ export function App({
   const sidebarSupportLink = sidebarSupportLinkOf(support, saved ?? {})
   // The switches that lead Audience and Retention into the sidebar and the Menu, both off in Revenue
   // only (stillstats#101, stillstats#125), the metric set the controls bar reads, and the view the
-  // "Get more views" event reports. Everything until the preferences read lands, as the sidebar is
-  // open until then.
+  // "Get more views" event reports. The last two are Everything's until the preferences read lands.
   // In edit mode the whole app shows the draft at once (stillstats#129): the summary, the list's
   // columns, the nav and the layout dialog's mark read the draft's layout, and nothing is saved
   // until "Done".
@@ -770,7 +769,10 @@ export function App({
     () => (editDraft ? { ...(saved ?? {}), layout: editDraft.layout } : (saved ?? {})),
     [saved, editDraft],
   )
-  const screenSwitches = screenSwitchesOf(shownSaved)
+  // The layout is a guess while the first preferences read is out, unless a reset or an apply has
+  // set one meanwhile, so the nav, the layout dialog and the screens' places name none (stillstats#107).
+  const layoutKnown = preferencesRead || serverPreferencesKnown || shownSaved.layout !== undefined
+  const screenSwitches = layoutKnown ? screenSwitchesOf(shownSaved) : null
   const metrics = metricSetOf(shownSaved)
   const studioLinkView = studioLinkViewOf(shownSaved)
   const shownChannelId = channelOnView ? channelOnView.id : null
@@ -911,8 +913,8 @@ export function App({
   )
   // What every screen reads: the preferences, with edit mode's draft as the layout while it lasts.
   const shownPreferences = useMemo(
-    () => ({ ...preferences, saved: shownSaved }),
-    [preferences, shownSaved],
+    () => ({ ...preferences, saved: shownSaved, layoutKnown }),
+    [preferences, shownSaved, layoutKnown],
   )
 
   function openConsentScreen(request: ConsentRequest) {

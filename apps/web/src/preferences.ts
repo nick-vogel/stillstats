@@ -369,6 +369,12 @@ export function columnPreferenceOf(column: OptionalColumn, on: boolean): Prefere
 export interface SavedPreferences {
   /** The preferences on view, edit mode's draft included while it lasts. */
   saved: Preferences
+  /**
+   * Whether the layout on view is known: false only while the first preferences read is out and the
+   * creator has applied none meanwhile, when `layoutOf` answers Everything for want of theirs. A
+   * screen then holds no place a layout decides (stillstats#107). Known when absent, as outside App.
+   */
+  layoutKnown?: boolean
   /** The values the server last confirmed, which `saved` runs ahead of while a save is out. */
   confirmed?: Preferences
   /**

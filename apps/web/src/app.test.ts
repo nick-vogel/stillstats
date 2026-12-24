@@ -2939,6 +2939,26 @@ describe('the layout dialog (stillstats#128)', () => {
     expect(layoutEvents()).toEqual([])
   })
 
+  // The page carries no bootstrap here, as when the server's read of it failed (`web-entry.ts`), so
+  // the app reads the preferences itself. The dialog opens during that read (stillstats#129).
+  test('before the preferences read lands, the dialog does not mark Everything for a Revenue only creator (stillstats#169)', async () => {
+    const api = installFakeApi(revenueOnlySaved)
+    const read = api.hold('GET /api/me/preferences')
+    const { container } = await render()
+    const markedNow = () =>
+      layoutChoicesIn(layoutDialog())
+        .filter(({ current, marked }) => current || marked)
+        .map(({ name }) => name)
+
+    await openLayoutDialogFrom(container)
+    const before = markedNow()
+    await act(async () => read.release())
+    await settle()
+
+    expect(markedNow()).toEqual(['Revenue only'])
+    expect(before).not.toContain('Everything')
+  })
+
   test('a click on Revenue only asks first, then saves its layout with the view in one save, closes the dialog with focus back on the item, and sends layout_applied with revenue_only', async () => {
     const api = installFakeApi()
     const { container } = await render()
@@ -7269,6 +7289,78 @@ describe('the sidebar and the Menu in Revenue only (stillstats#101)', () => {
     expect(linkTextsIn(sidebarNavIn(container))).toEqual(revenueOnlyNav)
   })
 
+  // The page carries no bootstrap here, as when the server's read of it failed (`web-entry.ts`), so
+  // the app reads the preferences itself.
+  test('before the preferences read lands, the nav and the summary placeholder hold nothing Revenue only then takes away (stillstats#107)', async () => {
+    const api = installFakeApi(revenueOnlySaved)
+    const preferences = api.hold('GET /api/me/preferences')
+    const summary = holdBoth(api, 'GET /api/channels/c-1/summary')
+    const { container } = await render()
+    const onView = () => ({
+      nav: linkTextsIn(sidebarNavIn(container)),
+      cardPlaces: container.querySelectorAll('.placeholders .placeholder-card').length,
+    })
+    const before = onView()
+
+    await act(async () => preferences.release())
+    await settle()
+    const after = onView()
+    await act(async () => summary.release())
+    await settle()
+
+    expect(after).toEqual({ nav: revenueOnlyNav, cardPlaces: 1 })
+    expect({
+      linksTakenAway: before.nav.filter((text) => !after.nav.includes(text)),
+      cardPlacesTakenAway: Math.max(0, before.cardPlaces - after.cardPlaces),
+    }).toEqual({ linksTakenAway: [], cardPlacesTakenAway: 0 })
+  })
+
+  test('before the preferences read lands, the nav holds the places of Audience and Retention with no text, so in Everything every link lands where its place was (stillstats#107)', async () => {
+    const api = installFakeApi(everythingSaved)
+    const preferences = api.hold('GET /api/me/preferences')
+    const { container } = await render()
+    const rowsIn = () =>
+      [...(sidebarNavIn(container)?.querySelectorAll('li') ?? [])].map(
+        ({ textContent }) => textContent,
+      )
+    const before = rowsIn()
+
+    await act(async () => preferences.release())
+    await settle()
+    const after = rowsIn()
+
+    expect(after.slice(0, 4)).toEqual(['Videos', 'Audience', 'Retention', "What's new"])
+    expect(before).toEqual(
+      after.map((text) => (text === 'Audience' || text === 'Retention' ? '' : text)),
+    )
+  })
+
+  test("before the preferences read lands, a video's address holds the head's place and no section's, as Revenue only then takes most of them away (stillstats#107)", async () => {
+    const api = installFakeApi(revenueOnlySaved)
+    const preferences = api.hold('GET /api/me/preferences')
+    const list = holdBoth(api, 'GET /api/channels/c-1/videos')
+    const detail = holdBoth(api, 'GET /api/channels/c-1/videos/video-1')
+    const { container } = await render('videos/video-1')
+    const placesIn = () => [
+      container.querySelectorAll('.video-detail-head .placeholder-thumbnail').length,
+      container.querySelectorAll('.placeholders > :not(.video-detail-head)').length,
+    ]
+    const before = placesIn()
+
+    await act(async () => preferences.release())
+    await settle()
+    const after = placesIn()
+    await act(async () => {
+      list.release()
+      detail.release()
+    })
+    await settle()
+
+    expect(before).toEqual([1, 0])
+    // The one revenue card's row, as the channel has no revenue consent and so no chart.
+    expect(after).toEqual([1, 1])
+  })
+
   test("below 48rem, the Menu panel's nav holds the same items, and no Audience or Retention", async () => {
     setViewport({ width: 375, height: 812 })
     try {
@@ -10048,6 +10140,22 @@ describe('the first run and the empty grid (stillstats#132)', () => {
       expect(
         vi.mocked(track).mock.calls.filter(([event]) => event.name.startsWith('layout_')),
       ).toEqual([])
+    })
+
+    // The page carries no bootstrap here, as when the server's read of it failed (`web-entry.ts`),
+    // so the app reads the preferences itself.
+    test("before the preferences read lands, the summary's place holds no card the choice then replaces (stillstats#183)", async () => {
+      const api = firstRunApi()
+      const read = api.hold('GET /api/me/preferences')
+      const { container } = await render()
+      const before = summaryCardsIn(container)
+
+      await act(async () => read.release())
+      await settle()
+
+      expect(layoutStartOrNullIn(container)).not.toBeNull()
+      expect(summaryCardsIn(container)).toEqual([])
+      expect(before).toEqual([])
     })
 
     test.for([

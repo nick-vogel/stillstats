@@ -64,6 +64,8 @@ export interface SidebarLink {
   icon: LucideIcon
   route: Route
   current: boolean
+  /** Whether the nav holds the link's place alone, as nothing says yet whether it offers it. */
+  held?: boolean
 }
 
 /**
@@ -75,9 +77,11 @@ export interface SidebarLink {
  * (creator-analytics#583). The "Thumbnail preview" item (`toolLinkOf`) and then the "Get more
  * views" item (`getMoreViewsLinkOf`) follow them in the same list. Audience and Retention each show
  * only with its switch on (`switches`, stillstats#125; both off in Revenue only, stillstats#101),
- * though both screens still open from their addresses.
+ * though both screens still open from their addresses. With null switches, while the layout is not
+ * known, each holds its place with no text, so the nav never offers a link the layout then takes away
+ * and the links under them keep their places in Everything (stillstats#107).
  */
-export function sidebarLinksOf(route: Route, switches: ScreenSwitches): SidebarLink[] {
+export function sidebarLinksOf(route: Route, switches: ScreenSwitches | null): SidebarLink[] {
   const videos: SidebarLink = {
     text: videosLinkText,
     icon: ListVideo,
@@ -112,8 +116,8 @@ export function sidebarLinksOf(route: Route, switches: ScreenSwitches): SidebarL
   }
   return [
     videos,
-    ...(switches.audience ? [audience] : []),
-    ...(switches.retention ? [retention] : []),
+    ...(switches === null ? [{ ...audience, held: true }] : switches.audience ? [audience] : []),
+    ...(switches === null ? [{ ...retention, held: true }] : switches.retention ? [retention] : []),
     whatsNew,
   ]
 }

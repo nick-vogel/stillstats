@@ -87,15 +87,15 @@ export type LayoutChoice = LayoutPick & {
  * The layouts the layout dialog lists: the built-in layouts in `builtInLayoutKeys` order, then the
  * creator's saved layouts in the order they were saved (stillstats#131), each marked current when
  * the current layout came from it (`layoutOf`). A saved layout since deleted marks none, and so
- * does a first run (`firstRun`, stillstats#132), whose summary shows the first-run choice, not
- * Everything.
+ * does a creator with no layout known (`noLayout`): a first run (stillstats#132), whose summary shows
+ * the first-run choice, not Everything, or the first preferences read still out (stillstats#169).
  */
 export function layoutChoicesOf(
   saved: Preferences,
   savedLayouts: readonly SavedLayout[],
-  firstRun = false,
+  noLayout = false,
 ): LayoutChoice[] {
-  const layout = firstRun ? undefined : layoutOf(saved)
+  const layout = noLayout ? undefined : layoutOf(saved)
   const editedFrom = (source: Layout) => layout !== undefined && !sameLayout(layout, source)
   const builtIn = builtInSourceOf(layout)
   const savedId = savedSourceOf(layout)

@@ -70,7 +70,7 @@ import {
   sincePublishPlaceholderRowsFor,
 } from './since-publish.ts'
 import { sponsorReportText } from './sponsor-report.ts'
-import { editLinkOf } from './studio-links.ts'
+import { editInStudioText, editLinkOf } from './studio-links.ts'
 import { Thumbnail } from './Thumbnail.tsx'
 import { TrafficSourceReach, TrafficSources } from './TrafficSources.tsx'
 import { detailThumbnailSizes } from './thumbnail.ts'
@@ -316,7 +316,8 @@ function VideoDetailBreakdowns({ answer }: { answer: VideoDetailAnswer }) {
  * (stillstats#292), and the placeholder holds the chosen charts' places, the revenue and RPM ones only with `revenueConsented`. The note on how
  * current the numbers are is the controls bar's (stillstats#385), so neither the sections nor their
  * placeholder hold it, and the line on other sources is in a revenue heading's toggletip, so neither
- * holds that line (stillstats#413).
+ * holds that line (stillstats#413). While the layout is not known (`layoutKnown`), which every
+ * section follows, the screen holds the head's place alone (stillstats#107).
  */
 export function VideoDetailScreen({
   video,
@@ -352,7 +353,7 @@ export function VideoDetailScreen({
    */
   phoneControls?: boolean | undefined
 }) {
-  const { saved } = usePreferences()
+  const { saved, layoutKnown = true } = usePreferences()
   const phone = usePhoneLayout(phoneControls)
   const metrics = metricSetOf(saved)
   const studioLinkView = studioLinkViewOf(saved)
@@ -418,9 +419,10 @@ export function VideoDetailScreen({
             sections={sections}
             revenueConsented={revenueConsented}
             phone={phone}
+            layoutKnown={layoutKnown}
           />
         )}
-        {!awaiting && sections.audienceRetention && (
+        {!awaiting && layoutKnown && sections.audienceRetention && (
           <AudienceRetention
             retention={
               answer && {
@@ -445,6 +447,7 @@ export function VideoDetailScreen({
           />
         )}
         {!awaiting &&
+          layoutKnown &&
           sections.breakdowns &&
           (answer ? <VideoDetailBreakdowns answer={answer} /> : <BreakdownsPlaceholder />)}
       </div>
@@ -484,6 +487,7 @@ function VideoDetailPlaceholder({
   sections,
   revenueConsented,
   phone,
+  layoutKnown,
 }: {
   video: string
   route: Route
@@ -493,13 +497,21 @@ function VideoDetailPlaceholder({
   revenueConsented: boolean
   /** Whether the charts' place holds the phone's Chart options button (stillstats#572). */
   phone: boolean
+  /** Whether the metric set is the creator's; without it, only the head holds a place. */
+  layoutKnown: boolean
 }) {
   const head = withHead && (
     <div className="video-detail-head">
       <Placeholder shape="thumbnail" />
       <div>
         <Placeholder shape="heading" />
-        <Placeholder shape="line" />
+        {/* The links' own names, hidden in the fill, in their row's classes, so the place wraps where
+            the landed links do at every width (stillstats#109). */}
+        <p className="video-detail-links placeholder-video-links" aria-hidden="true">
+          <span>{watchOnYouTubeText}</span>
+          <span>{editInStudioText}</span>
+          {sections.sponsorReport && <span>{sponsorReportText}</span>}
+        </p>
       </div>
     </div>
   )
@@ -513,6 +525,7 @@ function VideoDetailPlaceholder({
         <Placeholder shape="not-processed" />
       </>
     )
+  if (!layoutKnown) return head
   return (
     <>
       {head}

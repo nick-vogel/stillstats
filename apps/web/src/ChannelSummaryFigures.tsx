@@ -523,7 +523,10 @@ function AfterPublishPlace({
  * on a first run, while the summary is still read behind it, so a pick draws its cards at once; and
  * when the layout on view, edit mode's draft included, holds no cards, the empty grid's "Add card"
  * and "Choose default layout" above the grid, kept mounted while the summary is read, so focus in
- * them is not lost when it lands. Without `start`, as outside App, neither shows.
+ * them is not lost when it lands. Without `start`, as outside App, neither shows. While the layout is
+ * not known (`layoutKnown`), its place is an empty space a window tall, in every window: a guessed
+ * layout's places would be taken away again for a creator with another layout, or with none, whose
+ * summary is the first-run choice (stillstats#107, stillstats#183).
  */
 export function ChannelSummaryFigures({
   channel,
@@ -575,7 +578,7 @@ export function ChannelSummaryFigures({
   const channelId = channel === null ? null : channel.id
   const revenueConsented = channel !== null && channel.revenueConsentedAt !== null
   const { window, range, format } = route
-  const { saved, confirmed, confirmedNow, settled } = usePreferences()
+  const { saved, layoutKnown = true, confirmed, confirmedNow, settled } = usePreferences()
   // The uploads follow the video list's visibility switch, so a change of it reads again.
   const visibility = visibilityOf(route, saved)
   const summary = summaryRequestOf(route, visibility)
@@ -734,7 +737,9 @@ export function ChannelSummaryFigures({
           onStartBlank={start.onStartBlank}
         />
       )}
-      {!shown ? (
+      {!layoutKnown ? (
+        <div className="summary-layout-unknown" aria-busy="true" />
+      ) : !shown ? (
         <AfterPublishPlace
           channel={channel}
           route={route}

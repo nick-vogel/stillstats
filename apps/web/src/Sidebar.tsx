@@ -56,7 +56,8 @@ import { hideUpgradeLabel, upgradeLinkText } from './upgrade-prompt.ts'
  * (stillstats#210). After it, "Thumbnail preview" opens the free tool's page in a new tab (`toolLinkOf`, creator-analytics#799,
  * creator-analytics#890), and the nav's last item, "Get more views", opens YouTube's upload screen
  * in a new tab (`getMoreViewsLinkOf`, stillstats#100). Audience and Retention each show only with
- * its switch on (`switches`, stillstats#125; both off in Revenue only, stillstats#101). Each new-tab item has an external link icon after its
+ * its switch on (`switches`, stillstats#125; both off in Revenue only, stillstats#101), and holds its
+ * place with no text while the layout is not known (stillstats#107). Each new-tab item has an external link icon after its
  * text and is never the current page, as its page is outside the app. While `supportLink` is set, a quiet
  * support item links to Stripe's page in a new tab, with a button that hides it and leaves focus on
  * the nav, as the item goes. Beside it, whether or not it shows, the "Send feedback" item opens the
@@ -124,8 +125,8 @@ export function Sidebar({
   /** The theme on view, which the account menu checks, and its change. */
   theme: Theme
   onThemeChange: (theme: Theme) => void
-  /** Whether the nav offers Audience and Retention, each on its own. */
-  switches: ScreenSwitches
+  /** Whether the nav offers Audience and Retention, each on its own, or null while not known. */
+  switches: ScreenSwitches | null
   /** The view the "Get more views" item's event reports, for that event alone. */
   studioLinkView: ViewPreference
   /** Opens the layout dialog, which gives focus back to `returnTo` when it closes. */
@@ -161,26 +162,33 @@ export function Sidebar({
   const links = (
     <nav aria-label={sidebarLabel} ref={nav} tabIndex={-1}>
       <SidebarMenu>
-        {sidebarLinksOf(route, switches).map(({ text, icon: Icon, route: target, current }) => (
-          <SidebarMenuItem key={text}>
-            <SidebarMenuButton
-              tooltip={text}
-              render={
-                <a
-                  href={hrefOf(target)}
-                  aria-current={current ? 'page' : undefined}
-                  onClick={(event) => {
-                    if (target.whatsNew && !current) onWhatsNewOpened()
-                    followInPlace(event, target, navigate)
-                  }}
-                />
-              }
-            >
-              <Icon aria-hidden="true" />
-              <span>{text}</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        ))}
+        {sidebarLinksOf(route, switches).map(
+          ({ text, icon: Icon, route: target, current, held }) =>
+            held ? (
+              <SidebarMenuItem key={text} aria-hidden="true">
+                <Placeholder shape="sidebar-row" />
+              </SidebarMenuItem>
+            ) : (
+              <SidebarMenuItem key={text}>
+                <SidebarMenuButton
+                  tooltip={text}
+                  render={
+                    <a
+                      href={hrefOf(target)}
+                      aria-current={current ? 'page' : undefined}
+                      onClick={(event) => {
+                        if (target.whatsNew && !current) onWhatsNewOpened()
+                        followInPlace(event, target, navigate)
+                      }}
+                    />
+                  }
+                >
+                  <Icon aria-hidden="true" />
+                  <span>{text}</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            ),
+        )}
         <SidebarMenuItem>
           <SidebarMenuButton
             type="button"
