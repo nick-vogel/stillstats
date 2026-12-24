@@ -5325,6 +5325,65 @@ try {
     },
   )
 
+  // stillstats#109: on a cold open of a video's address, its read held, the head's place under the
+  // title is as tall as what lands there, the head's links, wrapped or not, so the sections below
+  // keep their top as the head lands. Under the title, since the title's own lines vary by video.
+  // The list's read is held too, since the video's row there heads the screen before its own read
+  // lands.
+  const heldHeadReads: string[] = []
+  listen(({ method, params }) => {
+    if (method === 'Fetch.requestPaused') heldHeadReads.push(String(params.requestId))
+  })
+  await walk(
+    "state: the video head's links land in their place at 320px, 375px and 1280px",
+    async () => {
+      const underTitle = (title: string) =>
+        `(() => {
+        const title = document.querySelector('.video-detail-head ${title}')
+        if (!title) return null
+        const column = title.parentElement.getBoundingClientRect()
+        return Math.round((column.bottom - title.getBoundingClientRect().bottom) * 100) / 100
+      })()`
+      const place = underTitle('.placeholder-heading')
+      const problems: string[] = []
+      try {
+        for (const width of [320, 375, 1280]) {
+          heldHeadReads.length = 0
+          await send('Emulation.setDeviceMetricsOverride', { ...wideAt(width), mobile: false })
+          await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/channels/*/videos*' }] })
+          await send('Page.navigate', {
+            url: `${stub.origin}/app/videos/${encodeURIComponent(newestVideo.id)}`,
+          })
+          for (let attempt = 0; attempt < 100 && heldHeadReads.length < 2; attempt++)
+            await delay(50)
+          if (heldHeadReads.length < 2)
+            throw new Error("The video's and the list's reads were not held")
+          await waitFor(`${place} !== null`, "The head's place does not show", 100)
+          await evaluate('document.fonts.ready.then(() => true)')
+          const held = (await evaluate(place)) as number
+          // Disabling the domain lets every held read go.
+          await send('Fetch.disable')
+          await ready()
+          const landed = (await evaluate(underTitle('h1'))) as number | null
+          if (landed === null || Math.abs(landed - held) > 1) {
+            const links = await evaluate(
+              `[...document.querySelectorAll('.video-detail-links a')].map((link) => [link.textContent, Math.round(link.getBoundingClientRect().top)])`,
+            )
+            problems.push(
+              `At ${width}px the head holds ${held}px under the title and lands ${landed}px: the links and their tops are ${JSON.stringify(links)}`,
+            )
+          }
+        }
+      } finally {
+        await send('Fetch.disable')
+        await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+        await send('Page.navigate', { url: `${stub.origin}/app/` })
+        await ready()
+      }
+      if (problems.length > 0) throw new Error(problems.join('; '))
+    },
+  )
+
   // creator-analytics#469: on the publish day, `window=first1`, the summary's place holds a line
   // for each bar's name, before any title is known. A landed title keeps to one line, cut short, so
   // each bar row is as tall as its place, from a phone's 320px to 1440px. creator-analytics#510: on

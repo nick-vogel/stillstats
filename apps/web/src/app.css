@@ -3697,8 +3697,7 @@
    creator-analytics issue 477). A classic scrollbar, as on Windows, narrows a container and the
    text in it alike, so a place still holds its text's lines there.
 
-   The head's title, lines of the h1's 1.5rem at line height 1.05, and its Watch on YouTube link, a
-   line of body text. The title holds the lines half of sixteen typical titles of 48 to 58
+   The head's title, lines of the h1's 1.5rem at line height 1.05. It holds the lines half of sixteen typical titles of 48 to 58
    characters fit in, five of the channel's own and eleven in their style, which the repro script
    holds. In the head's text column, beside the 10rem thumbnail or stacked under it: 3 lines below
    298px (18.625rem), 2 from it and 1 from 541.12px (33.82rem). */
@@ -3719,8 +3718,16 @@
   }
 }
 
-.video-detail-head .placeholder-line {
-  height: calc(1.0625rem * 1.6);
+/* The links' places: each link's name in the row's own classes, its text in the fill, as a build would
+   write a transparent one as a colour outside the visual system's tokens. */
+.placeholder-video-links {
+  pointer-events: none;
+}
+
+.placeholder-video-links > span {
+  border-radius: 0.5rem;
+  background: var(--line);
+  color: var(--line);
 }
 
 /* A quiet button's place, such as "Show revenue sources": its 1rem text at line height 1, its

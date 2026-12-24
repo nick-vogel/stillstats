@@ -70,7 +70,7 @@ import {
   sincePublishPlaceholderRowsFor,
 } from './since-publish.ts'
 import { sponsorReportText } from './sponsor-report.ts'
-import { editLinkOf } from './studio-links.ts'
+import { editInStudioText, editLinkOf } from './studio-links.ts'
 import { Thumbnail } from './Thumbnail.tsx'
 import { TrafficSourceReach, TrafficSources } from './TrafficSources.tsx'
 import { detailThumbnailSizes } from './thumbnail.ts'
@@ -505,7 +505,13 @@ function VideoDetailPlaceholder({
       <Placeholder shape="thumbnail" />
       <div>
         <Placeholder shape="heading" />
-        <Placeholder shape="line" />
+        {/* The links' own names, hidden in the fill, in their row's classes, so the place wraps where
+            the landed links do at every width (stillstats#109). */}
+        <p className="video-detail-links placeholder-video-links" aria-hidden="true">
+          <span>{watchOnYouTubeText}</span>
+          <span>{editInStudioText}</span>
+          {sections.sponsorReport && <span>{sponsorReportText}</span>}
+        </p>
       </div>
     </div>
   )
