@@ -8521,6 +8521,71 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
     expect(buttonNamed(container, 'Sign in with Google')).toBeTruthy()
     expect(savesOf(api)).toEqual([])
   })
+
+  test('edit mode started again while the save of an earlier "Done" waits stays on when that save lands (stillstats#187)', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Charts'))
+    const save = api.hold(savePreferences)
+    await click(buttonNamed(editBarIn(container), 'Done'))
+
+    await click(linkNamed(container, 'A video'))
+    expect(editBarOrNullIn(container)).toBeNull()
+    await click(linkNamed(container, 'Back to videos'))
+    await startEditMode(container)
+    expect(editBarOrNullIn(container)).not.toBeNull()
+    await act(async () => save.release())
+    await settle()
+
+    expect(editBarOrNullIn(container)).not.toBeNull()
+  })
+
+  test('edits whose save fails once edit mode started again are still saved by "Done" (stillstats#187)', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Charts'))
+    const save = api.hold(savePreferences)
+    await click(buttonNamed(editBarIn(container), 'Done'))
+    await click(linkNamed(container, 'A video'))
+    await click(linkNamed(container, 'Back to videos'))
+    await startEditMode(container)
+    await act(async () => save.fail())
+    await settle()
+    expect(toastText()).toBe(failedSaveNotice)
+
+    await click(buttonNamed(editBarIn(container), 'Done'))
+
+    expect(api.preferences.layout?.cards.map(({ type }) => type)).toEqual(
+      everythingSaved.layout?.cards.map(({ type }) => type).filter((type) => type !== 'charts'),
+    )
+  })
+
+  test('a name typed for "Save as new layout" while the save of "Done" waits is not lost when that save lands (stillstats#187)', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    // Null with no name dialog open, as when "Save as new layout" waits for the save too.
+    const typedName = () => {
+      const dialog = nameDialogOrNull()
+      return dialog && nameFieldIn(dialog).value
+    }
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Charts'))
+    const save = api.hold(savePreferences)
+    await click(buttonNamed(editBarIn(container), 'Done'))
+
+    await click(buttonNamed(editBarIn(container), saveAsNewLayoutText))
+    if (nameDialogOrNull()) await typeInto(nameFieldIn(nameDialog()), 'Weekly check')
+    const typed = typedName()
+    await act(async () => save.release())
+    await settle()
+
+    expect(typedName()).toBe(typed)
+  })
 })
 
 // The rest of the metric cards (stillstats#133): views, subscribers gained and average view
@@ -9639,6 +9704,50 @@ describe('saved layouts (stillstats#131)', () => {
     ])
     expect(editBarOrNullIn(container)).toBeNull()
     expect(trackCalls()).toEqual([[{ name: 'layout_saved' }]])
+  })
+
+  test('edit mode started again while an earlier "Save layout" waits takes edits, and stays on with them and its focus when that save lands (stillstats#187)', async () => {
+    const fake = installFakeApi(fromSaved(weekly))
+    fake.savedLayouts = [weekly]
+    fake.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Charts'))
+    const put = fake.hold(`PUT /api/me/layouts/${weeklyId}`)
+    await click(buttonNamed(editBarIn(container), saveLayoutText))
+    await click(linkNamed(container, 'A video'))
+    await click(linkNamed(container, 'Back to videos'))
+
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Engaged views'))
+    const focused = document.activeElement
+    await act(async () => put.release())
+    await settle()
+
+    expect(editCardsIn(container).map((card) => card.dataset.cardType)).toEqual(['revenue'])
+    expect(document.activeElement).toBe(focused)
+  })
+
+  test('a name typed in a later edit session stays when an earlier, cancelled "Save as new layout" lands (stillstats#187)', async () => {
+    const fake = installFakeApi(everythingSaved)
+    fake.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    const post = fake.hold('POST /api/me/layouts')
+    await click(buttonNamed(editBarIn(container), saveAsNewLayoutText))
+    await nameLayoutIn('Weekly check')
+    await click(buttonNamed(nameDialog(), layoutNameCancelText))
+    await click(linkNamed(container, 'A video'))
+    await click(linkNamed(container, 'Back to videos'))
+
+    await startEditMode(container)
+    await click(buttonNamed(editBarIn(container), saveAsNewLayoutText))
+    await typeInto(nameFieldIn(nameDialog()), 'Monday check')
+    await act(async () => post.release())
+    await settle()
+
+    expect(fake.savedLayouts.map(({ name }) => name)).toEqual(['Weekly check'])
+    expect(nameFieldIn(nameDialog()).value).toBe('Monday check')
   })
 
   test('an edit while "Save layout" waits for the API changes nothing, so the saved layout and the current layout end the same', async () => {
