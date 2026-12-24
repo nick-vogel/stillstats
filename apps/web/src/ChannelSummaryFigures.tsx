@@ -52,6 +52,7 @@ import {
   visibilityOf,
 } from './preferences.ts'
 import { RouteLink } from './RouteLink.tsx'
+import { revenueConsentExpectedOf } from './revenue.ts'
 import { type Navigate, type Route, routeToSettings, useRangeFallback } from './route.ts'
 import { type GridEdit, SummaryGrid } from './SummaryGrid.tsx'
 import { historyExpectedIn, rememberHistoryOf } from './stored-history.ts'
@@ -591,7 +592,7 @@ export function ChannelSummaryFigures({
 }) {
   const [read, setRead] = useState<SummaryRead | { kind: 'refused'; message: string } | null>(null)
   const channelId = channel === null ? null : channel.id
-  const revenueConsented = channel !== null && channel.revenueConsentedAt !== null
+  const revenueConsented = revenueConsentExpectedOf(channel)
   const { window, range, format } = route
   const { saved, layoutKnown = true, confirmed, confirmedNow, settled } = usePreferences()
   // The uploads follow the video list's visibility switch, so a change of it reads again.

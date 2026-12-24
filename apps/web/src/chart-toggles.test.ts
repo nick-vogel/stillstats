@@ -1184,6 +1184,45 @@ describe('the summary placeholder holds the places the landed charts take', () =
   })
 })
 
+// stillstats#363: a load with no embedded bootstrap reads the channel list itself, so the placeholder
+// shows before the page knows the channel's revenue consent, and must not change shape once it does.
+describe('the charts placeholder of a channel with revenue consent keeps its shape when the channel list lands (stillstats#363)', () => {
+  const choosing: Preferences = { chartChoice: ['engagedViews', 'revenue', 'rpm'] }
+  const summary = ['', 'GET /api/channels/c-1/summary'] as const
+  const detail = ['videos/video-1', 'GET /api/channels/c-1/videos/video-1'] as const
+
+  test.each([
+    ['the summary, with revenue and RPM chosen', choosing, summary, 3],
+    ["a video's detail screen, with revenue and RPM chosen", choosing, detail, 3],
+    ['the summary, in Revenue only', revenueOnlySaved, summary, 1],
+    ["a video's detail screen, in Revenue only", revenueOnlySaved, detail, 1],
+  ])('on %s', async (_case, saved, [address, route], charts) => {
+    const api = paidApi(saved)
+    const channels = api.hold('GET /api/channels')
+    const reads = [api.hold(route), api.hold(route)]
+    const container = await render(address)
+    const placesIn = () => {
+      const held = container.querySelector('.placeholders')
+      return {
+        charts: held?.querySelectorAll('.metric-charts .placeholder-chart').length,
+        tables: held?.querySelectorAll('.metric-charts .placeholder-table').length,
+      }
+    }
+    const beforeList = placesIn()
+
+    await act(async () => channels.release())
+    await settle()
+    const afterList = placesIn()
+    await act(async () => {
+      for (const read of reads) read.release()
+    })
+    await settle()
+
+    expect(afterList).toEqual({ charts, tables: 1 })
+    expect(beforeList).toEqual(afterList)
+  })
+})
+
 /** Starts edit mode as a creator does: the sidebar's "Layout" item, then "Edit layout". */
 async function startEditMode(container: HTMLElement): Promise<void> {
   const named = (buttons: Iterable<HTMLButtonElement>, name: string) => {

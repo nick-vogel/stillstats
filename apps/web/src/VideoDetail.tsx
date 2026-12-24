@@ -54,6 +54,7 @@ import {
   rememberAwaitingProcessingOf,
 } from './processing.ts'
 import { RouteLink } from './RouteLink.tsx'
+import { revenueConsentExpectedOf } from './revenue.ts'
 import {
   type Navigate,
   type Route,
@@ -343,7 +344,10 @@ export function VideoDetailScreen({
   route: Route
   navigate: Navigate
   onGiveRevenueConsent: () => void
-  /** Whether the channel on view has revenue consent, for the placeholder's chart places. */
+  /**
+   * Whether the channel on view has revenue consent, as far as the page knows
+   * (`revenueConsentExpectedOf`), for the placeholder's chart places.
+   */
   revenueConsented?: boolean
   /** Whether `release_phone_retention` is on (stillstats#576), which App reads: off when absent. */
   phoneRetention?: boolean | undefined
@@ -715,7 +719,7 @@ export function VideoDetail({
   phoneRetention?: boolean | undefined
 }) {
   const channelId = channel === null ? null : channel.id
-  const revenueConsented = channel !== null && channel.revenueConsentedAt !== null
+  const revenueConsented = revenueConsentExpectedOf(channel)
   const [held, setHeld] = useState<{ channelId: string; view: VideoDetailView } | null>(null)
   const view = held?.channelId === channelId ? viewOfVideo(held.view, video) : null
   const opened = useRef<string | null>(null)
