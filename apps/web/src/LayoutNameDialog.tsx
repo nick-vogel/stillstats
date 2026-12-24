@@ -33,12 +33,22 @@ function NameForm({
   const fieldId = useId()
   const refusalId = useId()
   const cleaned = cleanLayoutName(name)
+  // Whether this form is still on the page once its save answers: one cancelled meanwhile closes no
+  // dialog opened after it (stillstats#187).
+  const onView = useRef(false)
+  useEffect(() => {
+    onView.current = true
+    return () => {
+      onView.current = false
+    }
+  }, [])
 
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (cleaned === '' || busy) return
     setBusy(true)
     const answer = await onSubmit(cleaned)
+    if (!onView.current) return
     if (answer === 'done') {
       onDone()
       return

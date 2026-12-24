@@ -523,6 +523,40 @@ async function deleteUser(): Promise<string> {
   return revokedAtGoogle ? deleted : `${deleted} ${unconfirmedRevoke}`
 }
 
+/** How long "Sign out" waits for the save of edit mode's draft, in milliseconds. */
+const signOutSaveWait = 3000
+
+/** Resolves once `work` does, or after `wait` milliseconds. */
+async function settledWithin(work: Promise<unknown>, wait: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const waited = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, wait)
+  })
+  await Promise.race([work, waited]).finally(() => clearTimeout(timer))
+}
+
+/** An edited layout whose save has started, and whether that save landed. */
+interface SavingEdit {
+  layout: Layout
+  landed: boolean
+}
+
+/** One stay in edit mode, from its start to its end. */
+interface EditSession {
+  /**
+   * The layout on view when edit mode started, or the draft last saved since with edit mode kept
+   * (`saveDraft`); undefined when the creator held none.
+   */
+  startedFrom: Layout | undefined
+  /**
+   * An earlier session's edits this one started from while their save was out, or null. Until it
+   * lands they count as this session's own, kept or undone.
+   */
+  inherited: SavingEdit | null
+  /** Whether a save of its draft is on its way, meanwhile it takes no edit and no other save. */
+  saving: boolean
+}
+
 export function App({
   landingMessage,
   clientSettings,
@@ -612,6 +646,9 @@ export function App({
   const [signedOutNotice, setSignedOutNotice] = useState<string | null>(null)
   const [failedSave, setFailedSave] = useState<FailedSave | null>(null)
   const [consentRequest, setConsentRequest] = useState<ConsentRequest | null>(null)
+  // The consent screen on view when a wait ends, which a Cancel may have closed meanwhile.
+  const consentOnView = useRef(consentRequest)
+  consentOnView.current = consentRequest
   // What the video list shows, which the summary's place draws in a window after publish, and the
   // video whose list row is hovered or whose launch chart line is selected: the list is the chart's
   // legend, so the two share it. A mark from either surface replaces the other's, but a clear from
@@ -637,11 +674,11 @@ export function App({
   const [savedLayouts, setSavedLayouts] = useState<SavedLayout[] | null>(null)
   const [savingAsNew, setSavingAsNew] = useState(false)
   const layoutWriteFailures = useRef(0)
-  // Whether a "Save layout" PUT is on its way: the ref for a second press before React draws, the
-  // state to disable the button. Edit mode takes no edit meanwhile, so the draft the PUT carries is
-  // the one the current layout gets.
-  const layoutSavingNow = useRef(false)
+  // Whether the edit session on view is saving its draft (`EditSession.saving`), which disables the
+  // bar's saves. The session's own flag stops a second press before React draws.
   const [layoutSaving, setLayoutSaving] = useState(false)
+  // "Save layout" from two edit sessions, the first still on its way, lands in the order pressed.
+  const [writeSavedLayout] = useState(writeQueue)
   const saveAsNewButton = useRef<HTMLElement | null>(null)
   // Edit mode (stillstats#129): the draft of the layout the creator edits, null outside it; the
   // sentence its live region says; and the card focus goes to after each edit, its key or null for
@@ -653,6 +690,14 @@ export function App({
     request: 0,
   })
   const editFocusTaken = useRef(0)
+  // The edit session on view, null outside edit mode (stillstats#171).
+  const editSession = useRef<EditSession | null>(null)
+  // The last edited layout whose save is still on its way, with no reset asked for since.
+  const savingEdit = useRef<SavingEdit | null>(null)
+  // The draft an apply in edit mode took off the page, held until the apply's save settles, so a
+  // failed one brings it back (stillstats#185). None once the creator leaves the summary or starts
+  // edit mode again.
+  const replacedDraft = useRef<{ draft: EditDraft; session: EditSession } | null>(null)
   const editInstructionsId = useId()
   const editOffered = useEditOffered()
   // The channel screen's visually hidden heading, where focus goes once a pick from the first-run
@@ -1048,6 +1093,7 @@ export function App({
     track({ name: 'delete_user_clicked' })
     if (!window.confirm(deleteUserWarning)) return
     const notice = await deleteUser()
+    dropDraft()
     clearToasts()
     // The alert of a failed try belongs to the session that has just ended, as the toasts do.
     setError(null)
@@ -1059,6 +1105,9 @@ export function App({
 
   async function resetPreferences() {
     if (!window.confirm(resetPreferencesWarning)) return
+    // The reset replaces the edits whose save is still out, so an edit session started from here on
+    // does not hold them as its own to save again (stillstats#171).
+    savingEdit.current = null
     const mark = saves.count()
     // The server answers a reset with a copy of the Everything layout (stillstats#126), and the
     // comparison switch and the chart grouping at their defaults (stillstats#245). Once the status
@@ -1151,9 +1200,20 @@ export function App({
   function applyLayout(pick: LayoutPick) {
     const applied = appliedLayoutOf(pick)
     if (!applied) return
-    // An apply in edit mode drops the draft, and the confirmed layout replaces it.
-    setEditDraft(null)
-    preferences.save({ layout: applied.layout, view: applied.view })
+    // An apply in edit mode ends it, and the confirmed layout replaces the draft. A failed save
+    // brings both back, as a failed "Done" keeps them.
+    const session = editSession.current
+    const replaced = editDraft && session ? { draft: editDraft, session } : null
+    dropDraft()
+    replacedDraft.current = replaced
+    void preferences.save({ layout: applied.layout, view: applied.view }).then((landed) => {
+      if (!replaced || replacedDraft.current !== replaced) return
+      replacedDraft.current = null
+      if (landed) return
+      editSession.current = replaced.session
+      setLayoutSaving(replaced.session.saving)
+      setEditDraft(replaced.draft)
+    })
     track(layoutAppliedEvent(pick.kind === 'builtIn' ? pick.key : 'saved'))
   }
 
@@ -1185,20 +1245,26 @@ export function App({
   // saved layout, so a later "Save layout" updates it. A name already held answers back to the name
   // dialog. `layout_saved_as_new` goes once the API saved it, with no name.
   async function saveLayoutAsNew(name: string): Promise<LayoutNameAnswer> {
-    if (!editDraft) return 'done'
+    const session = editSession.current
+    if (!editDraft || !session) return 'done'
     const layout = savedLayoutBodyOf(editDraft.layout)
+    const release = holdEdits(session)
     let created: SavedLayout | 'taken' | 'full'
     try {
       created = await createSavedLayout({ name, layout })
     } catch {
       showLayoutWriteFailure()
       return 'failed'
+    } finally {
+      release()
     }
     if (created === 'taken' || created === 'full') return created
     const { id } = created
     setSavedLayouts((list) => [...(list ?? []), created])
     // The latest render's, as edit mode's state may have moved while the save ran.
-    finishEditingNow.current(false, { ...layout, from: { saved: id } })
+    if (editSession.current === session) {
+      finishEditingNow.current(false, { ...layout, from: { saved: id } })
+    }
     track(layoutSavedAsNewEvent)
     return 'done'
   }
@@ -1207,15 +1273,14 @@ export function App({
   // draft's cards and switches, then ends edit mode as "Done" does. `layout_saved` goes once the
   // API saved it, with no name. A press while one is on its way does nothing.
   async function saveLayout(source: SavedLayout, draft: Readonly<Layout>) {
-    if (layoutSavingNow.current) return
-    layoutSavingNow.current = true
-    setLayoutSaving(true)
+    const session = editSession.current
+    if (!session || session.saving) return
+    const release = holdEdits(session)
     try {
       let updated: SavedLayout | 'taken' | 'full'
       try {
-        updated = await updateSavedLayout(source.id, {
-          layout: savedLayoutBodyOf(draft),
-        })
+        const layout = savedLayoutBodyOf(draft)
+        updated = await writeSavedLayout(() => updateSavedLayout(source.id, { layout }))
       } catch {
         showLayoutWriteFailure()
         return
@@ -1223,11 +1288,10 @@ export function App({
       // Only a rename can be refused for its name, and only a create for the ceiling.
       if (updated === 'taken' || updated === 'full') return
       setSavedLayouts((list) => withSavedLayout(list, updated))
-      finishEditingNow.current(true, draft)
+      if (editSession.current === session) finishEditingNow.current(true, draft)
       track(layoutSavedEvent)
     } finally {
-      layoutSavingNow.current = false
-      setLayoutSaving(false)
+      release()
     }
   }
 
@@ -1276,6 +1340,16 @@ export function App({
       : routeWithControl(list, { window: defaultVideoWindow })
     if (addressOf(onSummary) !== addressOf(route)) navigate(onSummary)
     const draft = editDraft ?? editDraftOf(from ?? shownSaved.layout ?? appliedCopyOf('everything'))
+    if (!editDraft) {
+      replacedDraft.current = null
+      const edit = savingEdit.current
+      editSession.current = {
+        startedFrom: shownSaved.layout,
+        inherited: edit && edit.layout === shownSaved.layout ? edit : null,
+        saving: false,
+      }
+      setLayoutSaving(false)
+    }
     if (add) {
       applyEdit(addedTo(draft, add))
       return
@@ -1309,7 +1383,7 @@ export function App({
   }
 
   function applyEdit(edited: Edited) {
-    if (layoutSavingNow.current) return
+    if (editSession.current?.saving) return
     setEditDraft(edited.draft)
     setEditAnnouncement(edited.announcement)
     requestEditFocus(edited.focus)
@@ -1324,7 +1398,7 @@ export function App({
     if (editDraft) applyEdit(movedTo(editDraft, index, to))
   }
   function editResize(index: number, width: number, done: boolean) {
-    if (layoutSavingNow.current) return
+    if (editSession.current?.saving) return
     if (done) {
       if (editDraft) applyEdit(resizedTo(editDraft, index, width))
       return
@@ -1348,6 +1422,51 @@ export function App({
     )
   }
 
+  // Takes the edit session's write lock (stillstats#187): from here to the release it answers, the
+  // session takes no edit and the bar no save. It is the session's own, so a save still on its way
+  // from an earlier session holds up no later one. A lock already held stays its holder's.
+  function holdEdits(session: EditSession): () => void {
+    if (session.saving) return () => {}
+    session.saving = true
+    setLayoutSaving(true)
+    return () => {
+      session.saving = false
+      if (editSession.current === session) setLayoutSaving(false)
+    }
+  }
+
+  // Ends edit mode with nothing saved, as when the session it could be saved in has just ended.
+  function dropDraft() {
+    replacedDraft.current = null
+    editSession.current = null
+    setEditDraft(null)
+    setEditAnnouncement('')
+    setSavingAsNew(false)
+  }
+
+  // Whether edit mode's `layout` is a change to save: it differs from the layout edit mode started
+  // from, so a draft nobody edited never saves over a stored layout that moved meanwhile, as a reset
+  // or a failed apply moves it (stillstats#171). A first-run user holds no layout, so the Everything
+  // they saw in edit mode is a change to keep. A failed read holds none either, but cannot tell that
+  // user from one with a layout.
+  function editedIn(session: EditSession, layout: Layout): boolean {
+    const { startedFrom, inherited } = session
+    if (inherited && !inherited.landed) return true
+    if (startedFrom === undefined && serverPreferencesKnown && saved?.layout === undefined) {
+      return true
+    }
+    return !sameLayout(layout, startedFrom ?? layoutOf({}))
+  }
+
+  // Saves the edited `layout` as the current layout, with the view beside it.
+  async function saveEdited(layout: Layout): Promise<boolean> {
+    const edit: SavingEdit = { layout, landed: false }
+    savingEdit.current = edit
+    edit.landed = await preferences.save({ layout, view: viewPreferenceOf({ layout }) })
+    if (savingEdit.current === edit) savingEdit.current = null
+    return edit.landed
+  }
+
   // "Done" saves the draft as the current layout when it changed anything, or when the creator
   // held no layout, with the view beside it, as an apply does, under the edit-mode write lock, and
   // ends edit mode once the save lands; a failed save says so as any save does and keeps edit mode
@@ -1357,32 +1476,64 @@ export function App({
   // layout" and "Save as new layout" end it at once with `finished`, the draft they saved.
   async function finishEditing(returnFocus: boolean, finished?: Layout) {
     const draft = editDraft
-    if (!draft) return
+    const session = editSession.current
+    if (!draft || !session) return
     const layout = finished ?? draft.layout
-    // A first-run user holds no layout, so the Everything they saw in edit mode is a change to keep.
-    // A failed read holds none either, but cannot tell that user from one with a layout.
     const changed =
-      (serverPreferencesKnown && saved?.layout === undefined) ||
-      !sameLayout(layout, layoutOf(saved ?? {}))
+      editedIn(session, layout) &&
+      (saved?.layout === undefined || !sameLayout(layout, saved.layout))
     if (returnFocus && !finished && changed) {
-      if (layoutSavingNow.current) return
-      layoutSavingNow.current = true
-      setLayoutSaving(true)
-      try {
-        if (!(await preferences.save({ layout, view: viewPreferenceOf({ layout }) }))) return
-      } finally {
-        layoutSavingNow.current = false
-        setLayoutSaving(false)
+      if (session.saving) return
+      const release = holdEdits(session)
+      const landed = await saveEdited(layout)
+      release()
+      if (!landed) return
+      // The creator ended this session while its save was out, and may be in a later one, which
+      // keeps its draft, its name dialog and its focus (stillstats#187). An apply that ended it has
+      // no draft to bring back now, as this save holds it.
+      if (editSession.current !== session) {
+        if (replacedDraft.current?.session === session) replacedDraft.current = null
+        return
       }
     }
-    setEditDraft(null)
-    setEditAnnouncement('')
-    setSavingAsNew(false)
+    dropDraft()
     if (changed && !(returnFocus && !finished)) {
-      preferences.save({ layout, view: viewPreferenceOf({ layout }) })
+      void saveEdited(layout)
     }
     if (returnFocus) layoutReturnFocus.current?.focus()
   }
+  // Saves the draft, when it is a change to save, before the page or the session goes, and keeps edit
+  // mode on, as the way out may still be cancelled or fail. Answers whether nothing is left unsaved.
+  // Edit mode takes no edit until the save lands, as for "Done".
+  async function saveDraft(): Promise<boolean> {
+    const session = editSession.current
+    if (!editDraft || !session || !editedIn(session, editDraft.layout)) return true
+    const { layout } = editDraft
+    const release = holdEdits(session)
+    const landed = await saveEdited(layout)
+    if (landed) {
+      session.startedFrom = layout
+      session.inherited = null
+    }
+    release()
+    return landed
+  }
+
+  // "Continue to Google" leaves the page, so a card's revenue consent in edit mode saves the draft
+  // first (stillstats#172). A failed save closes the consent screen, back to edit mode and the
+  // draft, where the toast says so, and a Cancel during the wait keeps the page.
+  async function continueFromConsent(request: ConsentRequest) {
+    if (editDraft) {
+      const landed = await saveDraft()
+      if (consentOnView.current !== request) return
+      if (!landed) {
+        setConsentRequest(null)
+        return
+      }
+    }
+    await continueToGoogle(request)
+  }
+
   const finishEditingNow = useRef(finishEditing)
   finishEditingNow.current = finishEditing
   // Whether the channel screen, with its summary, is on view: the last branch of the screens below.
@@ -1400,10 +1551,14 @@ export function App({
     !route.retention &&
     !route.audience &&
     summaryShownFor(route.window)
-  const editEnds = editDraft !== null && (!summaryOnView || !editOffered)
+  const editPossible = summaryOnView && editOffered
+  const editEnds = editDraft !== null && !editPossible
   useEffect(() => {
     if (editEnds) finishEditingNow.current(false)
   }, [editEnds])
+  useEffect(() => {
+    if (!editPossible) replacedDraft.current = null
+  }, [editPossible])
   // The saved layout "Save layout" updates: the one the draft came from, while the creator holds it.
   const layoutSource = editDraft
     ? savedLayoutSourceOf({ layout: editDraft.layout }, savedLayouts ?? [])
@@ -1448,9 +1603,13 @@ export function App({
     setSuccessToast(null)
   }
 
+  // "Sign out" in edit mode saves the draft first, while the session still lasts (stillstats#173). A
+  // save that fails, or is still out after the wait, does not keep the creator signed in.
   async function signOut() {
+    if (editDraft) await settledWithin(saveDraft(), signOutSaveWait)
     // A failed sign-out leaves the session cookie, so the signed-in screen stays with the alert.
     assertAnswered(await fetch('/api/auth/sign-out', jsonPost))
+    dropDraft()
     clearToasts()
     setError(null)
     sessionNumber.current += 1
@@ -1533,7 +1692,7 @@ export function App({
       {session.state === 'signed-in' && consentRequest && (
         <ConsentScreen
           request={consentRequest}
-          onContinue={() => continueToGoogle(consentRequest)}
+          onContinue={() => continueFromConsent(consentRequest)}
           onError={alertOnFailure()}
           onCancel={() => setConsentRequest(null)}
         />
@@ -1744,7 +1903,7 @@ export function App({
                                 focusTaken={editFocusTaken}
                                 onAdd={(type: CardType) => applyEdit(addedTo(editDraft, type))}
                                 onScreen={(screen, on) => {
-                                  if (!layoutSavingNow.current) {
+                                  if (!editSession.current?.saving) {
                                     setEditDraft(withScreen(editDraft, screen, on))
                                   }
                                 }}

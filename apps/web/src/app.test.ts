@@ -2991,6 +2991,26 @@ describe('the layout dialog (stillstats#128)', () => {
     expect(layoutDialogOrNull()).not.toBeNull()
   })
 
+  test('a click on the current layout once it was edited asks first, then applies its own cards again (stillstats#196)', async () => {
+    const api = installFakeApi(everythingSaved)
+    const { container } = await render()
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Watch hours'))
+    await click(buttonNamed(editBarIn(container), 'Done'))
+    const asked: string[] = []
+    vi.stubGlobal('confirm', (message: string) => {
+      asked.push(message)
+      return true
+    })
+
+    await applyLayout(container, 'Everything')
+
+    expect(asked).toEqual([applyLayoutQuestionOf('Everything')])
+    expect(api.preferences.layout).toEqual(everythingSaved.layout)
+    expect(summaryWidthsIn(container).map(([type]) => type)).toContain('watchTime')
+    expect(layoutDialogOrNull()).toBeNull()
+  })
+
   test('the saved columns, chart card, chart mode and revenue sources stay through Revenue only and back, and each apply sends layout_applied with its key', async () => {
     const others = {
       viewsColumn: true,
@@ -8208,6 +8228,119 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
     ])
   })
 
+  test('a failed save of a layout applied from the dialog during edit mode brings edit mode back with the draft, which "Done" saves (stillstats#185)', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Watch hours'))
+
+    api.failNext(savePreferences)
+    await applyLayout(container, 'Revenue only')
+
+    expect(toastText()).toBe(failedSaveNotice)
+    await click(buttonNamed(editBarIn(container), 'Done'))
+    expect(api.preferences.layout).toEqual({
+      ...everythingSaved.layout,
+      cards: everythingSaved.layout?.cards.filter(({ type }) => type !== 'watchTime'),
+    })
+  })
+
+  // The layout stored under edit mode moves while the creator edits nothing (stillstats#171).
+  /** Presses "Done", or does nothing when edit mode ended by itself as the stored layout moved. */
+  async function endEditMode(container: HTMLElement): Promise<void> {
+    if (editBarOrNullIn(container)) await click(buttonNamed(editBarIn(container), 'Done'))
+    expect(editBarOrNullIn(container)).toBeNull()
+  }
+
+  test('a "Reset preferences" that lands during edit mode stays: "Done" with no change saves nothing over it (stillstats#171)', async () => {
+    const api = installFakeApi(revenueOnlySaved)
+    api.summaryDays = fakeDays
+    const { container } = await render('settings')
+    const reset = api.hold('DELETE /api/me/preferences')
+    await click(buttonNamed(container, 'Reset preferences'))
+    await startEditMode(container)
+    await act(async () => reset.release())
+    await settle()
+    expect(api.preferences.layout?.from).toEqual({ builtIn: 'everything' })
+
+    await endEditMode(container)
+
+    expect(savesOf(api)).toEqual([])
+    expect(api.preferences.layout?.from).toEqual({ builtIn: 'everything' })
+  })
+
+  // Edits whose save is still out when "Reset preferences" is pressed, and edit mode started again
+  // over them with nothing edited since.
+  async function editedThenReset() {
+    const api = installFakeApi(revenueOnlySaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    await click(switchNamed(editBarIn(container), 'Audience'))
+    const save = api.hold(savePreferences)
+    await openMenuFrom(container)
+    await click(menuItemNamed('Settings'))
+    await click(buttonNamed(container, 'Reset preferences'))
+    await startEditMode(container)
+    return { api, container, save }
+  }
+  async function endEditModeBy(way: string, container: HTMLElement): Promise<void> {
+    if (way === 'Done') await click(buttonNamed(editBarIn(container), way))
+    else if (way === 'A video') await click(linkNamed(container, way))
+    else {
+      await openMenuFrom(container)
+      await click(menuItemNamed(way))
+    }
+  }
+
+  test.each(['Sign out', 'Done'])(
+    '"%s" with no change, pressed while an earlier edit and the reset after it are still out, saves nothing over the reset (stillstats#171)',
+    async (way) => {
+      const { api, container, save } = await editedThenReset()
+
+      await endEditModeBy(way, container)
+      await act(async () => save.release())
+      await settle()
+
+      expect(savesOf(api)).toHaveLength(1)
+      expect(api.preferences.layout?.from).toEqual({ builtIn: 'everything' })
+    },
+  )
+
+  test.each(['Sign out', 'Done', 'A video'])(
+    '"%s" with no change, once an earlier edit failed to save and the reset after it landed, saves nothing over the reset (stillstats#171)',
+    async (way) => {
+      const { api, container, save } = await editedThenReset()
+      await act(async () => save.fail())
+      await settle()
+
+      await endEditModeBy(way, container)
+      await settle()
+
+      expect(savesOf(api)).toHaveLength(1)
+      expect(api.preferences.layout?.from).toEqual({ builtIn: 'everything' })
+    },
+  )
+
+  test('an apply that fails during edit mode stays undone: "Done" with no change does not save it (stillstats#171)', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    const apply = api.hold(savePreferences)
+    await applyLayout(container, 'Revenue only')
+    await startEditMode(container)
+    await act(async () => apply.fail())
+    await settle()
+    expect(toastText()).toBe(failedSaveNotice)
+
+    await endEditMode(container)
+
+    // The failed apply's own save alone.
+    expect(savesOf(api)).toEqual([{ ...revenueOnlySaved, view: 'revenue' }])
+    expect(api.preferences.layout).toEqual(everythingSaved.layout)
+  })
+
   test('a window narrowed below 48rem during edit mode ends it and saves the draft', async () => {
     const api = installFakeApi(everythingSaved)
     api.summaryDays = fakeDays
@@ -8323,6 +8456,236 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
     expect(
       savesOf(api).map((body) => (body as Preferences).layout?.cards.map(({ type }) => type)),
     ).toEqual([withoutCharts, withoutCharts])
+  })
+
+  test('"Continue to Google" for the revenue consent a card asks for in edit mode leaves the page with the draft saved (stillstats#172)', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Watch hours'))
+    // The page goes to Google here, so only what the server holds by now outlives it.
+    let heldAtLeave: (string | undefined)[] | undefined
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {
+      heldAtLeave = api.preferences.layout?.cards.map(({ type }) => type)
+    })
+
+    try {
+      await click(buttonNamed(editCardOf(container, 'revenue'), 'Give revenue consent'))
+      await click(buttonNamed(container, 'Continue to Google'))
+
+      expect(assign.mock.calls).toEqual([[fakeGoogleUrl]])
+      expect(heldAtLeave).toEqual(
+        everythingSaved.layout?.cards
+          .map(({ type }) => type)
+          .filter((type) => type !== 'watchTime'),
+      )
+    } finally {
+      assign.mockRestore()
+    }
+  })
+
+  test('a failed save on "Continue to Google" from edit mode says so and keeps the page, edit mode and the draft (stillstats#172)', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Watch hours'))
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {})
+
+    try {
+      await click(buttonNamed(editCardOf(container, 'revenue'), 'Give revenue consent'))
+      api.failNext(savePreferences)
+      await click(buttonNamed(container, 'Continue to Google'))
+
+      expect(assign).not.toHaveBeenCalled()
+      expect(toastText()).toBe(failedSaveNotice)
+      expect(buttonsNamed(container, 'Continue to Google')).toEqual([])
+      expect(editCardsIn(container).map((card) => card.dataset.cardType)).not.toContain('watchTime')
+    } finally {
+      assign.mockRestore()
+    }
+  })
+
+  test('"Cancel" while "Continue to Google" waits for the draft\'s save keeps the page once it lands, and an edit undone after it is saved by "Done" (stillstats#172)', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    await click(switchNamed(editBarIn(container), 'Audience'))
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {})
+
+    try {
+      await click(buttonNamed(editCardOf(container, 'revenue'), 'Give revenue consent'))
+      const save = api.hold(savePreferences)
+      await click(buttonNamed(container, 'Continue to Google'))
+      await click(buttonNamed(container, 'Cancel'))
+      await act(async () => save.release())
+      await settle()
+
+      expect(assign).not.toHaveBeenCalled()
+      expect(api.preferences.layout?.audience).toBe(false)
+      await click(switchNamed(editBarIn(container), 'Audience'))
+      await click(buttonNamed(editBarIn(container), 'Done'))
+      expect(api.preferences.layout).toEqual(everythingSaved.layout)
+    } finally {
+      assign.mockRestore()
+    }
+  })
+
+  test('"Sign out" in edit mode saves the draft while the session still lasts, and sends no save after it (stillstats#173)', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Watch hours'))
+    await openMenuFrom(container)
+    const before = api.requests.length
+
+    await click(menuItemNamed('Sign out'))
+
+    expect(buttonNamed(container, 'Sign in with Google')).toBeTruthy()
+    const writes = api.requests.slice(before).filter(({ method }) => method !== 'GET')
+    expect(writes.map(({ method, path }) => `${method} ${path}`)).toEqual([
+      savePreferences,
+      'POST /api/auth/sign-out',
+    ])
+  })
+
+  test.each(['fails', 'hangs'])(
+    '"Sign out" in edit mode signs out when the save of the draft %s (stillstats#173)',
+    async (how) => {
+      const api = installFakeApi(everythingSaved)
+      api.summaryDays = fakeDays
+      const { container } = await render()
+      await startEditMode(container)
+      await click(buttonLabelled(container, 'Remove Watch hours'))
+      await openMenuFrom(container)
+      const before = api.requests.length
+      if (how === 'fails') api.failNext(savePreferences)
+      else api.hold(savePreferences)
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+
+      await click(menuItemNamed('Sign out'))
+      if (how === 'hangs') await act(async () => vi.advanceTimersByTime(5000))
+      await settle()
+
+      expect(buttonNamed(container, 'Sign in with Google')).toBeTruthy()
+      const writes = api.requests.slice(before).filter(({ method }) => method !== 'GET')
+      expect(writes.map(({ method, path }) => `${method} ${path}`)).toEqual([
+        savePreferences,
+        'POST /api/auth/sign-out',
+      ])
+    },
+  )
+
+  test('a "Delete me" answered during edit mode sends no save after it (stillstats#173)', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container } = await render('settings')
+    const deletion = api.hold('DELETE /api/me')
+    await click(buttonNamed(container, 'Delete me'))
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Watch hours'))
+
+    await act(async () => deletion.release())
+    await settle()
+
+    expect(buttonNamed(container, 'Sign in with Google')).toBeTruthy()
+    expect(savesOf(api)).toEqual([])
+  })
+
+  test('edit mode started again while the save of an earlier "Done" waits stays on when that save lands (stillstats#187)', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Charts'))
+    const save = api.hold(savePreferences)
+    await click(buttonNamed(editBarIn(container), 'Done'))
+
+    await click(linkNamed(container, 'A video'))
+    expect(editBarOrNullIn(container)).toBeNull()
+    await click(linkNamed(container, 'Back to videos'))
+    await startEditMode(container)
+    expect(editBarOrNullIn(container)).not.toBeNull()
+    await act(async () => save.release())
+    await settle()
+
+    expect(editBarOrNullIn(container)).not.toBeNull()
+  })
+
+  test('edits whose save fails once edit mode started again are still saved by "Done" (stillstats#187)', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Charts'))
+    const save = api.hold(savePreferences)
+    await click(buttonNamed(editBarIn(container), 'Done'))
+    await click(linkNamed(container, 'A video'))
+    await click(linkNamed(container, 'Back to videos'))
+    await startEditMode(container)
+    await act(async () => save.fail())
+    await settle()
+    expect(toastText()).toBe(failedSaveNotice)
+
+    await click(buttonNamed(editBarIn(container), 'Done'))
+
+    expect(api.preferences.layout?.cards.map(({ type }) => type)).toEqual(
+      everythingSaved.layout?.cards.map(({ type }) => type).filter((type) => type !== 'charts'),
+    )
+  })
+
+  test.each(['Done', 'Sign out'])(
+    'an edit undone while its save from an earlier session is still out is saved by "%s" (stillstats#187)',
+    async (way) => {
+      const api = installFakeApi(everythingSaved)
+      api.summaryDays = fakeDays
+      const { container } = await render()
+      await startEditMode(container)
+      await click(switchNamed(editBarIn(container), 'Audience'))
+      const save = api.hold(savePreferences)
+      await click(linkNamed(container, 'A video'))
+      await click(linkNamed(container, 'Back to videos'))
+      await startEditMode(container)
+      expect(switchNamed(editBarIn(container), 'Audience').checked).toBe(false)
+      await click(switchNamed(editBarIn(container), 'Audience'))
+
+      if (way === 'Done') await click(buttonNamed(editBarIn(container), way))
+      else {
+        await openMenuFrom(container)
+        await click(menuItemNamed(way))
+      }
+      await act(async () => save.release())
+      await settle()
+
+      expect(savesOf(api)).toHaveLength(2)
+      expect(api.preferences.layout).toEqual(everythingSaved.layout)
+    },
+  )
+
+  test('a name typed for "Save as new layout" while the save of "Done" waits is not lost when that save lands (stillstats#187)', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    // Null with no name dialog open, as when "Save as new layout" waits for the save too.
+    const typedName = () => {
+      const dialog = nameDialogOrNull()
+      return dialog && nameFieldIn(dialog).value
+    }
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Charts'))
+    const save = api.hold(savePreferences)
+    await click(buttonNamed(editBarIn(container), 'Done'))
+
+    await click(buttonNamed(editBarIn(container), saveAsNewLayoutText))
+    if (nameDialogOrNull()) await typeInto(nameFieldIn(nameDialog()), 'Weekly check')
+    const typed = typedName()
+    await act(async () => save.release())
+    await settle()
+
+    expect(typedName()).toBe(typed)
   })
 })
 
@@ -9258,6 +9621,17 @@ describe('saved layouts (stillstats#131)', () => {
     expect(JSON.stringify(trackCalls())).not.toContain('Weekly check')
   })
 
+  test('a click on the current saved layout once it was edited applies the saved cards again (stillstats#196)', async () => {
+    const cards = weekly.layout.cards.slice(1)
+    const api = installFakeApi({ layout: { ...weekly.layout, cards, from: { saved: weeklyId } } })
+    api.savedLayouts = [weekly]
+    const { container } = await render()
+
+    await applyLayout(container, 'Weekly check')
+
+    expect(savesOf(api)).toEqual([{ ...fromSaved(weekly), view: 'everything' }])
+  })
+
   test('"Rename" opens the name dialog filled with the name, and a new name renames it in the list, the layout dialog staying open; a name another holds is refused there; nothing is sent', async () => {
     const api = installFakeApi(everythingSaved)
     api.savedLayouts = [weekly, money]
@@ -9442,6 +9816,50 @@ describe('saved layouts (stillstats#131)', () => {
     ])
     expect(editBarOrNullIn(container)).toBeNull()
     expect(trackCalls()).toEqual([[{ name: 'layout_saved' }]])
+  })
+
+  test('edit mode started again while an earlier "Save layout" waits takes edits, and stays on with them and its focus when that save lands (stillstats#187)', async () => {
+    const fake = installFakeApi(fromSaved(weekly))
+    fake.savedLayouts = [weekly]
+    fake.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Charts'))
+    const put = fake.hold(`PUT /api/me/layouts/${weeklyId}`)
+    await click(buttonNamed(editBarIn(container), saveLayoutText))
+    await click(linkNamed(container, 'A video'))
+    await click(linkNamed(container, 'Back to videos'))
+
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Engaged views'))
+    const focused = document.activeElement
+    await act(async () => put.release())
+    await settle()
+
+    expect(editCardsIn(container).map((card) => card.dataset.cardType)).toEqual(['revenue'])
+    expect(document.activeElement).toBe(focused)
+  })
+
+  test('a name typed in a later edit session stays when an earlier, cancelled "Save as new layout" lands (stillstats#187)', async () => {
+    const fake = installFakeApi(everythingSaved)
+    fake.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    const post = fake.hold('POST /api/me/layouts')
+    await click(buttonNamed(editBarIn(container), saveAsNewLayoutText))
+    await nameLayoutIn('Weekly check')
+    await click(buttonNamed(nameDialog(), layoutNameCancelText))
+    await click(linkNamed(container, 'A video'))
+    await click(linkNamed(container, 'Back to videos'))
+
+    await startEditMode(container)
+    await click(buttonNamed(editBarIn(container), saveAsNewLayoutText))
+    await typeInto(nameFieldIn(nameDialog()), 'Monday check')
+    await act(async () => post.release())
+    await settle()
+
+    expect(fake.savedLayouts.map(({ name }) => name)).toEqual(['Weekly check'])
+    expect(nameFieldIn(nameDialog()).value).toBe('Monday check')
   })
 
   test('an edit while "Save layout" waits for the API changes nothing, so the saved layout and the current layout end the same', async () => {
@@ -9821,6 +10239,28 @@ describe('the first run and the empty grid (stillstats#132)', () => {
       ])
     })
 
+    test('outside edit mode, "Start blank" over a saved layout of no cards drafts the blank layout: Audience and Retention on and no "Save layout", and "Done" saves it with no source (stillstats#182)', async () => {
+      const id = '00000000-0000-4000-9000-000000000001'
+      const emptied: Layout = { ...blank, audience: false, retention: false }
+      const api = installFakeApi({ layout: { ...emptied, from: { saved: id } } })
+      api.savedLayouts = [{ id, name: 'Weekly check', layout: emptied }]
+      api.summaryDays = fakeDays
+      const { container } = await render()
+
+      await click(buttonNamed(emptyGridIn(container), 'Choose default layout'))
+      await click(buttonNamed(layoutStartIn(container), 'Start blank'))
+
+      const bar = editBarIn(container)
+      expect(switchNamed(bar, 'Audience').checked).toBe(true)
+      expect(switchNamed(bar, 'Retention').checked).toBe(true)
+      expect(buttonsNamed(bar, saveLayoutText)).toEqual([])
+
+      await click(buttonNamed(bar, 'Done'))
+
+      expect(savesOf(api)).toEqual([{ layout: blank, view: 'everything' }])
+      expect(api.savedLayouts[0]?.layout).toEqual(emptied)
+    })
+
     test('in edit mode, removing every card shows the two buttons in the grid; "Choose default layout" there offers Everything and Revenue only alone, and a press applies at once, ends edit mode and saves the built-in copy', async () => {
       const api = installFakeApi(revenueOnlySaved)
       api.summaryDays = fakeDays
@@ -9850,6 +10290,24 @@ describe('the first run and the empty grid (stillstats#132)', () => {
         [{ name: 'layout_applied', layout: 'everything' }],
       ])
       expect(summaryCardsIn(container)).toEqual(everythingTypes)
+    })
+
+    test('in edit mode, a failed save of a pick from "Choose default layout" says so and keeps edit mode and the draft (stillstats#185)', async () => {
+      const api = installFakeApi(revenueOnlySaved)
+      api.summaryDays = fakeDays
+      const { container } = await render()
+      await startEditMode(container)
+      for (const name of ['Estimated revenue', 'Get more views', 'Charts', 'Numbers table']) {
+        await click(buttonLabelled(container, `Remove ${name}`))
+      }
+      await click(buttonNamed(emptyGridIn(container), 'Choose default layout'))
+      api.failNext(savePreferences)
+
+      await click(buttonNamed(layoutStartIn(container), 'Everything'))
+
+      expect(toastText()).toBe(failedSaveNotice)
+      expect(summaryCardsIn(container)).toEqual([])
+      expect(editBarOrNullIn(container)).not.toBeNull()
     })
 
     test('in edit mode, the empty grid\'s "Add card" adds the card as the bar\'s does', async () => {
