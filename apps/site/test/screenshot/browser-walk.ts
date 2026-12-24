@@ -17023,12 +17023,15 @@ try {
       // whole label does not fit beside the button but whose widest word does (stillstats#315
       // review pass 1 finding 1).
       const threeColumnNotes = ['revenue', 'impressions', 'ctr']
+      const threeColumnPlainLabels = ['averageViewPercentage', 'engagedViews', 'subscribersGained']
       const everythingThreeColumnNotes = (() => {
         const { from: _from, ...layout } = appliedCopyOf('everything')
         return {
           ...layout,
           cards: layout.cards.map((card) =>
-            threeColumnNotes.includes(card.type) ? { ...card, width: 3 } : card,
+            threeColumnNotes.includes(card.type) || threeColumnPlainLabels.includes(card.type)
+              ? { ...card, width: 3 }
+              : card,
           ),
         }
       })()
@@ -17107,6 +17110,65 @@ try {
               `In ${where} the ${type} card's info button leaves the label's line though the label's widest word fits beside it: ${JSON.stringify(read)}`,
             )
           }
+        }
+        // stillstats#662: every card's label in edit mode stays clear of its remove control,
+        // including 3-column cards without an info button (Average viewed, Engaged views,
+        // Subscribers gained).
+        const labels = (await evaluate(`(() => {
+          const cards = [...document.querySelectorAll('.summary-grid-editing[data-card-type]')]
+          return cards.flatMap((card) => {
+            const dt = card.querySelector('.card dt')
+            const remove = card.querySelector('.summary-grid-remove')
+            if (!dt || !remove) return []
+            card.scrollIntoView({ block: 'center', behavior: 'instant' })
+            const info = dt.querySelector('.card-info')
+            const b = remove.getBoundingClientRect()
+            const removeHit =
+              document
+                .elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)
+                ?.closest('.summary-grid-remove') === remove
+            const rects = []
+            const walker = document.createTreeWalker(dt, NodeFilter.SHOW_TEXT)
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+              if (info && info.contains(node)) continue
+              if (!node.data.trim()) continue
+              const range = document.createRange()
+              range.selectNodeContents(node)
+              rects.push(...range.getClientRects())
+            }
+            const overlap = rects.some(
+              (r) => r.right > b.left && r.left < b.right && r.top < b.bottom && r.bottom > b.top,
+            )
+            return [
+              {
+                type: card.getAttribute('data-card-type'),
+                columns: Number(card.style.getPropertyValue('--card-width')),
+                overlap,
+                removeHit,
+              },
+            ]
+          })
+        })()`)) as Array<{
+          type: string
+          columns: number
+          overlap: boolean
+          removeHit: boolean
+        }>
+        if (columns !== null) {
+          for (const type of threeColumnPlainLabels) {
+            const card = labels.find((each) => each.type === type)
+            if (!card || card.columns !== columns) {
+              throw new Error(
+                `In ${where} the ${type} card is ${card?.columns ?? 'missing'} columns wide`,
+              )
+            }
+          }
+        }
+        const colliding = labels.filter((card) => card.overlap || !card.removeHit)
+        if (colliding.length > 0) {
+          throw new Error(
+            `In ${where} a card label runs under its remove control: ${JSON.stringify(colliding)}`,
+          )
         }
       }
       for (const [width, size, preferences] of [
