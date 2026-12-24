@@ -51,6 +51,11 @@
 .app {
   --measure: 76rem;
   --reading-width: 44rem;
+  /* Shared y-axis gutter for stacked charts, axes, retention charts, upload markers and their
+     placeholder (stillstats issue 662). At 12px JetBrains Mono, "134,2 %" is 50.41px and
+     "1,024.5%" is 57.61px; 4rem (64px) is the smallest quarter-rem gutter that clears both and a
+     first-period dot (4.25px past the plot's left edge). */
+  --chart-gutter: 4rem;
   flex: 1;
   display: grid;
   align-content: start;
@@ -2805,7 +2810,7 @@
 /* The SVG stretches to the chart's box; each stroke keeps its width as it stretches. */
 .chart {
   position: relative;
-  padding-inline-start: 3rem;
+  padding-inline-start: var(--chart-gutter, 4rem);
 }
 
 .chart svg {
@@ -3309,7 +3314,7 @@
 .metric-charts-axis,
 .retention-chart-axis {
   position: relative;
-  margin-inline-start: 3rem;
+  margin-inline-start: var(--chart-gutter, 4rem);
   height: 0.75rem;
   color: var(--ink-soft);
   font: 400 0.75rem / 1 var(--font-mono);
@@ -3353,7 +3358,7 @@
 }
 
 /* The upload markers under the metric charts' axis, lined up with the plots after the scale
-   labels' 3rem, each at its day's place across the plot (a React style `left`). Every marker
+   labels' gutter, each at its day's place across the plot (a React style `left`). Every marker
    draws in the axis's ink, so shape is the cue, not colour. The `.upload-marker` rule paints that
    ink itself: the visual system's unlayered `a { color: inherit }` outranks a utility on a single
    upload's `<a>`. */
@@ -3361,7 +3366,7 @@
   min-width: 0;
   margin: 0;
   padding: 0;
-  padding-inline-start: 3rem;
+  padding-inline-start: var(--chart-gutter, 4rem);
   border: 0;
 }
 
@@ -4391,10 +4396,10 @@
   align-content: start;
 }
 
-/* An upload marker row's place in the charts placeholder (stillstats issue 290): the row's track height, after the scale labels' 3rem, as .upload-markers lays it out. */
+/* An upload marker row's place in the charts placeholder (stillstats issue 290): the row's track height, after the scale labels' gutter, as .upload-markers lays it out. */
 .placeholder-upload-markers {
   height: 1.5rem;
-  margin-inline-start: 3rem;
+  margin-inline-start: var(--chart-gutter, 4rem);
 }
 
 /* The list's notes, rows and pager, which wait on a page's read while the controls above stay. */
