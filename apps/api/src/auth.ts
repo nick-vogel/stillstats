@@ -1,4 +1,5 @@
 import type { WebDatabase } from '@creator-analytics/database'
+import type { Logger } from '@creator-analytics/reporter'
 import { betterAuth } from 'better-auth'
 import { genericOAuth } from 'better-auth/plugins'
 import type { Context } from 'hono'
@@ -23,18 +24,49 @@ export interface AuthOptions {
     clientId: string
     clientSecret: string
   }
+  /**
+   * The API's own logger, which Better Auth writes through. Better Auth's default prints a failed
+   * query's raw error to the console, and drizzle-orm's error holds the query's parameters: an
+   * email and a name at sign-in, a session token at a session read.
+   */
+  logger: Logger
 }
 
-function buildBetterAuth(database: WebDatabase, { baseURL, secret, google }: AuthOptions) {
+/**
+ * Better Auth's log, through the API's logger, so every line passes the same scrubbing as an error
+ * report. Better Auth passes a message and then any values, and sometimes an error as the message
+ * itself (better-auth 1.7.29, api/routes/session.mjs). The first error among them goes as the
+ * line's error, which the logger writes by its name and its scrubbed message only.
+ */
+function betterAuthLog(logger: Logger) {
+  return (level: 'debug' | 'info' | 'warn' | 'error', message: unknown, ...args: unknown[]) => {
+    const text = `Better Auth: ${typeof message === 'string' ? message : 'logged an error'}`
+    const error = [message, ...args].find((value) => value instanceof Error)
+    if (level === 'error') logger.error(text, {}, error)
+    else if (level === 'warn') logger.warn(text)
+    else logger.info(text)
+  }
+}
+
+function buildBetterAuth(database: WebDatabase, { baseURL, secret, google, logger }: AuthOptions) {
   return betterAuth({
     baseURL,
     secret,
+    logger: { log: betterAuthLog(logger) },
     database: anonymousScopeAdapter(database),
     // Better Auth's telemetry would send usage data to a third party, which ADR 0007 forbids.
     telemetry: { enabled: false },
     // The product stores only what a feature needs, and no feature needs a session's IP address.
     advanced: { ipAddress: { disableIpTracking: true } },
-    account: { encryptOAuthTokens: true },
+    account: {
+      encryptOAuthTokens: true,
+      // A Google account finds its user by its subject alone, never by its email: Google says an
+      // email may change and be given to another account, and a subject is never reused
+      // (developers.google.com/identity/openid-connect/openid-connect). A second Google account
+      // with an address a user already holds lands on the web app with `account_not_linked`,
+      // signed out, and never reaches that user.
+      accountLinking: { disableImplicitLinking: true },
+    },
     // Creators check in rarely, so a session lasts 14 days, not Better Auth's 7, and the session
     // cookie's max-age follows it. The default updateAge (1 day) stays: any use a day or more after
     // the last refresh moves the expiry to 14 days out. The Privacy Policy states this lifetime.
@@ -54,6 +86,11 @@ function buildBetterAuth(database: WebDatabase, { baseURL, secret, google }: Aut
             // Identity only. The YouTube scopes are the connection's own consent step.
             scopes: ['openid', 'email', 'profile'],
             requireIdTokenVerification: true,
+            // Each sign-in stores the address and name the Google account holds now, so a creator
+            // who moved to another address no longer holds the old one, which its new holder can
+            // then sign up with. An address another user holds is kept as it was
+            // (auth-database.ts).
+            overrideUserInfo: true,
           },
         ],
       }),

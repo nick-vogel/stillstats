@@ -21,6 +21,9 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 function nameOf(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined
   const name = cleanLayoutName(value)
+  // A character is one or two UTF-16 units, so a longer string is over the limit; it is refused
+  // before the count, which builds one string per character.
+  if (name.length > 2 * savedLayoutNameLimit) return undefined
   const length = layoutNameLengthOf(name)
   return length >= 1 && length <= savedLayoutNameLimit ? name : undefined
 }

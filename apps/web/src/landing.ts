@@ -185,6 +185,14 @@ const revenueRefusals: Record<string, string> = {
 // Google's error code in `error`, and `access_denied` is Google's code for a cancelled sign-in.
 const signInCancelled = 'You cancelled the Google sign-in, so you are not signed in.'
 const signInFailed = 'Google sign-in failed. Try again.'
+// Better Auth's code when a Google account the API has never seen holds an address a user already
+// holds: only the Google account that user signed up with signs in to it (apps/api/src/auth.ts).
+const signInAccountNotLinked =
+  'This email address belongs to a Stillstats account that signs in with a different Google account, so you are not signed in. Sign in with that Google account.'
+const signInMessages: Record<string, string> = {
+  access_denied: signInCancelled,
+  account_not_linked: signInAccountNotLinked,
+}
 
 /** The query parameters the API redirects back to the web app with. */
 export const landingParameters = [
@@ -209,7 +217,9 @@ export function readLanding(search: string): Landing {
   const signInError = query.get('error')
   if (signInError) {
     return {
-      message: signInError === 'access_denied' ? signInCancelled : signInFailed,
+      message: Object.hasOwn(signInMessages, signInError)
+        ? (signInMessages[signInError] ?? signInFailed)
+        : signInFailed,
       event: null,
     }
   }
