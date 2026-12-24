@@ -128,6 +128,213 @@ describe('pnpm check:private', () => {
     expect(result.stderr).toContain('notes.md:1 holds the term on line 4')
   })
 
+  it('reads a word: line with a space after the colon as the same whole-word term', async () => {
+    const first = await scratch()
+    await writeFile(join(dir, 'terms.txt'), 'word: EXF')
+    await commit('notes.md', 'Ready for the EXF channel.\n', 'Ready for the EXF channel')
+    const tree = check([])
+    expect(tree.status).toBe(1)
+    expect(tree.stderr).toContain('notes.md:1 holds the term on line 1 ')
+    const range = check(['--range', `${first}..HEAD`])
+    expect(range.status).toBe(1)
+    expect(range.stderr).toContain("'s message holds the term on line 1 ")
+    expect(range.stderr).toContain(', notes.md holds the term on line 1 ')
+    expect(check(['--stdin'], { input: 'Ready for the EXF channel.' }).status).toBe(1)
+    expect(check(['--stdin'], { input: 'Ready for the EXFIL channel.' }).status).toBe(0)
+  })
+
+  it.for([{ line: 'word:' }, { line: 'word:   ' }, { line: 'word: \u00a0\t' }])(
+    'refuses a list line $line with no term after the colon, with exit 2 and the line number, and checks nothing',
+    async ({ line }) => {
+      const first = await scratch()
+      await writeFile(join(dir, 'terms.txt'), `${TERMS}\n${line}`)
+      await commit('notes.md', `Example Fellowship at ${homeFolder}/x\n`)
+      for (const result of [
+        check([]),
+        check(['--range', `${first}..HEAD`]),
+        check(['--stdin'], { input: 'Example Fellowship' }),
+      ]) {
+        expect(result.status).toBe(2)
+        expect(result.stderr).toMatch(
+          /^check:private: line 6 of .* has "word:" with no term after it$/,
+        )
+      }
+    },
+  )
+
+  // A term of more than one word, written the ways a hard wrap, an editor or a paste can part its words. `line` is the
+  // line the term starts on, which the tree finding names; `term` is its line in the terms file.
+  const SPLIT = [
+    { file: 'break.md', text: 'one\nViews at Example\nFellowship tonight.\n', line: 2, term: 3 },
+    { file: 'spaces.md', text: 'At Example  Fellowship.\n', line: 1, term: 3 },
+    { file: 'tab.md', text: 'At Example\tFellowship.\n', line: 1, term: 3 },
+    { file: 'nbsp.md', text: 'At Example\u00a0Fellowship.\n', line: 1, term: 3 },
+    { file: 'trailing.md', text: 'At Example \nFellowship.\n', line: 1, term: 3 },
+    { file: 'crlf.md', text: 'one\r\ntwo\r\nAt Example\r\nFellowship.\r\n', line: 3, term: 3 },
+    { file: 'quote.md', text: '> At Example\n> Fellowship.\n', line: 1, term: 3 },
+    { file: 'nested.md', text: '> > - At Example\n> >   Fellowship.\n', line: 1, term: 3 },
+    { file: 'list.md', text: '* At Example\n* Fellowship.\n', line: 1, term: 3 },
+    { file: 'numbered.md', text: '1. At Example\n2) Fellowship.\n', line: 1, term: 3 },
+    { file: 'comment.ts', text: 'const a = 1\n// At Example\n// Fellowship.\n', line: 2, term: 3 },
+    { file: 'block.ts', text: '/**\n * At Example\n * Fellowship.\n */\n', line: 2, term: 3 },
+    { file: 'shell.sh', text: '# At Example\n## Fellowship.\n', line: 1, term: 3 },
+    { file: 'hyphen.md', text: 'On retired-\nhost-01.\n', line: 1, term: 5 },
+    { file: 'three.md', text: 'x\nOn retired-\nhost-\n01.\n', line: 2, term: 5 },
+    { file: 'words.md', text: 'x\nWith Alder\nBirch\n  Cedar.\n', line: 2, term: 6 },
+  ]
+
+  it('finds a term of more than one word parted by a line break or other white space, in the tree, a range and a message', async () => {
+    const first = await scratch()
+    await writeFile(join(dir, 'terms.txt'), `${TERMS}\nAlder Birch Cedar`)
+    for (const { file, text } of SPLIT) await writeFile(join(dir, file), text)
+    git('add', ...SPLIT.map(({ file }) => file))
+    // Each of the three terms is in the message once, split.
+    const message = ['break.md', 'three.md', 'words.md']
+      .map((name) => SPLIT.find(({ file }) => file === name)?.text)
+      .join('\n')
+    const sha = (
+      await commit('README.md', 'A creator analytics app, wrapped.\n', `A change\n\n${message}`)
+    ).slice(0, 7)
+
+    const tree = check([])
+    expect(tree.status).toBe(1)
+    for (const { file, line, term } of SPLIT)
+      expect(tree.stderr).toContain(
+        `check:private: ${file}:${line} holds the term on line ${term} `,
+      )
+
+    const range = check(['--range', `${first}..HEAD`])
+    expect(range.status).toBe(1)
+    for (const term of [3, 5, 6])
+      expect(range.stderr).toContain(`commit ${sha}'s message holds the term on line ${term} `)
+    for (const { file, term } of SPLIT)
+      expect(range.stderr).toContain(`commit ${sha}, ${file} holds the term on line ${term} `)
+  })
+
+  it('finds a term of more than one word parted by a line break or other white space on stdin', async () => {
+    await scratch()
+    await writeFile(join(dir, 'terms.txt'), `${TERMS}\nAlder Birch Cedar`)
+    for (const { text, term } of SPLIT) {
+      const stdin = check(['--stdin'], { input: text })
+      expect(stdin.status).toBe(1)
+      expect(stdin.stderr).toContain(`stdin holds the term on line ${term} `)
+    }
+  })
+
+  it('names a split term by the line it starts on, in line order with what the checks that need no list find', async () => {
+    const first = await scratch()
+    const sha = (
+      await commit(
+        'mixed.md',
+        `one\n${homeFolder}/x at Example\nFellowship at ${homeFolder}/y\nlast\n`,
+      )
+    ).slice(0, 7)
+    const terms = join(dir, 'terms.txt')
+    expect(check([]).stderr.split('\n')).toEqual([
+      `check:private: mixed.md:2 holds the term on line 3 of ${terms}`,
+      'check:private: mixed.md:2 holds a home folder path',
+      'check:private: mixed.md:3 holds a home folder path',
+    ])
+    expect(check(['--range', `${first}..HEAD`]).stderr.split('\n')).toEqual([
+      `check:private: commit ${sha}, mixed.md holds the term on line 3 of ${terms}`,
+      `check:private: commit ${sha}, mixed.md holds a home folder path`,
+      `check:private: commit ${sha}, mixed.md holds a home folder path`,
+    ])
+  })
+
+  it('finds, in a range, a split term whose one part a commit adds beside parts it leaves unchanged, and only that one', async () => {
+    await scratch()
+    await writeFile(join(dir, 'terms.txt'), `${TERMS}\nAlder Birch Cedar`)
+    await commit('notes.md', 'the\nFellowship meets.\n')
+    await commit('words.md', 'With Alder\nBirch\nlater.\n')
+    await commit('old.md', 'first\nAt Example\nFellowship.\nkeep\n')
+    await commit('joined.md', 'At Example\nlater\nFellowship.\n')
+    const before = git('rev-parse', 'HEAD')
+    // old.md held its split term before the range, and loses lines only around it, so only notes.md and words.md, by
+    // their new lines, and joined.md, by the line it loses, make one here.
+    await writeFile(join(dir, 'old.md'), 'At Example\nFellowship.\nchanged\n')
+    await writeFile(join(dir, 'words.md'), 'With Alder\nBirch\nCedar.\n')
+    await writeFile(join(dir, 'joined.md'), 'At Example\nFellowship.\n')
+    git('add', 'old.md', 'words.md', 'joined.md')
+    const sha = (await commit('notes.md', 'Example\nFellowship meets.\n')).slice(0, 7)
+    const result = check(['--range', `${before}..HEAD`])
+    expect(result.status).toBe(1)
+    expect(result.stderr.split('\n').sort()).toEqual([
+      `check:private: commit ${sha}, joined.md holds the term on line 3 of ${join(dir, 'terms.txt')}`,
+      `check:private: commit ${sha}, notes.md holds the term on line 3 of ${join(dir, 'terms.txt')}`,
+      `check:private: commit ${sha}, words.md holds the term on line 6 of ${join(dir, 'terms.txt')}`,
+    ])
+  })
+
+  it('finds, in a range, a term that starts inside an unchanged copy of itself and ends on an added line', async () => {
+    await scratch()
+    await writeFile(join(dir, 'terms.txt'), `${TERMS}\nAlder Birch Cedar\nEcho Echo`)
+    await commit('echo.md', 'Echo\nEcho\nx\n')
+    const before = git('rev-parse', 'HEAD')
+    const sha = (await commit('echo.md', 'Echo\nEcho\nEcho\n')).slice(0, 7)
+    const result = check(['--range', `${before}..HEAD`])
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain(`commit ${sha}, echo.md holds the term on line 7 `)
+  })
+
+  it("finds a split term that a merge's own resolution joins by dropping the line between its parts, and not one a parent already joined", async () => {
+    await scratch()
+    await commit('kept.md', 'At Example\nFellowship.\nbase\n')
+    // notes.md: each parent parts the term with a line of its own, and the resolution drops both. kept.md: main holds
+    // the term joined, the side branch parts it, and the resolution keeps main's lines and changes another one.
+    git('checkout', '-q', '-b', 'side')
+    await writeFile(join(dir, 'kept.md'), 'At Example\nside\nFellowship.\ns\n')
+    git('add', 'kept.md')
+    await commit('notes.md', 'a\nAt Example\nside\nFellowship.\n')
+    git('checkout', '-q', 'main')
+    await writeFile(join(dir, 'kept.md'), 'At Example\nFellowship.\nm\n')
+    git('add', 'kept.md')
+    await commit('notes.md', 'a\nAt Example\nmain\nFellowship.\n')
+    spawnSync('git', ['merge', '-q', '--no-commit', '--no-ff', 'side'], { cwd: dir })
+    await writeFile(join(dir, 'kept.md'), 'At Example\nFellowship.\nr\n')
+    await writeFile(join(dir, 'notes.md'), 'a\nAt Example\nFellowship.\n')
+    git('add', 'kept.md', 'notes.md')
+    git('commit', '-q', '--no-edit')
+    const merge = git('rev-parse', '--short=7', 'HEAD')
+    const result = check(['--range', 'HEAD^!'])
+    expect(result.status).toBe(1)
+    expect(result.stderr.split('\n')).toEqual([
+      `check:private: commit ${merge}, notes.md holds the term on line 3 of ${join(dir, 'terms.txt')}`,
+    ])
+  })
+
+  it('lets only a hyphen inside a word end a line, so a hyphen at the edge of a word takes in no line break', async () => {
+    const first = await scratch()
+    await writeFile(
+      join(dir, 'terms.txt'),
+      `${TERMS}\nacme-\nword:beta-\nfoo - bar\nfoo- bar\n-gamma`,
+    )
+    await commit('a.md', 'prefix acme-\nprefix beta-\n')
+    await commit('c.md', 'prefix acme-\nmiddle\n  indented\n')
+    const before = git('rev-parse', 'HEAD')
+    await writeFile(join(dir, 'c.md'), 'prefix acme-\n  indented\n')
+    git('add', 'c.md')
+    await commit('a.md', 'prefix acme-\nprefix beta-\n  indented clean line\n')
+    expect(check(['--range', `${before}..HEAD`])).toEqual({ status: 0, stderr: '' })
+    expect(check(['--range', `${first}..HEAD`]).status).toBe(1)
+
+    for (const input of ['foo -\nbar', 'foo-\nbar', 'foo\n- bar'])
+      expect(check(['--stdin'], { input }).status).toBe(1)
+    for (const input of ['foo -\n\nbar', 'foo-\n\nbar', '-\ngamma'])
+      expect(check(['--stdin'], { input })).toEqual({ status: 0, stderr: '' })
+  })
+
+  it('reads a long run of spaces after a line break in linear time, for a term with a hyphen at the edge of a word', async () => {
+    await scratch()
+    await writeFile(join(dir, 'terms.txt'), `${TERMS}\nfoo - bar\nfoo- bar`)
+    const result = checkCli(['--stdin'], {
+      input: `foo -\n${' '.repeat(300_000)}x`,
+      timeout: 4_000,
+    })
+    expect(result.signal).toBeNull()
+    expect(result.status).toBe(0)
+  })
+
   it('fails a range in which one commit adds a term and a later one removes it, since the history is public too', async () => {
     const first = await scratch()
     await commit('notes.md', 'retired-host-01.local\n')

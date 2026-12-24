@@ -5,6 +5,10 @@
 // - The list check: a term from the maintainer's private list. The list lives outside the repository, at
 //   PRIVATE_TERMS_FILE or ~/.config/stillstats/private-terms.txt, because it names what it guards. Where no
 //   list exists, as in a contributor's clone or in CI, the check notes that and skips only the list terms.
+//   The list holds one term to a line, found in any letter case. A line that starts with # is a comment. A line
+//   "word:<term>" is found only where no letter, digit or underscore stands right before or after the term. The words
+//   of a term are found with any white space between them, or one line break and the prefix of a quote, a list or a
+//   comment on the next line, so a hard wrap does not hide a name.
 // - The checks that need no list, which run everywhere: a home folder path, in its macOS, Linux and Windows forms
 //   and inside a file:// URI (`~/` and the made-up `/Users/someone` pass), an IPv4 address outside the RFC 5737
 //   documentation ranges and loopback, a Cloudflare Access team domain other than example.cloudflareaccess.com,
@@ -59,6 +63,20 @@ export function parseCliArgs(argv) {
 
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
+// A hard wrap, an editor or a paste can part a term's words, so the words match across a run of white space other
+// than a line break (spaces, a tab, a no-break space), or across one line break with any white space around it and the
+// prefixes that start a wrapped line in a quote, a list or a comment after it. A hyphen inside a word may end a line too.
+const SPACE = '[^\\S\\r\\n]'
+const BREAK = `${SPACE}*(?:\\r\\n|[\\r\\n])${SPACE}*(?:(?:>|\\*|-|\\+|#|;|//|\\d+[.)])${SPACE}*)*`
+
+/** A list line "word:" with nothing after it, which runCheck refuses with the line's number. */
+export class EmptyWordTerm extends Error {
+  constructor(number) {
+    super(`line ${number} of the private terms file has "word:" with no term after it`)
+    this.number = number
+  }
+}
+
 export function compileTerms(text) {
   return text
     .split('\n')
@@ -66,17 +84,54 @@ export function compileTerms(text) {
     .filter(({ line }) => line !== '' && !line.startsWith('#'))
     .map(({ line, number }) => {
       const word = line.startsWith('word:')
-      const term = word ? line.slice('word:'.length) : line
+      const term = word ? line.slice('word:'.length).trim() : line
+      if (term === '') throw new EmptyWordTerm(number)
+      const body = term
+        .split(/\s+/u)
+        .map((each) => escapeRegExp(each).replace(/(?<=.)-(?=.)/gu, `-(?:${BREAK})?`))
+        .join(`(?:${SPACE}+|${BREAK})`)
       return {
         number,
-        pattern: new RegExp(
-          word
-            ? `(?<![\\p{L}\\p{N}_])${escapeRegExp(term)}(?![\\p{L}\\p{N}_])`
-            : escapeRegExp(term),
-          'iu',
-        ),
+        pattern: new RegExp(word ? `(?<![\\p{L}\\p{N}_])${body}(?![\\p{L}\\p{N}_])` : body, 'giu'),
       }
     })
+}
+
+/**
+ * Each place in `text` a term is found, as `{ number, at }`: the term's line in the list, and what `place(start, end)`
+ * makes of the match, or no entry where it gives null. Each place is named once for each term. Every match is tried,
+ * overlapping ones too, so a match that `place` skips, or one that starts inside another, is not lost.
+ */
+export function findTerms(text, terms, place = () => '') {
+  const found = []
+  for (const { number, pattern } of terms) {
+    const named = new Set()
+    pattern.lastIndex = 0
+    for (let match = pattern.exec(text); match !== null; match = pattern.exec(text)) {
+      pattern.lastIndex = match.index + (text.codePointAt(match.index) > 0xffff ? 2 : 1)
+      const at = place(match.index, match.index + match[0].length)
+      if (at === null || named.has(at)) continue
+      named.add(at)
+      found.push({ number, at })
+    }
+  }
+  return found
+}
+
+/** The line, counted from 0, that each offset of `text` is on, by its line breaks. */
+const lineIndex = (text) => {
+  const starts = [0]
+  for (let at = text.indexOf('\n'); at !== -1; at = text.indexOf('\n', at + 1)) starts.push(at + 1)
+  return (offset) => {
+    let low = 0
+    let high = starts.length - 1
+    while (low < high) {
+      const middle = (low + high + 1) >> 1
+      if (starts[middle] <= offset) low = middle
+      else high = middle - 1
+    }
+    return low
+  }
 }
 
 /**
@@ -201,9 +256,9 @@ export function scanText(
   text,
   { terms = [], termsFile = '', masked = maskSvgPathData(text) } = {},
 ) {
-  const found = []
-  for (const { number, pattern } of terms)
-    if (pattern.test(text)) found.push(`${where} holds the term on line ${number} of ${termsFile}`)
+  const found = findTerms(text, terms).map(
+    ({ number }) => `${where} holds the term on line ${number} of ${termsFile}`,
+  )
   for (const { holds, test } of listFree)
     if (test(text, masked)) found.push(`${where} holds ${holds}`)
   return found
@@ -213,12 +268,33 @@ function appendAll(target, items) {
   for (const item of items) target.push(item)
 }
 
-/** Scans each line of a text under `where(index)`, the SVG path data masked over the text as a whole. */
-export function scanLinesText(where, lines, { terms = [], termsFile = '' } = {}) {
+/**
+ * Scans the lines of a text, each finding under `where(index)` for the line it is on, in line order. A term is sought
+ * over the whole text and named by the line it starts on; `counts(from, to)` says whether a match over lines `from` to
+ * `to` is reported. The checks that need no list read only the lines `read(index)` admits, one line at a time, with
+ * the SVG path data masked over the text as a whole.
+ */
+export function scanLinesText(
+  where,
+  lines,
+  { terms = [], termsFile = '', counts = () => true, read = () => true } = {},
+) {
+  const text = lines.join('\n')
+  const masked = maskSvgPathData(text).split('\n')
+  const lineOf = lineIndex(text)
+  const termsAt = new Map()
+  for (const { number, at } of findTerms(text, terms, (start, end) => {
+    const from = lineOf(start)
+    return counts(from, lineOf(end - 1)) ? from : null
+  })) {
+    if (!termsAt.has(at)) termsAt.set(at, [])
+    termsAt.get(at).push(number)
+  }
   const found = []
-  const masked = maskSvgPathData(lines.join('\n')).split('\n')
   for (const [index, line] of lines.entries()) {
-    appendAll(found, scanText(where(index), line, { terms, termsFile, masked: masked[index] }))
+    for (const number of termsAt.get(index) ?? [])
+      found.push(`${where(index)} holds the term on line ${number} of ${termsFile}`)
+    if (read(index)) appendAll(found, scanText(where(index), line, { masked: masked[index] }))
   }
   return found
 }
@@ -275,13 +351,26 @@ export function runCheck({
       `check:private: no private terms file at ${termsFile}, so its terms were not checked.`,
     )
 
-  const terms = listExists ? compileTerms(readFileSync(termsFile, 'utf8')) : []
+  let terms = []
+  if (listExists) {
+    try {
+      terms = compileTerms(readFileSync(termsFile, 'utf8'))
+    } catch (error) {
+      if (!(error instanceof EmptyWordTerm)) throw error
+      return {
+        status: 2,
+        stderr: [
+          `check:private: line ${error.number} of ${termsFile} has "word:" with no term after it`,
+        ],
+      }
+    }
+  }
   const found = []
   const scan = (where, text, masked) => {
     appendAll(found, scanText(where, text, { terms, termsFile, masked }))
   }
-  const scanLines = (where, lines) => {
-    appendAll(found, scanLinesText(where, lines, { terms, termsFile }))
+  const scanLines = (where, lines, options) => {
+    appendAll(found, scanLinesText(where, lines, { terms, termsFile, ...options }))
   }
 
   if (cli.mode === 'stdin') {
@@ -321,25 +410,46 @@ export function runCheck({
         scan(`commit ${short}, path ${path}`, path)
       }
       // The diff carries each changed file whole, its unchanged lines as context, so the SVG mask sees a `<path` that the
-      // commit leaves as it is above the path data it changes. Only the added lines are scanned. A merge's combined diff
-      // gives each line one prefix column per parent: a `-` in any column is a parent's line the merge drops, and a `+`
-      // is a line that parent lacks. A merge's added lines are those every parent outside the range lacks, since a line
-      // on such a parent is already in the history the range starts from; with every parent inside the range, whose own
-      // commits are read, they are the lines no parent has.
+      // commit leaves as it is above the path data it changes, and a term whose one part the commit adds beside parts it
+      // leaves as they are is found whole. A merge's combined diff gives each line one prefix column per parent: a `-` in
+      // a column is that parent's line the merge drops, and a `+` is a line that parent lacks. The parents that count
+      // are those outside the range, since a line on such a parent is already in the history the range starts from;
+      // with every parent inside the range, whose own commits are read, every parent counts. An added line is one every
+      // parent that counts lacks, and only added lines are read by the checks that need no list. A term is the commit's
+      // when no parent that counts holds it as it stands: one of its lines is new to that parent, or that parent has a
+      // line between two of its lines that the commit drops, which can join a term's parts with nothing added.
       let file = ''
       let inHunk = false
       let columns = 1
+      let counted = [0]
       let lines = []
-      let added = []
+      let marks = []
+      let dropped = []
       const scanAdded = () => {
-        if (added.length > 0) {
-          const masked = maskSvgPathData(lines.join('\n')).split('\n')
-          for (const index of added) scan(`commit ${short}, ${file}`, lines[index], masked[index])
-        }
+        const added = (index) => counted.every((column) => marks[index].lacks[column])
+        // A file that no parent that counts sees a change in holds nothing of the commit's.
+        if (
+          counted.every((column) =>
+            marks.some((mark) => mark.lacks[column] || mark.dropped[column]),
+          )
+        )
+          scanLines(() => `commit ${short}, ${file}`, lines, {
+            read: added,
+            counts: (from, to) =>
+              counted.every((column) => {
+                for (let index = from; index <= to; index++)
+                  if (marks[index].lacks[column] || (index > from && marks[index].dropped[column]))
+                    return true
+                return false
+              }),
+          })
         lines = []
-        added = []
+        marks = []
+        dropped = []
       }
       for (const line of git(
+        '-c',
+        'diff.suppressBlankEmpty=false',
         'show',
         '--root',
         '--format=',
@@ -350,15 +460,16 @@ export function runCheck({
       ).split('\n')) {
         if (inHunk && /^[ +-]|^$/.test(line)) {
           const prefix = line.slice(0, columns)
-          if (prefix.includes('-')) continue
-          if (
-            columns === 1
-              ? prefix === '+'
-              : outside.length > 0
-                ? outside.every((index) => prefix[index] === '+')
-                : /^\++$/.test(prefix)
-          )
-            added.push(lines.length)
+          if (prefix.includes('-')) {
+            for (let column = 0; column < columns; column++)
+              if (prefix[column] === '-') dropped[column] = true
+            continue
+          }
+          marks.push({
+            lacks: Array.from({ length: columns }, (_, column) => prefix[column] === '+'),
+            dropped: Array.from({ length: columns }, (_, column) => dropped[column] === true),
+          })
+          dropped = []
           lines.push(line.slice(columns))
           continue
         }
@@ -370,6 +481,10 @@ export function runCheck({
         } else if (/^@{2,} /.test(line)) {
           inHunk = true
           columns = line.indexOf(' ') - 1
+          counted =
+            columns > 1 && outside.length > 0
+              ? outside
+              : Array.from({ length: columns }, (_, column) => column)
         } else if (!inHunk && line.startsWith('+++ ')) file = line.replace(/^\+\+\+ (b\/)?/, '')
       }
       scanAdded()
