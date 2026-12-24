@@ -231,9 +231,14 @@ describe('seam 2: the active user count', () => {
       }
       const error = await rejected
 
-      expect(error).toBeInstanceOf(Error)
+      // pg-boss gets an error naming the queue only; the report keeps the send's own error.
+      expect(error).toEqual(new Error('A activeUserCount job failed'))
       expect(reporter.reports).toEqual([
-        { message: 'A activeUserCount job failed', context: { jobId: job.id }, error },
+        {
+          message: 'A activeUserCount job failed',
+          context: { jobId: job.id },
+          error: expect.any(Error),
+        },
       ])
       expect(await readDays(worker)).toEqual(before.filter(({ day }) => day >= '2026-10-12'))
 

@@ -14,6 +14,7 @@ import { readReleaseContent } from '@creator-analytics/releases'
 import { fixtureContentRoot } from '@creator-analytics/releases/testing'
 import {
   createLogger,
+  type Logger,
   type RecordingReporter,
   recordingReporter,
 } from '@creator-analytics/reporter'
@@ -70,12 +71,14 @@ export function createTestAuth(
   database: WebDatabase,
   google: Pick<FakeGoogle, 'discoveryUrl' | 'clientId' | 'clientSecret'>,
   baseURL = 'http://localhost:3000',
+  logger: Logger = createLogger(() => {}),
 ): Promise<Auth> {
   const { discoveryUrl, clientId, clientSecret } = google
   return createAuth(database, {
     baseURL,
     secret: testAuthSecret,
     google: { discoveryUrl, clientId, clientSecret },
+    logger,
   })
 }
 
@@ -203,7 +206,9 @@ export async function startApi(
   const bound = server.address() as AddressInfo
   const origin = `http://${bound.family === 'IPv6' ? `[${bound.address}]` : bound.address}:${bound.port}`
 
-  const auth = await createTestAuth(database, google, origin)
+  const logs: string[] = []
+  const logger = createLogger((_level, line) => logs.push(line))
+  const auth = await createTestAuth(database, google, origin, logger)
   const {
     clientId,
     clientSecret,
@@ -226,8 +231,6 @@ export async function startApi(
     fakeStripe.addPrice({ id: billing.prices.annual, unitAmount: 7000, interval: 'year' })
   }
   const reporter = recordingReporter()
-  const logs: string[] = []
-  const logger = createLogger((_level, line) => logs.push(line))
   const timingWriter = createRequestTimingWriter({
     database,
     reporter,

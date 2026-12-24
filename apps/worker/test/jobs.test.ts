@@ -41,7 +41,7 @@ import {
   type SubscriptionCanceller,
 } from '@creator-analytics/retention-engine'
 import type { ConnectionProbe } from '@creator-analytics/token-vault'
-import { asc, eq } from 'drizzle-orm'
+import { asc, eq, sql } from 'drizzle-orm'
 import type { WorkHandler } from 'pg-boss'
 import { describe, expect, onTestFinished } from 'vitest'
 import { jobHandlers, work } from '../src/jobs.ts'
@@ -518,9 +518,61 @@ describe('seam 2: the job worker', () => {
       .get('deleteChannel')?.([job])
       .catch((error: unknown) => error)
 
-    expect(rejected).toBe(failure)
+    expect(rejected).toEqual(new Error('A deleteChannel job failed'))
     expect(reporter.reports).toEqual([
       { message: 'A deleteChannel job failed', context: { jobId: job.id }, error: failure },
     ])
   })
+
+  // pg-boss stores what the work callback rejects with in the job's output (serialize-error, every
+  // own field and the cause chain), where it stays while the job waits for its retry and, after the
+  // last one fails, until pg-boss deletes the job.
+  test("a failed query's parameters do not reach pg-boss's job output", async ({
+    web,
+    worker,
+    findJobs,
+  }) => {
+    const channelId = await seedChannel(web, worker, 'failing-query-owner')
+    await worker.forChannel(channelId, (tx) => requestDeletion(tx, channelId, 'user_deletion'))
+    const [job] = await findJobs('deleteChannel')
+    if (!job) throw new Error('The deletion request enqueued no deletion')
+    const callbacks = new Map<string, WorkHandler<JobData>>()
+    const boss = {
+      work: async (name: string, callback: WorkHandler<JobData>) => {
+        callbacks.set(name, callback)
+        return name
+      },
+    }
+    const videoIds = ['aB3_dE6-gH9', 'xY7_kL2-mN4']
+    // A real query that Postgres refuses after it was sent with a creator's values.
+    const failingQuery = async () => {
+      await worker.forChannel(channelId, (tx) =>
+        tx.sql.execute(sql`select ${videoIds[0]}::text, ${videoIds[1]}::text, 1 / 0`),
+      )
+    }
+    const handlers = handlersWith()
+    for (const name of jobNames) handlers[name] = failingQuery
+    const reporter = recordingReporter()
+
+    await work(boss, worker, handlers, reporter)
+    const rejected = await callbacks
+      .get('deleteChannel')?.([job])
+      .catch((error: unknown) => error)
+
+    expect(rejected).toBeInstanceOf(Error)
+    const stored = everyTextOf(rejected)
+    for (const videoId of videoIds) expect(stored).not.toContain(videoId)
+    // The report keeps the whole error, for the reporter's own scrubbing on the way to the log.
+    expect(String(reporter.reports[0]?.error)).toContain(videoIds[0])
+  })
 })
+
+/** Every string reachable from an error: each own field, enumerable or not, and its causes'. */
+function everyTextOf(value: unknown, seen = new Set<unknown>()): string {
+  if (typeof value === 'string') return value
+  if (value === null || typeof value !== 'object' || seen.has(value)) return String(value)
+  seen.add(value)
+  return Object.getOwnPropertyNames(value)
+    .map((key) => everyTextOf((value as Record<string, unknown>)[key], seen))
+    .join('\n')
+}

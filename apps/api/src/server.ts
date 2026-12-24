@@ -51,6 +51,7 @@ const auth = await createAuth(database, {
   baseURL,
   secret: required('BETTER_AUTH_SECRET'),
   google: { discoveryUrl: googleDiscoveryUrl, clientId, clientSecret },
+  logger,
 })
 const openPanel = openPanelOptionsFrom(process.env)
 const modules = createModules({

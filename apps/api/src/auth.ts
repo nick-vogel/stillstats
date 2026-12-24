@@ -1,4 +1,5 @@
 import type { WebDatabase } from '@creator-analytics/database'
+import type { Logger } from '@creator-analytics/reporter'
 import { betterAuth } from 'better-auth'
 import { genericOAuth } from 'better-auth/plugins'
 import type { Context } from 'hono'
@@ -23,12 +24,35 @@ export interface AuthOptions {
     clientId: string
     clientSecret: string
   }
+  /**
+   * The API's own logger, which Better Auth writes through. Better Auth's default prints a failed
+   * query's raw error to the console, and drizzle-orm's error holds the query's parameters: an
+   * email and a name at sign-in, a session token at a session read.
+   */
+  logger: Logger
 }
 
-function buildBetterAuth(database: WebDatabase, { baseURL, secret, google }: AuthOptions) {
+/**
+ * Better Auth's log, through the API's logger, so every line passes the same scrubbing as an error
+ * report. Better Auth passes a message and then any values, and sometimes an error as the message
+ * itself (better-auth 1.7.29, api/routes/session.mjs). The first error among them goes as the
+ * line's error, which the logger writes by its name and its scrubbed message only.
+ */
+function betterAuthLog(logger: Logger) {
+  return (level: 'debug' | 'info' | 'warn' | 'error', message: unknown, ...args: unknown[]) => {
+    const text = `Better Auth: ${typeof message === 'string' ? message : 'logged an error'}`
+    const error = [message, ...args].find((value) => value instanceof Error)
+    if (level === 'error') logger.error(text, {}, error)
+    else if (level === 'warn') logger.warn(text)
+    else logger.info(text)
+  }
+}
+
+function buildBetterAuth(database: WebDatabase, { baseURL, secret, google, logger }: AuthOptions) {
   return betterAuth({
     baseURL,
     secret,
+    logger: { log: betterAuthLog(logger) },
     database: anonymousScopeAdapter(database),
     // Better Auth's telemetry would send usage data to a third party, which ADR 0007 forbids.
     telemetry: { enabled: false },
