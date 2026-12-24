@@ -1041,7 +1041,7 @@ describe("the Average viewed card's change (stillstats#634)", () => {
       },
     }
 
-    // Everything's metric set with the flag on, the card in it.
+    // Everything's metric set, the card in it.
     const metrics = metricSetOfLayout(appliedCopyOf('everything'))
     const view = summaryViewOf(noViews, 'en-US', { compare: true, metrics })
     const cards = view.kind === 'figures' ? view.cards : []

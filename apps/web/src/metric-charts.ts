@@ -405,8 +405,9 @@ export interface ScaleLabels {
  * RPM in the answer's currency: zero at the bottom, in the locale's own digits, or the chart's
  * lowest day when one is below zero, as the net subscribers chart's on a losing day. The average
  * view duration chart's are in minutes and seconds, as its card is, from "0:00" (stillstats#295).
- * The revenue, RPM, subscribers gained, net subscribers and average view duration charts' are null
- * when they do not show. The hover cards and the tables keep the full numbers.
+ * The Average viewed chart's are percents with up to one decimal place, from "0%" (stillstats#635).
+ * The revenue, RPM, subscribers gained, net subscribers, average view duration and Average viewed
+ * charts' are null when they do not show. The hover cards and the tables keep the full numbers.
  */
 export function scaleLabelsOf(
   charts: MetricLines,
@@ -634,7 +635,8 @@ function chartsInSetOf(metrics: MetricSet, subscribersCard: boolean): Record<Cha
  * Whether the days carry each chart's numbers: the revenue and RPM charts only when they carry
  * revenue, the impressions and CTR charts only when they carry the stored history, and the
  * subscribers gained and net subscribers charts only when they carry those (stillstats#294), and
- * the average view duration chart only when each day carries its own (stillstats#295).
+ * the average view duration and Average viewed charts only when each day carries its own
+ * (stillstats#295, stillstats#635).
  */
 function chartsOnDaysOf(days: ChartDay[]): Record<ChartCard, boolean> {
   const earning = daysCarryRevenue(days)
@@ -656,8 +658,8 @@ function chartsOnDaysOf(days: ChartDay[]): Record<ChartCard, boolean> {
 
 /**
  * The charts only the channel summary's stack draws (`summaryCharts`): the views chart
- * (stillstats#293), the subscribers gained and net subscribers charts (stillstats#294), and the
- * average view duration chart (stillstats#295).
+ * (stillstats#293), the subscribers gained and net subscribers charts (stillstats#294), the average
+ * view duration chart (stillstats#295) and the Average viewed chart (stillstats#635).
  */
 const summaryOnlyCharts: readonly ChartCard[] = [
   'views',
@@ -680,7 +682,8 @@ const summaryOnlyCharts: readonly ChartCard[] = [
  * chart, last, which needs the Subscribers card in the layout (`subscribersCard`) and the days'
  * net subscribers (stillstats#294). So does the average view duration chart, after the subscribers
  * gained chart, which needs every day's own figure (stillstats#295) and draws under every grouping
- * (stillstats#391).
+ * (stillstats#391). So does the Average viewed chart, after the average view duration chart, which
+ * needs every day's own figure (stillstats#635).
  */
 export function chartsDrawnOf(
   days: ChartDay[],

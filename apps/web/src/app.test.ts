@@ -14836,8 +14836,9 @@ function htmlOf(html: string): string {
 }
 
 // The Average viewed card (stillstats#634): YouTube's own average view percentage for the range,
-// which Everything holds right after average view duration. The video list, a video's screen and
-// Retention keep their own "Average viewed", by average view duration.
+// which Everything holds right after average view duration. The video list and a video's screen
+// keep their own "Average viewed", by average view duration, and Retention keeps each video's own
+// whatever the layout.
 describe('the Average viewed card (stillstats#634)', () => {
   const averageViewed = 'Average viewed'
   /** Everything as applied, the Average viewed card in it. */
@@ -14896,7 +14897,7 @@ describe('the Average viewed card (stillstats#634)', () => {
     ['every format', '?window=last28', '134.2%', '112.5%'],
     ['Shorts', '?window=last28&format=short', '118.9%', '151.4%'],
   ] as const)(
-    "with %s chosen, the card and the restored chart show that format's figures",
+    'with %s chosen, the card and the restored chart show that format\'s figures, with no "Show numbers as"',
     async ([_format, address, shown, daily]) => {
       const api = averageViewedApi()
       api.preferences = { ...api.preferences, chartChoice: ['averageViewPercentage'] }
@@ -15091,7 +15092,7 @@ describe('the Average viewed card (stillstats#634)', () => {
       true,
     ],
   ] as const)(
-    'with %s, the video list, a video\'s screen and Retention show their "Average viewed" by average view duration alone',
+    'with %s, the video list and a video\'s screen show their "Average viewed" by average view duration alone, and Retention shows each video\'s own',
     async ([_layout, removed, shownByDuration]) => {
       const layout = everythingWithCard()
       averageViewedApi({

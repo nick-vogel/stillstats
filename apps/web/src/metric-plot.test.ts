@@ -377,7 +377,7 @@ describe("the earlier range's line", () => {
   const accentLines = (nodes: readonly unknown[]) =>
     linesOf(nodes).filter(({ style }) => style?.stroke === 'var(--accent)')
 
-  test('Average viewed plots both lines above 100% without clipping or rescaling', () => {
+  test("the Average viewed series plots each day's percentage, the earlier range's too", () => {
     const day = (averageViewPercentage: number) => ({ ...dayOf(1, 2), averageViewPercentage })
     const scene = sceneWithEarlier(
       [day(0), day(120)],

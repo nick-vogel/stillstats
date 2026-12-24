@@ -704,8 +704,7 @@ describe("the impressions, CTR and average view duration cards' change (stillsta
 
 // The Average viewed card's change (stillstats#634): YouTube's own average view percentage of the
 // earlier range subtracted from the range's in percentage points, as the CTR card's, and never a
-// percent of a percent. The fake API answers 41.3 for the range, with the flag on and the card in
-// the layout.
+// percent of a percent. The fake API answers 41.3 for the range, with the card in the layout.
 describe("the Average viewed card's change (stillstats#634)", () => {
   /** A comparing creator whose layout holds the card, with this earlier figure over these views. */
   function averageViewedApi(
