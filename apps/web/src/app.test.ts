@@ -10000,6 +10000,28 @@ describe('the first run and the empty grid (stillstats#132)', () => {
       ])
     })
 
+    test('outside edit mode, "Start blank" over a saved layout of no cards drafts the blank layout: Audience and Retention on and no "Save layout", and "Done" saves it with no source (stillstats#182)', async () => {
+      const id = '00000000-0000-4000-9000-000000000001'
+      const emptied: Layout = { ...blank, audience: false, retention: false }
+      const api = installFakeApi({ layout: { ...emptied, from: { saved: id } } })
+      api.savedLayouts = [{ id, name: 'Weekly check', layout: emptied }]
+      api.summaryDays = fakeDays
+      const { container } = await render()
+
+      await click(buttonNamed(emptyGridIn(container), 'Choose default layout'))
+      await click(buttonNamed(layoutStartIn(container), 'Start blank'))
+
+      const bar = editBarIn(container)
+      expect(switchNamed(bar, 'Audience').checked).toBe(true)
+      expect(switchNamed(bar, 'Retention').checked).toBe(true)
+      expect(buttonsNamed(bar, saveLayoutText)).toEqual([])
+
+      await click(buttonNamed(bar, 'Done'))
+
+      expect(savesOf(api)).toEqual([{ layout: blank, view: 'everything' }])
+      expect(api.savedLayouts[0]?.layout).toEqual(emptied)
+    })
+
     test('in edit mode, removing every card shows the two buttons in the grid; "Choose default layout" there offers Everything and Revenue only alone, and a press applies at once, ends edit mode and saves the built-in copy', async () => {
       const api = installFakeApi(revenueOnlySaved)
       api.summaryDays = fakeDays
