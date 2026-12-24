@@ -25,4 +25,14 @@ describe("a user's daily share of the quota", () => {
 
     expect([wave, afterRefund, other]).toEqual([10, 4, 10])
   })
+
+  test("a reservation still on the day before, after the next day began, leaves the new day's counts", () => {
+    const quota = createUserQuota({ analytics: 10 })
+
+    const spentToday = quota.reserve(user, 'analytics', '2026-10-08', 10, false)
+    const late = quota.reserve(otherUser, 'analytics', '2026-10-07', 1, false)
+    const again = quota.reserve(user, 'analytics', '2026-10-08', 10, false)
+
+    expect([spentToday, late, again]).toEqual([10, 0, 0])
+  })
 })

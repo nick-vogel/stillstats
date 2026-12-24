@@ -24,16 +24,15 @@ export function createUserQuota(limits: UserDailyLimits): UserQuota {
   const spent = new Map<string, number>()
   let day: string | undefined
   const keyOf = (userId: string, api: YouTubeApi) => `${api}:${userId}`
-  function turnTo(quotaDay: string) {
-    if (quotaDay === day) return
-    spent.clear()
-    day = quotaDay
-  }
   return {
     reserve(userId, api, quotaDay, want, partial) {
       const limit = limits[api]
       if (limit === undefined) return want
-      turnTo(quotaDay)
+      if (day !== undefined && quotaDay < day) return 0
+      if (quotaDay !== day) {
+        spent.clear()
+        day = quotaDay
+      }
       const key = keyOf(userId, api)
       const used = spent.get(key) ?? 0
       const left = Math.max(0, limit - used)
