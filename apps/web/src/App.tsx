@@ -535,14 +535,24 @@ async function settledWithin(work: Promise<unknown>, wait: number): Promise<void
   await Promise.race([work, waited]).finally(() => clearTimeout(timer))
 }
 
+/** An edited layout whose save has started, and whether that save landed. */
+interface SavingEdit {
+  layout: Layout
+  landed: boolean
+}
+
 /** One stay in edit mode, from its start to its end. */
 interface EditSession {
   /**
    * The layout on view when edit mode started, or the draft last saved since with edit mode kept
-   * (`saveDraft`); undefined when the creator held none. While the save of an earlier session's
-   * edits is out, the layout those edits started from, so they still count as edits if it fails.
+   * (`saveDraft`); undefined when the creator held none.
    */
   startedFrom: Layout | undefined
+  /**
+   * An earlier session's edits this one started from while their save was out, or null. Until it
+   * lands they count as this session's own, kept or undone.
+   */
+  inherited: SavingEdit | null
   /** Whether a save of its draft is on its way, meanwhile it takes no edit and no other save. */
   saving: boolean
 }
@@ -682,8 +692,8 @@ export function App({
   const editFocusTaken = useRef(0)
   // The edit session on view, null outside edit mode (stillstats#171).
   const editSession = useRef<EditSession | null>(null)
-  // The edited layout whose save is on its way, and the layout its edits started from.
-  const unsavedEdit = useRef<{ layout: Layout; startedFrom: Layout | undefined } | null>(null)
+  // The last edited layout whose save is still on its way.
+  const savingEdit = useRef<SavingEdit | null>(null)
   // The draft an apply in edit mode took off the page, held until the apply's save settles, so a
   // failed one brings it back (stillstats#185). None once the creator leaves the summary or starts
   // edit mode again.
@@ -1329,10 +1339,10 @@ export function App({
     const draft = editDraft ?? editDraftOf(from ?? shownSaved.layout ?? appliedCopyOf('everything'))
     if (!editDraft) {
       replacedDraft.current = null
-      const unsaved = unsavedEdit.current
+      const edit = savingEdit.current
       editSession.current = {
-        startedFrom:
-          unsaved && unsaved.layout === shownSaved.layout ? unsaved.startedFrom : shownSaved.layout,
+        startedFrom: shownSaved.layout,
+        inherited: edit && edit.layout === shownSaved.layout ? edit : null,
         saving: false,
       }
       setLayoutSaving(false)
@@ -1437,23 +1447,21 @@ export function App({
   // they saw in edit mode is a change to keep. A failed read holds none either, but cannot tell that
   // user from one with a layout.
   function editedIn(session: EditSession, layout: Layout): boolean {
-    const { startedFrom } = session
+    const { startedFrom, inherited } = session
+    if (inherited && !inherited.landed) return true
     if (startedFrom === undefined && serverPreferencesKnown && saved?.layout === undefined) {
       return true
     }
     return !sameLayout(layout, startedFrom ?? layoutOf({}))
   }
 
-  // Saves `layout`, the edits of `session`, as the current layout, with the view beside it. Once it
-  // lands, the session on view that holds these edits, this one or a later one, starts from them.
-  async function saveEdited(session: EditSession, layout: Layout): Promise<boolean> {
-    const edit = { layout, startedFrom: session.startedFrom }
-    unsavedEdit.current = edit
-    const landed = await preferences.save({ layout, view: viewPreferenceOf({ layout }) })
-    if (unsavedEdit.current === edit) unsavedEdit.current = null
-    const onView = editSession.current
-    if (landed && onView && onView.startedFrom === edit.startedFrom) onView.startedFrom = layout
-    return landed
+  // Saves the edited `layout` as the current layout, with the view beside it.
+  async function saveEdited(layout: Layout): Promise<boolean> {
+    const edit: SavingEdit = { layout, landed: false }
+    savingEdit.current = edit
+    edit.landed = await preferences.save({ layout, view: viewPreferenceOf({ layout }) })
+    if (savingEdit.current === edit) savingEdit.current = null
+    return edit.landed
   }
 
   // "Done" saves the draft as the current layout when it changed anything, or when the creator
@@ -1474,7 +1482,7 @@ export function App({
     if (returnFocus && !finished && changed) {
       if (session.saving) return
       const release = holdEdits(session)
-      const landed = await saveEdited(session, layout)
+      const landed = await saveEdited(layout)
       release()
       if (!landed) return
       // The creator ended this session while its save was out, and may be in a later one, which
@@ -1487,7 +1495,7 @@ export function App({
     }
     dropDraft()
     if (changed && !(returnFocus && !finished)) {
-      void saveEdited(session, layout)
+      void saveEdited(layout)
     }
     if (returnFocus) layoutReturnFocus.current?.focus()
   }
@@ -1499,7 +1507,11 @@ export function App({
     if (!editDraft || !session || !editedIn(session, editDraft.layout)) return true
     const { layout } = editDraft
     const release = holdEdits(session)
-    const landed = await saveEdited(session, layout)
+    const landed = await saveEdited(layout)
+    if (landed) {
+      session.startedFrom = layout
+      session.inherited = null
+    }
     release()
     return landed
   }

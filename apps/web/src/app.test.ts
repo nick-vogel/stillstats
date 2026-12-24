@@ -8584,6 +8584,34 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
     )
   })
 
+  test.each(['Done', 'Sign out'])(
+    'an edit undone while its save from an earlier session is still out is saved by "%s" (stillstats#187)',
+    async (way) => {
+      const api = installFakeApi(everythingSaved)
+      api.summaryDays = fakeDays
+      const { container } = await render()
+      await startEditMode(container)
+      await click(switchNamed(editBarIn(container), 'Audience'))
+      const save = api.hold(savePreferences)
+      await click(linkNamed(container, 'A video'))
+      await click(linkNamed(container, 'Back to videos'))
+      await startEditMode(container)
+      expect(switchNamed(editBarIn(container), 'Audience').checked).toBe(false)
+      await click(switchNamed(editBarIn(container), 'Audience'))
+
+      if (way === 'Done') await click(buttonNamed(editBarIn(container), way))
+      else {
+        await openMenuFrom(container)
+        await click(menuItemNamed(way))
+      }
+      await act(async () => save.release())
+      await settle()
+
+      expect(savesOf(api)).toHaveLength(2)
+      expect(api.preferences.layout).toEqual(everythingSaved.layout)
+    },
+  )
+
   test('a name typed for "Save as new layout" while the save of "Done" waits is not lost when that save lands (stillstats#187)', async () => {
     const api = installFakeApi(everythingSaved)
     api.summaryDays = fakeDays
