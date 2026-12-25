@@ -760,37 +760,43 @@ describe('pnpm check:private', () => {
 
     it('fails a file whose name holds an address, and names the file without the address', async () => {
       const first = await scratch()
-      const holdsIPv4 = 'holds an IP address outside the documentation ranges'
-      for (const [address, holds] of [
-        [`${tailnetAddress}.443`, holdsIPv4],
+      const names = [
+        `${tailnetAddress}.443`,
+        encodeURIComponent(tailnetIPv6),
         // A version mark where the name stands alone, and a host name after the folder's slash.
-        [`v2.${tailnetAddress}`, holdsIPv4],
+        `v2.${tailnetAddress}`,
         // Names that git writes in quotes in a diff, with an escape for a byte that is not ASCII or a tab.
-        [`サーバー${tailnetAddress}`, holdsIPv4],
-        [`a\t2-${tailnetAddress}`, holdsIPv4],
-        [encodeURIComponent(tailnetIPv6), 'holds an IPv6 address outside 2001:db8::/32'],
-      ]) {
-        const before = git('rev-parse', 'HEAD')
-        await mkdir(join(dir, '機器'), { recursive: true })
-        const file = `機器/${address}.md`
-        const sha = (await commit(file, `On ${tailnetAddress}, at Example Fellowship.\n`)).slice(
-          0,
-          7,
+        `サーバー${tailnetAddress}`,
+        `a\t2-${tailnetAddress}`,
+      ]
+      await mkdir(join(dir, '機器'))
+      for (const name of names)
+        await writeFile(
+          join(dir, '機器', `${name}.md`),
+          `On ${tailnetAddress}, at Example Fellowship.\n`,
         )
-        expect(check([]).stderr.split('\n')).toEqual([
-          `check:private: path 機器/(address) ${holds}`,
-          expect.stringMatching(/^check:private: 機器\/\(address\):1 holds the term on line 3 /),
-          `check:private: 機器/(address):1 ${holdsIPv4}`,
-        ])
-        expect(check(['--range', `${before}..HEAD`]).stderr.split('\n')).toEqual([
-          `check:private: commit ${sha}, path 機器/(address) ${holds}`,
-          expect.stringMatching(/, 機器\/\(address\) holds the term on line 3 /),
-          `check:private: commit ${sha}, 機器/(address) ${holdsIPv4}`,
-        ])
-        git('rm', '-q', file)
-        git('commit', '-q', '-m', 'Remove it')
-      }
-      expect(check(['--range', `${first}..HEAD`]).stderr).not.toContain(tailnetAddress)
+      git('add', '機器')
+      git('commit', '-q', '-m', 'Add the hosts')
+      const sha = git('rev-parse', '--short=7', 'HEAD')
+
+      const holdsIPv4 = 'holds an IP address outside the documentation ranges'
+      const holdsTerm = `holds the term on line 3 of ${join(dir, 'terms.txt')}`
+      const findings = (path, line) =>
+        [
+          `${path} holds an IPv6 address outside 2001:db8::/32`,
+          ...Array(4).fill(`${path} ${holdsIPv4}`),
+          ...names.flatMap(() => [`${line} ${holdsTerm}`, `${line} ${holdsIPv4}`]),
+        ]
+          .map((each) => `check:private: ${each}`)
+          .sort()
+      expect(check([]).stderr.split('\n').sort()).toEqual(
+        findings('path 機器/(address)', '機器/(address):1'),
+      )
+      expect(
+        check(['--range', `${first}..HEAD`])
+          .stderr.split('\n')
+          .sort(),
+      ).toEqual(findings(`commit ${sha}, path 機器/(address)`, `commit ${sha}, 機器/(address)`))
     })
 
     it('passes 2001:db8::/32 and the IPv6 addresses that name no machine, and fails another IPv6 address in every mode, never printing it', async () => {
