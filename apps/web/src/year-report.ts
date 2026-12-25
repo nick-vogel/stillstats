@@ -32,8 +32,9 @@ import { revenueText, wrappableMoneyTextOf } from './revenue.ts'
 import { watchHoursTextOf } from './watch-hours.ts'
 
 // The page's text is approved word for word in stillstats#675 on 2026-12-24, but `aboutViews`, a
-// draft there. "Unavailable" is the change line's own (stillstats#277), and "Done" the other
-// options sheets' (stillstats#572). Change it only with Nick.
+// draft there, and `shareImage`, approved in stillstats#688 on the same day. "Unavailable" is the
+// change line's own (stillstats#277), and "Done" the other options sheets' (stillstats#572). Change
+// it only with Nick.
 export const yearReportText = {
   /** The label of the select that picks the year, and the heading of the bars' first column. */
   year: 'Year',
@@ -51,6 +52,8 @@ export const yearReportText = {
   done: 'Done',
   /** The spoken name of the Views card's info button, and of the note it opens. */
   aboutViews: 'About these views',
+  /** The button that opens the panel of the **Year image**, and the panel's title (stillstats#688). */
+  shareImage: 'Share image',
 }
 
 /**
@@ -78,6 +81,9 @@ export function barsNameOf(label: string): string {
 
 /** The page opened: once a visit, with no channel, user or figure. */
 export const yearReportOpenedEvent: ProductEvent = { name: 'year_report_opened' }
+
+/** The Year image's panel opened, with nothing about what it shows. */
+export const yearImageOpenedEvent: ProductEvent = { name: 'year_report_image_opened' }
 
 /** A pick in the Year select: how many years before the newest one it is, and no figure. */
 export function yearChangedEvent(year: number, bounds: RangeBounds): ProductEvent {
@@ -341,17 +347,21 @@ const viewCountChanges = [
 ]
 
 /**
- * The Views card's note on how YouTube counts views, naming each of `viewCountChanges` its bars
- * reach across: the days they count start before it and end on or after it. Null when they reach
- * across neither. A refused year, or one with none of its days yet, has no bar to count.
+ * Each of `viewCountChanges` the report's bars reach across: the days they count start before it and
+ * end on or after it. A refused year, or one with none of its days yet, has no bar to count.
  */
-function viewsNoteOf(
-  { selected, earlier, creationDay }: YearReportAnswer,
-  locale?: string,
-): ToggletipNote | null {
+export function viewCountChangesOn({ selected, earlier, creationDay }: YearReportAnswer) {
   const drawn = [selected, ...earlier].filter(({ totals, held }) => totals && held > 0)
   const firstDay = [drawn.at(-1)?.from ?? selected.from, creationDay ?? ''].sort()[1] ?? ''
-  const crossed = viewCountChanges.filter(({ day }) => firstDay < day && day <= selected.to)
+  return viewCountChanges.filter(({ day }) => firstDay < day && day <= selected.to)
+}
+
+/**
+ * The Views card's note on how YouTube counts views, naming each change its bars reach across
+ * (`viewCountChangesOn`), or null when they reach across none.
+ */
+function viewsNoteOf(answer: YearReportAnswer, locale?: string): ToggletipNote | null {
+  const crossed = viewCountChangesOn(answer)
   if (crossed.length === 0) return null
   const since = crossed.map(({ day, counted }) => `${longDateOf(day, locale)} for ${counted}`)
   return {

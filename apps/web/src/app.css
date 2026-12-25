@@ -4906,6 +4906,34 @@
   color: var(--ink-soft);
 }
 
+/* The page's actions, "Share image" first (stillstats issue 688), stand beside the year, or under it
+   where the two do not fit on one line. */
+.year-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.year-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.app .year-actions .button {
+  padding: 0.5rem 1rem;
+  font-size: 0.9375rem;
+}
+
+/* While the report is read, as `.button-quiet:disabled`, but it keeps the focus. */
+.year-actions .button[aria-disabled="true"] {
+  border-color: var(--line);
+  color: var(--ink-soft);
+  cursor: not-allowed;
+}
+
 /* The day a running year stops on, at half the year's size, and never broken over two lines. */
 .year-through {
   color: var(--ink-soft);
@@ -4913,6 +4941,249 @@
   font-weight: 700;
   letter-spacing: -0.02em;
   white-space: nowrap;
+}
+
+/* The panel that makes a picture of the year (stillstats issue 688): the app's dialog box with the
+   picture beside its choices, which scroll between the title and the buttons. Its portal sits
+   outside `.app`, so it sets its own text. */
+.year-image {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: min(58rem, calc(100vw - 2 * var(--gutter)));
+  max-height: calc(100dvh - 2rem);
+  padding: 0;
+  overflow: hidden;
+}
+
+.year-image p {
+  margin: 0;
+}
+
+.year-image-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1.25rem 0.5rem 1.5rem;
+}
+
+.year-image .options-sheet-title {
+  font-size: 1.5rem;
+}
+
+.year-image-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 550px) minmax(14.5rem, 1fr);
+  gap: clamp(1.5rem, 3vw, 2rem);
+  padding: 0.25rem 1.5rem 1.25rem;
+}
+
+.year-image-preview {
+  display: grid;
+  gap: 0.75rem;
+  align-content: start;
+  justify-items: center;
+  min-width: 0;
+}
+
+/* The chat's picture at the size Discord's web app gives it, and a story's as tall as the panel's
+   choices. The hairline shows where the picture ends on the panel's like ground. */
+.year-image-frame {
+  border-radius: 0.5rem;
+  outline: 1px solid var(--line);
+  overflow: hidden;
+}
+
+.year-image-frame[data-size="chat"] {
+  width: min(100%, 550px);
+  aspect-ratio: 11 / 7;
+}
+
+.year-image-frame[data-size="story"] {
+  height: 27.5rem;
+  aspect-ratio: 9 / 16;
+}
+
+.year-image-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.year-image-quiet {
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.year-image-choices {
+  display: grid;
+  gap: 1.25rem;
+  align-content: start;
+  min-width: 0;
+}
+
+.year-image .year-image-choices [data-slot="radio-group-item"] {
+  flex: 1 1 0;
+}
+
+.year-image-choices fieldset {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.year-image-choices legend {
+  margin-bottom: 0.35rem;
+  padding: 0;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.year-image-choices .year-image-quiet {
+  margin-bottom: 0.5rem;
+}
+
+.year-image-choices label {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 1.95rem;
+  font-size: 0.9375rem;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.year-image-choices input[type="checkbox"] {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.year-image-choices label:has(:disabled) {
+  color: var(--ink-soft);
+}
+
+.year-image-choices :is(label:has(:disabled, [aria-disabled="true"]), input:disabled),
+.year-image-choices input[aria-disabled="true"] {
+  cursor: default;
+}
+
+.year-image-footer {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem 0.5rem;
+  margin-inline: 1.5rem;
+  padding: 1rem 0 1.25rem;
+  border-top: 1px solid var(--line);
+}
+
+.year-image-footer [role="status"] {
+  flex: 1 1 16rem;
+  margin-inline-end: 0.5rem;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+
+.year-image .year-image-footer .button {
+  padding: 0.8rem 1.4rem;
+  font-size: 1rem;
+}
+
+/* Below 40rem the panel is a sheet from the bottom of the screen, as the options sheet is, and the
+   picture stays in view over the choices under it. */
+@media not all and (min-width: 40rem) {
+  .year-image {
+    inset: auto 0 0;
+    width: 100%;
+    max-width: none;
+    translate: none;
+    border-width: 1px 0 0;
+    border-radius: 1.375rem 1.375rem 0 0;
+  }
+
+  .year-image-header {
+    padding-inline: 1.25rem 1rem;
+  }
+
+  /* A box the Tab key moves to stops under the picture, not behind it. */
+  .year-image-body {
+    --picture: calc((100vw - 2.5rem) * 7 / 11);
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    padding: 0 1.25rem 0.5rem;
+    scroll-padding-block: calc(var(--picture) + 3.5rem) 0.5rem;
+  }
+
+  .year-image-body:has([data-size="story"]) {
+    --picture: 15.5rem;
+  }
+
+  .year-image-preview {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    gap: 0.5rem;
+    padding-block: 1px 0.5rem;
+    background: var(--bg);
+  }
+
+  .year-image-frame[data-size="story"] {
+    height: 15.5rem;
+  }
+
+  .year-image .year-image-choices [data-slot="radio-group-item"] {
+    padding-block: 0.8rem;
+  }
+
+  .year-image-choices label {
+    min-height: 2.75rem;
+    font-size: 1rem;
+  }
+
+  .year-image-footer {
+    margin-inline: 1.25rem;
+    padding: 0.75rem 0 max(1rem, env(safe-area-inset-bottom));
+  }
+
+  .year-image-footer [role="status"] {
+    flex: 1 0 100%;
+    margin: 0;
+  }
+
+  .year-image-footer [role="status"]:empty {
+    margin-bottom: -0.75rem;
+  }
+
+  .year-image .year-image-footer .button {
+    flex: 1 1 auto;
+    min-height: 2.75rem;
+  }
+}
+
+/* A window too short for the picture over its choices, as a phone on its side or a desktop at 400%
+   zoom, scrolls the two together. */
+@media (max-height: 34rem) {
+  .year-image-preview {
+    position: static;
+  }
+
+  .year-image-body {
+    scroll-padding-block: 0.5rem;
+  }
 }
 
 /* The Metrics field's checklist (stillstats issue 679), the sponsor report's boxes in two columns,
@@ -5151,9 +5422,16 @@
   height: 2.75rem;
 }
 
+/* As wide as a running year's heading, so the button's place beside it wraps where the button will. */
 .placeholder-year-heading {
-  width: min(18rem, 100%);
-  height: calc(clamp(2.25rem, 6vw, 3.5rem) * 1.05);
+  --size: clamp(2.25rem, 6vw, 3.5rem);
+  width: min(var(--size) * 5.85, 100%);
+  height: calc(var(--size) * 1.05);
+}
+
+.placeholder-year-action {
+  width: 7.58rem;
+  height: calc(0.9375rem + 1rem + 2px);
 }
 
 .placeholder-year-compared {
@@ -6043,7 +6321,8 @@
 /* A printed page, the sponsor report's "Save as PDF" among them, prints light whatever the theme,
    from the visual system's print block. The shell, the grain and the report's own link back and
    button, its figure checklist and a refused save of it stay off the page, and the report fits
-   one page (creator-analytics issues 956 and 957). The
+   one page (creator-analytics issues 956 and 957). So do the Year report's actions and an open
+   panel of its picture, with the shade behind it (stillstats issue 688). The
    header's selector matches the specificity of the rule that shows it, so this later one wins. */
 @media print {
   .app-header:not([hidden]),
@@ -6053,6 +6332,8 @@
   .sponsor-report-actions,
   .sponsor-report-choice,
   .sponsor-report-choice-failure,
+  .year-actions,
+  [data-slot="dialog-portal"]:has(> .year-image),
   body::before {
     display: none;
   }

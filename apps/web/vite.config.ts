@@ -53,10 +53,11 @@ export default defineConfig({
             {
               name: 'shared',
               // ChartToggles belongs to MetricCharts. Keep it and both parts of the options
-              // sheet out of the initial shared chunk even when the list uses the sheet too.
+              // sheet out of the initial shared chunk even when the list uses the sheet too. The
+              // Year report and its image panel share `year-report`, and both load after it.
               test: (id) =>
                 (id.includes('/apps/web/src/') || id.includes('/packages/')) &&
-                !/(MetricCharts|LaunchChart|CursorPlot|metric-plot|launch-plot|plot-definition|retention-plot|CustomRangeCalendar|AudienceRetention|UploadMarkers|ChartModes|ChartSlider|ChartToggles|OptionsSheetButton|OptionsSheet|chart-options|NumbersTable|VideoDetail|Audience|RetentionComparison|Settings|SponsorReport|Upgrade|Feedback|AdminFeedback|AdminGrants|WhatsNew|YearReport)\./.test(
+                !/(MetricCharts|LaunchChart|CursorPlot|metric-plot|launch-plot|plot-definition|retention-plot|CustomRangeCalendar|AudienceRetention|UploadMarkers|ChartModes|ChartSlider|ChartToggles|OptionsSheetButton|OptionsSheet|chart-options|NumbersTable|VideoDetail|Audience|RetentionComparison|Settings|SponsorReport|Upgrade|Feedback|AdminFeedback|AdminGrants|WhatsNew|YearReport|YearImageButton|YearImagePanel|year-report|year-image|year-image-block|year-image-draw|year-image-layout|year-image-text)\./.test(
                   id,
                 ),
               minShareCount: 2,

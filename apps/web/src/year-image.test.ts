@@ -1,0 +1,213 @@
+// Limits: these tests build the answer the API would give from the shared year rules, so none sees
+// YouTube's own totals: apps/api/src/year-report.test.ts holds those reads against the fake Google,
+// and Nick checks the page against YouTube Studio on staging (stillstats#675).
+import {
+  type RangeBounds,
+  type YearReportMetric,
+  type YearRevenue,
+  type YearTotals,
+  yearReportMetrics,
+} from '@creator-analytics/api-types'
+import { describe, expect, test } from 'vitest'
+import {
+  imageChecklistOf,
+  openingImageMetricsOf,
+  yearImageEvent,
+  yearImageFileOf,
+  yearImageOf,
+} from './year-image.ts'
+import { answer, dollars, running, totals, whole } from './year-image-fixture.ts'
+import { yearCardsOf } from './year-report.ts'
+
+const fourYears: [YearTotals, ...YearTotals[]] = [totals(12), totals(15), totals(6), totals(3)]
+
+function labelsOf(image: ReturnType<typeof yearImageOf>): string[] {
+  return image.metrics.map(({ label }) => label)
+}
+
+describe("the metrics the picture's panel opens with (stillstats#688)", () => {
+  const consentMissing: YearRevenue = { refusal: 'consent_missing' }
+  const cases: {
+    name: string
+    revenue: YearRevenue
+    shown: YearReportMetric[]
+    opens: YearReportMetric[]
+    offersRevenue: boolean
+  }[] = [
+    {
+      name: 'a channel with revenue on its page',
+      revenue: dollars(90),
+      shown: ['estimatedRevenue', 'engagedViews', 'estimatedMinutesWatched'],
+      opens: ['estimatedRevenue', 'engagedViews'],
+      offersRevenue: true,
+    },
+    {
+      name: 'revenue unticked on the page',
+      revenue: dollars(90),
+      shown: ['likes', 'comments'],
+      opens: ['engagedViews'],
+      offersRevenue: true,
+    },
+    ...[
+      { name: 'no revenue consent', revenue: consentMissing },
+      {
+        name: 'a channel outside the Partner Program',
+        revenue: { refusal: 'not_monetized' } as const,
+      },
+      { name: 'a refused revenue read', revenue: { refusal: 'google_failed' } as const },
+      { name: 'a year YouTube reports no revenue for', revenue: dollars(0) },
+    ].map((each) => ({
+      ...each,
+      shown: ['estimatedRevenue', 'engagedViews'] as YearReportMetric[],
+      opens: ['engagedViews'] as YearReportMetric[],
+      offersRevenue: false,
+    })),
+  ]
+
+  test.for(cases)('$name', ({ revenue, shown, opens, offersRevenue }) => {
+    const report = answer(running, 2026, [totals(12, { revenue }), totals(15)])
+    expect(openingImageMetricsOf(report, shown)).toEqual(opens)
+    const offered = imageChecklistOf(report, opens).map(({ metric }) => metric)
+    expect(offered).toEqual(
+      offersRevenue ? yearReportMetrics : yearReportMetrics.slice(1, yearReportMetrics.length),
+    )
+  })
+})
+
+describe("the panel's checklist (stillstats#688)", () => {
+  const report = answer(running, 2026, fourYears)
+
+  test('holds the last ticked box without disabling it, and disables the others only at three', () => {
+    const boxes = (picked: YearReportMetric[]) =>
+      imageChecklistOf(report, picked).map(({ metric, checked, disabled, last }) => ({
+        metric,
+        state: [checked && 'ticked', disabled && 'disabled', last && 'last']
+          .filter(Boolean)
+          .join(' '),
+      }))
+    const stateOf = (picked: YearReportMetric[]) =>
+      Object.fromEntries(boxes(picked).map(({ metric, state }) => [metric, state]))
+
+    expect(stateOf(['views'])).toMatchObject({ views: 'ticked last', likes: '', shares: '' })
+    expect(stateOf(['views', 'likes'])).toMatchObject({ views: 'ticked', likes: 'ticked' })
+    expect(boxes(['views', 'likes']).filter(({ state }) => state === '')).toHaveLength(9)
+    const full = stateOf(['views', 'likes', 'shares'])
+    expect(full).toMatchObject({ views: 'ticked', likes: 'ticked', shares: 'ticked' })
+    expect(Object.values(full).filter((state) => state === 'disabled')).toHaveLength(8)
+  })
+})
+
+describe('what the picture says (stillstats#688)', () => {
+  test.for([
+    { name: 'a running year', bounds: running, through: 'through Dec 28' },
+    { name: 'a whole year', bounds: whole, through: null },
+  ])("$name: each metric is its card's own on the page", ({ bounds, through }) => {
+    const report = answer(bounds, 2026, fourYears)
+    const image = yearImageOf(report, 'Sample channel', yearReportMetrics, 'en-US')
+    expect(image).toMatchObject({ channel: 'Sample channel', year: '2026', through })
+    const cards = yearCardsOf(report, yearReportMetrics, 'en-US')
+    expect(image.metrics).toHaveLength(11)
+    for (const { label, total, change, rows, zero } of image.metrics) {
+      const card = cards.find((each) => each.card.label === label)
+      expect({ total, change, rows, zero }).toEqual({
+        total: card?.card.text,
+        change: card?.card.change,
+        rows: card?.rows,
+        zero: card?.zero,
+      })
+    }
+    expect(image.metrics[0]).toMatchObject({
+      label: 'Engaged views',
+      total: '12,000',
+      change: { text: '−3,000 (−20.0%)' },
+      rows: [
+        { year: 2026, value: '12,000', bar: { start: 0, width: 80 } },
+        { year: 2025, value: '15,000', bar: { start: 0, width: 100 } },
+        { year: 2024, value: '6,000', bar: { start: 0, width: 40 } },
+        { year: 2023, value: '3,000', bar: { start: 0, width: 20 } },
+      ],
+    })
+  })
+
+  test("revenue comes last and the others keep the page's order, whatever the order of the picks", () => {
+    const report = answer(running, 2026, fourYears)
+    expect(
+      labelsOf(yearImageOf(report, 'Sample channel', ['estimatedRevenue', 'engagedViews'])),
+    ).toEqual(['Engaged views', 'Estimated revenue'])
+    expect(
+      labelsOf(yearImageOf(report, 'Sample channel', ['shares', 'estimatedRevenue', 'views'])),
+    ).toEqual(['Views', 'Shares', 'Estimated revenue'])
+    expect(labelsOf(yearImageOf(report, 'Sample channel', ['estimatedRevenue']))).toEqual([
+      'Estimated revenue',
+    ])
+  })
+
+  test('a year with no full year before it has its days and no change', () => {
+    const young: RangeBounds = { lastProcessedDay: '2026-12-28', creationDay: '2025-05-12' }
+    const second = yearImageOf(
+      answer(young, 2026, [totals(12), totals(3)]),
+      'New sample channel',
+      ['engagedViews'],
+      'en-US',
+    )
+    expect(second.metrics).toMatchObject([
+      { change: null, rows: [{ days: null }, { days: '231 of 362 days' }] },
+    ])
+    expect(second.description).toBe(
+      'New sample channel, 2026 through Dec 28. Engaged views 12,000.',
+    )
+    const first = yearImageOf(answer(young, 2025, [totals(3)]), 'New sample channel', ['likes'])
+    expect(first.metrics).toMatchObject([{ change: null, rows: [{ days: '234 of 365 days' }] }])
+  })
+
+  test('a refused year before says so in its row and its change, as the page does', () => {
+    const report = answer(running, 2026, [totals(12), { refusal: 'google_failed' }, totals(6)])
+    expect(yearImageOf(report, 'Sample channel', ['engagedViews'], 'en-US').metrics).toMatchObject([
+      {
+        change: { text: 'Unavailable' },
+        rows: [{ value: '12,000' }, { value: 'Unavailable', bar: null }, { value: '6,000' }],
+      },
+    ])
+  })
+
+  test('the small print names the years its bars reach, and only with Views picked', () => {
+    const report = answer(running, 2026, fourYears)
+    expect(yearImageOf(report, 'Sample channel', ['views', 'likes']).print).toBe(
+      'YouTube changed how it counts views in 2025 and 2026.',
+    )
+    expect(yearImageOf(report, 'Sample channel', ['engagedViews', 'likes']).print).toBeNull()
+    const older = (selected: number) =>
+      yearImageOf(answer(whole, selected, fourYears), 'Sample channel', ['views']).print
+    expect(older(2025)).toBe('YouTube changed how it counts views in 2025.')
+    expect(older(2024)).toBeNull()
+  })
+
+  test('a screen reader hears the channel, the year, and each total with its change', () => {
+    const report = answer(running, 2026, fourYears)
+    const spokenIn = (locale: string) =>
+      yearImageOf(report, 'Sample channel', ['estimatedRevenue', 'engagedViews'], locale)
+        .description
+    expect(spokenIn('en-US')).toBe(
+      'Sample channel, 2026 through Dec 28. Engaged views 12,000. Down 20.0%, 3,000 fewer than 2025 through Dec 28. Estimated revenue $1,080.00. Down 20.0%, $270.00 less than 2025 through Dec 28.',
+    )
+    // German shortens December to "Dez.", which ends the sentence by itself.
+    expect(spokenIn('de-DE')).not.toContain('..')
+  })
+})
+
+describe('a picture that left the panel (stillstats#688)', () => {
+  test('is a file named for its year, and for its size when it is a story', () => {
+    expect(yearImageFileOf('2026', 'chat')).toBe('stillstats-2026.png')
+    expect(yearImageFileOf('2025', 'story')).toBe('stillstats-2025-story.png')
+  })
+
+  test('sends its size and how many metrics it held, and nothing else', () => {
+    const report = answer(running, 2026, fourYears)
+    const image = yearImageOf(report, 'Sample channel', ['estimatedRevenue', 'engagedViews'])
+    expect(yearImageEvent('copied', 'chat', image)).toEqual({
+      name: 'year_report_image_copied',
+      size: 'chat',
+      metrics: 2,
+    })
+  })
+})

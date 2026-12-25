@@ -1,4 +1,5 @@
 import {
+  type ListedChannel,
   type RangeBounds,
   type YearReportAnswer,
   yearDaysOf,
@@ -11,6 +12,7 @@ import { track } from './analytics.ts'
 import { latestOnly, readAnswer } from './api.ts'
 import { MetricCard } from './Cards.tsx'
 import { ProcessedLine } from './ControlsBar.tsx'
+import { channelTitleOf } from './channel-picker.ts'
 import { phoneControlsBarClass } from './controls-bar.ts'
 import { boundsOf } from './custom-range.ts'
 import { ListSelect } from './ListSelect.tsx'
@@ -19,6 +21,7 @@ import { LoadingStatus, Placeholder } from './Placeholder.tsx'
 import { refusalMessageOf } from './refusals.ts'
 import { type Navigate, type Route, routeToYearReport } from './route.ts'
 import { usePhoneLayout } from './wide-viewport.ts'
+import { YearImageButton } from './YearImageButton.tsx'
 import { YearMetrics } from './YearMetrics.tsx'
 import {
   barsNameOf,
@@ -52,10 +55,11 @@ const defaultCardCount = 3
  * place of the cards, with the select kept to leave it by. The address keeps the year. It hands the
  * answer's bounds to `onBounds`, as the channel's other screens do. It sends `year_report_opened`
  * once a visit, `year_report_year_changed` for each pick, and `year_report_metric_toggled` for each
- * tick and untick.
+ * tick and untick. The actions beside the heading start with the **Year image**'s (stillstats#688).
  */
 export function YearReport({
   name,
+  channel,
   channelId,
   route,
   navigate,
@@ -69,6 +73,7 @@ export function YearReport({
    * text here would move the sidebar and its icons into the shared chunk of the first load.
    */
   name: string
+  channel: ListedChannel | null
   channelId: string | null
   route: Route
   navigate: Navigate
@@ -167,15 +172,26 @@ export function YearReport({
       )}
       {head ? (
         <div className="year-head">
-          <h1>
-            {head.year}
-            {head.through !== null && (
-              <>
-                {' '}
-                <span className="year-through">{head.through}</span>
-              </>
+          <div className="year-title">
+            <h1>
+              {head.year}
+              {head.through !== null && (
+                <>
+                  {' '}
+                  <span className="year-through">{head.through}</span>
+                </>
+              )}
+            </h1>
+            {refusal === null && channel && (
+              <div className="year-actions">
+                <YearImageButton
+                  report={report}
+                  channel={channelTitleOf(channel)}
+                  shown={chosen ?? []}
+                />
+              </div>
             )}
-          </h1>
+          </div>
           {refusal === null && <p>{head.compared}</p>}
         </div>
       ) : (
@@ -183,7 +199,10 @@ export function YearReport({
       )}
       {!head && loading && (
         <div className="year-head">
-          <Placeholder shape="year-heading" />
+          <div className="year-title">
+            <Placeholder shape="year-heading" />
+            <Placeholder shape="year-action" />
+          </div>
           <Placeholder shape="year-compared" />
         </div>
       )}
