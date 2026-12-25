@@ -149,13 +149,16 @@ export function changeSwitchDatesOf(
 }
 
 /**
- * A day's date in the reader's locale, its calendar fields the reporting day's own, formatted as
- * the dates under the switch are (`longRangeOf`).
+ * A day's date in the reader's language and digits, always by the Gregorian calendar, as the period
+ * it names is a Gregorian one. The dates under the switch (`longRangeOf`) keep the reader's own
+ * calendar.
  */
 function dateTextOf(day: string, options: Intl.DateTimeFormatOptions, locale?: string): string {
-  return new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' }).format(
-    new Date(`${day}T00:00:00Z`),
-  )
+  return new Intl.DateTimeFormat(locale, {
+    ...options,
+    calendar: 'gregory',
+    timeZone: 'UTC',
+  }).format(new Date(`${day}T00:00:00Z`))
 }
 
 /**

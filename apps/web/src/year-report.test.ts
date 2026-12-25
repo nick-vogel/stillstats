@@ -136,6 +136,18 @@ describe("the page's heading and the line under it (stillstats#677)", () => {
   ])('$name', ({ channel, selected, head }) => {
     expect(yearHeadOf(selected, channel, 'en-GB')).toEqual(head)
   })
+
+  test.for([
+    ['th-TH', '2026', 'through 13 ต.ค.', '2025 through 13 ต.ค.'],
+    ['fa-IR', '۲۰۲۶', 'through ۱۳ اکتبر', '۲۰۲۵ through ۱۳ اکتبر'],
+  ] as const)(
+    'in %s, whose own calendar counts other years, both name the years the select does',
+    ([locale, year, through, before]) => {
+      const head = yearHeadOf(2026, bounds('2026-10-13'), locale)
+      expect(head).toMatchObject({ year, through, name: `${year} ${through}` })
+      expect(head.compared).toContain(before)
+    },
+  )
 })
 
 describe("the page's cards (stillstats#677)", () => {
