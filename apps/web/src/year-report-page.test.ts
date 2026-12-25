@@ -611,7 +611,12 @@ describe("a metric choice's save (stillstats#679)", () => {
     expect(labelsIn(container)).toEqual(defaultLabels)
     expect(tickedNames()).toEqual(defaultLabels)
     expect(failureIn(checklist())).toBe(failedSaveText)
+    expect(document.querySelectorAll('.year-report [role="alert"]')).toHaveLength(0)
+    const { release } = holdSave(api)
     await toggle('Views')
+    expect(failureIn(checklist())).toBeNull()
+    release()
+    await settle()
     expect(failureIn(checklist())).toBeNull()
     expect(labelsIn(container)).toEqual([...defaultLabels, 'Views'])
   })
@@ -683,6 +688,29 @@ describe("a metric choice's save (stillstats#679)", () => {
     expect(labelsIn(container)).toEqual([...defaultLabels, 'Views'])
     expect(failureIn(checklist())).toBe(failedSaveText)
   })
+
+  test.each([
+    { first: 'lands', labels: [...defaultLabels, 'Views'] },
+    { first: 'fails too', labels: defaultLabels },
+  ])(
+    'of two fast ticks whose second save fails, the page keeps what the server took when the first $first',
+    async ({ first, labels }) => {
+      const api = apiWithFlag(true)
+      const { container } = await render('year-report')
+      await openChecklist(container)
+      const earlier = holdSave(api)
+      await toggle('Views')
+      await toggle('Likes')
+      const later = holdSave(api)
+      if (first === 'lands') earlier.release()
+      else earlier.fail()
+      await settle()
+      later.fail()
+      await settle()
+      expect(labelsIn(container)).toEqual(labels)
+      expect(failureIn(checklist())).toBe(failedSaveText)
+    },
+  )
 
   test('a save that lands after a change of year keeps the choice', async () => {
     const api = apiWithFlag(true)
@@ -772,9 +800,10 @@ describe('the Metrics checklist by keyboard (stillstats#679)', () => {
   test.each([
     { place: 'panel', size: { width: 1280, height: 900 } },
     { place: 'sheet', size: { width: 390, height: 844 } },
+    { place: 'sheet', size: { width: 1280, height: 500 } },
   ])(
-    'the $place opens on its first box, and Escape gives focus back to the button',
-    async ({ size }) => {
+    'at $size.width by $size.height the $place opens on its first box, and Escape gives focus back to the button',
+    async ({ place, size }) => {
       viewport(size)
       apiWithFlag(true)
       const { container } = await render('year-report')
@@ -782,6 +811,7 @@ describe('the Metrics checklist by keyboard (stillstats#679)', () => {
       button.focus()
       await openChecklist(container)
       expect(button.getAttribute('aria-expanded')).toBe('true')
+      expect(checklist()?.matches('[data-slot="year-metrics-sheet"]')).toBe(place === 'sheet')
       expect(document.activeElement).toBe(boxNamed('Estimated revenue'))
       await press('Escape')
       expect(checklist()).toBeNull()

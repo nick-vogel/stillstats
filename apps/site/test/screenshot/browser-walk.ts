@@ -170,8 +170,8 @@
 // 728 and 390px in light and dark mode and picks 2025 there, and fails when the page scrolls
 // sideways, a row of cards does not fill the grid, a bar is not its year's share of the card's
 // scale from zero, zero is not marked on a card with a year below it, or the selected year is not
-// marked by its fill and its weight; the same with 1, 2, 5 and 11 metrics stored, one card alone at
-// 1280px taking half the row; when the Metrics checklist, or the note behind the Views card's info
+// marked by its fill and its weight; the same with 1, 2, 4, 5, 7 and 11 metrics stored, one card
+// alone at 1280px taking half the row; when the Metrics checklist, or the note behind the Views card's info
 // button, does not open, stay in the window and close by the keyboard with focus back on its
 // button, or that note opens under the pointer alone (stillstats#679); and with the flag off, when
 // the page's address does not open the video list (stillstats#677). It fails when Last 28 days under
@@ -8193,14 +8193,14 @@ try {
     }),
   )
 
-  // stillstats#679: with 1, 2, 5 and 11 metrics stored, the three defaults being the step above, the
-  // page holds its rules at the same three widths in both modes. One card alone at 1280px takes half
-  // the row.
-  await walk('state: the Year report with 1, 2, 5 and 11 metrics (stillstats#679)', () =>
+  // stillstats#679: with 1, 2, 4, 5, 7 and 11 metrics stored, the three defaults being the step above,
+  // the page holds its rules at the same three widths in both modes. One card alone at 1280px takes
+  // half the row.
+  await walk('state: the Year report with 1, 2, 4, 5, 7 and 11 metrics (stillstats#679)', () =>
     withFlags({ release_year_report: true, release_phone_controls: true }, async () => {
       const problems: string[] = []
       try {
-        for (const cards of [1, 2, 5, 11]) {
+        for (const cards of [1, 2, 4, 5, 7, 11]) {
           stub.setYearReportChoice(yearReportMetrics.slice(0, cards))
           await goTo({ path: '/app/year-report', page: false })
           for (const scheme of ['light', 'dark'] as const) {

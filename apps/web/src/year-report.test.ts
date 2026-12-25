@@ -451,6 +451,14 @@ describe('the eight other metrics (stillstats#679)', () => {
       spoken: '1,100 fewer than 2025 through Dec 28',
     },
     {
+      name: 'a fall to zero keeps its percent',
+      now: { subscribersGained: 100, subscribersLost: 100 },
+      before: { subscribersGained: 900, subscribersLost: 100 },
+      text: '0',
+      change: '−800 (−100%)',
+      spoken: 'Down 100%, 800 fewer than 2025 through Dec 28',
+    },
+    {
       name: 'a rise between two years below zero',
       now: { subscribersGained: 100, subscribersLost: 200 },
       before: { subscribersGained: 100, subscribersLost: 400 },
