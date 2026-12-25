@@ -12160,8 +12160,8 @@ try {
       try {
         await send('Page.navigate', { url: `${stub.origin}${path}` })
         await waitFor(
-          `document.querySelector('.placeholders .summary-grid > [data-card-type="numbersTable"]') !== null`,
-          `${where} the summary placeholder held no place for the numbers table`,
+          `document.querySelector('.placeholders .summary-grid > [data-card-type]') !== null`,
+          `${where} the summary placeholder held no card's place`,
         )
         await awaitHeldSummaryRead(`${where} the summary read was never held`)
         const place = await summaryBoxesOf(true)
@@ -14063,12 +14063,18 @@ try {
               try {
                 await send('Page.navigate', { url: `${stub.origin}/app/` })
                 await waitFor(
-                  `document.querySelector('.placeholders .summary-grid > [data-card-type="numbersTable"]') !== null`,
-                  `${where} the summary placeholder held no numbers table cell`,
+                  `document.querySelector('.placeholders .summary-grid > [data-card-type]') !== null`,
+                  `${where} the summary placeholder held no card's place`,
                 )
                 await awaitHeldSummaryRead(`${where} the summary read was never held`)
                 const place = await sectionBoxesOf(true)
                 if (!place) throw new Error(`${where} no summary placeholder shows`)
+                // stillstats#163: the numbers table has a place only where a column of it can draw.
+                if ((place.numbersTable !== null) !== headings.length > 0) {
+                  problems.push(
+                    `${where} the placeholder ${place.numbersTable ? 'holds' : 'lacks'} a numbers table place`,
+                  )
+                }
                 // stillstats#334: the places held, the charts' and the upload marker rows', counted
                 // before the numbers land.
                 const placesHeld = (await evaluate(
@@ -16676,7 +16682,10 @@ try {
   // end above it, whichever they are, so the reading holds in any order: 1.5rem for the charts and
   // the numbers table, which start a section, and 1rem for every other child. At 1440px the
   // children of one grid row share a top, so a card beside a section's start starts 1.5rem down
-  // with it, and two children side by side are 1rem apart.
+  // with it, and two children side by side are 1rem apart. "Get more views" is as tall beside the
+  // charts as on a row of its own (stillstats#164). Without revenue consent, the charts and the
+  // numbers table between the revenue card and "Get more views" draw nothing, and leave no blank row
+  // between those two (stillstats#163).
   {
     type GridChildBox = {
       type: string | null
@@ -16702,8 +16711,21 @@ try {
         cards: layout.cards.map((card) => (card.type === 'charts' ? { ...card, width: 8 } : card)),
       }
     })()
-    /** How the landed summary grid's gaps break the rule, as one line each. */
-    async function summaryGapProblems(phone: boolean): Promise<string[]> {
+    const revenueThenGetMoreViews = (() => {
+      const { from: _from, ...layout } = appliedCopyOf('revenue_only')
+      const cards: LayoutCard[] = [
+        { type: 'revenue', width: 4 },
+        { type: 'charts', width: 12 },
+        { type: 'numbersTable', width: 12 },
+        { type: 'getMoreViews', width: 4 },
+      ]
+      return { ...layout, cards }
+    })()
+    /**
+     * How the landed summary grid's gaps break the rule, as one line each. With `types`, the grid
+     * shows cards of those types alone, and no section's start or pair of cards to measure.
+     */
+    async function summaryGapProblems(phone: boolean, types?: string[]): Promise<string[]> {
       const children = (await evaluate(`(() => {
         const grid = [...document.querySelectorAll('.summary-grid')].find((each) => each.closest('.placeholders') === null)
         if (!grid) return null
@@ -16753,6 +16775,13 @@ try {
           }
         }
       }
+      if (types) {
+        const shown = children.map(({ type }) => type)
+        if (JSON.stringify(shown) !== JSON.stringify(types)) {
+          problems.push(`the cards on view are ${JSON.stringify(shown)}`)
+        }
+        return problems
+      }
       for (const type of sectionStarts) {
         if (!measured.has(type)) problems.push(`nothing precedes ${type} to measure it against`)
       }
@@ -16766,22 +16795,43 @@ try {
       const check = async () => {
         await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
         const saved = (await preferencesCall('GET')) as object
+        const settledGaps = async (name: string, types?: string[]) => {
+          await goTo({ path: '/app/', page: false })
+          let problems = await summaryGapProblems(width === '375px', types)
+          for (let attempt = 0; attempt < 30 && problems.length > 0; attempt++) {
+            await delay(100)
+            problems = await summaryGapProblems(width === '375px', types)
+          }
+          if (problems.length > 0) throw new Error(`In ${name}: ${problems.join('; ')}`)
+        }
         try {
+          // "Get more views" on a row of its own, in the first layout.
+          let ownHeight: number | null = null
           for (const [name, layout] of [
             ['Everything', null],
             ['the numbers table before the charts', everythingSwapped],
             ['the charts beside "Get more views"', everythingNarrowCharts],
           ] as const) {
             if (layout) await preferencesCall('PUT', { layout })
-            await goTo({ path: '/app/', page: false })
-            let problems = await summaryGapProblems(width === '375px')
-            for (let attempt = 0; attempt < 30 && problems.length > 0; attempt++) {
-              await delay(100)
-              problems = await summaryGapProblems(width === '375px')
+            await settledGaps(name)
+            const height = (await evaluate(
+              `document.querySelector('.summary-grid .short-card').getBoundingClientRect().height`,
+            )) as number
+            ownHeight ??= height
+            if (Math.abs(height - ownHeight) > 0.5) {
+              throw new Error(
+                `In ${name} "Get more views" is ${px(height)} tall, not ${px(ownHeight)} as on its own row`,
+              )
             }
-            if (problems.length > 0) throw new Error(`In ${name}: ${problems.join('; ')}`)
           }
+          stub.setRevenueConsented(false)
+          await preferencesCall('PUT', { layout: revenueThenGetMoreViews })
+          await settledGaps('a layout whose charts and numbers table draw nothing', [
+            'revenue',
+            'getMoreViews',
+          ])
         } finally {
+          stub.setRevenueConsented(true)
           await preferencesCall('DELETE')
           if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
         }

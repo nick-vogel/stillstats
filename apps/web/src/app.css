@@ -1148,7 +1148,9 @@
    (stillstats issue 257), so its height is its type's place, below; "Get more views" grows its row
    to the short card's place, and the charts and the numbers table theirs to their content. Each
    card's box is a grid, so its one child fills its place, and a card whose part draws nothing, such
-   as the charts in Revenue only with no revenue, takes no row.
+   as the charts in Revenue only with no revenue, takes no row: outside edit mode it is no child of
+   the grid (placementsOf, stillstats issue 163). "Get more views" keeps its own height at the top of
+   its row beside the charts or the numbers table (stillstats issue 164).
 
    The grid has two gaps (stillstats issue 256): 1rem between the cards of a section, beside and
    under each other, the row of cards' gap, and 1.5rem, the screen's own gap, at a section's
@@ -1174,6 +1176,10 @@
 
 .summary-grid > :empty {
   display: none;
+}
+
+.summary-grid > [data-card-type="getMoreViews"] {
+  align-self: start;
 }
 
 .summary-grid
