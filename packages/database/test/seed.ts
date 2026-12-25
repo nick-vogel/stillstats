@@ -15,6 +15,7 @@ import {
   sponsorReportFigureChoices,
   subscriptions,
   users,
+  yearReportMetricChoices,
 } from '../src/schema.ts'
 import type { WebDatabase, WorkerDatabase } from '../src/scopes.ts'
 import { fixtureNotes } from './fixtures.ts'
@@ -100,6 +101,9 @@ export async function seedChannel(
     await scope.sql
       .insert(sponsorReportFigureChoices)
       .values({ channelId, figures: ['views'], updatedAt: scope.now })
+    await scope.sql
+      .insert(yearReportMetricChoices)
+      .values({ channelId, metrics: ['views'], updatedAt: scope.now })
     await scope.sql.insert(fixtureNotes).values({ channelId, body: 'fixture' })
   })
   // Stripe's webhook is the one writer of a pick, through the owner's subscription in the anonymous

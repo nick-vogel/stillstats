@@ -297,3 +297,10 @@ export {
   yearsOf,
   yearsOnViewOf,
 } from './year-report.ts'
+export {
+  type YearReportMetric,
+  type YearReportMetricsAnswer,
+  type YearReportMetricsSavedAnswer,
+  yearReportChoiceOf,
+  yearReportMetrics,
+} from './year-report-metrics.ts'

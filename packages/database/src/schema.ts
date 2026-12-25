@@ -50,4 +50,5 @@ export {
   userSubscriptions,
 } from './subscriptions.ts'
 export { tips } from './tips.ts'
+export { yearReportMetricChoices } from './year-report-metrics.ts'
 export { quotaUsage, readCache, reportingJobs } from './youtube-gateway.ts'
