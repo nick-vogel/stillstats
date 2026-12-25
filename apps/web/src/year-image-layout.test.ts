@@ -7,7 +7,15 @@ import { describe, expect, test } from 'vitest'
 import { type YearImageSize, yearImageOf } from './year-image.ts'
 import { answer, dollars, running, totals, whole, type Year } from './year-image-fixture.ts'
 import { pixelsPerUnit, type YearImageLayout, yearImageLayoutOf } from './year-image-layout.ts'
-import type { Box, BoxMark, DotMark, Ruler, TextMark, TextStyle } from './year-image-text.ts'
+import type {
+  Box,
+  BoxMark,
+  CircleMark,
+  DotMark,
+  Ruler,
+  TextMark,
+  TextStyle,
+} from './year-image-text.ts'
 
 // Limits: the ruler below adds up each letter's own width and leaves out kerning, so a text here can
 // run a percent or so wider or narrower than Chrome draws it. No step of the browser walk checks how
@@ -159,6 +167,10 @@ const picks: YearReportMetric[][] = [
   ['engagedViews', 'estimatedMinutesWatched', 'netSubscribers'],
   ['netSubscribers', 'estimatedRevenue'],
   ['engagedViews', 'netSubscribers', 'estimatedRevenue'],
+  ['averageViewPercentage'],
+  ['engagedViews', 'averageViewPercentage'],
+  ['engagedViews', 'averageViewDuration', 'averageViewPercentage'],
+  ['averageViewPercentage', 'likes', 'shares'],
 ]
 
 const longName = 'A Long Sample Channel Name About Small Wooden Boats and Slow Repairs'
@@ -239,6 +251,16 @@ const reports: Record<string, { years: [YearTotals, ...Year[]]; from?: string; n
     ],
     from: '2023-05-12',
   },
+  'average view percentages at zero, over 100% and refused': {
+    years: [
+      totals(12, { averageViewPercentage: 134.2 }),
+      totals(15, { averageViewPercentage: 99.9 }),
+      totals(6, { averageViewPercentage: 0 }),
+      totals(3, { averageViewPercentage: 1034.5 }),
+      { refusal: 'google_failed' },
+    ],
+    from: '2022-05-12',
+  },
   'a very long name': { years: [totals(12), totals(15), totals(6)], name: longName },
   'a very long currency': {
     name: longName,
@@ -289,7 +311,7 @@ function textsIn({ marks }: YearImageLayout): TextMark[] {
 
 function boxesIn({ marks }: YearImageLayout, kind: BoxMark['kind']): BoxMark[] {
   return marks
-    .filter((mark) => mark.kind !== 'text' && mark.kind !== 'dot')
+    .filter((mark) => mark.kind !== 'text' && mark.kind !== 'dot' && mark.kind !== 'circle')
     .filter((mark) => mark.kind === kind)
 }
 
@@ -297,7 +319,11 @@ function dotsIn({ marks }: YearImageLayout): DotMark[] {
   return marks.filter((mark) => mark.kind === 'dot')
 }
 
-function boxOf({ x, y, radius }: DotMark): Box {
+function circlesIn({ marks }: YearImageLayout): CircleMark[] {
+  return marks.filter((mark) => mark.kind === 'circle')
+}
+
+function boxOf({ x, y, radius }: DotMark | CircleMark): Box {
   return { x: x - radius, y: y - radius, width: radius * 2, height: radius * 2 }
 }
 
@@ -350,9 +376,19 @@ function holds(outer: Box, inner: Box): boolean {
   return inner.x >= outer.x && inner.x + inner.width <= outer.x + outer.width
 }
 
+/** Whether a text touches a circle's band, inside the circle or past it. */
+function touches(text: TextMark, { x, y, radius, thick }: CircleMark): boolean {
+  const box = spaceOf(text)
+  const [left, right] = [x - box.x, box.x + box.width - x]
+  const [above, under] = [y - box.y, box.y + box.height - y]
+  const farthest = Math.hypot(Math.max(left, right), Math.max(above, under))
+  const nearest = Math.hypot(Math.max(0, -left, -right), Math.max(0, -above, -under))
+  return nearest < radius && farthest > radius - thick
+}
+
 /**
  * Every pair of texts that overlap, every text across the edge of a bar it does not name, and every
- * text over any part of a number line.
+ * text over any part of a number line or over the band of a circle.
  */
 function clashesIn(layout: YearImageLayout, totals: string[]): string[] {
   const texts = textsIn(layout)
@@ -377,7 +413,12 @@ function clashesIn(layout: YearImageLayout, totals: string[]): string[] {
       .filter((mark) => meet(spaceOf(text), mark))
       .map(({ kind }) => `"${text.text}" over the ${kind} of a number line`),
   )
-  return [...pairs, ...edges, ...lines]
+  const bands = texts.flatMap((text) =>
+    circlesIn(layout)
+      .filter((circle) => touches(text, circle))
+      .map(() => `"${text.text}" over a circle`),
+  )
+  return [...pairs, ...edges, ...lines, ...bands]
 }
 
 describe('no text of a picture overlaps or is cut (stillstats#688)', () => {
@@ -665,7 +706,8 @@ describe('a metric with a year below zero draws a number line in place of its ba
         // A story of two has one number line above the other, both from the same left edge.
         const stacked = size === 'story' && onLines.length === 2 && metrics.length === 2
         expect(lines).toHaveLength(stacked ? 1 : onLines.length)
-        expect(boxesIn(layout, 'solid')).toHaveLength(image.metrics.length - onLines.length)
+        const bars = image.metrics.filter(({ chart }) => chart.kind === 'bars')
+        expect(boxesIn(layout, 'solid')).toHaveLength(bars.length)
         const first = onLines[0]?.rows.filter(({ figure }) => figure !== null).length ?? 0
         const each = stacked ? [lines[0]?.slice(0, first), lines[0]?.slice(first)] : lines
 
@@ -698,9 +740,9 @@ describe('a metric with a year below zero draws a number line in place of its ba
           const figure = totalIn(layout, total)
           const [selected] = drawn
           expect(figure.ink).toBe('ink')
-          expect(layout.marks.filter((mark) => mark.kind === 'text' && mark.within)).toHaveLength(
-            image.metrics.length - onLines.length,
-          )
+          // Only a total over its bar is drawn a second time.
+          const again = layout.marks.filter((mark) => mark.kind === 'text' && mark.within)
+          expect(again).toHaveLength(bars.length)
           expect(figure.x).toBe(selected?.line.x)
           expect(figure.y).toBeLessThan(selected?.line.y ?? 0)
           // Longer than two dots on any picture, whatever stands beside it.
@@ -770,5 +812,65 @@ describe('a metric with a year below zero draws a number line in place of its ba
     // Two of one length: the scale of the first ends at zero, and the second has zero near its middle.
     expect(totalOf(-11_000)).toBeGreaterThan(20)
     expect(totalOf(11_000)).toBeGreaterThan(20)
+  })
+})
+
+describe('average view percentage draws circles in place of its bars (stillstats#688)', () => {
+  const withCircles = picks.filter((metrics) => metrics.includes('averageViewPercentage'))
+
+  test.for(sizes)('each circle is filled to its share of 100 and no further: %s', (size) => {
+    for (const name of Object.keys(reports)) {
+      for (const metrics of withCircles) {
+        const { image, layout } = layoutOf(name, metrics, size)
+        const metric = image.metrics.find(({ chart }) => chart.kind === 'circles')
+        const known = metric?.rows.filter(({ figure }) => figure !== null) ?? []
+        const circles = circlesIn(layout)
+        expect(circles.map(({ share }) => share)).toEqual(
+          known.map(({ figure }) => Math.min(1, (figure ?? 0) / 100)),
+        )
+        expect(circles.map(({ soft }) => soft)).toEqual(known.map(({ selected }) => !selected))
+        // The selected year's is the largest, and all start at the column's left edge.
+        const [first, ...others] = circles
+        for (const circle of others) expect(circle.radius).toBeLessThan(first?.radius ?? 0)
+        const starts = circles.map(({ x, radius }) => (x - radius).toFixed(6))
+        expect(new Set(starts).size).toBe(1)
+        const bars = image.metrics.filter(({ chart }) => chart.kind === 'bars')
+        const outlined = bars.flatMap(({ rows }) => rows.slice(1).filter(({ bar }) => bar))
+        expect(boxesIn(layout, 'outlined')).toHaveLength(outlined.length)
+        // Each earlier year has its number, right past its circle.
+        for (const [index, { value }] of known.slice(1).entries()) {
+          const circle = others[index]
+          const numbers = textsIn(layout).filter(({ text }) => text === value)
+          const end = (circle?.x ?? 0) + (circle?.radius ?? 0)
+          const beside = numbers.filter(
+            (mark) => mark.x > end && mark.x < end + 12 && Math.abs(mark.y - (circle?.y ?? 0)) < 8,
+          )
+          expect({ name, metrics, value, beside: beside.length }).toMatchObject({ beside: 1 })
+        }
+      }
+    }
+  })
+
+  test('the total stands in the middle of a large circle, and past a small one', () => {
+    const placeOf = (metrics: YearReportMetric[], size: YearImageSize, name = 'five years') => {
+      const { image, layout } = layoutOf(name, metrics, size)
+      const { total = '' } = image.metrics.find(({ chart }) => chart.kind === 'circles') ?? {}
+      const { x, style } = totalIn(layout, total)
+      const [circle] = circlesIn(layout)
+      if (!circle) throw new Error('No circle')
+      const middle = x + ruler.widthOf(total, style) / 2
+      return { inside: Math.abs(middle - circle.x) < 0.01, size: style.size }
+    }
+    const three: YearReportMetric[] = ['engagedViews', 'averageViewDuration']
+    const chat = placeOf([...three, 'averageViewPercentage'], 'chat', 'two years only')
+    expect(chat.inside).toBe(true)
+    const story = placeOf([...three, 'averageViewPercentage'], 'story')
+    expect(story.inside).toBe(false)
+    // A total is never set small only to stand inside.
+    for (const metrics of withCircles) {
+      for (const size of sizes) {
+        expect(placeOf(metrics, size).size).toBeGreaterThanOrEqual(15)
+      }
+    }
   })
 })

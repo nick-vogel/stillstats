@@ -153,6 +153,21 @@ function drawMark(context: CanvasRenderingContext2D, mark: Mark, colors: Colors)
     context.stroke()
     return
   }
+  if (mark.kind === 'circle') {
+    const { x, y, radius, thick, share, soft } = mark
+    const top = -Math.PI / 2
+    const arcOf = (part: number, color: string) => {
+      context.beginPath()
+      context.arc(x, y, radius - thick / 2, top, top + part * Math.PI * 2)
+      context.strokeStyle = color
+      context.lineWidth = thick
+      context.stroke()
+    }
+    arcOf(1, colors.line)
+    if (soft) context.globalAlpha = 0.6
+    if (share > 0) arcOf(share, colors.accent)
+    return
+  }
   const { kind, x, y, width, height } = mark
   context.fillStyle = {
     solid: colors.accent,

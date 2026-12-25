@@ -1,5 +1,11 @@
 import type { YearImageMetric } from './year-image.ts'
 import {
+  earlierCircleOf,
+  type SelectedCircle,
+  selectedCircleMarksOf,
+  selectedCircleOf,
+} from './year-image-circle.ts'
+import {
   earlierLineMarksOf,
   largestOverLineOf,
   lineHeightOf,
@@ -18,10 +24,11 @@ import {
   type TextMark,
   type TextStyle,
 } from './year-image-text.ts'
+import type { YearRow } from './year-report.ts'
 
 // One block of a **Year image** (stillstats#688): the years down the side, then a column for each
-// metric it holds, with its years as bars or on a number line. A picture has one, or a story of two or
-// three metrics one above another.
+// metric it holds, with its years as bars, on a number line or as circles (`YearChart`). A picture
+// has one, or a story of two or three metrics one above another.
 
 /** The type and the spaces of a block. A pair holds the first metric's size, then the others'. */
 export interface BlockSpec {
@@ -94,7 +101,6 @@ export function blockOf(ruler: Ruler, x: number, width: number, content: BlockCo
   const columns = columnsOf(ruler, x, width, content)
   const earlier = (columns[0]?.metric.rows ?? []).slice(1)
   const count = earlier.length
-  const { texts, lines } = earlierRowsOf(ruler, columns, content)
   const labelHeight = Math.max(...columns.map(({ label }) => heightOf(label)))
   const noteHeight = Math.max(...columns.map(({ note }) => heightOf(note)))
   const around = noteHeight > 0 ? 6 : spec.rowGap + 2
@@ -110,7 +116,7 @@ export function blockOf(ruler: Ruler, x: number, width: number, content: BlockCo
     // Totals held by their columns' width leave their bars too tall: the earlier years take some.
     const most = Math.max(
       ...largestTotalsOf(ruler, columns, spec, bar).map((size, index) =>
-        lines[index] ? lineHeightOf(ruler, size) : size * 1.3,
+        columns[index]?.metric.chart.kind === 'line' ? lineHeightOf(ruler, size) : size * 1.3,
       ),
     )
     if (count > 0 && bar > most) {
@@ -123,26 +129,45 @@ export function blockOf(ruler: Ruler, x: number, width: number, content: BlockCo
     const rowsTop = noteTop + (noteHeight > 0 ? noteHeight + around : 0)
     const tops = earlier.map((_, index) => rowsTop + index * (row + spec.rowGap))
     const bottom = rowsTop + count * (row + spec.rowGap) - (count > 0 ? spec.rowGap : 0)
-    const sizes = totalSizesOf(ruler, columns, spec, bar, minor)
+    const { texts, lines } = earlierRowsOf(ruler, columns, content, row)
+    const circles = columns.map(({ metric, width }, index) => {
+      const least = index === 0 && !minor ? spec.year : insideLeast
+      const circle = selectedCircleOf(ruler, metric.total, { width, height: bar }, least)
+      return metric.chart.kind === 'circles' ? circle : null
+    })
+    const sizes = totalSizesOf(ruler, columns, spec, bar, minor, circles)
     const overLines = sizes.filter((_, index) => lines[index])
-    const selected = selectedLineOf(ruler, Math.max(0, ...overLines), top, bar)
+    const level = selectedLineOf(ruler, Math.max(0, ...overLines), top, bar)
+    const selectedOf = (column: Column, index: number): Mark[] => {
+      const { total, rows } = column.metric
+      const [line, circle, size = 0] = [lines[index], circles[index], sizes[index]]
+      const year = { total, figure: rows[0]?.figure ?? 0, size }
+      if (line) return selectedLineMarksOf(ruler, line, year, level)
+      const place = { x: column.x, middle: top + bar / 2 }
+      if (circle) return selectedCircleMarksOf(ruler, circle, year, place)
+      return totalMarksOf(ruler, column, spec, displayStyle(size), top, bar)
+    }
+    const earlierOf = (column: Column, each: YearRow, y: number, index: number): Mark[] => {
+      const line = lines[index]
+      if (column.metric.chart.kind !== 'bars' && each.figure !== null) {
+        const middle = y + row / 2
+        if (line) return earlierLineMarksOf(line, each.figure, middle)
+        return [earlierCircleOf(each.figure, column.x, middle, row)]
+      }
+      const ends = column.metric.chart.kind === 'bars' ? barOf(column, each) : null
+      if (!ends) return []
+      return [{ kind: 'outlined', x: ends.from, y, width: ends.to - ends.from, height: row }]
+    }
     // A figure's middle, not its line's, sits in the middle of its row.
     const centred = (top: number, style: TextStyle) => top + (row + ruler.riseOf(style)) / 2
 
     const marks = [
-      ...columns.flatMap((column, index) => {
-        const [line, size = 0] = [lines[index], sizes[index]]
-        const { total, rows } = column.metric
-        const figure = rows[0]?.figure ?? 0
-        return [
-          // Labels of two sizes stand on one baseline.
-          ...lineMarksOf(column.x, y + labelHeight - 4, column.label),
-          ...(line
-            ? selectedLineMarksOf(ruler, line, { total, figure, size }, selected)
-            : totalMarksOf(ruler, column, spec, displayStyle(size), top, bar)),
-          ...noteMarksOf(column, noteTop),
-        ]
-      }),
+      ...columns.flatMap((column, index) => [
+        // Labels of two sizes stand on one baseline.
+        ...lineMarksOf(column.x, y + labelHeight - 4, column.label),
+        ...selectedOf(column, index),
+        ...noteMarksOf(column, noteTop),
+      ]),
       ...yearMarksOf(ruler, x, top + bar / 2, spec, year, through),
       ...earlier.map((each, index): Mark => {
         const style = bodyStyle(spec.row)
@@ -150,15 +175,9 @@ export function blockOf(ruler: Ruler, x: number, width: number, content: BlockCo
         return { kind: 'text', text: String(each.year), x, y, style, ink: 'inkSoft' }
       }),
       ...columns.flatMap((column, place) =>
-        column.metric.rows.slice(1).flatMap((each, index): Mark[] => {
-          const y = tops[index] ?? 0
-          const line = lines[place]
-          if (line)
-            return each.figure === null ? [] : earlierLineMarksOf(line, each.figure, y + row / 2)
-          const ends = barOf(column, each)
-          if (!ends) return []
-          return [{ kind: 'outlined', x: ends.from, y, width: ends.to - ends.from, height: row }]
-        }),
+        column.metric.rows
+          .slice(1)
+          .flatMap((each, index) => earlierOf(column, each, tops[index] ?? 0, place)),
       ),
       ...texts.map(({ index, text, x, style, ink }): Mark => {
         return { kind: 'text', text, x, y: centred(tops[index] ?? 0, style), style, ink }
@@ -275,7 +294,16 @@ function noteMarksOf({ x, note }: Column, top: number): Mark[] {
   return note ? lineMarksOf(x, top + heightOf(note) - note.style.size * 0.3, note) : []
 }
 
-/** The largest each column's total can be over a bar `height` tall, or over its number line there. */
+/**
+ * The smallest total that stands inside its circle, as Nick approved it at five years. The picture's
+ * large metric asks for the size of the year beside it (`BlockSpec.year`).
+ */
+const insideLeast = 15
+
+/**
+ * The largest each column's total can be over a bar `height` tall, or over its number line there. A
+ * metric with circles counts as one with bars here, so its circles leave the block's heights alone.
+ */
 function largestTotalsOf(ruler: Ruler, columns: Column[], spec: BlockSpec, height: number) {
   return columns.map((column) => {
     const line = column.metric.chart.kind === 'line'
@@ -292,7 +320,7 @@ function unitWidthOf(ruler: Ruler, { metric }: Column): number {
 
 /**
  * The size of each column's total over a bar `height` tall. The first metric's is as large as it can
- * be, and the others share one size, never above it.
+ * be, and the others share one size, never above it. A total inside a circle has the circle's own size.
  */
 function totalSizesOf(
   ruler: Ruler,
@@ -300,8 +328,12 @@ function totalSizesOf(
   spec: BlockSpec,
   height: number,
   minor: boolean,
+  circles: (SelectedCircle | null)[],
 ): number[] {
-  const largest = largestTotalsOf(ruler, columns, spec, height)
+  const largest = largestTotalsOf(ruler, columns, spec, height).map((size, index) => {
+    const circle = circles[index]
+    return circle ? Math.min(spec.totalMost, height * 0.98, circle.size) : size
+  })
   // A total that would end right at its bar's end steps back inside it. One that runs well past the
   // end keeps its size.
   const clearOf = (column: Column, size: number) => {
@@ -314,10 +346,17 @@ function totalSizesOf(
   }
   const [first] = columns
   const lead = first && !minor ? clearOf(first, largest[0] ?? 0) : null
-  const others = lead === null ? columns : columns.slice(1)
-  const most = Math.min(lead ?? Number.POSITIVE_INFINITY, ...largest.slice(lead === null ? 0 : 1))
+  const own = (index: number) => (index === 0 && lead !== null) || circles[index]?.inside === true
+  const most = Math.min(
+    lead ?? Number.POSITIVE_INFINITY,
+    ...largest.filter((_, index) => !own(index)),
+  )
+  const others = columns.filter((_, index) => !own(index))
   const shared = Math.min(most, ...others.map((column) => clearOf(column, most)))
-  return columns.map((_, index) => (index === 0 && lead !== null ? lead : shared))
+  return columns.map((_, index) => {
+    if (!own(index)) return shared
+    return Math.min(lead ?? Number.POSITIVE_INFINITY, largest[index] ?? 0)
+  })
 }
 
 /** A total: in ink, then its bar over it, then the part inside the bar again, in the bar's ink. */

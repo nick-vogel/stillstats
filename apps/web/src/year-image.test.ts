@@ -171,6 +171,17 @@ describe('what the picture says (stillstats#688)', () => {
     expect(chartOf(-90, -40)).toEqual({ kind: 'line', low: -90, high: 0 })
   })
 
+  test('average view percentage takes circles, whatever its label, and its bars are the page only', () => {
+    const report = answer(running, 2026, fourYears)
+    const charts = yearReportMetrics.map((metric) => {
+      const [drawn] = yearImageOf(report, 'Sample channel', [metric]).metrics
+      return [metric, drawn?.chart.kind]
+    })
+    expect(charts.filter(([, kind]) => kind !== 'bars')).toEqual([
+      ['averageViewPercentage', 'circles'],
+    ])
+  })
+
   test('a refused year before says so in its row and its change, as the page does', () => {
     const report = answer(running, 2026, [totals(12), { refusal: 'google_failed' }, totals(6)])
     expect(yearImageOf(report, 'Sample channel', ['engagedViews'], 'en-US').metrics).toMatchObject([

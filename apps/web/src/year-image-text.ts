@@ -52,7 +52,20 @@ export interface DotMark {
   open: boolean
 }
 
-export type Mark = TextMark | BoxMark | DotMark
+/** A circle from its middle, `thick` inside its `radius`, filled clockwise from the top to `share`. */
+export interface CircleMark {
+  kind: 'circle'
+  x: number
+  y: number
+  radius: number
+  thick: number
+  /** From 0 to 1. */
+  share: number
+  /** Whether it is an earlier year's, in a softer color. */
+  soft: boolean
+}
+
+export type Mark = TextMark | BoxMark | DotMark | CircleMark
 
 export function displayStyle(size: number): TextStyle {
   return { face: 'display', weight: 800, size, track: -0.03 * size }

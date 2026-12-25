@@ -1,5 +1,6 @@
 import type { YearImageMetric } from './year-image.ts'
 import type { BlockContent, BlockSpec, Column } from './year-image-block.ts'
+import { pastCircleOf } from './year-image-circle.ts'
 import type { NumberLine } from './year-image-line.ts'
 import {
   bodyStyle,
@@ -12,7 +13,8 @@ import type { YearRow } from './year-report.ts'
 
 // The texts on the earlier years' rows of a **Year image** (stillstats#688): their totals, the word
 // of a year with no figure, and the days of a year the channel started in. Bars are as long as their
-// figures make them, so a text finds its place around one. A number line gives up its end instead.
+// figures make them, so a text finds its place around one. A number line gives up its end instead, and
+// a circle has its number beside it whatever the others do, since two small circles do not compare.
 
 /** A text on an earlier year's row. */
 interface RowText extends Pick<TextMark, 'text' | 'x' | 'style' | 'ink'> {
@@ -59,26 +61,34 @@ export function rowsWidthOf(
     return empty.length > 0 ? pastBar + widest(empty) : 0
   }
   const known = earlier.filter(({ figure }) => figure !== null)
-  const beside = written && known.length > 0 ? lineLeast.width + between + widest(known) : 0
+  const past =
+    chart.kind === 'circles' ? pastCircleOf(Number.POSITIVE_INFINITY) : lineLeast.width + between
+  const beside =
+    known.length > 0 && (written || chart.kind === 'circles') ? past + widest(known) : 0
   return Math.max(beside, widest(earlier.filter(({ figure }) => figure === null)))
 }
 
 /**
- * What the earlier years' rows say. Every one shows its total or none does, never some of them, and
- * a long currency sets them smaller first. A year with no bar says why, as a zero or as
- * "Unavailable". Where even the smallest words have no room, those alone are left out.
+ * What the earlier years' rows say, each `height` tall. Every one shows its total or none does, never
+ * some of them, and a long currency sets them smaller first. A year with no bar says why, as a zero
+ * or as "Unavailable". Where even the smallest words have no room, those alone are left out.
  */
-export function earlierRowsOf(ruler: Ruler, columns: Column[], content: BlockContent): EarlierRows {
+export function earlierRowsOf(
+  ruler: Ruler,
+  columns: Column[],
+  content: BlockContent,
+  height: number,
+): EarlierRows {
   const { spec, totals } = content
   for (const written of totals ? [true, false] : [false]) {
     // The words that say why a year has no bar may go smaller than a total.
     const least = written ? spec.least : wordsLeast
     for (let size = spec.row * 0.93; size >= least; size -= 0.25) {
-      const rows = rowsAt(ruler, columns, content, written, monoStyle(size), false)
+      const rows = rowsAt(ruler, columns, content, height, written, monoStyle(size), false)
       if (rows) return rows
     }
   }
-  const rows = rowsAt(ruler, columns, content, false, monoStyle(wordsLeast), true)
+  const rows = rowsAt(ruler, columns, content, height, false, monoStyle(wordsLeast), true)
   return rows ?? { texts: [], lines: columns.map(() => null) }
 }
 
@@ -90,6 +100,7 @@ function rowsAt(
   ruler: Ruler,
   columns: Column[],
   { spec, minor }: BlockContent,
+  height: number,
   written: boolean,
   style: TextStyle,
   loose: boolean,
@@ -100,15 +111,18 @@ function rowsAt(
   const years = columns[0]?.metric.rows.slice(1) ?? []
   for (const [index, { days }] of years.entries()) {
     const rooms: RowRoom[] = []
-    for (const column of columns.filter(({ metric }) => metric.chart.kind === 'bars')) {
+    for (const column of columns.filter(({ metric }) => metric.chart.kind !== 'line')) {
       const row = column.metric.rows[index + 1]
       if (!row) return null
-      const bar = barOf(column, row)
-      const room = { column, bar, after: (bar?.to ?? column.x) + pastBar, inside: 0 }
+      const circles = column.metric.chart.kind === 'circles'
+      const bar = circles ? null : barOf(column, row)
+      const circle = row.figure === null ? 0 : pastCircleOf(height)
+      const after = circles ? column.x + circle : (bar?.to ?? column.x) + pastBar
+      const room = { column, bar, after, inside: 0 }
       rooms.push(room)
       if (bar && !written) continue
       const wide = ruler.widthOf(row.value, style)
-      const place = totalPlaceOf(column, bar, wide, spec.inset)
+      const place = totalPlaceOf(room, wide, spec.inset)
       if (!place && loose) continue
       if (!place) return null
       const ink = place.inside ? 'ink' : 'inkSoft'
@@ -188,17 +202,15 @@ function besideStyleOf(ruler: Ruler, days: string, most: number, room: number): 
 
 /** Where a total goes on an earlier year's row, in its bar or past it, or null with no room. */
 function totalPlaceOf(
-  { x, width }: Column,
-  bar: { from: number; to: number } | null,
+  { column, bar, after }: RowRoom,
   wide: number,
   inset: number,
 ): { x: number; inside: boolean } | null {
   if (bar && wide + inset * 2 <= bar.to - bar.from) return { x: bar.from + inset, inside: true }
-  const after = (bar?.to ?? x) + pastBar
-  return after + wide <= x + width + 1 ? { x: after, inside: false } : null
+  return after + wide <= column.x + column.width + 1 ? { x: after, inside: false } : null
 }
 
-/** What one column's row has left: past its bar and its total, and inside the bar past a total. */
+/** What one column's row has left: past its bar or circle and its total, and inside a bar past one. */
 interface RowRoom {
   column: Column
   bar: { from: number; to: number } | null
@@ -206,7 +218,7 @@ interface RowRoom {
   inside: number
 }
 
-/** Where a year's days go: past a bar or inside it, as large as a column has room for. */
+/** Where a year's days go: past a bar or circle, or inside a bar, as large as a column has room for. */
 function daysPlaceOf(
   ruler: Ruler,
   rooms: RowRoom[],

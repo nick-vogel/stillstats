@@ -2,6 +2,7 @@ import {
   type YearReportAnswer,
   type YearReportMetric,
   yearBeforeOf,
+  yearReportMetrics,
 } from '@creator-analytics/api-types'
 import type { ChangeLine } from './card-change.ts'
 import type { Option } from './ListSelect.tsx'
@@ -99,10 +100,14 @@ export function imageChecklistOf(
 }
 
 /**
- * How a picture draws a metric's years: as bars from zero, as the page does, or each as a dot on a
- * number line that runs from `low` to `high`, zero between them.
+ * How a picture draws a metric's years: as bars from zero, as the page does, each as a dot on a
+ * number line that runs from `low` to `high`, zero between them, or each as a circle filled to its
+ * share of 100%.
  */
-export type YearChart = { kind: 'bars' } | { kind: 'line'; low: number; high: number }
+export type YearChart =
+  | { kind: 'bars' }
+  | { kind: 'line'; low: number; high: number }
+  | { kind: 'circles' }
 
 /** One metric of a picture, as its card on the page shows it but for its `chart`. */
 export interface YearImageMetric {
@@ -143,18 +148,20 @@ export function yearImageOf(
   const { year } = answer.selected
   const { through, name } = yearHeadOf(year, answer, locale)
   const { tooNew } = yearBeforeOf(year, answer)
-  const others = picked.filter((metric) => metric !== 'estimatedRevenue')
-  const cards = [
-    ...yearCardsOf(answer, others, locale),
-    ...(others.length < picked.length ? yearCardsOf(answer, ['estimatedRevenue'], locale) : []),
+  const chosen = yearReportMetrics.filter((metric) => picked.includes(metric))
+  const ordered = [
+    ...chosen.filter((metric) => metric !== 'estimatedRevenue'),
+    ...chosen.filter((metric) => metric === 'estimatedRevenue'),
   ]
-  const metrics = cards.map(({ card, rows, zero }) => ({
-    label: card.label,
-    total: card.text,
-    change: tooNew ? null : (card.change ?? null),
-    chart: chartOf(rows, zero),
-    rows,
-  }))
+  const metrics = ordered.flatMap((metric) =>
+    yearCardsOf(answer, [metric], locale).map(({ card, rows, zero }) => ({
+      label: card.label,
+      total: card.text,
+      change: tooNew ? null : (card.change ?? null),
+      chart: chartOf(metric, rows, zero),
+      rows,
+    })),
+  )
   return {
     channel,
     year: String(year),
@@ -168,10 +175,12 @@ export function yearImageOf(
 }
 
 /**
- * A year below zero puts its metric on a number line (Nick, 2026-12-25): bars on both sides of zero
- * leave a total no side of its own. `zero` is where the page's card marks it, null with no such year.
+ * Average view percentage takes circles, since a bar that fills its column reads as 100%, and a year
+ * below zero puts its metric on a number line, since bars on both sides of zero leave a total no side
+ * of its own (Nick, 2026-12-25). `zero` is where the page's card marks it, null with no such year.
  */
-function chartOf(rows: YearRow[], zero: number | null): YearChart {
+function chartOf(metric: YearReportMetric, rows: YearRow[], zero: number | null): YearChart {
+  if (metric === 'averageViewPercentage') return { kind: 'circles' }
   if (zero === null) return { kind: 'bars' }
   const figures = rows.map(({ figure }) => figure ?? 0)
   return { kind: 'line', low: Math.min(0, ...figures), high: Math.max(0, ...figures) }

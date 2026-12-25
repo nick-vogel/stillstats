@@ -71,3 +71,17 @@ test("a number line's dot is filled for the selected year and open for an earlie
   await drawYearImage(yearImageOf(report, 'Sample channel', ['netSubscribers'], 'en-US'), 'chat')
   expect([filled.mock.calls.length, edged.mock.calls.length]).toEqual([2, 1])
 })
+
+test('a circle at zero draws its full circle alone, and any other its share over that', async () => {
+  const report = answer(running, 2026, [
+    totals(12, { averageViewPercentage: 134.2 }),
+    totals(15, { averageViewPercentage: 25 }),
+    totals(6, { averageViewPercentage: 0 }),
+  ])
+  const arcs = vi.spyOn(context, 'arc')
+  const image = yearImageOf(report, 'Sample channel', ['averageViewPercentage'], 'en-US')
+  await drawYearImage(image, 'chat')
+  // How far each goes round from the top.
+  const turns = arcs.mock.calls.map(([, , , from, to]) => (to - from) / (Math.PI * 2))
+  expect(turns).toEqual([1, 1, 1, 0.25, 1].map((turn) => expect.closeTo(turn)))
+})
