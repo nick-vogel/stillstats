@@ -292,3 +292,41 @@ const say = (text: string) => press === presses.current && setSaid({ of: wanted,
 ## Verdict
 
 Five proven breaks: 2 MEDIUM and 3 LOW. Findings 1 and 2 block the merge. Findings 3, 4 and 5 are follow-ups.
+
+## Remediation (2026-12-25)
+
+| Finding       | Commit                                                                                                                                 | Proof                                                                                                                                                                                                                                 | Comments added                                 | Verify verdict      |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- | ------------------- |
+| 1 (MEDIUM)    | `76474930` stillstats#688 pre-PR review 1 finding 1 and pre-PR review 2 finding 1: A Chat picture of three metrics cut a metric's name | red to green: "a label is never cut" of `repro/adversarial-fit.test.ts`, and "a metric between two long changes keeps its whole name" in `year-image-layout.test.ts`                                                                  | see review 1                                   | proved by execution |
+| 2 (MEDIUM)    | `2a7d7e02` stillstats#688 pre-PR review 2 finding 2: An earlier year lost its part-year days, its "Unavailable" or its zero            | red to green: the three "says" tests of `repro/adversarial-fit.test.ts`, two new reports in the "no text of a picture overlaps or is cut" cases, and "a refused year between two long changes says so" in `year-image-layout.test.ts` | 0 new, 5 JSDoc rewritten. In the test, 2 lines | proved by execution |
+| 3, 4, 5 (LOW) | not worked                                                                                                                             | outside this pass by its brief. Their repros still fail                                                                                                                                                                               | none                                           | deferred            |
+
+**Finding 1 is one defect with review 1's finding 1,** so one commit closes both. The changes still scale by their own widths alone, as this brief asks.
+
+**Finding 2 does not follow the recommended diff word for word.** The diff tried the left of zero in the same pass as today's places. In the comparison below, that moved 348 of the 40,000 pictures though they had room for every text, which the brief's own Must preserve rules out. The first pass is now the old one, unchanged, and only a picture in which it finds no room takes the wider pass, with the diff's places and sizes. "a year's days stand before zero only where they have no room past it" goes red with the diff as written.
+
+**Still open, as the brief says:** with zero near the middle of a narrow column, "Unavailable" can find no room even at size 8, and the row's other words go with it. A place over the line at zero is a design choice for Nick.
+
+At `d22d449c`: `pnpm typecheck`, `pnpm lint` (95 warnings and 2 infos, the counts of review 1) and `node scripts/check-private-terms.mjs --range origin/main..HEAD` pass. The full suite passes in two shards (327 files, 8,381 tests, and 1 expected failure), and so does `pnpm test:tooling` (271 tests). The whole `pnpm test:browser` passes (322 steps). `pnpm test:evals` was not run. Local runs used Node 26.3.0, while the repository pins 24.
+
+**The two layouts compared.** 20,000 invented reports, each in both sizes, through the layout of `bc886929` and of `2a7d7e02`, with the measured letter widths. The reports are awkward on purpose, so a count says a case is reachable and not how often a real channel meets it.
+
+| Of 40,000 pictures                         | Before | After |
+| ------------------------------------------ | ------ | ----- |
+| A metric's name is cut                     | 168    | 0     |
+| A part year's days are missing             | 216    | 3     |
+| "Unavailable" is missing                   | 113    | 4     |
+| A zero is missing                          | 96     | 1     |
+| A total is smaller than 9 units            | 20     | 2     |
+| Two texts overlap, or one is past a margin | 0      | 0     |
+
+Both totals still under 9 units are revenue of ten digits in Uzbek som beside two other metrics, with no line at zero.
+
+In headless Chrome with the app's real fonts, 12,000 other invented pictures at `2a7d7e02` held no cut name, no overlap, nothing past a margin and no total under 9 units.
+
+No fix was critical or high, and each has an executed proof, so no verify agent ran. The comparison above stands in for the differential run over the layout.
+
+## Approach decisions
+
+- **Column widths:** a column keeps the width of its change on one line, its label on two, and "Unavailable" beside zero, through the existing `columnWidthsOf`, as review 1 decided.
+- **An earlier year's words:** places and sizes that a picture uses only for want of room go in a second pass (`tight` in `rowTextsOf`), so a picture that fits never moves.
