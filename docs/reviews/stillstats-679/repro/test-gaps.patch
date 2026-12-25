@@ -1,0 +1,123 @@
+diff --git a/apps/site/test/screenshot/browser-walk.ts b/apps/site/test/screenshot/browser-walk.ts
+index fccd41c1..bfa866e1 100644
+--- a/apps/site/test/screenshot/browser-walk.ts
++++ b/apps/site/test/screenshot/browser-walk.ts
+@@ -170,8 +170,8 @@
+ // 728 and 390px in light and dark mode and picks 2025 there, and fails when the page scrolls
+ // sideways, a row of cards does not fill the grid, a bar is not its year's share of the card's
+ // scale from zero, zero is not marked on a card with a year below it, or the selected year is not
+-// marked by its fill and its weight; the same with 1, 2, 5 and 11 metrics stored, one card alone at
+-// 1280px taking half the row; when the Metrics checklist, or the note behind the Views card's info
++// marked by its fill and its weight; the same with 1, 2, 4, 5, 7 and 11 metrics stored, one card
++// alone at 1280px taking half the row; when the Metrics checklist, or the note behind the Views card's info
+ // button, does not open, stay in the window and close by the keyboard with focus back on its
+ // button, or that note opens under the pointer alone (stillstats#679); and with the flag off, when
+ // the page's address does not open the video list (stillstats#677). It fails when Last 28 days under
+@@ -8193,14 +8193,14 @@ try {
+     }),
+   )
+ 
+-  // stillstats#679: with 1, 2, 5 and 11 metrics stored, the three defaults being the step above, the
+-  // page holds its rules at the same three widths in both modes. One card alone at 1280px takes half
+-  // the row.
+-  await walk('state: the Year report with 1, 2, 5 and 11 metrics (stillstats#679)', () =>
++  // stillstats#679: with 1, 2, 4, 5, 7 and 11 metrics stored, the three defaults being the step above,
++  // the page holds its rules at the same three widths in both modes. One card alone at 1280px takes
++  // half the row.
++  await walk('state: the Year report with 1, 2, 4, 5, 7 and 11 metrics (stillstats#679)', () =>
+     withFlags({ release_year_report: true, release_phone_controls: true }, async () => {
+       const problems: string[] = []
+       try {
+-        for (const cards of [1, 2, 5, 11]) {
++        for (const cards of [1, 2, 4, 5, 7, 11]) {
+           stub.setYearReportChoice(yearReportMetrics.slice(0, cards))
+           await goTo({ path: '/app/year-report', page: false })
+           for (const scheme of ['light', 'dark'] as const) {
+diff --git a/apps/web/src/year-report-page.test.ts b/apps/web/src/year-report-page.test.ts
+index b67278e4..930c103c 100644
+--- a/apps/web/src/year-report-page.test.ts
++++ b/apps/web/src/year-report-page.test.ts
+@@ -611,8 +611,13 @@ describe("a metric choice's save (stillstats#679)", () => {
+     expect(labelsIn(container)).toEqual(defaultLabels)
+     expect(tickedNames()).toEqual(defaultLabels)
+     expect(failureIn(checklist())).toBe(failedSaveText)
++    expect(document.querySelectorAll('.year-report [role="alert"]')).toHaveLength(0)
++    const { release } = holdSave(api)
+     await toggle('Views')
+     expect(failureIn(checklist())).toBeNull()
++    release()
++    await settle()
++    expect(failureIn(checklist())).toBeNull()
+     expect(labelsIn(container)).toEqual([...defaultLabels, 'Views'])
+   })
+ 
+@@ -684,6 +689,29 @@ describe("a metric choice's save (stillstats#679)", () => {
+     expect(failureIn(checklist())).toBe(failedSaveText)
+   })
+ 
++  test.each([
++    { first: 'lands', labels: [...defaultLabels, 'Views'] },
++    { first: 'fails too', labels: defaultLabels },
++  ])(
++    'of two fast ticks whose second save fails, the page keeps what the server took when the first $first',
++    async ({ first, labels }) => {
++      const api = apiWithFlag(true)
++      const { container } = await render('year-report')
++      await openChecklist(container)
++      const earlier = holdSave(api)
++      await toggle('Views')
++      await toggle('Likes')
++      const later = holdSave(api)
++      if (first === 'lands') earlier.release()
++      else earlier.fail()
++      await settle()
++      later.fail()
++      await settle()
++      expect(labelsIn(container)).toEqual(labels)
++      expect(failureIn(checklist())).toBe(failedSaveText)
++    },
++  )
++
+   test('a save that lands after a change of year keeps the choice', async () => {
+     const api = apiWithFlag(true)
+     const { container } = await render('year-report')
+@@ -772,9 +800,10 @@ describe('the Metrics checklist by keyboard (stillstats#679)', () => {
+   test.each([
+     { place: 'panel', size: { width: 1280, height: 900 } },
+     { place: 'sheet', size: { width: 390, height: 844 } },
++    { place: 'sheet', size: { width: 1280, height: 500 } },
+   ])(
+-    'the $place opens on its first box, and Escape gives focus back to the button',
+-    async ({ size }) => {
++    'at $size.width by $size.height the $place opens on its first box, and Escape gives focus back to the button',
++    async ({ place, size }) => {
+       viewport(size)
+       apiWithFlag(true)
+       const { container } = await render('year-report')
+@@ -782,6 +811,7 @@ describe('the Metrics checklist by keyboard (stillstats#679)', () => {
+       button.focus()
+       await openChecklist(container)
+       expect(button.getAttribute('aria-expanded')).toBe('true')
++      expect(checklist()?.matches('[data-slot="year-metrics-sheet"]')).toBe(place === 'sheet')
+       expect(document.activeElement).toBe(boxNamed('Estimated revenue'))
+       await press('Escape')
+       expect(checklist()).toBeNull()
+diff --git a/apps/web/src/year-report.test.ts b/apps/web/src/year-report.test.ts
+index 5df801b8..fcfcb159 100644
+--- a/apps/web/src/year-report.test.ts
++++ b/apps/web/src/year-report.test.ts
+@@ -450,6 +450,14 @@ describe('the eight other metrics (stillstats#679)', () => {
+       change: '−1,100 (–)',
+       spoken: '1,100 fewer than 2025 through Dec 28',
+     },
++    {
++      name: 'a fall to zero keeps its percent',
++      now: { subscribersGained: 100, subscribersLost: 100 },
++      before: { subscribersGained: 900, subscribersLost: 100 },
++      text: '0',
++      change: '−800 (−100%)',
++      spoken: 'Down 100%, 800 fewer than 2025 through Dec 28',
++    },
+     {
+       name: 'a rise between two years below zero',
+       now: { subscribersGained: 100, subscribersLost: 200 },

@@ -1871,7 +1871,8 @@
   gap: 0;
 }
 
-.controls-bar-phone :is([data-slot="date-range-trigger"], select) {
+.controls-bar-phone
+  :is([data-slot="date-range-trigger"], [data-slot="year-metrics-trigger"], select) {
   min-height: 2.75rem;
   padding-inline: 0.5rem 2rem;
 }
@@ -4914,8 +4915,103 @@
   white-space: nowrap;
 }
 
-/* The three cards fill every row: one column on a phone, then the first over the other two, then
-   three abreast. */
+/* The Metrics field's checklist (stillstats issue 679), the sponsor report's boxes in two columns,
+   read down each. In a phone's sheet, under the sheet's own title, they are one column of lines tall
+   enough for a finger. */
+.year-metrics-choice {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+.year-metrics-choice legend {
+  padding: 0;
+}
+
+.year-metrics-options {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(6, auto);
+  gap: 0.25rem 1.75rem;
+  margin-top: 0.25rem;
+}
+
+.year-metrics-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding-block: 0.3rem;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.year-metrics-options input {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.year-metrics-options label:has(:disabled),
+.year-metrics-options :disabled {
+  cursor: default;
+}
+
+.options-sheet-body:has(> .year-metrics-choice) {
+  padding-block: 0.5rem;
+}
+
+.options-sheet .year-metrics-choice legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.options-sheet .year-metrics-options {
+  grid-auto-flow: row;
+  grid-template-rows: none;
+  gap: 0;
+  margin: 0;
+  font-size: 1rem;
+}
+
+.options-sheet .year-metrics-options label {
+  gap: 0.6rem;
+  min-height: 2.75rem;
+  padding: 0;
+}
+
+/* A failed save's text: under the boxes while the checklist is open, in a phone's sheet always in
+   view at the foot of the boxes that scroll, else the bar's last line. */
+.year-metrics-choice [role="alert"] {
+  margin: 0;
+  padding-top: 0.5rem;
+  color: var(--ink);
+}
+
+.options-sheet .year-metrics-choice [role="alert"] {
+  position: sticky;
+  bottom: 0;
+  padding-block: 0.5rem;
+  background: var(--bg-end);
+}
+
+.controls-bar > .year-metrics-failure {
+  flex: 1 0 100%;
+  order: 1;
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+/* The cards fill every row at any number of metrics. One column on a phone; then two, an odd
+   number's first card over the rest; then three, where one card too few or too many for full rows
+   puts the first two, or the first four, two to a row. One card alone there takes half the row. */
 .year-cards {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -4928,18 +5024,28 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .year-cards > :first-child {
+  .year-cards > :first-child:nth-last-child(odd) {
     grid-column: 1 / -1;
   }
 }
 
 @container signed-in-screen (min-width: 56rem) {
   .year-cards {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 
-  .year-cards > :first-child {
-    grid-column: auto;
+  .year-cards > *,
+  .year-cards > :first-child:nth-last-child(odd) {
+    grid-column: span 2;
+  }
+
+  .year-cards > :first-child:nth-last-child(3n + 2),
+  .year-cards > :first-child:nth-last-child(3n + 2) + *,
+  .year-cards > :first-child:nth-last-child(3n + 1),
+  .year-cards > :first-child:nth-last-child(3n + 1) + *,
+  .year-cards > :first-child:nth-last-child(3n + 1) + * + *,
+  .year-cards > :first-child:nth-last-child(3n + 1) + * + * + * {
+    grid-column: span 3;
   }
 }
 
@@ -5025,18 +5131,24 @@
   line-height: 1.25rem;
 }
 
-/* The places the page holds while the report is read: the select under its label, with the phone
-   bar's line on how current the numbers are, the two lines of the head, the second wrapping below
-   34rem, and each card with its label, number, change and a row for each year on view, five of them
-   before the channel's days say how many. */
+/* The places the page holds while the report is read: the select and the Metrics button, each under
+   its label, on a phone's bar the line on how current the numbers are below them, the two lines of
+   the head, the second wrapping below 34rem, and each card with its label, number, change and a row
+   for each year on view, five of them before the channel's days say how many. */
 .placeholder-year-field {
   width: 9rem;
   height: calc(0.875rem * 1.6 + 0.35rem + 2.4rem + 2px);
 }
 
 .controls-bar-phone .placeholder-year-field {
-  width: 100%;
-  height: calc(0.875rem * 1.6 + 2.75rem + 0.25rem + 2.75rem);
+  flex: 1 1 0;
+  width: auto;
+  height: calc(0.875rem * 1.6 + 2.75rem);
+}
+
+.placeholder-year-processed {
+  flex: 1 0 100%;
+  height: 2.75rem;
 }
 
 .placeholder-year-heading {

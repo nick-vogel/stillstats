@@ -168,8 +168,12 @@
 // and at 375px on a grid child not as wide as the grid, not at its left, or not below the one
 // before it. Between the two layouts, with release_year_report on, it opens the Year report at 1280,
 // 728 and 390px in light and dark mode and picks 2025 there, and fails when the page scrolls
-// sideways, a row of cards does not fill the grid, a bar is not its year's share of the largest from
-// zero, or the selected year is not marked by its fill and its weight; and with the flag off, when
+// sideways, a row of cards does not fill the grid, a bar is not its year's share of the card's
+// scale from zero, zero is not marked on a card with a year below it, or the selected year is not
+// marked by its fill and its weight; the same with 1, 2, 4, 5, 7 and 11 metrics stored, one card
+// alone at 1280px taking half the row; when the Metrics checklist, or the note behind the Views card's info
+// button, does not open, stay in the window and close by the keyboard with focus back on its
+// button, or that note opens under the pointer alone (stillstats#679); and with the flag off, when
 // the page's address does not open the video list (stillstats#677). It fails when Last 28 days under
 // Week draws the engaged views line's segment into the partial last week solid (stillstats#249), or,
 // on any plot, an upload marker or upload line off the point of a week that holds an upload
@@ -384,6 +388,7 @@ import {
   type LayoutCard,
   type VideoDetailAnswer,
   type VideoListAnswer,
+  yearReportMetrics,
 } from '@creator-analytics/api-types'
 import {
   BLUE_FILTER_WEIGHTS,
@@ -8171,20 +8176,151 @@ try {
             mobile: false,
           })
           await goTo({ path: '/app/year-report', page: false })
-          await yearReportChecked('2026', 3, `At ${width}px in ${scheme} mode`, problems)
+          const where = `At ${width}px in ${scheme} mode`
+          await yearReportChecked({ selected: '2026', years: 3, cards: 3 }, where, problems)
           await pick(await control('combobox', 'Year'), '2025')
           await waitFor(
             "document.querySelector('main h1')?.textContent === '2025'",
             'The Year report did not move to 2025',
           )
           await ready()
-          await yearReportChecked('2025', 2, `At ${width}px in ${scheme} mode`, problems)
+          await yearReportChecked({ selected: '2025', years: 2, cards: 3 }, where, problems)
         }
       }
       // Chrome puts a space before the visually hidden words, which it lays out as their own box.
       await control('rowheader', '2025 , selected year')
       if (problems.length > 0) throw new Error(problems.join('; '))
     }),
+  )
+
+  // stillstats#679: with 1, 2, 4, 5, 7 and 11 metrics stored, the three defaults being the step above,
+  // the page holds its rules at the same three widths in both modes. One card alone at 1280px takes
+  // half the row.
+  await walk('state: the Year report with 1, 2, 4, 5, 7 and 11 metrics (stillstats#679)', () =>
+    withFlags({ release_year_report: true, release_phone_controls: true }, async () => {
+      const problems: string[] = []
+      try {
+        for (const cards of [1, 2, 4, 5, 7, 11]) {
+          stub.setYearReportChoice(yearReportMetrics.slice(0, cards))
+          await goTo({ path: '/app/year-report', page: false })
+          for (const scheme of ['light', 'dark'] as const) {
+            await send('Emulation.setEmulatedMedia', {
+              features: [{ name: 'prefers-color-scheme', value: scheme }],
+            })
+            for (const width of [1280, 728, 390]) {
+              await send('Emulation.setDeviceMetricsOverride', {
+                width,
+                height: 844,
+                deviceScaleFactor: 1,
+                mobile: false,
+              })
+              await ready()
+              await yearReportChecked(
+                { selected: '2026', years: 3, cards, halfRow: cards === 1 && width === 1280 },
+                `With ${cards} metrics at ${width}px in ${scheme} mode`,
+                problems,
+              )
+            }
+          }
+        }
+      } finally {
+        stub.setYearReportChoice(null)
+      }
+      if (problems.length > 0) throw new Error(problems.join('; '))
+    }),
+  )
+
+  // stillstats#679: at 1280px and on a phone, by the keyboard alone. Enter on the Metrics button opens
+  // the checklist inside the window with focus on its first box, Tab and Space tick Views, whose card
+  // shows at once, and Escape closes it with focus back on the button. Then the Views card's info
+  // button: the pointer over it opens nothing, Enter opens its note inside the window, and Escape
+  // closes that with focus back on it. No other card has one.
+  await walk(
+    'state: the Metrics checklist and the note on views by keyboard (stillstats#679)',
+    () =>
+      withFlags({ release_year_report: true, release_phone_controls: true }, async () => {
+        const dialogBox = `(() => {
+        const box = document.querySelector('[role="dialog"]')?.getBoundingClientRect()
+        return box && { left: box.left, top: box.top, right: box.right, bottom: box.bottom }
+      })()`
+        const dialogOpen = `!!document.querySelector('[role="dialog"]')`
+        const enter = () => pressKey('Enter', 13, { text: '\r' })
+        const focus = (objectId: string) => on(objectId, 'function () { this.focus() }')
+        const focusIsOn = async (expected: string, when: string) => {
+          const focused = await focusedRoleAndName()
+          if (focused !== expected)
+            throw new Error(`${when} focus is on ${focused}, not ${expected}`)
+        }
+        for (const width of [1280, 390]) {
+          await send('Emulation.setDeviceMetricsOverride', {
+            width,
+            height: 844,
+            deviceScaleFactor: 1,
+            mobile: false,
+          })
+          const where = `At ${width}px,`
+          const opened = async (what: string) => {
+            await waitFor(dialogOpen, `${where} Enter did not open ${what}`)
+            await delay(settleMs)
+            const box = (await evaluate(dialogBox)) as Record<
+              'left' | 'top' | 'right' | 'bottom',
+              number
+            >
+            if (box.left < 0 || box.top < 0 || box.right > width || box.bottom > 844) {
+              throw new Error(`${where} ${what} runs out of the window: ${JSON.stringify(box)}`)
+            }
+          }
+          const closedByEscape = async (what: string) => {
+            await pressKey('Escape', 27)
+            await waitFor(`!${dialogOpen}`, `${where} Escape did not close ${what}`)
+            await delay(settleMs)
+          }
+          stub.setYearReportChoice(null)
+          try {
+            await goTo({ path: '/app/year-report', page: false })
+            await focus(await control('button', 'Metrics, 3 of 11'))
+            await enter()
+            await opened('the checklist')
+            await focusIsOn('checkbox Estimated revenue', `${where} on opening the checklist`)
+            for (let box = 0; box < 3; box++) await pressKey('Tab', 9)
+            await focusIsOn('checkbox Views', `${where} three Tabs on`)
+            await pressKey(' ', 32, { code: 'Space', text: ' ' })
+            await waitFor(
+              `[...document.querySelectorAll('.year-cards > .card dt')].some(({ textContent }) => textContent === 'Views')`,
+              `${where} Space on the Views box showed no Views card`,
+            )
+            await closedByEscape('the checklist')
+            await focusIsOn('button Metrics, 4 of 11', `${where} on closing the checklist`)
+
+            const buttons = await evaluate(
+              `[...document.querySelectorAll('.year-cards .card-info')].map((button) => button.closest('.card').querySelector('dt').textContent)`,
+            )
+            if (JSON.stringify(buttons) !== '["Views"]') {
+              throw new Error(
+                `${where} the cards with an info button are ${JSON.stringify(buttons)}`,
+              )
+            }
+            const info = await control('button', 'About these views')
+            await on(info, `function () { this.scrollIntoView({ block: 'center' }) }`)
+            await delay(settleMs)
+            const { x, y } = await centreOf(info)
+            await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
+            await delay(settleMs)
+            if ((await evaluate(dialogOpen)) === true) {
+              throw new Error(
+                `${where} the pointer over the Views card's info button opened its note`,
+              )
+            }
+            await focus(info)
+            await enter()
+            await opened('the note on views')
+            await closedByEscape('the note on views')
+            await focusIsOn('button About these views', `${where} on closing the note on views`)
+          } finally {
+            stub.setYearReportChoice(null)
+          }
+        }
+      }),
   )
   await send('Emulation.setEmulatedMedia', {
     features: [{ name: 'prefers-color-scheme', value: walkModes[0].colorScheme }],
@@ -8197,20 +8333,36 @@ try {
     )
   })
 
-  /** Adds to `problems` what is wrong with the Year report on view, `years` rows on each card. */
+  /**
+   * Adds to `problems` what is wrong with the Year report on view, which should show `cards` cards,
+   * each with a row for `years` years. With `halfRow` its one card takes half the grid, where every
+   * other row fills it.
+   */
   async function yearReportChecked(
-    selected: string,
-    years: number,
+    {
+      selected,
+      years,
+      cards,
+      halfRow = false,
+    }: { selected: string; years: number; cards: number; halfRow?: boolean },
     where: string,
     problems: string[],
   ): Promise<void> {
     const read = (await evaluate(`(() => {
       const grid = document.querySelector('.year-cards').getBoundingClientRect()
       const cards = [...document.querySelectorAll('.year-cards > .card')]
-      const numberOf = (text) => Number(text.replace(/[^0-9.]/g, ''))
+      // A duration, "3:42", in seconds, and any other figure without its unit and separators.
+      const numberOf = (text) =>
+        text.includes(':')
+          ? text.split(':').reduce((all, part) => all * 60 + Number(part), 0)
+          : Number(text.replace('−', '-').replace(/[^0-9.-]/g, ''))
       return {
         overflow: document.documentElement.scrollWidth - innerWidth,
-        grid: { left: grid.left, right: grid.right },
+        grid: {
+          left: grid.left,
+          right: grid.right,
+          gap: Number.parseFloat(getComputedStyle(document.querySelector('.year-cards')).columnGap),
+        },
         cards: cards.map((card) => {
           const box = card.getBoundingClientRect()
           return {
@@ -8223,6 +8375,7 @@ try {
               const plot = row.querySelector('.year-plot').getBoundingClientRect()
               const bar = row.querySelector('.year-bar')
               const drawn = bar?.getBoundingClientRect()
+              const zero = row.querySelector('.year-zero')?.getBoundingClientRect()
               const year = row.querySelector('th')
               return {
                 year: year.firstChild.textContent,
@@ -8230,6 +8383,7 @@ try {
                 plot: plot.width,
                 start: drawn ? drawn.left - plot.left : null,
                 width: drawn ? drawn.width : null,
+                zero: zero ? zero.left - plot.left : null,
                 filled: bar ? getComputedStyle(bar).backgroundColor === getComputedStyle(bar).borderTopColor : null,
                 weight: Number(getComputedStyle(year).fontWeight),
               }
@@ -8239,7 +8393,7 @@ try {
       }
     })()`)) as {
       overflow: number
-      grid: { left: number; right: number }
+      grid: { left: number; right: number; gap: number }
       cards: {
         label: string
         left: number
@@ -8252,6 +8406,7 @@ try {
           plot: number
           start: number | null
           width: number | null
+          zero: number | null
           filled: boolean | null
           weight: number
         }[]
@@ -8259,28 +8414,39 @@ try {
     }
     const say = (problem: string) => problems.push(`${where} on ${selected}, ${problem}`)
     if (read.overflow > 0) say(`the page runs ${read.overflow}px past the window`)
-    if (read.cards.length !== 3) say(`the page shows ${read.cards.length} cards`)
+    if (read.cards.length !== cards) say(`the page shows ${read.cards.length} cards`)
+    const half = (read.grid.right - read.grid.left - read.grid.gap) / 2
+    const rowEnd = halfRow ? read.grid.left + half : read.grid.right
     for (const top of new Set(read.cards.map((card) => card.top))) {
       const row = read.cards.filter((card) => card.top === top)
       const left = Math.min(...row.map((card) => card.left))
       const right = Math.max(...row.map((card) => card.right))
-      if (Math.abs(left - read.grid.left) > 0.5 || Math.abs(right - read.grid.right) > 0.5) {
-        say(`the row of ${row.map(({ label }) => label).join(' and ')} does not fill the grid`)
+      if (Math.abs(left - read.grid.left) > 0.5 || Math.abs(right - rowEnd) > 0.5) {
+        const place = halfRow ? 'take half the grid' : 'fill the grid'
+        say(`the row of ${row.map(({ label }) => label).join(' and ')} does not ${place}`)
       }
     }
     for (const { label, overflow, rows } of read.cards) {
       if (overflow > 0) say(`${label} runs ${overflow}px past its card`)
       if (rows.length !== years) say(`${label} has ${rows.length} years, not ${years}`)
-      const largest = Math.max(...rows.map(({ value }) => value))
-      for (const { year, value, plot, start, width, filled, weight } of rows) {
+      // A card's bars share one scale from zero, or from its lowest year when one fell below zero,
+      // as the sample channel's first year of net subscribers did.
+      const lowest = Math.min(0, ...rows.map(({ value }) => value))
+      const scale = Math.max(...rows.map(({ value }) => value), 0) - lowest
+      for (const { year, value, plot, start, width, zero, filled, weight } of rows) {
         if (start === null || width === null) {
           say(`${label} draws no bar for ${year}`)
           continue
         }
+        const from = ((Math.min(value, 0) - lowest) / scale) * plot
         // A bar is never thinner than 2px, so a small year still shows.
-        const share = Math.max(2, (value / largest) * plot)
-        if (Math.abs(start) > 0.5 || Math.abs(width - share) > 1) {
-          say(`${label}'s ${year} bar runs ${width}px from ${start}px, not ${share}px from 0`)
+        const share = Math.max(2, (Math.abs(value) / scale) * plot)
+        if (Math.abs(start - from) > 0.5 || Math.abs(width - share) > 1) {
+          say(`${label}'s ${year} bar runs ${width}px from ${start}px, not ${share}px from ${from}`)
+        }
+        const zeroAt = lowest < 0 ? (-lowest / scale) * plot : null
+        if ((zero === null) !== (zeroAt === null) || Math.abs((zero ?? 0) - (zeroAt ?? 0)) > 0.5) {
+          say(`${label}'s ${year} marks zero at ${zero}px, not ${zeroAt}px`)
         }
         if (filled !== (year === selected) || weight > 400 !== (year === selected)) {
           say(

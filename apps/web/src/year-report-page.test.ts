@@ -6,13 +6,19 @@
 // browser walk (`pnpm test:browser`) measures the page at 1280, 728 and 390 pixels, and Nick listens
 // to it with VoiceOver on staging before the flag's flip (stillstats#675).
 
-import type { YearRevenue, YearTotals } from '@creator-analytics/api-types'
+import type {
+  ListedChannel,
+  YearReportMetric,
+  YearRevenue,
+  YearTotals,
+} from '@creator-analytics/api-types'
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
 import {
   type FakeApi,
   fakeChannel,
+  type Held,
   installFakeApi,
   type RenderedApp,
   renderApp,
@@ -23,6 +29,8 @@ import { loadingText } from './loading.ts'
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
 const reportRoute = `GET /api/channels/${fakeChannel.id}/year-report`
+const saveChoiceRoute = `PUT /api/channels/${fakeChannel.id}/year-report-metrics`
+const otherChannel: ListedChannel = { ...fakeChannel, id: 'c-2', title: 'Second channel' }
 
 let rendered: RenderedApp | null = null
 
@@ -30,9 +38,20 @@ beforeEach(() => {
   vi.mocked(track).mockClear()
 })
 
+// A choice's saves wait for the one before, in a queue that outlives the page, so a test that fails
+// with a save held would hold up every later test's.
+const heldSaves: Held[] = []
+
+function holdSave(api: FakeApi): Held {
+  const held = api.hold(saveChoiceRoute)
+  heldSaves.push(held)
+  return held
+}
+
 afterEach(() => {
   rendered?.unmount()
   rendered = null
+  for (const { release } of heldSaves.splice(0)) release()
 })
 
 async function render(address: string): Promise<RenderedApp> {
@@ -80,6 +99,13 @@ function apiWithFlag(on: boolean): FakeApi {
     2023: totals(500, 50, dollars(125)),
   }
   return api
+}
+
+/** Refuses the revenue of every year, as for a channel with none to show. */
+function refuseRevenue(api: FakeApi, refusal: 'consent_missing' | 'not_monetized'): void {
+  for (const each of Object.values(api.yearTotals)) {
+    if (each !== 'refused') each.revenue = { refusal }
+  }
 }
 
 /** What a screen reader reads in an element: its text less what `aria-hidden` takes out. */
@@ -172,7 +198,7 @@ const cardsOf2025 = [
 ]
 
 describe('with release_year_report on (stillstats#677)', () => {
-  test('the sidebar opens the page, which reads the report alone and sends one event', async () => {
+  test('the sidebar opens the page, which reads the report and the metrics alone and sends one event', async () => {
     const api = apiWithFlag(true)
     const { container, address } = await render('')
     const link = [...container.querySelectorAll<HTMLAnchorElement>('nav a')].find(
@@ -188,7 +214,10 @@ describe('with release_year_report on (stillstats#677)', () => {
     expect(cardsIn(container)).toEqual(cardsOf2026)
     // StrictMode sends each of a screen's first reads twice.
     expect(new Set(api.requests.slice(before).map(({ path }) => path))).toEqual(
-      new Set([`/api/channels/${fakeChannel.id}/year-report`]),
+      new Set([
+        `/api/channels/${fakeChannel.id}/year-report`,
+        `/api/channels/${fakeChannel.id}/year-report-metrics`,
+      ]),
     )
     expect(reportEvents()).toEqual([{ name: 'year_report_opened' }])
   })
@@ -280,11 +309,11 @@ describe('with release_year_report on (stillstats#677)', () => {
     )
   })
 
-  test('without revenue consent the revenue card alone asks for it, and its button opens the consent', async () => {
+  test('without revenue consent a chosen revenue card alone asks for it, and its button opens the consent', async () => {
     const api = apiWithFlag(true)
-    for (const year of [2026, 2025, 2024, 2023]) {
-      const each = api.yearTotals[year]
-      if (each && each !== 'refused') each.revenue = { refusal: 'consent_missing' }
+    refuseRevenue(api, 'consent_missing')
+    api.yearReportChoices = {
+      [fakeChannel.id]: ['estimatedRevenue', 'engagedViews', 'estimatedMinutesWatched'],
     }
     const { container } = await render('year-report')
     const [revenue, ...others] = cardsIn(container)
@@ -371,6 +400,515 @@ describe('with release_year_report on (stillstats#677)', () => {
     await pick(container, 2026)
     expect(container.querySelector('.year-report [role="alert"]')).toBeNull()
     expect(cardsIn(container)).toEqual(cardsOf2026)
+  })
+})
+
+/** The labels of the cards on screen, in their order. */
+function labelsIn(container: HTMLElement) {
+  return cardsIn(container).map(({ label }) => label)
+}
+
+function metricsButton(container: HTMLElement): HTMLButtonElement {
+  const button = container.querySelector<HTMLButtonElement>(
+    '.year-report .controls-bar button[aria-label^="Metrics,"]',
+  )
+  if (!button) throw new Error('No Metrics button')
+  return button
+}
+
+/** The open checklist, a panel or a sheet, or null. */
+function checklist(): HTMLElement | null {
+  return (
+    [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].find((dialog) =>
+      dialog.querySelector('input[type="checkbox"]'),
+    ) ?? null
+  )
+}
+
+function boxes(): HTMLInputElement[] {
+  return [...(checklist()?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]') ?? [])]
+}
+
+function boxNamed(name: string): HTMLInputElement {
+  const box = boxes().find(({ labels }) => labels?.[0]?.textContent === name)
+  if (!box) throw new Error(`No box "${name}"`)
+  return box
+}
+
+function tickedNames(): (string | null | undefined)[] {
+  return boxes()
+    .filter(({ checked }) => checked)
+    .map(({ labels }) => labels?.[0]?.textContent)
+}
+
+async function openChecklist(container: HTMLElement): Promise<void> {
+  await act(async () => metricsButton(container).click())
+  await settle()
+  if (!checklist()) throw new Error('The Metrics button opened no checklist')
+}
+
+/** Ticks or unticks a metric's box, and lets nothing the API holds back land. */
+async function toggle(name: string): Promise<void> {
+  await act(async () => boxNamed(name).click())
+  await settle()
+}
+
+async function press(key: string): Promise<void> {
+  await act(async () => {
+    const target = document.activeElement ?? document.body
+    target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+  })
+  await settle()
+}
+
+/** What the page says of a failed save, in the bar or in the open checklist. */
+function failureIn(place: HTMLElement | null) {
+  return place?.querySelector('[role="alert"]')?.textContent ?? null
+}
+
+async function switchTo(channel: string): Promise<void> {
+  await act(async () => {
+    window.history.pushState(null, '', `/year-report?channel=${channel}`)
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  })
+  await settle()
+}
+
+/** The bodies of the choice's saves so far, in the order they were sent. */
+function savesOf(api: FakeApi) {
+  return api.requests
+    .filter(({ method, path }) => method === 'PUT' && path.endsWith('/year-report-metrics'))
+    .map(({ body }) => (body as { metrics: YearReportMetric[] }).metrics)
+}
+
+const failedSaveText = 'Your change did not save. Try again.'
+const defaultLabels = ['Estimated revenue', 'Engaged views', 'Watch hours']
+
+describe('the metrics the page shows (stillstats#679)', () => {
+  test.each([
+    { channel: 'with revenue', refusal: null, labels: defaultLabels },
+    {
+      channel: 'with no revenue consent',
+      refusal: 'consent_missing' as const,
+      labels: ['Engaged views', 'Watch hours'],
+    },
+    {
+      channel: 'outside the Partner Program',
+      refusal: 'not_monetized' as const,
+      labels: ['Engaged views', 'Watch hours'],
+    },
+  ])(
+    'a channel $channel and no stored choice opens on its defaults, and stores nothing',
+    async ({ refusal, labels }) => {
+      const api = apiWithFlag(true)
+      if (refusal) refuseRevenue(api, refusal)
+      const { container } = await render('year-report')
+      expect(labelsIn(container)).toEqual(labels)
+      expect(metricsButton(container).textContent).toBe(`${labels.length} of 11`)
+      expect(savesOf(api)).toEqual([])
+      expect(api.yearReportChoices).toEqual({})
+    },
+  )
+
+  test('a tick shows its card in its place at once, saves the choice and reads nothing', async () => {
+    const api = apiWithFlag(true)
+    const { container } = await render('year-report')
+    await openChecklist(container)
+    const before = api.requests.length
+    const { release } = holdSave(api)
+    await toggle('Views')
+    const chosen = ['Estimated revenue', 'Engaged views', 'Watch hours', 'Views']
+    expect(labelsIn(container)).toEqual(chosen)
+    expect(tickedNames()).toEqual(chosen)
+    expect(metricsButton(container).getAttribute('aria-label')).toBe('Metrics, 4 of 11')
+    release()
+    await settle()
+    expect(labelsIn(container)).toEqual(chosen)
+    expect(api.requests.slice(before).map(({ method, path }) => `${method} ${path}`)).toEqual([
+      saveChoiceRoute,
+    ])
+    expect(savesOf(api)).toEqual([
+      ['estimatedRevenue', 'engagedViews', 'estimatedMinutesWatched', 'views'],
+    ])
+  })
+
+  test('the choice lasts through a reload and a change of year', async () => {
+    apiWithFlag(true)
+    const first = await render('year-report')
+    await openChecklist(first.container)
+    await toggle('Shares')
+    await toggle('Engaged views')
+    const chosen = ['Estimated revenue', 'Watch hours', 'Shares']
+    first.unmount()
+    const { container } = await render('year-report')
+    expect(labelsIn(container)).toEqual(chosen)
+    await pick(container, 2025)
+    expect(labelsIn(container)).toEqual(chosen)
+    expect(metricsButton(container).textContent).toBe('3 of 11')
+  })
+
+  test('another member of the channel opens on the choice stored for it', async () => {
+    const api = apiWithFlag(true)
+    api.yearReportChoices = { [fakeChannel.id]: ['views', 'subscribersGained'] }
+    const { container } = await render('year-report')
+    expect(labelsIn(container)).toEqual(['Views', 'Subscribers gained'])
+  })
+
+  test('the last ticked box cannot be unticked, until another is', async () => {
+    const api = apiWithFlag(true)
+    api.yearReportChoices = { [fakeChannel.id]: ['views', 'likes'] }
+    const { container } = await render('year-report')
+    await openChecklist(container)
+    expect(boxes().filter(({ disabled }) => disabled)).toEqual([])
+    await toggle('Likes')
+    expect(boxNamed('Views').disabled).toBe(true)
+    await toggle('Views')
+    expect(labelsIn(container)).toEqual(['Views'])
+    await toggle('Comments')
+    expect(boxNamed('Views').disabled).toBe(false)
+  })
+
+  test('each tick and untick sends the metric and whether it is on, and nothing else', async () => {
+    apiWithFlag(true)
+    const { container } = await render('year-report')
+    await openChecklist(container)
+    await toggle('Net subscribers')
+    await toggle('Watch hours')
+    expect(reportEvents()).toEqual([
+      { name: 'year_report_opened' },
+      { name: 'year_report_metric_toggled', metric: 'netSubscribers', on: true },
+      { name: 'year_report_metric_toggled', metric: 'estimatedMinutesWatched', on: false },
+    ])
+  })
+
+  test('a choice that could not be read shows why in place of the cards, and the next year reads it again', async () => {
+    const api = apiWithFlag(true)
+    api.channels = [fakeChannel, otherChannel]
+    api.yearReportChoices = { [otherChannel.id]: ['views'] }
+    // Switched to, not opened on, as StrictMode can send a screen's first reads twice.
+    const { container } = await render('year-report')
+    api.failNext(`GET /api/channels/${otherChannel.id}/year-report-metrics`)
+    await switchTo(otherChannel.id)
+    expect(failureIn(container)).toBe('Reading the year report failed: internal')
+    expect(cardsIn(container)).toEqual([])
+    expect(yearSelect(container).value).toBe('2026')
+    const { release } = api.hold(`GET /api/channels/${otherChannel.id}/year-report-metrics`)
+    await pick(container, 2025)
+    expect(failureIn(container)).toBeNull()
+    release()
+    await settle()
+    expect(labelsIn(container)).toEqual(['Views'])
+  })
+})
+
+describe("a metric choice's save (stillstats#679)", () => {
+  test('a failed save puts the choice back and says so in the open checklist, until the next change', async () => {
+    const api = apiWithFlag(true)
+    const { container } = await render('year-report')
+    await openChecklist(container)
+    api.failNext(saveChoiceRoute)
+    await toggle('Views')
+    expect(labelsIn(container)).toEqual(defaultLabels)
+    expect(tickedNames()).toEqual(defaultLabels)
+    expect(failureIn(checklist())).toBe(failedSaveText)
+    expect(document.querySelectorAll('.year-report [role="alert"]')).toHaveLength(0)
+    const { release } = holdSave(api)
+    await toggle('Views')
+    expect(failureIn(checklist())).toBeNull()
+    release()
+    await settle()
+    expect(failureIn(checklist())).toBeNull()
+    expect(labelsIn(container)).toEqual([...defaultLabels, 'Views'])
+  })
+
+  test('a save that fails once the checklist is closed says so on the page', async () => {
+    const api = apiWithFlag(true)
+    const { container } = await render('year-report')
+    await openChecklist(container)
+    const { fail } = holdSave(api)
+    await toggle('Views')
+    await press('Escape')
+    expect(checklist()).toBeNull()
+    fail('network')
+    await settle()
+    expect(failureIn(container)).toBe(failedSaveText)
+    expect(labelsIn(container)).toEqual(defaultLabels)
+  })
+
+  test('two fast ticks are saved one after the other, and the last stays', async () => {
+    const api = apiWithFlag(true)
+    const { container } = await render('year-report')
+    await openChecklist(container)
+    const first = holdSave(api)
+    await toggle('Views')
+    await toggle('Likes')
+    const chosen = [...defaultLabels, 'Views', 'Likes']
+    expect(labelsIn(container)).toEqual(chosen)
+    expect(savesOf(api)).toHaveLength(1)
+    const second = holdSave(api)
+    first.release()
+    await settle()
+    expect(savesOf(api)).toHaveLength(2)
+    expect(labelsIn(container)).toEqual(chosen)
+    second.release()
+    await settle()
+    expect(labelsIn(container)).toEqual(chosen)
+    expect(api.yearReportChoices[fakeChannel.id]).toEqual([
+      'estimatedRevenue',
+      'engagedViews',
+      'estimatedMinutesWatched',
+      'views',
+      'likes',
+    ])
+  })
+
+  test('a save that fails before a later one works leaves the later choice, and says nothing', async () => {
+    const api = apiWithFlag(true)
+    const { container } = await render('year-report')
+    await openChecklist(container)
+    const first = holdSave(api)
+    await toggle('Views')
+    await toggle('Likes')
+    const second = holdSave(api)
+    for (const land of [() => first.fail(), () => second.release()]) {
+      land()
+      await settle()
+      expect(labelsIn(container)).toEqual([...defaultLabels, 'Views', 'Likes'])
+      expect(failureIn(checklist())).toBeNull()
+    }
+  })
+
+  test('a save that fails after an earlier one worked puts the earlier choice back', async () => {
+    const api = apiWithFlag(true)
+    const { container } = await render('year-report')
+    await openChecklist(container)
+    await toggle('Views')
+    api.failNext(saveChoiceRoute)
+    await toggle('Likes')
+    expect(labelsIn(container)).toEqual([...defaultLabels, 'Views'])
+    expect(failureIn(checklist())).toBe(failedSaveText)
+  })
+
+  test.each([
+    { first: 'lands', labels: [...defaultLabels, 'Views'] },
+    { first: 'fails too', labels: defaultLabels },
+  ])(
+    'of two fast ticks whose second save fails, the page keeps what the server took when the first $first',
+    async ({ first, labels }) => {
+      const api = apiWithFlag(true)
+      const { container } = await render('year-report')
+      await openChecklist(container)
+      const earlier = holdSave(api)
+      await toggle('Views')
+      await toggle('Likes')
+      const later = holdSave(api)
+      if (first === 'lands') earlier.release()
+      else earlier.fail()
+      await settle()
+      later.fail()
+      await settle()
+      expect(labelsIn(container)).toEqual(labels)
+      expect(failureIn(checklist())).toBe(failedSaveText)
+    },
+  )
+
+  test('a save that lands after a change of year keeps the choice', async () => {
+    const api = apiWithFlag(true)
+    const { container } = await render('year-report')
+    await openChecklist(container)
+    const { release } = holdSave(api)
+    await toggle('Views')
+    await press('Escape')
+    await pick(container, 2025)
+    expect(labelsIn(container)).toEqual([...defaultLabels, 'Views'])
+    release()
+    await settle()
+    expect(labelsIn(container)).toEqual([...defaultLabels, 'Views'])
+    expect(cardsIn(container)[1]?.text).toBe('4,000')
+  })
+
+  test.each([
+    { answer: 'lands', labels: [...defaultLabels, 'Views'], failure: null },
+    { answer: 'fails', labels: defaultLabels, failure: failedSaveText },
+  ])(
+    'a save that $answer after a channel switch changes its own channel alone',
+    async ({ answer, labels, failure }) => {
+      const api = apiWithFlag(true)
+      api.channels = [fakeChannel, otherChannel]
+      api.yearReportChoices = { [otherChannel.id]: ['likes'] }
+      const { container } = await render('year-report')
+      await openChecklist(container)
+      const held = holdSave(api)
+      await toggle('Views')
+      await press('Escape')
+      await switchTo(otherChannel.id)
+      expect(labelsIn(container)).toEqual(['Likes'])
+      if (answer === 'lands') held.release()
+      else held.fail()
+      await settle()
+      expect(labelsIn(container)).toEqual(['Likes'])
+      expect(failureIn(container)).toBeNull()
+      expect(api.yearReportChoices[otherChannel.id]).toEqual(['likes'])
+      await switchTo(fakeChannel.id)
+      expect(labelsIn(container)).toEqual(labels)
+      expect(failureIn(container)).toBe(failure)
+    },
+  )
+
+  test("one channel's defaults never stand for another's while its report is read", async () => {
+    const api = apiWithFlag(true)
+    api.channels = [fakeChannel, otherChannel]
+    const withRevenue = structuredClone(api.yearTotals)
+    refuseRevenue(api, 'consent_missing')
+    const { container } = await render('year-report')
+    expect(labelsIn(container)).toEqual(['Engaged views', 'Watch hours'])
+    api.yearTotals = withRevenue
+    const { release } = api.hold(`GET /api/channels/${otherChannel.id}/year-report`)
+    await switchTo(otherChannel.id)
+    expect(container.querySelector('.year-cards[aria-busy]')?.children).toHaveLength(3)
+    release()
+    await settle()
+    expect(labelsIn(container)).toEqual(defaultLabels)
+  })
+
+  test('the page opened again while a save is out waits for it', async () => {
+    const api = apiWithFlag(true)
+    const first = await render('year-report')
+    await openChecklist(first.container)
+    const { release } = holdSave(api)
+    await toggle('Views')
+    first.unmount()
+    const { container } = await render('year-report')
+    expect(cardsIn(container)).toEqual([])
+    release()
+    await settle()
+    expect(labelsIn(container)).toEqual([...defaultLabels, 'Views'])
+  })
+})
+
+describe('the Metrics checklist by keyboard (stillstats#679)', () => {
+  const desk = { width: window.innerWidth, height: window.innerHeight }
+  const viewport = (size: { width: number; height: number }) =>
+    (window as unknown as { happyDOM: { setViewport(size: object): void } }).happyDOM.setViewport(
+      size,
+    )
+
+  afterEach(() => {
+    viewport(desk)
+  })
+
+  test.each([
+    { place: 'panel', size: { width: 1280, height: 900 } },
+    { place: 'sheet', size: { width: 390, height: 844 } },
+    { place: 'sheet', size: { width: 1280, height: 500 } },
+  ])(
+    'at $size.width by $size.height the $place opens on its first box, and Escape gives focus back to the button',
+    async ({ place, size }) => {
+      viewport(size)
+      apiWithFlag(true)
+      const { container } = await render('year-report')
+      const button = metricsButton(container)
+      button.focus()
+      await openChecklist(container)
+      expect(button.getAttribute('aria-expanded')).toBe('true')
+      expect(checklist()?.matches('[data-slot="year-metrics-sheet"]')).toBe(place === 'sheet')
+      expect(document.activeElement).toBe(boxNamed('Estimated revenue'))
+      await press('Escape')
+      expect(checklist()).toBeNull()
+      expect(document.activeElement).toBe(button)
+    },
+  )
+
+  test("the sheet's Done closes it, with focus back on the button", async () => {
+    viewport({ width: 390, height: 844 })
+    apiWithFlag(true)
+    const { container } = await render('year-report')
+    await openChecklist(container)
+    const done = [...(checklist()?.querySelectorAll('button') ?? [])].find(
+      ({ textContent }) => textContent === 'Done',
+    )
+    await act(async () => done?.click())
+    await settle()
+    expect(checklist()).toBeNull()
+    expect(document.activeElement).toBe(metricsButton(container))
+  })
+
+  const cross = async (...sizes: { width: number; height: number }[]) => {
+    for (const size of sizes) await act(async () => viewport(size))
+    await settle()
+  }
+  // happy-dom reports a media query's change only from the second size on, hence the 1441px step.
+  const zoomIn = () => cross({ width: 1441, height: 900 }, { width: 720, height: 450 })
+
+  test('the closed field keeps focus when the screen crosses the size that swaps panel and sheet', async () => {
+    viewport({ width: 1440, height: 900 })
+    apiWithFlag(true)
+    const { container } = await render('year-report')
+    await act(async () => metricsButton(container).focus())
+    await zoomIn()
+    expect(document.activeElement).toBe(metricsButton(container))
+    await cross({ width: 1440, height: 900 })
+    expect(document.activeElement).toBe(metricsButton(container))
+  })
+
+  test('the crossing leaves focus on another control where it is', async () => {
+    viewport({ width: 1440, height: 900 })
+    apiWithFlag(true)
+    const { container } = await render('year-report')
+    await act(async () => yearSelect(container).focus())
+    await zoomIn()
+    expect(document.activeElement).toBe(yearSelect(container))
+  })
+
+  test('a checklist the crossing closes gives focus back to the button', async () => {
+    viewport({ width: 1440, height: 900 })
+    apiWithFlag(true)
+    const { container } = await render('year-report')
+    await openChecklist(container)
+    expect(document.activeElement).toBe(boxNamed('Estimated revenue'))
+    await zoomIn()
+    expect(checklist()).toBeNull()
+    expect(document.activeElement).toBe(metricsButton(container))
+  })
+})
+
+describe("the Views card's info button (stillstats#679)", () => {
+  const infoButtons = (container: HTMLElement) => [
+    ...container.querySelectorAll<HTMLButtonElement>('.year-cards button'),
+  ]
+
+  test('is on the Views card alone, opens its note on a press and never on a hover, and Escape closes it with focus back', async () => {
+    const api = apiWithFlag(true)
+    api.yearReportChoices = { [fakeChannel.id]: ['engagedViews', 'views', 'likes'] }
+    const { container } = await render('year-report')
+    const [button, ...others] = infoButtons(container)
+    expect(others).toEqual([])
+    expect(button?.closest('.card')?.querySelector('dt')?.textContent).toBe('Views')
+    const name = button?.getAttribute('aria-label')
+    const note = () => document.querySelector(`[role="dialog"][aria-label="${name}"]`)
+    await act(async () => {
+      for (const type of ['pointerover', 'pointerenter', 'mouseover', 'mouseenter', 'mousemove']) {
+        button?.dispatchEvent(new MouseEvent(type, { bubbles: true }))
+      }
+    })
+    await settle()
+    expect(note()).toBeNull()
+    await act(async () => button?.click())
+    await settle()
+    expect(note()?.textContent).toMatch(/2025.*Shorts.*2026.*every video/)
+    await press('Escape')
+    expect(note()).toBeNull()
+    expect(document.activeElement).toBe(button)
+  })
+
+  test('is gone from a year whose bars reach across neither date', async () => {
+    const api = apiWithFlag(true)
+    api.yearReportChoices = { [fakeChannel.id]: ['views'] }
+    const { container } = await render('year-report')
+    expect(infoButtons(container)).toHaveLength(1)
+    await pick(container, 2024)
+    expect(labelsIn(container)).toEqual(['Views'])
+    expect(infoButtons(container)).toEqual([])
   })
 })
 

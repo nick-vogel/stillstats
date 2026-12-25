@@ -13,6 +13,7 @@ import type {
   VideoWindow,
   ViewPreference,
   Visibility,
+  YearReportMetric,
 } from '@creator-analytics/api-types'
 import type { SiteNavLink } from '@creator-analytics/site/site-nav'
 import type { FreeTool, ToolLinkSource } from './account-menu.ts'
@@ -141,6 +142,11 @@ export type ProductEvent =
    * it is, and no channel, user or figure.
    */
   | { name: 'year_report_year_changed'; yearsBack: number }
+  /**
+   * A metric ticked or unticked in the Year report's checklist (stillstats#679): its name and
+   * whether it is on, and no channel, user or figure.
+   */
+  | { name: 'year_report_metric_toggled'; metric: YearReportMetric; on: boolean }
   /** The sponsor report's "Save as PDF" button: the count of figures it shows, and no video id. */
   | { name: 'sponsor_export_downloaded'; figures: number }
   /** A budget screen's LCP or INP, in whole ms, the screen named by its route template. */

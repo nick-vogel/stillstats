@@ -1,12 +1,21 @@
 import type {
   RangeBounds,
   YearReportAnswer,
+  YearReportMetric,
   YearRevenue,
   YearTotals,
 } from '@creator-analytics/api-types'
 import { yearDaysOf } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
-import { yearCardsOf, yearChangedEvent, yearHeadOf, yearOnViewOf } from './year-report.ts'
+import {
+  defaultMetricsOf,
+  metricChecklistOf,
+  nextMetricsOf,
+  yearCardsOf,
+  yearChangedEvent,
+  yearHeadOf,
+  yearOnViewOf,
+} from './year-report.ts'
 
 /** A channel started on 1 March 2019, or on `creationDay`, by its last processed day. */
 function bounds(lastProcessedDay: string, creationDay: string | null = '2019-03-01'): RangeBounds {
@@ -61,8 +70,37 @@ const threeYears = answer(running, 2026, [
   totals(1000, 6000, dollars(250)),
 ])
 
+const all: YearReportMetric[] = [
+  'estimatedRevenue',
+  'engagedViews',
+  'estimatedMinutesWatched',
+  'views',
+  'netSubscribers',
+  'averageViewDuration',
+  'averageViewPercentage',
+  'likes',
+  'comments',
+  'shares',
+  'subscribersGained',
+]
+
+/** The metrics' names on the page, in the order it shows them. */
+const allLabels = [
+  'Estimated revenue',
+  'Engaged views',
+  'Watch hours',
+  'Views',
+  'Net subscribers',
+  'Average view duration',
+  'Average view percentage',
+  'Likes',
+  'Comments',
+  'Shares',
+  'Subscribers gained',
+]
+
 function cardOf(report: YearReportAnswer, label: string) {
-  const card = yearCardsOf(report, 'en-US').find(({ card }) => card.label === label)
+  const card = yearCardsOf(report, all, 'en-US').find(({ card }) => card.label === label)
   if (!card) throw new Error(`No ${label} card`)
   return card
 }
@@ -151,14 +189,13 @@ describe("the page's heading and the line under it (stillstats#677)", () => {
 })
 
 describe("the page's cards (stillstats#677)", () => {
-  test('are revenue, engaged views and watch hours, each with its total and its change', () => {
+  test('are the chosen metrics, each with its total and its change', () => {
     expect(
-      yearCardsOf(threeYears, 'en-US').map(({ card }) => [
-        card.label,
-        card.text,
-        card.change?.text,
-        card.change?.spoken,
-      ]),
+      yearCardsOf(
+        threeYears,
+        ['estimatedRevenue', 'engagedViews', 'estimatedMinutesWatched'],
+        'en-US',
+      ).map(({ card }) => [card.label, card.text, card.change?.text, card.change?.spoken]),
     ).toEqual([
       [
         'Estimated revenue',
@@ -322,5 +359,389 @@ describe("the page's cards (stillstats#677)", () => {
     expect(card.consentButton).toBe(consentButton)
     expect(rows).toEqual([])
     expect(valuesOf(refused, 'Engaged views')).toEqual(['2026: 5,000', '2025: 4,000'])
+  })
+})
+
+/** Two years of a running channel, alike but for the totals each is given. */
+function twoYears(now: Partial<YearTotals>, before: Partial<YearTotals>): YearReportAnswer {
+  const alike = totals(5000, 60_000, dollars(1250))
+  return answer(running, 2026, [
+    { ...alike, ...now },
+    { ...alike, ...before },
+  ])
+}
+
+describe('the eight other metrics (stillstats#679)', () => {
+  test('the cards keep one order, whatever order the choice names them in', () => {
+    const labelsOf = (chosen: YearReportMetric[]) =>
+      yearCardsOf(threeYears, chosen).map(({ card }) => card.label)
+    expect(labelsOf(all)).toEqual(allLabels)
+    expect(labelsOf(['shares', 'views', 'estimatedRevenue'])).toEqual([
+      'Estimated revenue',
+      'Views',
+      'Shares',
+    ])
+  })
+
+  test('views, likes, comments, shares and subscribers gained change as a count and a percent', () => {
+    const report = twoYears(
+      { views: 12_000, likes: 100, comments: 45, shares: 8, subscribersGained: 1500 },
+      { views: 10_000, likes: 80, comments: 50, shares: 0, subscribersGained: 1200 },
+    )
+    const read = (label: string) => {
+      const { card, rows } = cardOf(report, label)
+      return [card.text, card.change?.text, card.change?.spoken, rows.map(({ value }) => value)]
+    }
+    const before = '2025 through Dec 28'
+    expect(read('Views')).toEqual([
+      '12,000',
+      '+2,000 (+20.0%)',
+      `Up 20.0%, 2,000 more than ${before}`,
+      ['12,000', '10,000'],
+    ])
+    expect(read('Likes')).toEqual([
+      '100',
+      '+20 (+25.0%)',
+      `Up 25.0%, 20 more than ${before}`,
+      ['100', '80'],
+    ])
+    expect(read('Comments')).toEqual([
+      '45',
+      '−5 (−10.0%)',
+      `Down 10.0%, 5 fewer than ${before}`,
+      ['45', '50'],
+    ])
+    expect(read('Shares')).toEqual([
+      '8',
+      '+8 (–)',
+      `8 more than ${before}, which had none`,
+      ['8', '0'],
+    ])
+    expect(read('Subscribers gained')).toEqual([
+      '1,500',
+      '+300 (+25.0%)',
+      `Up 25.0%, 300 more than ${before}`,
+      ['1,500', '1,200'],
+    ])
+  })
+
+  test.for([
+    {
+      name: 'a rise above zero in both years keeps its percent',
+      now: { subscribersGained: 6000, subscribersLost: 1000 },
+      before: { subscribersGained: 5000, subscribersLost: 1000 },
+      text: '5,000',
+      change: '+1,000 (+25.0%)',
+      spoken: 'Up 25.0%, 1,000 more than 2025 through Dec 28',
+    },
+    {
+      name: 'a rise from below zero',
+      now: { subscribersGained: 7000, subscribersLost: 3000 },
+      before: { subscribersGained: 3339, subscribersLost: 4000 },
+      text: '4,000',
+      change: '+4,661 (–)',
+      spoken: '4,661 more than 2025 through Dec 28, which was below zero',
+    },
+    {
+      name: 'a fall to below zero',
+      now: { subscribersGained: 100, subscribersLost: 400 },
+      before: { subscribersGained: 900, subscribersLost: 100 },
+      text: '−300',
+      change: '−1,100 (–)',
+      spoken: '1,100 fewer than 2025 through Dec 28',
+    },
+    {
+      name: 'a fall to zero keeps its percent',
+      now: { subscribersGained: 100, subscribersLost: 100 },
+      before: { subscribersGained: 900, subscribersLost: 100 },
+      text: '0',
+      change: '−800 (−100%)',
+      spoken: 'Down 100%, 800 fewer than 2025 through Dec 28',
+    },
+    {
+      name: 'a rise between two years below zero',
+      now: { subscribersGained: 100, subscribersLost: 200 },
+      before: { subscribersGained: 100, subscribersLost: 400 },
+      text: '−100',
+      change: '+200 (–)',
+      spoken: '200 more than 2025 through Dec 28, which was below zero',
+    },
+    {
+      name: 'a fall between two years below zero',
+      now: { subscribersGained: 100, subscribersLost: 400 },
+      before: { subscribersGained: 100, subscribersLost: 200 },
+      text: '−300',
+      change: '−200 (–)',
+      spoken: '200 fewer than 2025 through Dec 28, which was below zero',
+    },
+    {
+      name: 'two years as far below zero',
+      now: { subscribersGained: 100, subscribersLost: 400 },
+      before: { subscribersGained: 0, subscribersLost: 300 },
+      text: '−300',
+      change: '0 (–)',
+      spoken: 'No change from 2025 through Dec 28',
+    },
+    {
+      name: 'a year before of zero',
+      now: { subscribersGained: 70, subscribersLost: 20 },
+      before: { subscribersGained: 30, subscribersLost: 30 },
+      text: '50',
+      change: '+50 (–)',
+      spoken: '50 more than 2025 through Dec 28, which had none',
+    },
+    {
+      name: 'a fall below zero from a year before of zero',
+      now: { subscribersGained: 20, subscribersLost: 70 },
+      before: { subscribersGained: 30, subscribersLost: 30 },
+      text: '−50',
+      change: '−50 (–)',
+      spoken: '50 fewer than 2025 through Dec 28, which had none',
+    },
+  ])('net subscribers, gained less lost: $name', ({ now, before, text, change, spoken }) => {
+    const { card } = cardOf(twoYears(now, before), 'Net subscribers')
+    expect(card.text).toBe(text)
+    expect(card.change?.text).toBe(change)
+    expect(card.change?.spoken).toBe(spoken)
+  })
+
+  test('a year of net subscribers below zero draws left of the zero its card marks', () => {
+    const report = twoYears(
+      { subscribersGained: 400, subscribersLost: 100 },
+      { subscribersGained: 100, subscribersLost: 200 },
+    )
+    const card = cardOf(report, 'Net subscribers')
+    expect(card.rows.map(({ value, bar }) => [value, bar])).toEqual([
+      ['300', { start: 25, width: 75 }],
+      ['−100', { start: 0, width: 25 }],
+    ])
+    expect(card.zero).toBe(25)
+  })
+
+  test('average view duration changes in minutes and seconds, with no percent', () => {
+    const report = twoYears({ averageViewDuration: 272 }, { averageViewDuration: 341 })
+    const { card, rows } = cardOf(report, 'Average view duration')
+    expect(card.text).toBe('4:32')
+    expect(card.change).toEqual({
+      text: '−1:09',
+      spoken: '69 seconds shorter than 2025 through Dec 28',
+    })
+    expect(rows.map(({ value }) => value)).toEqual(['4:32', '5:41'])
+  })
+
+  test('average view percentage changes in percentage points, with no percent', () => {
+    const report = twoYears({ averageViewPercentage: 41.3 }, { averageViewPercentage: 40.7 })
+    const { card, rows } = cardOf(report, 'Average view percentage')
+    expect(card.text).toBe('41.3%')
+    expect(card.change).toEqual({
+      text: '+0.6 pt',
+      spoken: 'Up 0.6 points on 2025 through Dec 28',
+    })
+    expect(rows.map(({ value }) => value)).toEqual(['41.3%', '40.7%'])
+  })
+
+  test('a year before with no views gives the averages no change, and no percent', () => {
+    const report = twoYears(
+      {},
+      { views: 0, engagedViews: 0, averageViewDuration: 0, averageViewPercentage: 0 },
+    )
+    for (const label of ['Average view duration', 'Average view percentage']) {
+      expect(cardOf(report, label).card.change?.text).toBe('–')
+    }
+  })
+
+  test.for([
+    { label: 'Average view duration', text: '0:00', rows: ['0:00', '3:00'] },
+    { label: 'Average view percentage', text: '0%', rows: ['0%', '42.5%'] },
+  ])('a year with no views has no $label, so its card shows no change', ({ label, text, rows }) => {
+    const report = twoYears({ views: 0, averageViewDuration: 0, averageViewPercentage: 0 }, {})
+    const { card, rows: shown } = cardOf(report, label)
+    expect(card.change).toBeNull()
+    expect(card.text).toBe(text)
+    expect(shown.map(({ value }) => value)).toEqual(rows)
+    expect(cardOf(report, 'Views').card.change?.text).toBe('−9,000 (−100%)')
+  })
+
+  test('a refused year before leaves every one of them unavailable in its row and its change', () => {
+    const refused = answer(running, 2026, [
+      totals(5000, 60_000, dollars(1250)),
+      { refusal: 'google_failed' },
+    ])
+    const read = yearCardsOf(refused, all).map(({ card, rows }) => [
+      card.change?.text,
+      rows[1]?.value,
+    ])
+    expect(read).toEqual(all.map(() => ['Unavailable', 'Unavailable']))
+  })
+})
+
+describe('the metrics the page starts with (stillstats#679)', () => {
+  test.for([
+    {
+      name: 'a channel with revenue',
+      revenue: dollars(1250),
+      metrics: ['estimatedRevenue', 'engagedViews', 'estimatedMinutesWatched'],
+    },
+    {
+      name: 'a channel with no revenue consent',
+      revenue: { refusal: 'consent_missing' },
+      metrics: ['engagedViews', 'estimatedMinutesWatched'],
+    },
+    {
+      name: 'a channel outside the Partner Program',
+      revenue: { refusal: 'not_monetized' },
+      metrics: ['engagedViews', 'estimatedMinutesWatched'],
+    },
+    {
+      name: 'a channel whose revenue read YouTube failed',
+      revenue: { refusal: 'google_failed' },
+      metrics: ['estimatedRevenue', 'engagedViews', 'estimatedMinutesWatched'],
+    },
+  ] satisfies { name: string; revenue: YearRevenue; metrics: YearReportMetric[] }[])(
+    '$name',
+    ({ revenue, metrics }) => {
+      const report = answer(running, 2026, [totals(5000, 60_000, revenue)])
+      expect(defaultMetricsOf(report)).toEqual(metrics)
+    },
+  )
+})
+
+describe('the checklist of metrics (stillstats#679)', () => {
+  test('offers all eleven in order, the chosen ones ticked', () => {
+    const boxes = metricChecklistOf(['views', 'estimatedRevenue'])
+    expect(boxes.map(({ label }) => label)).toEqual(allLabels)
+    expect(boxes.filter(({ checked }) => checked).map(({ label }) => label)).toEqual([
+      'Estimated revenue',
+      'Views',
+    ])
+    expect(boxes.some(({ disabled }) => disabled)).toBe(false)
+  })
+
+  test('holds the last ticked box, and no other', () => {
+    const held = metricChecklistOf(['likes']).filter(({ disabled }) => disabled)
+    expect(held.map(({ label }) => label)).toEqual(['Likes'])
+  })
+
+  test('a tick joins the choice in the fixed order, and an untick leaves the rest as they were', () => {
+    expect(nextMetricsOf(['engagedViews', 'shares'], 'views', true)).toEqual([
+      'engagedViews',
+      'views',
+      'shares',
+    ])
+    expect(nextMetricsOf(['engagedViews', 'views', 'shares'], 'views', false)).toEqual([
+      'engagedViews',
+      'shares',
+    ])
+  })
+})
+
+/** The note on the Views card for a selected year, each year on view answered. */
+function viewsNoteOf(channel: RangeBounds, selected: number, earlier: number[]) {
+  const each = totals(5000, 60_000, dollars(1250))
+  const report = answer(channel, selected, [each, ...earlier.map(() => each)])
+  const cards = yearCardsOf(report, all, 'en-GB')
+  const noted = cards.filter(({ note }) => note !== null)
+  return noted.map(({ card, note }) => [card.label, note?.texts])
+}
+
+const shortsNote =
+  'Since 31 March 2025 for Shorts, YouTube counts a view the moment a video starts to play. That can raise views on its own. Engaged views are not affected.'
+const everyVideoNote =
+  'Since 24 August 2026 for every video, YouTube counts a view the moment a video starts to play. That can raise views on its own. Engaged views are not affected.'
+const bothNote =
+  'Since 31 March 2025 for Shorts, and 24 August 2026 for every video, YouTube counts a view the moment a video starts to play. That can raise views on its own. Engaged views are not affected.'
+
+describe('the note on how YouTube counts views (stillstats#679)', () => {
+  test.for([
+    {
+      name: 'both dates after the bars',
+      channel: running,
+      selected: 2024,
+      earlier: [2023, 2022, 2021, 2020],
+      note: null,
+    },
+    {
+      name: 'the day before the first date',
+      channel: bounds('2025-03-30'),
+      selected: 2025,
+      earlier: [2024],
+      note: null,
+    },
+    {
+      name: 'the first date itself',
+      channel: bounds('2025-03-31'),
+      selected: 2025,
+      earlier: [2024],
+      note: shortsNote,
+    },
+    {
+      name: 'the first date alone, between two bars that both stop before it',
+      channel: bounds('2026-02-15'),
+      selected: 2026,
+      earlier: [2025, 2024],
+      note: shortsNote,
+    },
+    {
+      name: 'the day before the second date',
+      channel: bounds('2026-08-23'),
+      selected: 2026,
+      earlier: [2025],
+      note: shortsNote,
+    },
+    {
+      name: 'both dates',
+      channel: bounds('2026-08-24'),
+      selected: 2026,
+      earlier: [2025],
+      note: bothNote,
+    },
+    {
+      name: 'the second date alone, on a channel started on the first',
+      channel: bounds('2026-12-28', '2025-03-31'),
+      selected: 2026,
+      earlier: [2025],
+      note: everyVideoNote,
+    },
+    {
+      name: 'both dates, on a channel started the day before the first',
+      channel: bounds('2026-12-28', '2025-03-30'),
+      selected: 2026,
+      earlier: [2025],
+      note: bothNote,
+    },
+    {
+      name: 'the second date alone, once the first is out of the five years',
+      channel: bounds('2031-06-01'),
+      selected: 2030,
+      earlier: [2029, 2028, 2027, 2026],
+      note: everyVideoNote,
+    },
+    {
+      name: 'both dates before the bars',
+      channel: bounds('2032-06-01'),
+      selected: 2031,
+      earlier: [2030, 2029, 2028, 2027],
+      note: null,
+    },
+    {
+      name: 'a year before the date that holds none of its days',
+      channel: bounds('2026-02-15', '2025-03-01'),
+      selected: 2026,
+      earlier: [2025],
+      note: null,
+    },
+  ])('$name', ({ channel, selected, earlier, note }) => {
+    expect(viewsNoteOf(channel, selected, earlier)).toEqual(
+      note === null ? [] : [['Views', [note]]],
+    )
+  })
+
+  test('a refused year has no bar, so the note does not count it', () => {
+    const each = totals(5000, 60_000, dollars(1250))
+    const report = answer(bounds('2026-02-15', '2025-01-01'), 2026, [
+      each,
+      { refusal: 'google_failed' },
+    ])
+    expect(yearCardsOf(report, ['views'])[0]?.note).toBeNull()
   })
 })

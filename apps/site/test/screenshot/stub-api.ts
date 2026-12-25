@@ -68,8 +68,12 @@ import {
   windowsAfterPublish,
   type YearDays,
   type YearReportAnswer,
+  type YearReportMetric,
+  type YearReportMetricsAnswer,
+  type YearReportMetricsSavedAnswer,
   type YearTotals,
   yearDaysOf,
+  yearReportChoiceOf,
   yearsOf,
   yearsOnViewOf,
 } from '@creator-analytics/api-types'
@@ -504,7 +508,7 @@ function summaryOf(
 
 /**
  * The sample channel's Year report (stillstats#677), by the API's own rules for its years and days.
- * The sample channel counts no likes, comments or shares, which the page does not show yet.
+ * Its likes, comments and shares are sample shares of its engaged views, as no sample day counts any.
  */
 function yearReportOf(query: URLSearchParams, revenueConsented: boolean): YearReportAnswer {
   const years = yearsOf(rangeBounds)
@@ -519,9 +523,9 @@ function yearReportOf(query: URLSearchParams, revenueConsented: boolean): YearRe
       estimatedMinutesWatched: figures.estimatedMinutesWatched,
       averageViewDuration: figures.averageViewDuration,
       averageViewPercentage: figures.averageViewPercentage,
-      likes: 0,
-      comments: 0,
-      shares: 0,
+      likes: Math.round(figures.engagedViews * 0.04),
+      comments: Math.round(figures.engagedViews * 0.003),
+      shares: Math.round(figures.engagedViews * 0.006),
       subscribersGained: figures.subscribersGained,
       subscribersLost: daysOf(days).reduce((all, day) => all + subscribersLostOn(day), 0),
       revenue: revenueConsented
@@ -1216,6 +1220,11 @@ export interface StubApi {
    * and a video's detail refuse its revenue with `consent_missing`, as the API does (stillstats#333).
    */
   setRevenueConsented(consented: boolean): void
+  /**
+   * Stores these Year report metrics for the sample channel, as a save of the choice does, or with
+   * null none, as it starts, when the page shows its defaults (stillstats#679).
+   */
+  setYearReportChoice(metrics: YearReportMetric[] | null): void
   close(): Promise<void>
 }
 
@@ -1300,6 +1309,7 @@ export async function startStubApi(
   let sessionOn = true
   let sessionReads = 0
   let revenueConsented = true
+  let yearReportChoice: YearReportMetric[] | null = null
   const unanswered: string[] = []
   const channelPath = `/api/channels/${sampleChannel.id}`
 
@@ -1462,6 +1472,17 @@ export async function startStubApi(
     if (route === `GET ${channelPath}/year-report`) {
       return sendJson(response, 200, yearReportOf(url.searchParams, revenueConsented))
     }
+    if (route === `GET ${channelPath}/year-report-metrics`) {
+      return sendJson(response, 200, {
+        metrics: yearReportChoice,
+      } satisfies YearReportMetricsAnswer)
+    }
+    if (route === `PUT ${channelPath}/year-report-metrics`) {
+      const metrics = yearReportChoiceOf(await bodyOf(request))
+      if (!metrics) return sendJson(response, 400, { error: 'invalid_metric' })
+      yearReportChoice = metrics
+      return sendJson(response, 200, { metrics } satisfies YearReportMetricsSavedAnswer)
+    }
     if (route === `GET ${channelPath}/audience`) {
       const answer = audienceOf(url.searchParams)
       return answer ? sendJson(response, 200, answer) : missing()
@@ -1512,6 +1533,9 @@ export async function startStubApi(
     sessionReads: () => sessionReads,
     setRevenueConsented: (consented) => {
       revenueConsented = consented
+    },
+    setYearReportChoice: (metrics) => {
+      yearReportChoice = metrics
     },
     close: () => new Promise((resolve) => server.close(() => resolve())),
   }
