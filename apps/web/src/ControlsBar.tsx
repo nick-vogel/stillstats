@@ -18,11 +18,13 @@ import {
   formatFilterOptions,
   formatLabel,
   phoneControlsBarClass,
+  processedLineExpectedOf,
   rangeReachesLastProcessedDay,
 } from './controls-bar.ts'
 import { DateRangePicker } from './DateRangePicker.tsx'
 import { ListSelect } from './ListSelect.tsx'
 import { everyMetric, type MetricSet } from './metric-set.ts'
+import { Placeholder } from './Placeholder.tsx'
 import { holdProcessedTextFitOn } from './processed-line-fit.ts'
 import { dataThroughOf, delayNoteOf, processedNoteName } from './processing.ts'
 import type { Navigate, Route } from './route.ts'
@@ -178,7 +180,9 @@ function FormatControl({
  * processed day (`ProcessedLine`), so the bar's rows are the same with the line and without it. It
  * shows only while the range on view reaches that day (`rangeReachesLastProcessedDay`,
  * stillstats#398), read from the route and the bounds the bar holds, so the bar decides the same
- * while the next answer is read as once it lands.
+ * while the next answer is read as once it lands. On a phone the line is a row of its own, so with
+ * no bounds yet and an answer on its way (`reading`), the bar holds that row's place where it
+ * expects the line (`processedLineExpectedOf`, stillstats#687).
  */
 export function ControlsBar({
   route,
@@ -188,6 +192,7 @@ export function ControlsBar({
   metrics = everyMetric,
   processedLine = false,
   phoneControls = false,
+  reading = false,
   publishDay,
   children,
 }: {
@@ -204,6 +209,8 @@ export function ControlsBar({
    * the Change switch takes its own row, Data through keeps its own line, and the bar scrolls away.
    */
   phoneControls?: boolean
+  /** Whether an answer that can bring the bounds is on its way: off when absent. */
+  reading?: boolean
   /**
    * The publish day of the video on view, as YYYY-MM-DD in Pacific Time, null for a video with none:
    * absent on the channel screen, and for a video the page has had no answer for.
@@ -276,6 +283,12 @@ export function ControlsBar({
             line={processed}
             ownLine
           />
+        ) : processedLine &&
+          reading &&
+          bounds === null &&
+          processedLineExpectedOf(route, publishDay) ? (
+          // The Year report's place for the same row.
+          <Placeholder key="processed-place" shape="year-processed" />
         ) : null,
       ]
     : [screenControls, formatControl]

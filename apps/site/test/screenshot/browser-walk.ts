@@ -14273,6 +14273,93 @@ try {
           ),
       )
 
+      // stillstats#687: with the reads that bring the bounds held through the Fetch domain, the
+      // video's own or every read of the channel screen, a screen loaded straight from its address
+      // holds the places of "Data through" and of the Change switch's dates, so the bar keeps its
+      // height, and what is under it its top, once they land. A range that ends before the last
+      // processed day holds no row for the line and lands none.
+      await walk(
+        'state: on a phone the bar holds its height as the bounds land on a video and the channel screen (stillstats#687)',
+        () =>
+          withFlags(chartFirstFlags, async () => {
+            const problems: string[] = []
+            const video = `/app/videos/${encodeURIComponent(newestVideo.id)}`
+            const read = () =>
+              evaluate(`(() => {
+                const bar = document.querySelector('.controls-bar')
+                const under = bar?.nextElementSibling
+                return bar && under && {
+                  bar: bar.getBoundingClientRect().height,
+                  under: under.getBoundingClientRect().top + scrollY,
+                  cards: (document.querySelector('.video-detail .cards')?.getBoundingClientRect().top ?? 0) + scrollY,
+                  line: document.querySelector('.processed-line') !== null,
+                }
+              })()`) as Promise<{
+                bar: number
+                under: number
+                cards: number
+                line: boolean
+              } | null>
+            for (const [width, metrics] of phoneSizes) {
+              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: true })
+              for (const [screen, path, line] of [
+                ['a video', video, true],
+                [
+                  'a video over 2025',
+                  `${video}?window=custom&from=2025-01-01&to=2025-12-31`,
+                  false,
+                ],
+                ['the channel screen', '/app/', true],
+                ['the channel screen over 12 months', '/app/?window=last12months', true],
+                [
+                  'the channel screen over 2025',
+                  '/app/?window=custom&from=2025-01-01&to=2025-12-31',
+                  false,
+                ],
+              ] as const) {
+                const where = `At ${width} on ${screen}`
+                heldSummaryReads.length = 0
+                await send('Fetch.enable', {
+                  patterns: [
+                    {
+                      urlPattern: path.startsWith(video)
+                        ? `*/api/channels/*/videos/${encodeURIComponent(newestVideo.id)}*`
+                        : '*/api/channels/*',
+                    },
+                  ],
+                })
+                try {
+                  await send('Page.navigate', { url: `${stub.origin}${path}` })
+                  await waitFor(
+                    `document.querySelector('.controls-bar-phone') !== null && document.querySelector('[aria-busy="true"]') !== null`,
+                    `${where}: no bar while the reads are held`,
+                  )
+                  await awaitHeldSummaryRead(`${where}: no read was held`)
+                  await evaluate('document.fonts.ready.then(() => true)')
+                  await delay(settleMs)
+                  const held = await read()
+                  await send('Fetch.disable')
+                  await ready()
+                  await delay(settleMs)
+                  const landed = await read()
+                  if (!held || !landed || held.line || landed.line !== line) {
+                    problems.push(`${where}: ${JSON.stringify({ held, landed })}`)
+                    continue
+                  }
+                  for (const key of ['bar', 'under', 'cards'] as const) {
+                    if (Math.abs(held[key] - landed[key]) > 0.5) {
+                      problems.push(`${where}: ${key} went from ${held[key]} to ${landed[key]}px`)
+                    }
+                  }
+                } finally {
+                  await send('Fetch.disable')
+                }
+              }
+            }
+            if (problems.length > 0) throw new Error(problems.join('; '))
+          }),
+      )
+
       // stillstats#622: the header is the same on every screen with the phone controls bar, so its
       // controls take the same touch, at least 44px each way, on all three.
       await walk(

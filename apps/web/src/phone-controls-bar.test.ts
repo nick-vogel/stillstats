@@ -338,6 +338,94 @@ describe('the phone controls bar behind release_phone_controls (stillstats#570)'
     expect.soft(document.activeElement).toBe(infoButton())
   })
 
+  describe('while the bounds are read (stillstats#687)', () => {
+    const linePlace = () => controlsBar().querySelector('.placeholder')
+    const line = () => controlsBar().querySelector('.processed-line')
+
+    /** Loads `address` on a phone with the reads that bring the bounds held. */
+    async function loadHeld(address: string, wide = false) {
+      readerLocale('en-GB')
+      setViewport(wide ? { width: 1440, height: 900 } : { width: 375, height: 812 })
+      const api = phoneApi(true)
+      const channel = `/api/channels/${api.channels[0]?.id}`
+      // StrictMode sends each read twice.
+      const reads = ['videos/video-1', 'videos', 'summary'].flatMap((path) => [
+        api.hold(`GET ${channel}/${path}`),
+        api.hold(`GET ${channel}/${path}`),
+      ])
+      rendered = await renderApp(address)
+      return async (failed = false) => {
+        await act(async () => {
+          for (const read of reads) failed ? read.fail() : read.release()
+        })
+        await settle()
+      }
+    }
+
+    test.each(['videos/video-1?window=last28', '?window=last28', '?window=lifetime'])(
+      'at %s the bar holds one place for Data through, and the line takes it',
+      async (address) => {
+        const land = await loadHeld(address)
+        expect(linePlace()?.getAttribute('aria-hidden')).toBe('true')
+        expect(line()).toBeNull()
+
+        await land()
+
+        expect(linePlace()).toBeNull()
+        expect(line()?.textContent).toContain('12 December 2026')
+      },
+    )
+
+    test.each([
+      'videos/video-1?window=custom&from=2025-01-01&to=2025-12-31',
+      // An older video lands without the line, and the page does not know its publish day yet.
+      'videos/video-1?window=first7',
+      '?window=custom&from=2025-01-01&to=2025-12-31',
+    ])('at %s the bar holds no place for a line that is not expected', async (address) => {
+      await loadHeld(address)
+      expect(linePlace()).toBeNull()
+    })
+
+    test.each(['videos/video-1?window=last28', '?window=last28'])(
+      'at %s a failed read leaves no empty row',
+      async (address) => {
+        const land = await loadHeld(address)
+        expect(linePlace()).not.toBeNull()
+
+        await land(true)
+
+        expect(linePlace()).toBeNull()
+        expect(line()).toBeNull()
+        expect(controlsBar().querySelector('.placeholder')).toBeNull()
+      },
+    )
+
+    test('over 12 months, whose name waits for the bounds, an empty box holds the switch’s place until they land', async () => {
+      const land = await loadHeld('?window=last12months')
+      const place = controlsBar().querySelector('.hinted-switch')
+      expect(place?.childElementCount).toBe(0)
+
+      await land()
+
+      expect(controlsBar().querySelectorAll('.hinted-switch')).toHaveLength(1)
+      expect(
+        controlsBar().querySelector<HTMLInputElement>('input[role="switch"]')?.labels?.[0]
+          ?.textContent,
+      ).toBe('Compare to the previous 12 months')
+    })
+
+    test('over 12 months a failed read leaves no empty switch', async () => {
+      const land = await loadHeld('?window=last12months')
+      await land(true)
+      expect(controlsBar().querySelector('.hinted-switch')).toBeNull()
+    })
+
+    test('from 40rem up the bar holds no row for Data through, which shares the date range’s', async () => {
+      await loadHeld('?window=last28', true)
+      expect(linePlace()).toBeNull()
+    })
+  })
+
   test('popup collision padding ignores the bar when it scrolls away on a phone', () => {
     const bar = document.createElement('div')
     bar.className = 'controls-bar'

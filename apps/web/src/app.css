@@ -1788,6 +1788,36 @@
   font-size: 0.8125rem;
 }
 
+/* While the channel's bounds are read, the switch has no dates yet, and over 12 or 24 months no name
+   either: one line's room stands for the dates, and the name's least height for the name, so the bar
+   keeps its height as they land (stillstats issue 687). */
+.toggled-hint:not(:has(.switch-hint))::after {
+  content: "";
+  display: block;
+  padding-block-end: 0.35rem;
+  font-size: 0.8125rem;
+  height: 1lh;
+  box-sizing: content-box;
+}
+
+.controls-bar-phone .toggled-hint:not(:has(.switch-hint))::after {
+  padding-block-end: 0;
+  line-height: 1.25;
+}
+
+.toggled-hint:empty::before {
+  content: "";
+  display: block;
+  height: 2.75rem;
+}
+
+/* Two days with their years, as 12 or 24 months give, take two lines on the narrowest phones. */
+@media (max-width: 22rem) {
+  .toggled-hint:empty::after {
+    height: 2lh;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .toggle-track::before {
     transition: none;
