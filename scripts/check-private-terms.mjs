@@ -220,44 +220,51 @@ const outsideDocumentationRanges = (text) => {
 /** A run of hex digits and colons, with the dotted quad that may end an IPv6 address, as in `::ffff:127.0.0.1`. */
 const colonRun = /[0-9A-Fa-f:]{2,}(?:(?:\.\d{1,3}){3}(?![\p{L}\p{N}]|\.\d))?/gu
 const joinsWord = /[\p{L}\p{N}]/u
+/** A string escape, such as `\n`, whose letter is no part of the text after it. */
+const stringEscape = /\\(?:x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|[abefnrtv0])/g
 /** A run without its last part, or its first: a port, a key (`ip6:<address>`), or the start of a word. */
 const withoutTail = (run) => run.slice(0, run.lastIndexOf(':') + 1).replace(/(?<!:):$/, '')
 const withoutHead = (run) => run.replace(/^[^:]*/, '').replace(/^:(?!:)/, '')
 /**
- * The IPv6 address a run holds, or undefined. A part that a letter joins to a word is not part of the address, and a run
- * that is no address as it stands is read without a part at either end too. What is left with `::` at its end after
- * that is an address only with a single colon in it, so a scope or a CSS pseudo-element (`std::fs`, `a::before`) is none.
+ * The IPv6 addresses a run can be read as. A run that stands alone and is an address is only that. Any other is read
+ * with and without the part at each end, which may be a port, a key or a word. Such a reading that joins a word, or that
+ * a cut leaves with `::` at an end, is an address only with a single colon in it, so a scope, a CSS pseudo-element or a
+ * workflow command (`std::fs`, `a::before`, `::add-mask::`) is none.
  */
-const ipv6In = (run, joinedHead, joinedTail) => {
-  if (!run.includes('::') && run.split(':').length < 8) return undefined
-  const whole = !joinedHead && !joinedTail
-  for (const head of joinedHead ? [withoutHead(run)] : [run, withoutHead(run)])
-    for (const reading of joinedTail ? [withoutTail(head)] : [head, withoutTail(head)])
-      if (
-        isIPv6(reading) &&
-        ((whole && reading === run) || !/^::|::$/.test(reading) || /[^:]:[^:]/.test(reading))
-      )
-        return reading
-  return undefined
+const ipv6Readings = (run, before, after) => {
+  if (!run.includes('::') && run.split(':').length < 8) return []
+  const joinedHead = joinsWord.test(before)
+  const joinedTail =
+    joinsWord.test(after[0] ?? '') || (run.startsWith('::') && /^-\p{L}/u.test(after))
+  if (!joinedHead && !joinedTail && isIPv6(run)) return [run]
+  const readings = []
+  for (const head of [run, withoutHead(run)])
+    for (const reading of [head, withoutTail(head)]) {
+      const partOfWord =
+        (joinedHead && head === run) || (joinedTail && reading === head) || /^::|::$/.test(reading)
+      if (isIPv6(reading) && (!partOfWord || /[^:]:[^:]/.test(reading))) readings.push(reading)
+    }
+  return readings
 }
+/** How a URL gives every address in 2001:db8::/32. */
+const documentation = '2001:db8:'
 /**
- * Whether an address, in the form a URL gives it, is in 2001:db8::/32 or names no machine: the unspecified address,
- * loopback, `fe80::1`, which every Mac gives its loopback interface, and the `::ffff:` that starts a mapped IPv4 address,
- * alone or before a loopback one.
+ * Whether an address, in the form a URL gives it, names no machine: the unspecified address, loopback, on its own or as
+ * a mapped IPv4 address, the bare start of a mapped address, and `fe80::1`, which every Mac gives its loopback interface.
  */
-const allowedIPv6 = (address) =>
-  address.startsWith('2001:db8:') ||
+const namesNoMachine = (address) =>
   ['::', '::1', '::ffff', 'fe80::1'].includes(address) ||
   (address.startsWith('::ffff:') && /^7f[0-9a-f]{2}:[0-9a-f]+$/.test(address.slice(7)))
 const outsideDocumentationPrefix = (text) => {
   if (!/::|(?::[0-9A-Fa-f]+){7}/.test(text)) return false
-  for (const { 0: run, index } of text.matchAll(colonRun)) {
-    const address = ipv6In(
-      run,
-      joinsWord.test(text[index - 1] ?? ''),
-      joinsWord.test(text[index + run.length] ?? ''),
+  const plain = text.replace(stringEscape, ' ')
+  for (const { 0: run, index } of plain.matchAll(colonRun)) {
+    const end = index + run.length
+    const addresses = ipv6Readings(run, plain[index - 1] ?? '', plain.slice(end, end + 2)).map(
+      (reading) => new URL(`http://[${reading}]`).hostname.slice(1, -1),
     )
-    if (address && !allowedIPv6(new URL(`http://[${address}]`).hostname.slice(1, -1))) return true
+    if (addresses.some((each) => each.startsWith(documentation))) continue
+    if (!addresses.every(namesNoMachine)) return true
   }
   return false
 }

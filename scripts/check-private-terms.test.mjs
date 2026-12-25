@@ -639,7 +639,9 @@ describe('pnpm check:private', () => {
         'notes.md',
         [
           'Hosts 2001:db8::7, [2001:DB8:0:1::2]:443 and 2001:db8:1:2:3:4:5:6, in 2001:db8::/32.',
-          'The API on http://[::1]:3000 listens on ::, and ::ffff:127.0.0.1 and fe80::1%lo0 are loopback.',
+          'The API on http://[::1]:3000 listens on ::, and ::ffff:127.0.0.1 and fe80::1%lo0 are loopback, ::ffff a prefix.',
+          'An SPF record holds ip6:2001:db8::7, and a string "web 2001:db8::7\\n2001:db8::8\\n".',
+          'Bind 2001:db8:1:2:3:4:5:6:443. A workflow runs echo "::add-mask::$TOKEN" and ::add-path::.',
           'li::before, a::after, std::fs, $1::uuid[] and now()::date, at 12:34:56.',
           'A key 0a:1b:2c:3d:4e:5f:60:71:82:93:a4:b5:c6:d7:e8:f9 and a MAC 00:00:5e:00:53:01.',
           '',
@@ -667,6 +669,7 @@ describe('pnpm check:private', () => {
 
     it('fails an IPv6 address however it is written: in full, in capitals, with a prefix, a port, a key or a zone, or beside a word', () => {
       const full = ['fd7a', '115c', 'a1e0', '0', '0', '0', '0', '4a'].join(':')
+      const shortest = ['fd12', '', '4a'].join(':')
       const mapped = ['', '', 'ffff', tailnetAddress].join(':')
       for (const text of [
         full,
@@ -680,6 +683,15 @@ describe('pnpm check:private', () => {
         `addr:${tailnetIPv6},`,
         `${tailnetIPv6}%en0`,
         `box_${tailnetIPv6}_old`,
+        `up\\n${full}`,
+        `up\\t${full}\\n`,
+        `up\\u000a${full}`,
+        `\\b${full}\\b`,
+        `up\\n${shortest}`,
+        `${shortest}-old`,
+        `x${full}`,
+        `x${full}:443`,
+        `${full}th`,
         `${tailnetIPv6}th`,
         `on ${tailnetIPv6}: down`,
         ['fd7a', '115c', 'a1e0', '', 'prod'].join(':'),
