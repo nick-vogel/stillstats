@@ -12678,6 +12678,69 @@ describe('"Remove a block" in the Pro section (stillstats#23)', () => {
     expect(buttonsNamed(container, removeBlockText)).toHaveLength(1)
   })
 
+  /** Presses a button as a keyboard does, with focus on it. */
+  const pressByKey = async (container: HTMLElement, name: string) => {
+    const button = buttonNamed(container, name)
+    act(() => button.focus())
+    expect(document.activeElement).toBe(button)
+    await click(button)
+  }
+
+  // stillstats#73: the pressed button leaves the page, which drops focus to the body.
+  test('a keyboard press on "Remove a block" puts focus on the chooser, a group named by its question that holds the checkboxes', async () => {
+    owner()
+    const { container } = await render('settings')
+
+    await pressByKey(container, removeBlockText)
+
+    const focused = document.activeElement
+    expect(focused?.getAttribute('role')).toBe('group')
+    expect(focused?.contains(checkboxOf(container, 'Sample channel 6'))).toBe(true)
+    const name = document.getElementById(focused?.getAttribute('aria-labelledby') ?? '')
+    expect(name?.textContent).toMatch(/\S/)
+    expect(focused?.firstElementChild).toBe(name)
+  })
+
+  test('a keyboard press on "Cancel" closes the chooser and puts focus back on "Remove a block"', async () => {
+    owner()
+    const { container } = await render('settings')
+    await click(buttonNamed(container, removeBlockText))
+
+    await pressByKey(container, cancelRemovalText)
+
+    expect(chooserIn(container)).toEqual([])
+    expect(document.activeElement).toBe(buttonNamed(container, removeBlockText))
+  })
+
+  test('a keyboard press on "Remove the block" puts focus on "Keep the block" once the removal lands', async () => {
+    const api = owner()
+    const { container } = await render('settings')
+    await click(buttonNamed(container, removeBlockText))
+    const removal = api.hold('POST /api/me/block-removal')
+
+    await pressByKey(container, confirmRemovalText)
+    await act(async () => removal.release())
+    await settle()
+
+    expect(chooserIn(container)).toEqual([])
+    expect(document.activeElement).toBe(buttonNamed(container, keepBlockText))
+  })
+
+  test('focus moved while the preview is read stays where the creator put it as the chooser opens', async () => {
+    const api = owner()
+    const { container } = await render('settings')
+    const preview = api.hold('GET /api/me/block-removal')
+
+    await pressByKey(container, removeBlockText)
+    const moved = buttonNamed(container, manageSubscriptionText)
+    act(() => moved.focus())
+    await act(async () => preview.release())
+    await settle()
+
+    expect(chooserIn(container)).toHaveLength(owned.length)
+    expect(document.activeElement).toBe(moved)
+  })
+
   test('a picks_changed refusal shows why in the alert, sends nothing, and redraws from a fresh read', async () => {
     const api = owner()
     const { container } = await render('settings')

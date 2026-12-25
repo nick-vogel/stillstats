@@ -154,6 +154,17 @@ export function Settings({
   const channelsWaiting = channels === null && !channelsFailed
   const heading = useRef<HTMLHeadingElement>(null)
   const { saved, save } = usePreferences()
+  // The chooser of a block removal answered by its cancel or its confirm, whose buttons leave the
+  // page with it, so focus goes to the button that takes its place, "Remove a block" or "Keep the
+  // block" (stillstats#73). They never show together. It waits for the change, which disables
+  // "Keep the block" until it lands, and leaves focus the creator moved meanwhile where it is.
+  const chooserAnswered = useRef(false)
+  const blockButton = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!chooserAnswered.current || blockChanging) return
+    chooserAnswered.current = false
+    if (document.activeElement === document.body) blockButton.current?.focus()
+  })
   // Named in the browser's language.
   const currencyOptions = useMemo(() => currencyOptionsOf(), [])
   const totalBlocks = pro ? totalBlocksOf(pro) : 0
@@ -262,7 +273,7 @@ export function Settings({
             <>
               <p>{pendingRemovalTextOf(pro.removal, totalBlocks)}</p>
               <div className="app-actions">
-                <QuietButton onClick={onKeepBlock} disabled={blockChanging}>
+                <QuietButton ref={blockButton} onClick={onKeepBlock} disabled={blockChanging}>
                   {keepBlockText}
                 </QuietButton>
               </div>
@@ -292,7 +303,9 @@ export function Settings({
                 </button>
               )}
               {pro.canRemoveBlock && removal === null && (
-                <QuietButton onClick={onRemoveBlock}>{removeBlockText}</QuietButton>
+                <QuietButton ref={blockButton} onClick={onRemoveBlock}>
+                  {removeBlockText}
+                </QuietButton>
               )}
               {pro.canManage && (
                 <button className="button" type="button" onClick={onManage}>
@@ -309,8 +322,14 @@ export function Settings({
               totalBlocks={totalBlocks}
               titleOf={titleOf}
               blockChanging={blockChanging}
-              onConfirm={onConfirmRemoval}
-              onCancel={onCancelRemoval}
+              onConfirm={(leaving) => {
+                chooserAnswered.current = true
+                onConfirmRemoval(leaving)
+              }}
+              onCancel={() => {
+                chooserAnswered.current = true
+                onCancelRemoval()
+              }}
             />
           )}
         </section>
