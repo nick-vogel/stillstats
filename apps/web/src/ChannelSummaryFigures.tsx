@@ -17,7 +17,7 @@ import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
 import { useCanUpgrade } from './can-upgrade.ts'
 import { changeShownOf } from './card-change.ts'
 import { cardNoteOf } from './card-notes.ts'
-import { type Card, revenueReportedIn } from './cards.ts'
+import type { Card } from './cards.ts'
 import {
   type SummaryView,
   summaryPlaceOf,
@@ -64,6 +64,7 @@ import {
   summaryPlacesOf,
 } from './summary-grid.ts'
 import type { ListMark, SummaryPlaceList } from './video-list.ts'
+import { daysCarryRevenue } from './views-chart.ts'
 import { usePhoneLayout } from './wide-viewport.ts'
 
 let LoadedMetricCharts: typeof import('./MetricCharts.tsx').MetricCharts | null = null
@@ -273,7 +274,7 @@ function SummaryFiguresView({
             <MetricChartsPlaceholder
               route={route}
               part={part}
-              revenueExpected={revenueReportedIn(view.daily)}
+              revenueExpected={daysCarryRevenue(view.daily)}
               charts={chartOrder}
               subscribersCard={subscribersCard}
               historyExpected={daysCarryHistory(view.daily)}
