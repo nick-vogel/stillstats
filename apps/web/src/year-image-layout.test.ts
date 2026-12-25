@@ -1084,6 +1084,66 @@ describe("the earlier years' numbers (stillstats#688)", () => {
     expect(leftOut(paidImage(metrics, ['de-DE', 'EUR', 1.08], euros), 'story')).toEqual([])
   })
 
+  test.for<{ size: YearImageSize; pay: [string, RevenueCurrency, number]; views: number[] }>([
+    {
+      size: 'chat',
+      pay: ['ko-KR', 'KRW', 2898],
+      views: [4_510_700, 3_508_300, 6_766_000, 5_763_700],
+    },
+    {
+      size: 'story',
+      pay: ['ko-KR', 'KRW', 2898],
+      views: [1_840_200, 1_210_500, 960_300, 702_400],
+    },
+    { size: 'chat', pay: ['vi-VN', 'VND', 52_500], views: [420_300, 231_800, 150_200] },
+    {
+      size: 'story',
+      pay: ['vi-VN', 'VND', 52_500],
+      views: [28_500, 22_100, 42_700, 36_400, 30_000],
+    },
+    // Here the change of watch hours breaks before its percent.
+    {
+      size: 'story',
+      pay: ['vi-VN', 'VND', 52_500],
+      views: [216_300, 403_800, 346_100, 288_400, 230_700],
+    },
+  ])('stay in their bars where the columns together have the room: $pay, $size', (each) => {
+    const years = each.views.map((views) => ({ views }))
+    expect(leftOut(paidImage(wide, each.pay, years), each.size)).toEqual([])
+  })
+
+  test('break no change that has the room beside them at a smaller size', () => {
+    const years = [11_518_400, 9_424_200, 7_329_900].map((views) => ({ views }))
+    const image = paidImage(wide, ['hu-HU', 'HUF', 777], years)
+    expect(leftOut(image, 'story')).toEqual([])
+    const written = textsIn(yearImageLayoutOf(image, 'story', ruler)).map(({ text }) => text)
+    const changes = image.metrics.map(({ change }) => change?.text)
+    expect(written).toEqual(expect.arrayContaining(changes))
+  })
+
+  test('cost the rest of the picture nothing where their bars have the room, or where they go', () => {
+    const besideNumbers = (image: YearImage, size: YearImageSize) =>
+      textsIn(yearImageLayoutOf(image, size, ruler)).filter(
+        ({ style, ink }) => style.face !== 'mono' || ink === 'ink',
+      )
+    const bare = (image: YearImage): YearImage => ({
+      ...image,
+      metrics: image.metrics.map((metric) => ({
+        ...metric,
+        rows: metric.rows.map((row) => ({ ...row, number: '' })),
+      })),
+    })
+    const views = (of: number[]) => of.map((each) => ({ views: each }))
+    const roomy = views([61_400, 127_900, 107_400, 87_000, 66_500])
+    const held = paidImage(wide, ['vi-VN', 'VND', 52_500], roomy)
+    expect(leftOut(held, 'chat')).toEqual([])
+    expect(besideNumbers(held, 'chat')).toEqual(besideNumbers(bare(held), 'chat'))
+    const tight = views([731_500, 569_000, 1_097_300, 934_800, 772_200])
+    const gone = paidImage(wide, ['id-ID', 'IDR', 33_600], tight)
+    expect(leftOut(gone, 'story')).toHaveLength(12)
+    expect(besideNumbers(gone, 'story')).toEqual(besideNumbers(bare(gone), 'story'))
+  })
+
   test('keep their place when the first year has its days, which then go under that year', () => {
     const layout = yearImageLayoutOf(wideYears('2022-05-12'), 'chat', ruler)
     const texts = textsIn(layout)

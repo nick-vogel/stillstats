@@ -73,19 +73,30 @@ export function barOf({ x, width }: Column, { bar }: YearRow): { from: number; t
   return bar && { from: x, to: x + Math.max(1, (bar.width * width) / 100) }
 }
 
-/** The width a metric's earlier rows ask of its column, its numbers past a line or circle at `size`. */
+/**
+ * The width a metric's earlier rows ask of its column, its numbers past a line or circle at `size`. A
+ * bar's number asks for room at its least, and only where the bars are `numbered`.
+ */
 export function rowsWidthOf(
   ruler: Ruler,
   { chart, rows }: YearImageMetric,
-  { least }: BlockSpec,
+  { least, numberInset }: BlockSpec,
   size: number,
+  numbered: boolean,
 ): number {
   const widest = (each: YearImageRow[], at = least) =>
     Math.max(0, ...each.map(({ number }) => ruler.widthOf(number, monoStyle(at))))
   const earlier = rows.slice(1)
   if (chart.kind === 'bars') {
     const empty = earlier.filter(({ bar }) => !bar)
-    return empty.length > 0 ? pastBar + widest(empty) : 0
+    const asked = earlier.map(({ bar, number }) => {
+      if (!bar || !numbered) return 0
+      const wide = ruler.widthOf(number, monoStyle(numberLeast))
+      const share = bar.width / 100
+      // Inside its bar, or past it, whichever asks less.
+      return Math.min((wide + numberInset * 2) / share, (wide + pastBar - 1) / (1 - share))
+    })
+    return Math.max(empty.length > 0 ? pastBar + widest(empty) : 0, ...asked)
   }
   const known = earlier.filter(({ figure }) => figure !== null)
   const past =

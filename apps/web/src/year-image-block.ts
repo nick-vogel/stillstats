@@ -224,27 +224,30 @@ function columnsOf(ruler: Ruler, x: number, width: number, content: BlockContent
   const needs = notes.map((note) =>
     note ? ruler.widthOf(note.text, note.styleOf(note.size)) + 1 : 0,
   )
-  const rowsAt = (number: number) =>
-    metrics.map((metric) => rowsWidthOf(ruler, metric, spec, number))
+  const rowsAt = (number: number, numbered = false) =>
+    metrics.map((metric) => rowsWidthOf(ruler, metric, spec, number, numbered))
   const room = width - spec.yearColumn - spec.gap * (metrics.length - 1)
-  // What the columns ask for, with their changes at a share of their size and the numbers past a line
-  // or a circle at `number`.
-  const keptAt = (number: number, changes = 1) => {
-    const rows = rowsAt(number)
-    return metrics.map(({ label }, index) => {
+  // What the columns ask for, with this width for their earlier rows and their changes at a share of
+  // their size.
+  const keptWith = (rows: number[], changes = 1) =>
+    metrics.map(({ label }, index) => {
       const style = bodyStyle(spec.label[index === 0 ? 0 : 1])
       const words = widthOnTwoLinesOf(ruler, label, style)
       return Math.max((needs[index] ?? 0) * changes, words, rows[index] ?? 0)
     })
-  }
-  // Those numbers are as large as leaves no other column short, but at their least they come before
-  // a change's size.
+  // The numbers past a line or a circle are as large as leaves no other column short.
   let size = spec.number
-  while (size - 0.25 >= numberLeast && sumOf(keptAt(size)) > room) size -= 0.25
-  let widths = columnWidthsOf(room, spec, keptAt(size))
-  if (rowsAt(numberLeast).some((least, index) => least > (widths[index] ?? 0))) {
-    const smallest = spec.least / Math.max(...spec.change)
-    widths = columnWidthsOf(room, spec, keptAt(numberLeast, smallest))
+  while (size - 0.25 >= numberLeast && sumOf(keptWith(rowsAt(size))) > room) size -= 0.25
+  let widths = columnWidthsOf(room, spec, keptWith(rowsAt(size)))
+  // At their least, those numbers and the bars' own come before the changes, which then go down to
+  // their smallest and, where that is not enough, break before their percent. Bars ask only here,
+  // where one is short, so a picture with room for their numbers keeps its columns.
+  const least = rowsAt(numberLeast, content.numbers)
+  for (const changes of [spec.least / Math.max(...spec.change), 0]) {
+    if (!least.some((each, index) => each > (widths[index] ?? 0))) break
+    // A hair over what they ask, or a rounding error leaves a column just short of it.
+    const rows = least.map((each) => each + 0.01)
+    widths = columnWidthsOf(room, spec, keptWith(rows, changes))
   }
 
   const noteOf = (index: number, width: number): Lines | null => {
