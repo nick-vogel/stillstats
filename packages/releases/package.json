@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@creator-analytics/api-types": "workspace:*",
-    "markdown-it": "^15.0.3",
+    "markdown-it": "^15.2.0",
     "yaml": "^2.9.1"
   }
 }

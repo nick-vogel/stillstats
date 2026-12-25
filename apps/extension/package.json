@@ -16,7 +16,7 @@
     "@creator-analytics/visual-system": "workspace:*"
   },
   "devDependencies": {
-    "jsdom": "^31.0.1",
+    "jsdom": "^31.3.0",
     "wxt": "0.21.5"
   }
 }
