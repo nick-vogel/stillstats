@@ -498,6 +498,37 @@ describe("a picture's bars and totals (stillstats#688)", () => {
     }
   })
 
+  test('the part of a total inside its bar is drawn again over it, in the ink made for the bar', () => {
+    const { marks } = layoutOf('five years', ['engagedViews'], 'chat').layout
+    const bar = marks.findIndex(({ kind }) => kind === 'solid')
+    const solid = marks[bar]
+    const over = marks[bar + 1]
+    if (solid?.kind !== 'solid' || over?.kind !== 'text') throw new Error('No total over its bar')
+    const { x, y, width, height } = solid
+    const { text, ink, within } = over
+    expect({ text, ink, within }).toEqual({
+      text: '12,000',
+      ink: 'onAccent',
+      within: { x, y, width, height },
+    })
+  })
+
+  test('a total that would end just past its bar steps back inside it, and a longer one keeps its size', () => {
+    const totalOf = (scale: number) => {
+      const report = answer(running, 2026, [totals(scale), totals(100)])
+      const image = yearImageOf(report, 'Sample channel', ['engagedViews'], 'en-US')
+      const layout = yearImageLayoutOf(image, 'chat', ruler)
+      const { x, style, text } = totalIn(layout, image.metrics[0]?.total ?? '')
+      const [bar] = boxesIn(layout, 'solid')
+      const past = x + ruler.widthOf(text, style) - ((bar?.x ?? 0) + (bar?.width ?? 0))
+      return { size: style.size, past }
+    }
+    const [well, just] = [totalOf(50), totalOf(82)]
+    expect(just.past).toBeLessThan(0)
+    expect(well.past).toBeGreaterThan(0)
+    expect(just.size).toBeLessThan(well.size)
+  })
+
   test('no total is smaller than the small print when net subscribers fall on both sides of zero', () => {
     const layout = chatOfThree(
       [
