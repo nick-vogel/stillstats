@@ -3,6 +3,7 @@ import {
   type EarlierYear,
   openingYearOf,
   type RangeBounds,
+  rpmRevenueOf,
   type YearReportAnswer,
   type YearReportMetric,
   type YearTotals,
@@ -15,7 +16,6 @@ import {
   averageViewDurationChangeOf,
   averageViewedChangeOf,
   type ChangeFigure,
-  type ChangeLine,
   changeLineOf,
   countChangeOf,
   earlierWordsOf,
@@ -23,12 +23,18 @@ import {
   watchHoursChangeOf,
 } from './card-change.ts'
 import type { ToggletipNote } from './card-notes.ts'
-import { averageViewedTextOf, type Card, cardLabels, noRevenueCardOf } from './cards.ts'
+import {
+  averageViewedTextOf,
+  type Card,
+  cardLabels,
+  noRevenueCardOf,
+  type RpmOptions,
+} from './cards.ts'
 import type { ProductEvent } from './landing.ts'
 import { heldDaysLabelOf, longDateOf } from './processing.ts'
 import { refusalMessageOf } from './refusals.ts'
 import { timeLabelOf } from './retention.ts'
-import { revenueText, wrappableMoneyTextOf } from './revenue.ts'
+import { revenueText, rpmOf, wrappableMoneyTextOf } from './revenue.ts'
 import { watchHoursTextOf } from './watch-hours.ts'
 
 // The page's text is approved word for word in stillstats#675 on 2026-12-24, but `aboutViews`, a
@@ -42,6 +48,8 @@ export const yearReportText = {
   selectedYear: 'selected year',
   /** In place of a year's figure whose read was refused. */
   unavailable: 'Unavailable',
+  /** In place of the RPM of a year with no engaged views, as the change line writes no figure. */
+  noFigure: '–',
   /** The label of the button that opens the checklist. */
   metrics: 'Metrics',
   /** The checklist's name, over its boxes. */
@@ -61,13 +69,16 @@ export const yearReportText = {
 }
 
 /**
- * Each metric's name, on its card and in the checklist: the channel screen's own, but for the average
- * view percentage, which is named as on the sponsor report (stillstats#675, decision 4).
+ * Each metric's name, on its card, in the checklist, and in the **Year image**'s picture, checklist
+ * and order list: the channel screen's own, but for the average view percentage, which is named as on
+ * the sponsor report (stillstats#675, decision 4).
  */
 export const metricLabels: Record<YearReportMetric, string> = {
   estimatedRevenue: cardLabels.estimatedRevenue,
   engagedViews: cardLabels.engagedViews,
   estimatedMinutesWatched: cardLabels.watchHours,
+  // The glossary's term, as the channel screen's own chart and numbers table name it.
+  rpm: 'RPM',
   views: cardLabels.views,
   netSubscribers: 'Net subscribers',
   averageViewDuration: cardLabels.averageViewDuration,
@@ -140,7 +151,7 @@ export function metricChecklistOf(chosen: readonly YearReportMetric[]): MetricBo
   })
 }
 
-/** What the Metrics button shows: how many of the metrics are on, "3 of 11". */
+/** What the Metrics button shows: how many of the metrics are on, "3 of 12". */
 export function metricCountOf(chosen: readonly YearReportMetric[]): string {
   return `${chosen.length} of ${yearReportMetrics.length}`
 }
@@ -216,9 +227,12 @@ export interface YearRow {
   selected: boolean
   /** "231 of 362 days" for a year the channel started partway through, else null. */
   days: string | null
-  /** The year's total in its metric's own unit, watch time in minutes, or null for a refused one. */
+  /**
+   * The year's total in its metric's own unit, watch time in minutes, or null for a refused one and
+   * for the RPM of a year with no engaged views.
+   */
   figure: number | null
-  /** The year's exact total, or "Unavailable". */
+  /** The year's exact total, "Unavailable" for a refused one, or an en dash for a year with none. */
   value: string
   /** Null for a year with no figure, and for a zero, which has no length. */
   bar: YearBar | null
@@ -237,9 +251,12 @@ export interface YearCard {
   note: ToggletipNote | null
 }
 
-/** How a card reads its figure from a year's totals: undefined when that read was refused. */
+/**
+ * How a card reads its figure from a year's totals: undefined when that read was refused, and null
+ * when the year has no such figure, as RPM with no engaged views.
+ */
 interface YearFigure {
-  figureOf(totals: YearTotals): number | undefined
+  figureOf(totals: YearTotals): number | null | undefined
   textOf(value: number, locale?: string): string
   /** The change of a selected year's figure, given the year before's totals when they were read. */
   changeOf(current: number, before: YearTotals | undefined): ChangeFigure
@@ -269,28 +286,35 @@ const netSubscribers = countFigureOf(
 )
 
 /**
- * The net subscribers change. A percent of a figure below zero says nothing true, and a fall from
- * above zero to below it is more than the whole earlier figure, so either shows the difference
- * alone, with the en dash a year before of zero puts in the percent's place.
+ * The change of a figure that can fall below zero, given how `figure` writes it: a percent of a figure
+ * below zero says nothing true, and a fall from above zero to below it is more than the whole earlier
+ * figure, so either shows the difference alone, with the en dash a year before of zero puts in the
+ * percent's place. `fall` is the word a screen reader hears for less of it.
  */
-function netSubscribersLineOf(
-  current: number,
-  before: number,
-  previous: string,
-  locale?: string,
-): ChangeLine {
-  const { lineOf } = countChangeOf('views', current)
-  if (before === 0 || (before > 0 && current >= 0)) return lineOf(current, before, previous, locale)
-  const difference = current - before
-  const line = lineOf(difference, 0, previous, locale)
-  if (difference === 0) return line
-  const more = `${countTextOf(Math.abs(difference), locale)} ${difference > 0 ? 'more' : 'fewer'}`
-  const belowZero = before < 0 ? ', which was below zero' : ''
-  return { ...line, spoken: `${more} than ${previous}${belowZero}` }
+function lineAroundZeroOf(
+  { lineOf }: ChangeFigure,
+  textOf: YearFigure['textOf'],
+  fall: 'fewer' | 'less',
+): ChangeFigure['lineOf'] {
+  return (current, before, previous, locale) => {
+    if (before === 0 || (before > 0 && current >= 0)) {
+      return lineOf(current, before, previous, locale)
+    }
+    const difference = current - before
+    const line = lineOf(difference, 0, previous, locale)
+    const size = textOf(Math.abs(difference), locale)
+    if (size === textOf(0, locale)) return line
+    const belowZero = before < 0 ? ', which was below zero' : ''
+    const more = difference > 0 ? 'more' : fall
+    return { ...line, spoken: `${size} ${more} than ${previous}${belowZero}` }
+  }
 }
 
-/** Every metric's figure but revenue's, which needs its currency (`revenueCardOf`). */
-const figures: Record<Exclude<YearReportMetric, 'estimatedRevenue'>, YearFigure> = {
+/** The two metrics in the creator's currency, which only the answer says (`moneyCardOf`). */
+type MoneyMetric = 'estimatedRevenue' | 'rpm'
+
+/** Every other metric's figure. */
+const figures: Record<Exclude<YearReportMetric, MoneyMetric>, YearFigure> = {
   engagedViews: countFigureOf(({ engagedViews }) => engagedViews),
   estimatedMinutesWatched: {
     figureOf: ({ estimatedMinutesWatched }) => estimatedMinutesWatched,
@@ -302,10 +326,10 @@ const figures: Record<Exclude<YearReportMetric, 'estimatedRevenue'>, YearFigure>
     ...netSubscribers,
     // A true minus sign, as the change line under it writes, never the hyphen-minus.
     textOf: (value, locale) => countTextOf(value, locale).replace('-', '−'),
-    changeOf: (current, before) => ({
-      ...netSubscribers.changeOf(current, before),
-      lineOf: netSubscribersLineOf,
-    }),
+    changeOf: (current, before) => {
+      const change = netSubscribers.changeOf(current, before)
+      return { ...change, lineOf: lineAroundZeroOf(change, countTextOf, 'fewer') }
+    },
   },
   averageViewDuration: {
     figureOf: ({ averageViewDuration }) => averageViewDuration,
@@ -327,20 +351,25 @@ const figures: Record<Exclude<YearReportMetric, 'estimatedRevenue'>, YearFigure>
 
 /**
  * The report's cards, one for each of the `chosen` metrics, in their fixed order. Every figure is
- * YouTube's own total for its year's days, or net subscribers' two totals one less the other, and
- * the change is one year's figure less another's (ADR 0013). A refused year reads "Unavailable" in
- * its row, and in the change line too when it is the year before; a refused revenue read costs its
- * row, or the selected year's its card alone, which then says why.
+ * YouTube's own total for its year's days, or simple arithmetic on them, net subscribers' two totals
+ * one less the other and RPM's one over the other, and the change is one year's figure less another's
+ * (ADR 0013). RPM counts the revenue the RPM switch on Settings says, off by default, in every year
+ * alike. A refused year reads "Unavailable" in its row, and in the change line too when it is the year
+ * before; a refused revenue read costs its row on the revenue and the RPM card, or the selected year's
+ * those two cards alone, which then say why.
  */
 export function yearCardsOf(
   answer: YearReportAnswer,
   chosen: readonly YearReportMetric[],
   locale?: string,
+  options: RpmOptions = {},
 ): YearCard[] {
   return yearReportMetrics
     .filter((metric) => chosen.includes(metric))
     .map((metric) => {
-      if (metric === 'estimatedRevenue') return revenueCardOf(answer, locale)
+      if (metric === 'estimatedRevenue' || metric === 'rpm') {
+        return moneyCardOf(metric, answer, locale, options)
+      }
       const card = figureCardOf(metricLabels[metric], figures[metric], answer, locale)
       return metric === 'views' ? { ...card, note: viewsNoteOf(answer, locale) } : card
     })
@@ -404,13 +433,36 @@ function yearBeforeTotalsOf(answer: YearReportAnswer): ChannelSummaryEarlier {
 }
 
 /**
- * The revenue card: the channel screen's own message in place of the number without revenue
- * consent, outside the YouTube Partner Program and for a year YouTube reports no revenue for, or
- * why the read was refused.
+ * A year's RPM, the app's own (`rpmRevenueOf`, `rpmOf`), from the exact totals: undefined when its
+ * revenue was refused, and null with no engaged views. An answer from before the ad and YouTube
+ * Premium parts cannot say what the RPM switch leaves, so with the switch on it has none either.
  */
-function revenueCardOf(answer: YearReportAnswer, locale?: string): YearCard {
-  const label = metricLabels.estimatedRevenue
-  const { revenue } = answer.selected.totals
+function yearRpmOf(
+  { revenue, engagedViews }: YearTotals,
+  { adsAndPremiumOnly = false }: RpmOptions,
+): number | null | undefined {
+  if (revenue.refusal) return undefined
+  const { estimatedRevenue, estimatedAdRevenue, estimatedRedPartnerRevenue } = revenue
+  const parted = estimatedAdRevenue !== undefined && estimatedRedPartnerRevenue !== undefined
+  if (!parted) return adsAndPremiumOnly ? undefined : rpmOf(estimatedRevenue, engagedViews)
+  const amounts = { estimatedRevenue, estimatedAdRevenue, estimatedRedPartnerRevenue }
+  return rpmOf(rpmRevenueOf(amounts, adsAndPremiumOnly), engagedViews)
+}
+
+/**
+ * The revenue card, or the RPM card, which has no figure where revenue has none: the channel screen's
+ * own message in place of the number without revenue consent, outside the YouTube Partner Program and
+ * for a year YouTube reports no revenue for, or why the read was refused.
+ */
+function moneyCardOf(
+  metric: MoneyMetric,
+  answer: YearReportAnswer,
+  locale: string | undefined,
+  options: RpmOptions,
+): YearCard {
+  const label = metricLabels[metric]
+  const { totals } = answer.selected
+  const { revenue } = totals
   if (revenue.refusal === 'consent_missing') {
     const { consentMissing: text, consentButton } = revenueText
     return messageCardOf({ label, text, message: true, consentButton })
@@ -421,14 +473,30 @@ function revenueCardOf(answer: YearReportAnswer, locale?: string): YearCard {
   if (revenue.refusal) {
     return messageCardOf({ label, text: refusalMessageOf(revenue, 'revenue'), message: true })
   }
-  if (revenue.estimatedRevenue === 0) return messageCardOf(noRevenueCardOf())
+  if (revenue.estimatedRevenue === 0) return messageCardOf({ ...noRevenueCardOf(), label })
   const { currency } = revenue
-  const figure: YearFigure = {
-    figureOf: ({ revenue: each }) => (each.refusal ? undefined : each.estimatedRevenue),
-    textOf: (value) => wrappableMoneyTextOf(value, currency, locale),
-    changeOf: (current) => revenueChangeOf(current, currency),
+  const textOf = (value: number) => wrappableMoneyTextOf(value, currency, locale)
+  if (metric === 'estimatedRevenue') {
+    const figure: YearFigure = {
+      figureOf: ({ revenue: each }) => (each.refusal ? undefined : each.estimatedRevenue),
+      textOf,
+      changeOf: (current) => revenueChangeOf(current, currency),
+    }
+    return figureCardOf(label, figure, answer, locale)
   }
-  return figureCardOf(label, figure, answer, locale)
+  const figureOf = (each: YearTotals) => yearRpmOf(each, options)
+  if (figureOf(totals) === undefined) {
+    return messageCardOf({ label, text: yearReportText.unavailable, message: true })
+  }
+  const changeOf = (current: number, before: YearTotals | undefined): ChangeFigure => {
+    const change = revenueChangeOf(current, currency)
+    return {
+      current,
+      earlierOf: () => before && figureOf(before),
+      lineOf: lineAroundZeroOf(change, textOf, 'less'),
+    }
+  }
+  return figureCardOf(label, { figureOf, textOf, changeOf }, answer, locale)
 }
 
 function messageCardOf(card: Card): YearCard {
@@ -443,17 +511,18 @@ function figureCardOf(
 ): YearCard {
   const years = [answer.selected, ...answer.earlier]
   const values = years.map(({ totals }) => totals && figureOf(totals))
-  const current = values[0] ?? 0
+  const current = values[0] ?? null
   const { bars, zero } = barsOf(values)
-  const change = changeOf(current, readYearBeforeOf(answer)?.totals)
+  // A year with no such figure, or no views to take an average of, is compared to nothing.
+  const compared = current !== null && !(perView && answer.selected.totals.views === 0)
+  const change = compared && changeOf(current, readYearBeforeOf(answer)?.totals)
+  const writtenOf = (value: number | null) =>
+    value === null ? yearReportText.noFigure : textOf(value, locale)
   return {
     card: {
       label,
-      text: textOf(current, locale),
-      change:
-        perView && answer.selected.totals.views === 0
-          ? null
-          : changeLineOf(yearBeforeTotalsOf(answer), change, locale),
+      text: writtenOf(current),
+      change: change ? changeLineOf(yearBeforeTotalsOf(answer), change, locale) : null,
     },
     rows: years.map(({ year, span, held }, index) => {
       const value = values[index]
@@ -462,7 +531,7 @@ function figureCardOf(
         selected: index === 0,
         days: held < span ? heldDaysLabelOf(held, span) : null,
         figure: value ?? null,
-        value: value === undefined ? yearReportText.unavailable : textOf(value, locale),
+        value: value === undefined ? yearReportText.unavailable : writtenOf(value),
         bar: bars[index] ?? null,
       }
     }),
@@ -474,13 +543,13 @@ function figureCardOf(
 /**
  * The bars of a card's years on one scale, which always holds zero, so a bar's length is its share
  * of the largest. A figure below zero, as net subscribers can be and an adjustment can leave a
- * year's revenue, draws to the left of zero.
+ * year's revenue and RPM, draws to the left of zero.
  */
-function barsOf(figures: (number | undefined)[]): {
+function barsOf(figures: (number | null | undefined)[]): {
   bars: (YearBar | null)[]
   zero: number | null
 } {
-  const known = figures.filter((figure) => figure !== undefined)
+  const known = figures.filter((figure) => figure != null)
   const low = Math.min(0, ...known)
   const scale = Math.max(0, ...known) - low
   const at = (figure: number) => ((figure - low) / scale) * 100

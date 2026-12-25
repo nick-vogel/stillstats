@@ -7,6 +7,7 @@ import type {
 } from '@creator-analytics/api-types'
 import { yearDaysOf } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
+import { revenueCardOf } from './cards.ts'
 import {
   defaultMetricsOf,
   metricChecklistOf,
@@ -74,6 +75,7 @@ const all: YearReportMetric[] = [
   'estimatedRevenue',
   'engagedViews',
   'estimatedMinutesWatched',
+  'rpm',
   'views',
   'netSubscribers',
   'averageViewDuration',
@@ -89,6 +91,7 @@ const allLabels = [
   'Estimated revenue',
   'Engaged views',
   'Watch hours',
+  'RPM',
   'Views',
   'Net subscribers',
   'Average view duration',
@@ -575,6 +578,292 @@ describe('the eight other metrics (stillstats#679)', () => {
   })
 })
 
+/** Revenue in dollars with its ad and YouTube Premium parts, the rest from memberships and Supers. */
+function earned(estimatedRevenue: number, ads: number, premium: number) {
+  return {
+    currency: 'USD' as const,
+    estimatedRevenue,
+    estimatedAdRevenue: ads,
+    estimatedRedPartnerRevenue: premium,
+  }
+}
+
+/** The RPM card, with the RPM switch off unless `adsAndPremiumOnly`. */
+function rpmCardOf(report: YearReportAnswer, adsAndPremiumOnly = false, locale = 'en-US') {
+  const [card] = yearCardsOf(report, ['rpm'], locale, { adsAndPremiumOnly })
+  if (!card) throw new Error('No RPM card')
+  return card
+}
+
+describe('RPM (stillstats#698)', () => {
+  const threeEarningYears = answer(running, 2026, [
+    totals(200_000, 60_000, earned(1000, 700, 100)),
+    totals(100_000, 48_000, earned(400, 300, 20)),
+    totals(50_000, 6000, earned(100, 100, 0)),
+  ])
+
+  test.for([
+    {
+      switched: 'off',
+      text: '$5.00',
+      change: {
+        text: '+$1.00 (+25.0%)',
+        percent: '(+25.0%)',
+        spoken: 'Up 25.0%, $1.00 more than 2025 through Dec 28',
+      },
+      rows: [
+        ['$5.00', 100],
+        ['$4.00', 80],
+        ['$2.00', 40],
+      ],
+    },
+    {
+      switched: 'on',
+      text: '$4.00',
+      change: {
+        text: '+$0.80 (+25.0%)',
+        percent: '(+25.0%)',
+        spoken: 'Up 25.0%, $0.80 more than 2025 through Dec 28',
+      },
+      rows: [
+        ['$4.00', 100],
+        ['$3.20', 80],
+        ['$2.00', 50],
+      ],
+    },
+  ])(
+    'with the RPM switch $switched, the total, the change and every bar count the same revenue',
+    ({ switched, text, change, rows }) => {
+      const { card, rows: shown, zero } = rpmCardOf(threeEarningYears, switched === 'on')
+      expect(card).toEqual({ label: 'RPM', text, change })
+      expect(shown.map(({ value, bar }) => [value, Math.round(bar?.width ?? 0)])).toEqual(rows)
+      expect(zero).toBeNull()
+    },
+  )
+
+  test('the switch changes no other card', () => {
+    const others = all.filter((metric) => metric !== 'rpm')
+    expect(yearCardsOf(threeEarningYears, others, 'en-US', { adsAndPremiumOnly: true })).toEqual(
+      yearCardsOf(threeEarningYears, others, 'en-US'),
+    )
+  })
+
+  test("is the channel screen's own for the same days, with the switch off and on", () => {
+    const [revenue, engagedViews] = [earned(1234.56, 801.23, 99.87), 345_678]
+    const report = answer(running, 2026, [totals(engagedViews, 60_000, revenue)])
+    const onChannelScreen = (adsAndPremiumOnly: boolean) =>
+      revenueCardOf(revenue, engagedViews, true, 'en-US', { adsAndPremiumOnly }).detail
+    expect([onChannelScreen(false), onChannelScreen(true)]).toEqual(['RPM: $3.57', 'RPM: $2.61'])
+    expect(`RPM: ${rpmCardOf(report).card.text}`).toBe('RPM: $3.57')
+    expect(`RPM: ${rpmCardOf(report, true).card.text}`).toBe('RPM: $2.61')
+  })
+
+  test('is worked out from the exact amounts, not the ones the page rounds', () => {
+    // The page writes this revenue as $0.01, which over two engaged views would be $5.00.
+    const report = answer(running, 2026, [totals(2, 60, dollars(0.014))])
+    expect(cardOf(report, 'Estimated revenue').card.text).toBe('$0.01')
+    expect(rpmCardOf(report).card.text).toBe('$7.00')
+  })
+
+  test("is written in the creator's currency, as the locale writes it", () => {
+    const euros = { ...earned(1000, 700, 100), currency: 'EUR' as const }
+    const yen = { ...earned(100_000, 0, 0), currency: 'JPY' as const }
+    const read = (revenue: YearRevenue, locale: string) =>
+      rpmCardOf(answer(running, 2026, [totals(200_000, 60, revenue)]), false, locale).card.text
+    expect(read(euros, 'de-DE')).toBe('5,00 €')
+    expect(read(yen, 'en-US')).toBe('¥500')
+  })
+
+  test.for([
+    {
+      name: 'the year before has none, so nothing is compared to it',
+      years: [
+        totals(200_000, 60, earned(1000, 700, 100)),
+        totals(0, 0, earned(3, 0, 0)),
+        totals(100_000, 60, earned(200, 200, 0)),
+      ],
+      text: '$5.00',
+      change: { text: '–', spoken: 'No figure for 2025 through Dec 28' },
+      rows: [
+        ['$5.00', 5, 100],
+        ['–', null, null],
+        ['$2.00', 2, 40],
+      ],
+    },
+    {
+      name: 'the selected year has none, so it is compared to nothing',
+      years: [totals(0, 0, earned(3, 0, 0)), totals(100_000, 60, earned(400, 300, 20))],
+      text: '–',
+      change: null,
+      rows: [
+        ['–', null, null],
+        ['$4.00', 4, 100],
+      ],
+    },
+  ] satisfies {
+    name: string
+    years: [YearTotals, ...YearTotals[]]
+    text: string
+    change: object | null
+    rows: (string | number | null)[][]
+  }[])(
+    'a year with no engaged views has an en dash and no bar: $name',
+    ({ years, text, change, rows }) => {
+      const { card, rows: shown } = rpmCardOf(answer(running, 2026, years))
+      expect(card.text).toBe(text)
+      expect(card.change).toEqual(change)
+      expect(shown.map(({ value, figure, bar }) => [value, figure, bar?.width ?? null])).toEqual(
+        rows,
+      )
+    },
+  )
+
+  test('a year that earned nothing from ads and Premium has an RPM of zero with the switch on', () => {
+    const report = answer(running, 2026, [
+      totals(200_000, 60, earned(50, 0, 0)),
+      totals(100_000, 60, earned(400, 300, 20)),
+    ])
+    const { card, rows } = rpmCardOf(report, true)
+    expect([card.text, card.change?.text]).toEqual(['$0.00', '−$3.20 (−100%)'])
+    expect(rows.map(({ value, bar }) => [value, bar?.width ?? null])).toEqual([
+      ['$0.00', null],
+      ['$3.20', 100],
+    ])
+  })
+
+  test('a refused year, and one whose revenue alone was refused, are unavailable in their rows', () => {
+    const now = totals(200_000, 60, earned(1000, 700, 100))
+    const report = answer(running, 2026, [
+      now,
+      totals(100_000, 60, { refusal: 'google_failed' }),
+      { refusal: 'google_failed' },
+      totals(0, 0, { refusal: 'quota_reserved' }),
+    ])
+    const { card, rows } = rpmCardOf(report)
+    expect(card).toMatchObject({ text: '$5.00', change: { text: 'Unavailable' } })
+    expect(rows.map(({ year, value, bar }) => [year, value, bar === null])).toEqual([
+      [2026, '$5.00', false],
+      [2025, 'Unavailable', true],
+      [2024, 'Unavailable', true],
+      [2023, 'Unavailable', true],
+    ])
+  })
+
+  test.for<{ name: string; revenue: YearRevenue }>([
+    { name: 'without revenue consent', revenue: { refusal: 'consent_missing' } },
+    { name: 'outside the YouTube Partner Program', revenue: { refusal: 'not_monetized' } },
+    { name: 'when Google fails the read', revenue: { refusal: 'google_failed' } },
+    { name: 'with no quota left for the read', revenue: { refusal: 'quota_reserved' } },
+    { name: 'with no revenue in the year', revenue: dollars(0) },
+  ])(
+    '$name, its card says what the Estimated revenue card says, under its own name',
+    ({ revenue }) => {
+      for (const engagedViews of [200_000, 0]) {
+        const report = answer(running, 2026, [
+          totals(engagedViews, 60, revenue),
+          totals(100_000, 60, earned(400, 300, 20)),
+        ])
+        const revenueCard = cardOf(report, 'Estimated revenue')
+        expect(revenueCard.card.message).toBe(true)
+        expect(rpmCardOf(report)).toEqual({
+          ...revenueCard,
+          card: { ...revenueCard.card, label: 'RPM' },
+        })
+      }
+    },
+  )
+
+  test.for([
+    {
+      name: 'a fall to below zero',
+      now: -200,
+      before: 400,
+      text: '-$2.00',
+      change: '−$6.00 (–)',
+      spoken: '$6.00 less than 2025 through Dec 28',
+    },
+    {
+      name: 'a rise from below zero',
+      now: 300,
+      before: -100,
+      text: '$3.00',
+      change: '+$4.00 (–)',
+      spoken: '$4.00 more than 2025 through Dec 28, which was below zero',
+    },
+    {
+      name: 'a fall between two years below zero',
+      now: -300,
+      before: -100,
+      text: '-$3.00',
+      change: '−$2.00 (–)',
+      spoken: '$2.00 less than 2025 through Dec 28, which was below zero',
+    },
+    {
+      name: 'two years below zero that read alike',
+      now: -100,
+      before: -100.1,
+      text: '-$1.00',
+      change: '$0.00 (–)',
+      spoken: 'No change from 2025 through Dec 28',
+    },
+    {
+      name: 'a year before of zero',
+      now: 300,
+      before: 0,
+      text: '$3.00',
+      change: '+$3.00 (–)',
+      spoken: '$3.00 more than 2025 through Dec 28, which had none',
+    },
+    {
+      name: 'a fall below zero from a year before of zero',
+      now: -300,
+      before: 0,
+      text: '-$3.00',
+      change: '−$3.00 (–)',
+      spoken: '$3.00 less than 2025 through Dec 28, which had none',
+    },
+  ])(
+    'around zero the change is the difference alone: $name',
+    ({ now, before, text, change, spoken }) => {
+      const { card } = rpmCardOf(
+        answer(running, 2026, [
+          totals(100_000, 60, dollars(now)),
+          totals(100_000, 60, dollars(before)),
+        ]),
+      )
+      expect([card.text, card.change?.text, card.change?.spoken]).toEqual([text, change, spoken])
+    },
+  )
+
+  test('a year below zero draws left of the zero its card marks', () => {
+    const report = answer(running, 2026, [
+      totals(100_000, 60, dollars(300)),
+      totals(100_000, 60, dollars(-100)),
+    ])
+    const { rows, zero } = rpmCardOf(report)
+    expect(rows.map(({ bar }) => bar)).toEqual([
+      { start: 25, width: 75 },
+      { start: 0, width: 25 },
+    ])
+    expect(zero).toBe(25)
+  })
+
+  test('an answer from before the ad and Premium parts has the RPM they do not change, and never a wrong one', () => {
+    const report = answer(running, 2026, [
+      totals(200_000, 60, dollars(1000)),
+      totals(100_000, 60, dollars(400)),
+    ])
+    expect(rpmCardOf(report).card).toMatchObject({
+      text: '$5.00',
+      change: { text: '+$1.00 (+25.0%)' },
+    })
+    expect(rpmCardOf(report, true)).toMatchObject({
+      card: { label: 'RPM', text: 'Unavailable', message: true },
+      rows: [],
+    })
+  })
+})
+
 describe('the metrics the page starts with (stillstats#679)', () => {
   test.for([
     {
@@ -607,7 +896,7 @@ describe('the metrics the page starts with (stillstats#679)', () => {
 })
 
 describe('the checklist of metrics (stillstats#679)', () => {
-  test('offers all eleven in order, the chosen ones ticked', () => {
+  test('offers all twelve in order, the chosen ones ticked', () => {
     const boxes = metricChecklistOf(['views', 'estimatedRevenue'])
     expect(boxes.map(({ label }) => label)).toEqual(allLabels)
     expect(boxes.filter(({ checked }) => checked).map(({ label }) => label)).toEqual([

@@ -37,6 +37,8 @@ interface MakerProps {
   channel: string
   /** The metrics the page shows, which decide those the panel opens with. */
   shown: readonly YearReportMetric[]
+  /** Whether RPM counts ads and YouTube Premium alone, as the page's own does. */
+  adsAndPremiumOnly: boolean
 }
 
 /**
@@ -95,15 +97,18 @@ type Way = keyof typeof yearImageFailures
  * message belongs to the pick it was said of and to the newest press, so it goes when either
  * changes.
  */
-function YearImageMaker({ report, channel, shown }: MakerProps) {
+function YearImageMaker({ report, channel, shown, adsAndPremiumOnly }: MakerProps) {
   const [size, setSize] = useState<YearImageSize>('chat')
   // In the order of the picture, where the checklist keeps the page's.
   const [picked, setPicked] = useState(() => openingImageMetricsOf(report, shown))
   const dark = useDarkScheme()
   // biome-ignore lint/correctness/useExhaustiveDependencies: a change of scheme draws again.
   const wanted = useMemo<Wanted>(
-    () => ({ image: yearImageOf(report, channel, picked), size }),
-    [report, channel, picked, size, dark],
+    () => ({
+      image: yearImageOf(report, channel, picked, undefined, { adsAndPremiumOnly }),
+      size,
+    }),
+    [report, channel, picked, adsAndPremiumOnly, size, dark],
   )
   const { drawn, newest } = usePicture(wanted)
 
@@ -150,6 +155,7 @@ function YearImageMaker({ report, channel, shown }: MakerProps) {
 
   const message = said?.of === wanted ? said.text : can[way] ? '' : yearImageFailures[way].missing
   const mostId = useId()
+  const boxes = imageChecklistOf(report, picked, { adsAndPremiumOnly })
   return (
     <>
       <div className="year-image-body">
@@ -181,7 +187,7 @@ function YearImageMaker({ report, channel, shown }: MakerProps) {
             <p className="year-image-quiet" id={mostId}>
               {yearImageText.most}
             </p>
-            {imageChecklistOf(report, picked).map(({ metric, label, checked, disabled, last }) => (
+            {boxes.map(({ metric, label, checked, disabled, last }) => (
               <label key={metric}>
                 <input
                   type="checkbox"

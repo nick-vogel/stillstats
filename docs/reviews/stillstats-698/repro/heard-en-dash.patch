@@ -1,0 +1,32 @@
+diff --git a/apps/web/src/year-report-page.test.ts b/apps/web/src/year-report-page.test.ts
+index 0051c06d..a85b1167 100644
+--- a/apps/web/src/year-report-page.test.ts
++++ b/apps/web/src/year-report-page.test.ts
+@@ -700,6 +700,27 @@ describe('RPM on the page (stillstats#698)', () => {
+     expect(cardsIn(container)[1]).toEqual(adsAndPremium)
+   })
+ 
++  test('a year with no engaged views shows an en dash, which a screen reader hears in words', async () => {
++    const api = apiWithRpm()
++    const hearing = (container: HTMLElement) => {
++      const card = container.querySelectorAll('.year-cards > .card')[1]
++      const values = [...(card?.querySelectorAll('.year-value') ?? [])]
++      const number = card?.querySelector('.card-number')
++      return { number: number ? heardIn(number) : null, rows: values.map(heardIn) }
++    }
++    const empty = totals(0, 0, earned(3, 0, 0))
++    api.yearTotals = { ...api.yearTotals, 2025: empty }
++    const { container } = await render('year-report')
++    const shown = container.querySelectorAll('.year-cards > .card')[1]?.querySelectorAll('td')
++    expect([...(shown ?? [])].at(-1)?.textContent).toContain('–')
++    expect(hearing(container)).toEqual({ number: '$5.00', rows: ['$5.00', 'No figure for 2025'] })
++    await pick(container, 2025)
++    expect(hearing(container)).toEqual({
++      number: 'No figure for 2025',
++      rows: ['No figure for 2025'],
++    })
++  })
++
+   test('without revenue consent its card asks for it as the revenue card does, with the button', async () => {
+     const api = apiWithRpm()
+     refuseRevenue(api, 'consent_missing')
