@@ -37,7 +37,7 @@ PR #684 was already open when this review ran. Local runs used Node 26.3.0, whil
 
 ## Confirmed Issues
 
-### 1. Two tests named for a refused first write stay green when the policy admits it (MEDIUM)
+### 1. Two tests named for a refused first write stay green when the policy admits it — MEDIUM
 
 - **Location:** `packages/database/test/year-report-metrics.test.ts:100` and `:156`
 - **Attribution:** introduced. The file is new in `7ee2fb51`.
@@ -85,7 +85,7 @@ expect(await web.asUser(outsider, save)).toMatchObject(policyRefusal)
 - **Do not touch:** the policies, `channelOwned` and migration 0057, all correct.
 - **Proof:** from the repository root, `bash docs/reviews/stillstats-678/repro/open-write-check.sh web` and `bash docs/reviews/stillstats-678/repro/open-write-check.sh worker`. Both exit 1 now and must exit 0 after. The script opens the write check in a scratch worktree and runs the working tree's copy of the test there. Then `pnpm vitest run packages/database/test/year-report-metrics.test.ts` passes 13 of 13.
 
-### 2. No ticket holds the privacy policy line this record needs (MEDIUM, gates the production flip)
+### 2. No ticket holds the privacy policy line this record needs — MEDIUM (gates the production flip)
 
 - **Location:** `apps/site/privacy.html:140` ("What Stillstats stores") and `:203-207`, the sponsor report's item. Tracker: stillstats#681.
 - **Attribution:** introduced. The branch adds the stored record.
@@ -113,7 +113,7 @@ PR #684's body says the Year report's record "has no line there yet, and the wor
 - **Proof:** `gh issue view 681 --repo nick-vogel/stillstats --json body --jq .body | grep -i privacy` prints nothing now and prints the criterion after.
 - **Escalation:** needs Nick. An unattended remediation skips it and reports it as waiting on him.
 
-### 3. The sponsor report test cannot see its second write fail (LOW)
+### 3. The sponsor report test cannot see its second write fail — LOW
 
 - **Location:** `apps/api/src/year-report-metrics.test.ts:233`
 - **Attribution:** introduced. The file is new in `7ee2fb51`.
@@ -146,7 +146,7 @@ expect((await readChoice(browser, channelId)).body).toEqual({
 - **Do not touch:** `routes/sponsor-report.ts`, for this finding.
 - **Proof:** change `:233` to `['nope']` for one run of `pnpm vitest run apps/api/src/year-report-metrics.test.ts -t 'leave each other'`. It passes now and must fail with the new line. Then restore `['views']` and it passes.
 
-### 4. The new route adds a fourth copy of `jsonOf` and a second membership check (LOW)
+### 4. The new route adds a fourth copy of `jsonOf` and a second membership check — LOW
 
 - **Location:** `apps/api/src/routes/year-report-metrics.ts:14-25`
 - **Attribution:** introduced for this copy. The other three copies of `jsonOf` are on the base.
@@ -172,7 +172,7 @@ expect((await readChoice(browser, channelId)).body).toEqual({
 - **Do not touch:** `routes/billing.ts`, which needs the held channel's owner and not only whether it is held. `routes/events.ts` and `routes/feedback.ts`, which read their bodies with `c.req.json().catch(...)`.
 - **Proof:** `grep -rn "function jsonOf" apps/api/src` prints four lines now and one after. Then `pnpm vitest run apps/api` and `pnpm typecheck` pass. One commit of its own, since it is a refactor.
 
-### 5. Three API cases repeat rules other tests hold (LOW)
+### 5. Three API cases repeat rules other tests hold — LOW
 
 - **Location:** `apps/api/src/year-report-metrics.test.ts:176` (signed out), and the "an extra key" and "no body" rows at `:190-196`
 - **Attribution:** introduced.
@@ -192,7 +192,7 @@ expect((await readChoice(browser, channelId)).body).toEqual({
 - **Do not touch:** the sponsor report's own signed-out test, and the database tests listed under Reviewed and Dismissed.
 - **Proof:** `pnpm vitest run apps/api/src/year-report-metrics.test.ts apps/api/src/sign-in.test.ts packages/api-types/src/year-report-metrics.test.ts` passes after the deletion.
 
-### 6. Comment hygiene (LOW, aggregated)
+### 6. Comment hygiene — LOW (aggregated)
 
 - `apps/api/src/year-report-metrics.test.ts:1-3`: "these tests sign in and connect a channel through the fake Google server that start-api.ts starts, so they cannot show Google's real consent screen or the channel it grants." → "sign-in and the connected channel are seeded in Postgres, with a token the fake Google server issues, so these tests cannot show a real sign-in, consent or grant." Keep the rest of the header.
 - `apps/api/src/year-report-metrics.test.ts:22-23`: "Emails no other test file signs in with. Test files run in parallel against one database, ..." → delete. Each Vitest worker has its own database (`packages/database/test/harness.ts`, `databaseUrls`).
