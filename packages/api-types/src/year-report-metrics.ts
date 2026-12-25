@@ -1,12 +1,13 @@
 /**
  * The metrics the Year report can show, in the order it shows them. Each is named as Google's
- * Analytics API names it, but `netSubscribers`, the subscribers gained less those lost, which
- * Google does not report as one metric.
+ * Analytics API names it, but two that Google does not report as one metric: `rpm`, the revenue per
+ * 1,000 engaged views (stillstats#698), and `netSubscribers`, the subscribers gained less those lost.
  */
 export const yearReportMetrics = [
   'estimatedRevenue',
   'engagedViews',
   'estimatedMinutesWatched',
+  'rpm',
   'views',
   'netSubscribers',
   'averageViewDuration',

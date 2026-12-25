@@ -160,8 +160,8 @@ const ruler: Ruler = {
 
 const sizes: YearImageSize[] = ['chat', 'story']
 /**
- * One, two and three metrics, in orders a creator can give them (stillstats#695): revenue, a number
- * line and circles each stand first, between two others and last.
+ * One, two and three metrics, in orders a creator can give them (stillstats#695): revenue, RPM, a
+ * number line and circles each stand first, between two others and last.
  */
 const picks: YearReportMetric[][] = [
   ['engagedViews'],
@@ -183,6 +183,11 @@ const picks: YearReportMetric[][] = [
   ['estimatedRevenue', 'averageViewPercentage', 'netSubscribers'],
   ['netSubscribers', 'estimatedRevenue', 'engagedViews'],
   ['averageViewPercentage', 'estimatedRevenue', 'estimatedMinutesWatched'],
+  ['rpm'],
+  ['engagedViews', 'rpm'],
+  ['rpm', 'estimatedRevenue', 'engagedViews'],
+  ['estimatedMinutesWatched', 'rpm', 'estimatedRevenue'],
+  ['estimatedRevenue', 'netSubscribers', 'rpm'],
 ]
 
 const longName = 'A Long Sample Channel Name About Small Wooden Boats and Slow Repairs'
@@ -190,6 +195,9 @@ const longSums = (amount: number) => ({
   revenue: { currency: 'UZS' as const, estimatedRevenue: amount },
 })
 const lost = (more: number) => ({ subscribersGained: 100, subscribersLost: 100 + more })
+
+const belowZeroInLongCurrency =
+  'an RPM below zero and one of no engaged views in a very long currency'
 
 /** The awkward years a picture must hold, each with the years before it, newest first. */
 const reports: Record<string, { years: [YearTotals, ...Year[]]; from?: string; name?: string }> = {
@@ -283,6 +291,25 @@ const reports: Record<string, { years: [YearTotals, ...Year[]]; from?: string; n
       totals(329, longSums(16_311_961.6)),
       totals(371, longSums(18_730_800)),
     ],
+  },
+  [belowZeroInLongCurrency]: {
+    name: longName,
+    years: [
+      totals(861, longSums(-62_194_154.88)),
+      totals(819, longSums(56_259_463.04)),
+      totals(0, longSums(1200)),
+      totals(329, longSums(-1_631_196.16)),
+      totals(371, longSums(18_730_800)),
+    ],
+    from: '2022-05-12',
+  },
+  'an RPM of years before with no engaged views': {
+    years: [
+      totals(12, { revenue: dollars(43.2) }),
+      totals(0, { revenue: dollars(3) }),
+      totals(0, { revenue: dollars(1) }),
+    ],
+    from: '2024-05-12',
   },
   'a refused year before': { years: [totals(12), { refusal: 'google_failed' }, totals(6)] },
   'a refused revenue read before': {
@@ -513,8 +540,11 @@ describe('no text of a picture overlaps or is cut (stillstats#688)', () => {
   test.for(picks.map((metrics) => ({ metrics, names: metrics.join(', ') })))(
     'a year with part of its days says how many beside a bar of any length: $names',
     ({ metrics }) => {
+      // Revenue and views that fall alike keep one RPM, so with RPM the revenue falls faster.
+      const first = (share: number) =>
+        totals(share, metrics.includes('rpm') ? { revenue: dollars(0.9 * share ** 2) } : {})
       for (let share = 0; share <= 100; share += 1) {
-        const years: [YearTotals, ...Year[]] = [totals(100), totals(90), totals(80), totals(share)]
+        const years: [YearTotals, ...Year[]] = [totals(100), totals(90), totals(80), first(share)]
         const report = answer({ ...running, creationDay: '2023-05-12' }, 2026, years)
         const image = yearImageOf(report, 'Sample channel', metrics, 'en-US')
         for (const size of sizes) {
@@ -706,11 +736,12 @@ describe('a metric with a year below zero draws a number line in place of its ba
         const [top, under] = image.metrics
         const stacked =
           size === 'story' && top?.chart.kind === 'line' && under?.chart.kind === 'line'
-        expect(lines).toHaveLength(stacked ? 1 : onLines.length)
+        expect(lines).toHaveLength(onLines.length - (stacked ? 1 : 0))
         const bars = image.metrics.filter(({ chart }) => chart.kind === 'bars')
         expect(boxesIn(layout, 'solid')).toHaveLength(bars.length)
         const first = onLines[0]?.rows.filter(({ figure }) => figure !== null).length ?? 0
-        const each = stacked ? [lines[0]?.slice(0, first), lines[0]?.slice(first)] : lines
+        const [left, ...others] = lines
+        const each = stacked ? [left?.slice(0, first), left?.slice(first), ...others] : lines
 
         for (const [index, { rows, total }] of onLines.entries()) {
           const drawn = each[index] ?? []
@@ -923,23 +954,28 @@ describe("the earlier years' numbers (stillstats#688)", () => {
         const changes = image.metrics.flatMap(({ change }) => change?.text ?? [])
         const numbers = numbersIn(layout).filter(({ ink }) => ink === 'inkSoft')
         const drawn = numbers.map(({ text }) => text).sort()
-        const expected = (kinds: string[]) =>
+        // Without its numbers, a chart leaves the word, the zero or the dash of a year with none.
+        const rowsOf = ({ chart, rows }: YearImage['metrics'][number], whole: boolean) =>
+          rows
+            .slice(1)
+            .filter(({ bar, figure }) => whole || (chart.kind === 'bars' ? !bar : figure === null))
+        const numbersWithout = (without: string[]) =>
           image.metrics
-            .filter(({ chart }) => kinds.includes(chart.kind))
-            .flatMap(({ rows }) => rows.slice(1).map(({ number }) => number))
-        const [all, bare] = [expected(['bars', 'line', 'circles']), expected(['line', 'circles'])]
-        // Without their numbers, bars leave the word or the zero of a year with none.
-        const empty = image.metrics
-          .filter(({ chart }) => chart.kind === 'bars')
-          .flatMap(({ rows }) => rows.slice(1).filter(({ bar }) => !bar))
-        const without = [...bare, ...empty.map(({ number }) => number)]
-        expect({ ...seen, drawn }).toEqual({
+            .flatMap((metric) => rowsOf(metric, !without.includes(metric.chart.kind)))
+            .map(({ number }) => number)
+            .sort()
+        // Bars and number lines each go without theirs together, and lines in no other currency.
+        const ways = [numbersWithout([]), numbersWithout(['bars'])]
+        if (name === belowZeroInLongCurrency) {
+          ways.push(numbersWithout(['line']), numbersWithout(['bars', 'line']))
+        }
+        expect({ ...seen, drawn: ways.find((way) => way.join() === drawn.join()) }).toEqual({
           ...seen,
-          drawn: (drawn.length === all.length ? all : without).sort(),
+          drawn,
         })
         for (const { style, text } of numbers) {
           expect(style.size).toBeGreaterThanOrEqual(readable)
-          if (text !== 'Unavailable') expect(changes).not.toContain(text)
+          if (!['Unavailable', '–'].includes(text)) expect(changes).not.toContain(text)
         }
         // One size in a block, so all of them look alike, but for those past its number lines.
         const blocks = size === 'story' && metrics.length > 1 ? 2 : 1

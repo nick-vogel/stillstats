@@ -507,7 +507,7 @@ describe('the metrics the page shows (stillstats#679)', () => {
       if (refusal) refuseRevenue(api, refusal)
       const { container } = await render('year-report')
       expect(labelsIn(container)).toEqual(labels)
-      expect(metricsButton(container).textContent).toBe(`${labels.length} of 11`)
+      expect(metricsButton(container).textContent).toBe(`${labels.length} of 12`)
       expect(savesOf(api)).toEqual([])
       expect(api.yearReportChoices).toEqual({})
     },
@@ -523,7 +523,7 @@ describe('the metrics the page shows (stillstats#679)', () => {
     const chosen = ['Estimated revenue', 'Engaged views', 'Watch hours', 'Views']
     expect(labelsIn(container)).toEqual(chosen)
     expect(tickedNames()).toEqual(chosen)
-    expect(metricsButton(container).getAttribute('aria-label')).toBe('Metrics, 4 of 11')
+    expect(metricsButton(container).getAttribute('aria-label')).toBe('Metrics, 4 of 12')
     release()
     await settle()
     expect(labelsIn(container)).toEqual(chosen)
@@ -547,7 +547,7 @@ describe('the metrics the page shows (stillstats#679)', () => {
     expect(labelsIn(container)).toEqual(chosen)
     await pick(container, 2025)
     expect(labelsIn(container)).toEqual(chosen)
-    expect(metricsButton(container).textContent).toBe('3 of 11')
+    expect(metricsButton(container).textContent).toBe('3 of 12')
   })
 
   test('another member of the channel opens on the choice stored for it', async () => {
@@ -601,6 +601,116 @@ describe('the metrics the page shows (stillstats#679)', () => {
     release()
     await settle()
     expect(labelsIn(container)).toEqual(['Views'])
+  })
+})
+
+describe('RPM on the page (stillstats#698)', () => {
+  const earned = (total: number, ads: number, premium: number): YearRevenue => ({
+    currency: 'USD',
+    estimatedRevenue: total,
+    estimatedAdRevenue: ads,
+    estimatedRedPartnerRevenue: premium,
+  })
+
+  /** Two years whose revenue is part memberships and Supers, with RPM chosen on the channel. */
+  function apiWithRpm(): FakeApi {
+    const api = apiWithFlag(true)
+    api.creationDay = '2025-01-01'
+    api.yearTotals = {
+      2026: totals(200_000, 1000, earned(1000, 700, 100)),
+      2025: totals(100_000, 800, earned(400, 160, 40)),
+    }
+    api.yearReportChoices = { [fakeChannel.id]: ['engagedViews', 'rpm'] }
+    return api
+  }
+
+  const allRevenue = {
+    label: 'RPM',
+    text: '$5.00',
+    change: '+$1.00 (+25.0%)',
+    rows: ['2026: $5.00', '2025: $4.00'],
+  }
+  const adsAndPremium = {
+    label: 'RPM',
+    text: '$4.00',
+    change: '+$2.00 (+100%)',
+    rows: ['2026: $4.00', '2025: $2.00'],
+  }
+  const rpmBars = (container: HTMLElement) =>
+    [
+      ...(container
+        .querySelectorAll('.year-cards > .card')[1]
+        ?.querySelectorAll<HTMLElement>('.year-bar') ?? []),
+    ].map(({ style }) => style.width)
+
+  async function goTo(page: 'settings' | 'year-report'): Promise<void> {
+    await act(async () => {
+      window.history.pushState(null, '', `/${page}`)
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await settle()
+  }
+
+  test('a tick shows its card after Watch hours, saves it by its name and sends its event', async () => {
+    const api = apiWithFlag(true)
+    const { container } = await render('year-report')
+    await openChecklist(container)
+    await toggle('Views')
+    await toggle('RPM')
+    expect(labelsIn(container)).toEqual([...defaultLabels, 'RPM', 'Views'])
+    expect(savesOf(api).at(-1)).toEqual([
+      'estimatedRevenue',
+      'engagedViews',
+      'estimatedMinutesWatched',
+      'rpm',
+      'views',
+    ])
+    expect(reportEvents().at(-1)).toEqual({
+      name: 'year_report_metric_toggled',
+      metric: 'rpm',
+      on: true,
+    })
+  })
+
+  test("follows the RPM switch on Settings in every year's figure, bar and change, off and on", async () => {
+    apiWithRpm()
+    const { container } = await render('year-report')
+    expect(cardsIn(container)[1]).toEqual(allRevenue)
+    expect(rpmBars(container)).toEqual(['100%', '80%'])
+    await goTo('settings')
+    const input = [...container.querySelectorAll<HTMLInputElement>('input[role="switch"]')].find(
+      ({ labels }) =>
+        labels?.[0]?.textContent?.includes('Count only ads and YouTube Premium in RPM'),
+    )
+    await act(async () => input?.click())
+    await settle()
+    await goTo('year-report')
+    expect(cardsIn(container)[1]).toEqual(adsAndPremium)
+    expect(rpmBars(container)).toEqual(['100%', '50%'])
+  })
+
+  test('opens on the saved switch, and never shows the other RPM first', async () => {
+    const api = apiWithRpm()
+    api.preferences = { rpmAdsAndPremiumOnly: true }
+    const { release } = api.hold('GET /api/me/preferences')
+    const { container } = await render('year-report')
+    expect(cardsIn(container)).toEqual([])
+    release()
+    await settle()
+    expect(cardsIn(container)[1]).toEqual(adsAndPremium)
+  })
+
+  test('without revenue consent its card asks for it as the revenue card does, with the button', async () => {
+    const api = apiWithRpm()
+    refuseRevenue(api, 'consent_missing')
+    const { container } = await render('year-report')
+    expect(cardsIn(container)[1]).toMatchObject({
+      label: 'RPM',
+      text: 'Revenue needs your consent.',
+      rows: [],
+    })
+    const button = container.querySelector<HTMLButtonElement>('.year-cards button')
+    expect(button?.textContent).toBe('Give revenue consent')
   })
 })
 

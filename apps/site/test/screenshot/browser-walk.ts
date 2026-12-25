@@ -170,7 +170,7 @@
 // 728 and 390px in light and dark mode and picks 2025 there, and fails when the page scrolls
 // sideways, a row of cards does not fill the grid, a bar is not its year's share of the card's
 // scale from zero, zero is not marked on a card with a year below it, or the selected year is not
-// marked by its fill and its weight; the same with 1, 2, 4, 5, 7 and 11 metrics stored, one card
+// marked by its fill and its weight; the same with 1, 2, 4, 5, 7, 11 and 12 metrics stored, one card
 // alone at 1280px taking half the row; when the Metrics checklist, or the note behind the Views card's info
 // button, does not open, stay in the window and close by the keyboard with focus back on its
 // button, or that note opens under the pointer alone (stillstats#679); when the heading's place is
@@ -184,7 +184,7 @@
 // said once, or moves a checkbox (stillstats#695); when "Save as PDF" does not
 // open the print dialog by the mouse and the keyboard, or the page does not print on one sheet of A4
 // and of Letter, light, with its own lines, no control and the selected year apart in grey, at five
-// years and 1, 3, 5, 6, 9 and 11 metrics (stillstats#680); and with the flag off, when
+// years and 1, 3, 5, 6, 9, 11 and 12 metrics (stillstats#680); and with the flag off, when
 // the page's address does not open the video list (stillstats#677). It fails when Last 28 days under
 // Week draws the engaged views line's segment into the partial last week solid (stillstats#249), or,
 // on any plot, an upload marker or upload line off the point of a week that holds an upload
@@ -8209,14 +8209,14 @@ try {
     }),
   )
 
-  // stillstats#679: with 1, 2, 4, 5, 7 and 11 metrics stored, the three defaults being the step above,
-  // the page holds its rules at the same three widths in both modes. One card alone at 1280px takes
-  // half the row.
-  await walk('state: the Year report with 1, 2, 4, 5, 7 and 11 metrics (stillstats#679)', () =>
+  // stillstats#679: with 1, 2, 4, 5, 7, 11 and all 12 metrics stored, the three defaults being the step
+  // above, the page holds its rules at the same three widths in both modes. One card alone at 1280px
+  // takes half the row.
+  await walk('state: the Year report with 1, 2, 4, 5, 7, 11 and 12 metrics (stillstats#679)', () =>
     withFlags({ release_year_report: true, release_phone_controls: true }, async () => {
       const problems: string[] = []
       try {
-        for (const cards of [1, 2, 4, 5, 7, 11]) {
+        for (const cards of [1, 2, 4, 5, 7, 11, 12]) {
           stub.setYearReportChoice(yearReportMetrics.slice(0, cards))
           await goTo({ path: '/app/year-report', page: false })
           for (const scheme of ['light', 'dark'] as const) {
@@ -8294,19 +8294,19 @@ try {
           stub.setYearReportChoice(null)
           try {
             await goTo({ path: '/app/year-report', page: false })
-            await focus(await control('button', 'Metrics, 3 of 11'))
+            await focus(await control('button', 'Metrics, 3 of 12'))
             await enter()
             await opened('the checklist')
             await focusIsOn('checkbox Estimated revenue', `${where} on opening the checklist`)
-            for (let box = 0; box < 3; box++) await pressKey('Tab', 9)
-            await focusIsOn('checkbox Views', `${where} three Tabs on`)
+            for (let box = 0; box < 4; box++) await pressKey('Tab', 9)
+            await focusIsOn('checkbox Views', `${where} four Tabs on`)
             await pressKey(' ', 32, { code: 'Space', text: ' ' })
             await waitFor(
               `[...document.querySelectorAll('.year-cards > .card dt')].some(({ textContent }) => textContent === 'Views')`,
               `${where} Space on the Views box showed no Views card`,
             )
             await closedByEscape('the checklist')
-            await focusIsOn('button Metrics, 4 of 11', `${where} on closing the checklist`)
+            await focusIsOn('button Metrics, 4 of 12', `${where} on closing the checklist`)
 
             const buttons = await evaluate(
               `[...document.querySelectorAll('.year-cards .card-info')].map((button) => button.closest('.card').querySelector('dt').textContent)`,
@@ -8869,7 +8869,7 @@ try {
   )
 
   // stillstats#680: the page of a channel that takes the most room, with five years, a long name and a
-  // long currency, printed with 1, 3, 5, 6, 9 and 11 metrics: from the light theme beside the open sidebar
+  // long currency, printed with 1, 3, 5, 6, 9, 11 and 12 metrics: from the light theme beside the open sidebar
   // with the checklist open, and from the dark one beside the collapsed sidebar and on a phone, where
   // the channel started partway through the first of the five years. Each is scrolled to its end. Each
   // prints on one sheet of A4 and of Letter, with the same ink whether or not the browser prints
@@ -8886,7 +8886,7 @@ try {
         ]) {
           stub.setFullYearReport(since)
           const features = [{ name: 'prefers-color-scheme', value: scheme }]
-          for (const cards of [1, 3, 5, 6, 9, 11]) {
+          for (const cards of [1, 3, 5, 6, 9, 11, 12]) {
             stub.setYearReportChoice(yearReportMetrics.slice(0, cards))
             await send('Emulation.setEmulatedMedia', { media: '', features })
             await send('Emulation.setDeviceMetricsOverride', {
@@ -8900,7 +8900,7 @@ try {
               await click(await control('button', 'Collapse sidebar'))
             }
             if (from === 'the open sidebar') {
-              await click(await control('button', `Metrics, ${cards} of 11`))
+              await click(await control('button', `Metrics, ${cards} of 12`))
               await waitFor(`!!document.querySelector('[role="dialog"]')`, 'No checklist opened')
             }
             await evaluate('window.scrollTo(0, document.documentElement.scrollHeight)')

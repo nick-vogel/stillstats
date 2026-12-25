@@ -4,7 +4,7 @@
 // 2026-12-24 recorded on stillstats#675 answered the ten together over a whole year. Nick reading
 // his own channel's Year report on the deployed product, beside YouTube Studio's own totals for the
 // same days, covers the rest.
-import type { YearReportAnswer } from '@creator-analytics/api-types'
+import type { ChannelSummaryAnswer, YearReportAnswer } from '@creator-analytics/api-types'
 import { quotaUsage, type WebDatabase } from '@creator-analytics/database'
 import { test } from '@creator-analytics/database/testing'
 import type { FakeChannel } from '@creator-analytics/fake-google'
@@ -48,6 +48,15 @@ function figuresOf(year: number) {
   }
 }
 
+/** The revenue of a year in dollars, the year's own number, and its ad and YouTube Premium parts. */
+function revenueOf(estimatedRevenue: number) {
+  return {
+    estimatedRevenue,
+    estimatedAdRevenue: estimatedRevenue - 400,
+    estimatedRedPartnerRevenue: 150,
+  }
+}
+
 const throughDecember = (year: number) => `${year}-01-01..${year}-12-28`
 const wholeYear = (year: number) => `${year}-01-01..${year}-12-31`
 const years = [2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026]
@@ -75,8 +84,8 @@ async function connectedCreator(api: StartedApi, fakeChannel: FakeChannel = chan
     estimatedRevenue: 1,
     byRange: Object.fromEntries(
       years.flatMap((year) => [
-        [throughDecember(year), { estimatedRevenue: year }],
-        [wholeYear(year), { estimatedRevenue: year + 0.5 }],
+        [throughDecember(year), revenueOf(year)],
+        [wholeYear(year), revenueOf(year + 0.5)],
       ]),
     ),
   })
@@ -149,7 +158,7 @@ describe('seam 1: the year report (stillstats#677)', () => {
         to: `${year}-12-28`,
         span: year === 2024 ? 363 : 362,
         held: year === 2024 ? 363 : 362,
-        totals: { ...figuresOf(year), revenue: { estimatedRevenue: year, currency: 'EUR' } },
+        totals: { ...figuresOf(year), revenue: { ...revenueOf(year), currency: 'EUR' } },
       })),
     )
     expect(
@@ -179,10 +188,39 @@ describe('seam 1: the year report (stillstats#677)', () => {
         totals?.revenue,
       ]),
     ).toEqual([
-      ['2021-01-01', '2021-12-31', 365, 365, 21_001, { estimatedRevenue: 2021.5, currency: 'USD' }],
-      ['2020-01-01', '2020-12-31', 366, 366, 20_001, { estimatedRevenue: 2020.5, currency: 'USD' }],
-      ['2019-01-01', '2019-12-31', 365, 306, 19_001, { estimatedRevenue: 2019.5, currency: 'USD' }],
+      ['2021-01-01', '2021-12-31', 365, 365, 21_001, { ...revenueOf(2021.5), currency: 'USD' }],
+      ['2020-01-01', '2020-12-31', 366, 366, 20_001, { ...revenueOf(2020.5), currency: 'USD' }],
+      ['2019-01-01', '2019-12-31', 365, 306, 19_001, { ...revenueOf(2019.5), currency: 'USD' }],
     ])
+  })
+
+  // The two halves of every RPM in the app, so one worked out from either answer is the same.
+  test("a year's revenue, its parts and its engaged views are the channel summary's over the same days (stillstats#698)", async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await earningCreator(api)
+
+    const { body } = await readReport(browser, channelId)
+    const { from, to, totals } = body.selected
+    const summary = await browser.fetch(
+      `/api/channels/${channelId}/summary?window=custom&from=${from}&to=${to}`,
+    )
+    const { engagedViews, revenue } = (await summary.json()) as ChannelSummaryAnswer
+
+    expect({ engagedViews: totals.engagedViews, ...totals.revenue }).toEqual({
+      engagedViews: 2_340_000,
+      estimatedRevenue: 2026,
+      estimatedAdRevenue: 1626,
+      estimatedRedPartnerRevenue: 150,
+      currency: 'USD',
+    })
+    expect({ engagedViews, ...revenue }).toMatchObject({
+      engagedViews: totals.engagedViews,
+      ...totals.revenue,
+    })
   })
 
   test('in January it opens on the year that ended, and a year the channel does not have opens it too', async ({

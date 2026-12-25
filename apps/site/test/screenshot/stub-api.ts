@@ -527,12 +527,13 @@ const longName = {
 
 /**
  * A year of a report that fills a sheet, `back` years before the selected one: a share of the selected
- * year's own totals, revenue in a currency with long amounts, and more subscribers lost than gained
- * three years back.
+ * year's own totals, revenue in a currency with long amounts, which falls faster so that no two years
+ * share an RPM, and more subscribers lost than gained three years back.
  */
 function fullSheetYearOf(selected: YearTotals, back: number): YearTotals {
   const share = 1 - back * 0.2
   const of = (count: number) => Math.round(count * share)
+  const estimatedRevenue = of(128_500_320 - back * 11_000_000)
   return {
     views: of(selected.views),
     engagedViews: of(selected.engagedViews),
@@ -544,7 +545,12 @@ function fullSheetYearOf(selected: YearTotals, back: number): YearTotals {
     shares: of(selected.shares),
     subscribersGained: of(selected.subscribersGained),
     subscribersLost: back === 3 ? selected.subscribersGained : of(selected.subscribersLost),
-    revenue: { estimatedRevenue: of(128_500_320), currency: 'IDR' },
+    revenue: {
+      estimatedRevenue,
+      estimatedAdRevenue: Math.round(estimatedRevenue * 0.7),
+      estimatedRedPartnerRevenue: Math.round(estimatedRevenue * 0.1),
+      currency: 'IDR',
+    },
   }
 }
 
@@ -577,7 +583,12 @@ function yearReportOf(
       subscribersGained: figures.subscribersGained,
       subscribersLost: daysOf(days).reduce((all, day) => all + subscribersLostOn(day), 0),
       revenue: revenueConsented
-        ? { estimatedRevenue: figures.estimatedRevenue, currency: 'USD' }
+        ? {
+            estimatedRevenue: figures.estimatedRevenue,
+            estimatedAdRevenue: figures.estimatedAdRevenue,
+            estimatedRedPartnerRevenue: figures.estimatedRedPartnerRevenue,
+            currency: 'USD',
+          }
         : { refusal: 'consent_missing' },
     }
   }

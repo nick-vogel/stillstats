@@ -35,21 +35,47 @@ describe("the metrics the picture's panel opens with (stillstats#688)", () => {
     revenue: YearRevenue
     shown: YearReportMetric[]
     opens: YearReportMetric[]
-    offersRevenue: boolean
+    more?: Partial<YearTotals>
+    adsAndPremiumOnly?: boolean
+    /** The metrics it leaves out of its checklist. */
+    without: YearReportMetric[]
   }[] = [
     {
       name: 'a channel with revenue on its page',
       revenue: dollars(90),
       shown: ['estimatedRevenue', 'engagedViews', 'estimatedMinutesWatched'],
       opens: ['engagedViews', 'estimatedRevenue'],
-      offersRevenue: true,
+      without: [],
+    },
+    {
+      name: 'RPM on the page beside revenue',
+      revenue: dollars(90),
+      shown: ['estimatedRevenue', 'engagedViews', 'rpm'],
+      opens: ['engagedViews', 'estimatedRevenue'],
+      without: [],
+    },
+    {
+      name: 'a year with revenue and no engaged views, so with no RPM',
+      revenue: dollars(90),
+      more: { engagedViews: 0 },
+      shown: ['estimatedRevenue', 'rpm'],
+      opens: ['engagedViews', 'estimatedRevenue'],
+      without: ['rpm'],
+    },
+    {
+      name: 'an RPM of ads and Premium alone from an answer that does not have the two amounts',
+      revenue: dollars(90),
+      adsAndPremiumOnly: true,
+      shown: ['estimatedRevenue', 'rpm'],
+      opens: ['engagedViews', 'estimatedRevenue'],
+      without: ['rpm'],
     },
     {
       name: 'revenue unticked on the page',
       revenue: dollars(90),
       shown: ['likes', 'comments'],
       opens: ['engagedViews'],
-      offersRevenue: true,
+      without: [],
     },
     ...[
       { name: 'no revenue consent', revenue: consentMissing },
@@ -61,20 +87,23 @@ describe("the metrics the picture's panel opens with (stillstats#688)", () => {
       { name: 'a year YouTube reports no revenue for', revenue: dollars(0) },
     ].map((each) => ({
       ...each,
-      shown: ['estimatedRevenue', 'engagedViews'] as YearReportMetric[],
+      shown: ['estimatedRevenue', 'engagedViews', 'rpm'] as YearReportMetric[],
       opens: ['engagedViews'] as YearReportMetric[],
-      offersRevenue: false,
+      without: ['estimatedRevenue', 'rpm'] as YearReportMetric[],
     })),
   ]
 
-  test.for(cases)('$name', ({ revenue, shown, opens, offersRevenue }) => {
-    const report = answer(running, 2026, [totals(12, { revenue }), totals(15)])
-    expect(openingImageMetricsOf(report, shown)).toEqual(opens)
-    const offered = imageChecklistOf(report, opens).map(({ metric }) => metric)
-    expect(offered).toEqual(
-      offersRevenue ? yearReportMetrics : yearReportMetrics.slice(1, yearReportMetrics.length),
-    )
-  })
+  test.for(cases)(
+    '$name',
+    ({ revenue, more, adsAndPremiumOnly = false, shown, opens, without }) => {
+      const report = answer(running, 2026, [totals(12, { revenue, ...more }), totals(15)])
+      expect(openingImageMetricsOf(report, shown)).toEqual(opens)
+      const offered = imageChecklistOf(report, opens, { adsAndPremiumOnly }).map(
+        ({ metric }) => metric,
+      )
+      expect(offered).toEqual(yearReportMetrics.filter((metric) => !without.includes(metric)))
+    },
+  )
 })
 
 describe("the panel's checklist (stillstats#688)", () => {
@@ -93,10 +122,10 @@ describe("the panel's checklist (stillstats#688)", () => {
 
     expect(stateOf(['views'])).toMatchObject({ views: 'ticked last', likes: '', shares: '' })
     expect(stateOf(['views', 'likes'])).toMatchObject({ views: 'ticked', likes: 'ticked' })
-    expect(boxes(['views', 'likes']).filter(({ state }) => state === '')).toHaveLength(9)
+    expect(boxes(['views', 'likes']).filter(({ state }) => state === '')).toHaveLength(10)
     const full = stateOf(['views', 'likes', 'shares'])
     expect(full).toMatchObject({ views: 'ticked', likes: 'ticked', shares: 'ticked' })
-    expect(Object.values(full).filter((state) => state === 'disabled')).toHaveLength(8)
+    expect(Object.values(full).filter((state) => state === 'disabled')).toHaveLength(9)
   })
 })
 
@@ -141,7 +170,7 @@ describe('what the picture says (stillstats#688)', () => {
     const image = yearImageOf(report, 'Sample channel', yearReportMetrics, 'en-US')
     expect(image).toMatchObject({ channel: 'Sample channel', year: '2026', through })
     const cards = yearCardsOf(report, yearReportMetrics, 'en-US')
-    expect(image.metrics).toHaveLength(11)
+    expect(image.metrics).toHaveLength(12)
     for (const { label, total, change, rows } of image.metrics) {
       const card = cards.find((each) => each.card.label === label)
       expect({ total, change, rows: rows.map(({ number, ...row }) => row) }).toEqual({
@@ -264,6 +293,95 @@ describe('what the picture says (stillstats#688)', () => {
       expect(numbersOf('averageViewDuration', years, 'en-US')[1]).toBe('20:34')
       expect(numbersOf('averageViewPercentage', years, 'en-US')[1]).toBe('1,034.5%')
       expect(numbersOf('engagedViews', years, 'en-US')[1]).toBe('15,000')
+    })
+  })
+
+  describe('RPM (stillstats#698)', () => {
+    const earned = (total: number, ads: number, premium: number): YearRevenue => ({
+      currency: 'USD',
+      estimatedRevenue: total,
+      estimatedAdRevenue: ads,
+      estimatedRedPartnerRevenue: premium,
+    })
+    const rpmIn = (
+      years: [YearTotals, ...YearTotals[]],
+      { adsAndPremiumOnly = false, locale = 'en-US' } = {},
+    ) => {
+      const report = answer(running, 2026, years)
+      return yearImageOf(report, 'Sample channel', ['rpm'], locale, { adsAndPremiumOnly })
+    }
+
+    test.for([
+      {
+        switched: 'off',
+        total: '$5.00',
+        change: '+$1.00 (+25.0%)',
+        bars: [100, 80],
+        spoken: 'RPM $5.00. Up 25.0%, $1.00 more than 2025 through Dec 28.',
+      },
+      {
+        switched: 'on',
+        total: '$4.00',
+        change: '+$2.00 (+100%)',
+        bars: [100, 50],
+        spoken: 'RPM $4.00. Up 100%, $2.00 more than 2025 through Dec 28.',
+      },
+    ])(
+      'with the RPM switch $switched its total, change, bars and spoken description count the same revenue',
+      ({ switched, total, change, bars, spoken }) => {
+        const image = rpmIn(
+          [
+            totals(200, { revenue: earned(1000, 700, 100) }),
+            totals(100, { revenue: earned(400, 160, 40) }),
+          ],
+          { adsAndPremiumOnly: switched === 'on' },
+        )
+        expect(image.metrics).toMatchObject([
+          { label: 'RPM', total, change: { text: change }, chart: { kind: 'bars' } },
+        ])
+        expect(image.metrics[0]?.rows.map(({ bar }) => bar?.width)).toEqual(bars)
+        expect(image.description).toBe(`Sample channel, 2026 through Dec 28. ${spoken}`)
+      },
+    )
+
+    test('an earlier year with no engaged views has an en dash, no bar and no part in the change', () => {
+      const [drawn] = rpmIn([
+        totals(200, { revenue: dollars(1000) }),
+        totals(0, { revenue: dollars(3) }),
+        totals(100, { revenue: dollars(200) }),
+      ]).metrics
+      expect(drawn?.change?.text).toBe('–')
+      expect(drawn?.rows.map(({ number, bar }) => [number, bar?.width ?? null])).toEqual([
+        ['$5.00', 100],
+        ['–', null],
+        ['$2.00', 40],
+      ])
+    })
+
+    test('a year below zero puts it on a number line, which a year with none leaves as it is', () => {
+      const image = rpmIn([
+        totals(100, { revenue: dollars(300) }),
+        totals(100, { revenue: dollars(-100) }),
+        totals(0, { revenue: dollars(3) }),
+      ])
+      expect(image.metrics[0]?.chart).toEqual({ kind: 'line', low: -1, high: 3 })
+      expect(image.description).toContain(
+        'RPM $3.00. $4.00 more than 2025 through Dec 28, which was below zero.',
+      )
+    })
+
+    test("an earlier year's number is whole from 1,000 on, as revenue's is", () => {
+      const years = [43_215.5, 37_902.6, 999.99, -1234.56].map((estimatedRevenue) =>
+        totals(1, { revenue: { currency: 'UZS', estimatedRevenue } }),
+      ) as [YearTotals, ...YearTotals[]]
+      const [drawn] = rpmIn(years).metrics
+      const shown = [drawn?.total, ...(drawn?.rows.slice(1).map(({ number }) => number) ?? [])]
+      expect(shown.map((each) => each?.replace(/[\s\u2060]/g, ' '))).toEqual([
+        'UZS 43,215.50',
+        'UZS 37,903',
+        'UZS 999.99',
+        '-UZS 1,235',
+      ])
     })
   })
 

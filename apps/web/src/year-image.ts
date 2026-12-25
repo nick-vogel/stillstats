@@ -4,6 +4,7 @@ import {
   yearBeforeOf,
 } from '@creator-analytics/api-types'
 import type { ChangeLine } from './card-change.ts'
+import type { RpmOptions } from './cards.ts'
 import type { Option } from './ListSelect.tsx'
 import type { ProductEvent } from './landing.ts'
 import { wrappableMoneyTextOf } from './revenue.ts'
@@ -71,9 +72,17 @@ export const yearImageSizes: Option<YearImageSize>[] = [
 /** The most metrics one picture holds. */
 export const mostImageMetrics = 3
 
-/** Whether the selected year has a revenue figure, as its card on the page shows one. */
-function hasRevenue(answer: YearReportAnswer): boolean {
-  return yearCardsOf(answer, ['estimatedRevenue']).some(({ rows }) => rows.length > 0)
+/**
+ * Whether the selected year has a figure for a metric, as its card on the page shows one: revenue and
+ * RPM can have none, and RPM has none without engaged views too.
+ */
+function hasFigure(
+  answer: YearReportAnswer,
+  metric: YearReportMetric,
+  options?: RpmOptions,
+): boolean {
+  const [card] = yearCardsOf(answer, [metric], undefined, options)
+  return typeof card?.rows[0]?.figure === 'number'
 }
 
 /**
@@ -84,7 +93,7 @@ export function openingImageMetricsOf(
   answer: YearReportAnswer,
   shown: readonly YearReportMetric[],
 ): YearReportMetric[] {
-  return shown.includes('estimatedRevenue') && hasRevenue(answer)
+  return shown.includes('estimatedRevenue') && hasFigure(answer, 'estimatedRevenue')
     ? ['engagedViews', 'estimatedRevenue']
     : ['engagedViews']
 }
@@ -96,16 +105,17 @@ export interface ImageMetricBox extends MetricBox {
 }
 
 /**
- * The panel's checklist: the page's own metrics in its order, without revenue in a year that has no
- * figure for it. With as many ticked as a picture holds, the others are disabled.
+ * The panel's checklist: the page's own metrics in its order, without revenue and RPM in a year that
+ * has no figure for them. With as many ticked as a picture holds, the others are disabled.
  */
 export function imageChecklistOf(
   answer: YearReportAnswer,
   picked: readonly YearReportMetric[],
+  options?: RpmOptions,
 ): ImageMetricBox[] {
   const full = picked.length >= mostImageMetrics
   return metricChecklistOf(picked)
-    .filter(({ metric }) => metric !== 'estimatedRevenue' || hasRevenue(answer))
+    .filter(({ metric }) => hasFigure(answer, metric, options))
     .map((box) => ({ ...box, last: box.disabled, disabled: full && !box.checked }))
 }
 
@@ -172,7 +182,10 @@ export interface YearImageMetric {
 
 /** One year of a metric, as its row on the page. */
 export interface YearImageRow extends YearRow {
-  /** What an earlier year's row in the picture says: its total (`rowNumberOf`), or "Unavailable". */
+  /**
+   * What an earlier year's row in the picture says: its total (`rowNumberOf`), "Unavailable", or an
+   * en dash for a year with no RPM.
+   */
   number: string
 }
 
@@ -191,20 +204,22 @@ export interface YearImage {
 }
 
 /**
- * What the picture of a report says, for the `picked` metrics in their order. A year with no full
- * year before it says nothing of a change, where its card says "Too new".
+ * What the picture of a report says, for the `picked` metrics in their order, RPM of the revenue the
+ * page's own counts. A year with no full year before it says nothing of a change, where its card says
+ * "Too new".
  */
 export function yearImageOf(
   answer: YearReportAnswer,
   channel: string,
   picked: readonly YearReportMetric[],
   locale?: string,
+  options?: RpmOptions,
 ): YearImage {
   const { year } = answer.selected
   const { through, name } = yearHeadOf(year, answer, locale)
   const { tooNew } = yearBeforeOf(year, answer)
   const metrics = picked.flatMap((metric) =>
-    yearCardsOf(answer, [metric], locale).map(({ card, rows, zero }) => ({
+    yearCardsOf(answer, [metric], locale, options).map(({ card, rows, zero }) => ({
       label: card.label,
       total: card.text,
       change: tooNew ? null : (card.change ?? null),
@@ -242,9 +257,9 @@ const whole = { minimumFractionDigits: 0, maximumFractionDigits: 0 }
 
 /**
  * An earlier year's number in the picture (Nick, 2026-12-25): rounded to a whole one from
- * `wholeFrom`, since with cents and decimals watch hours and revenue have no room side by side, and
- * as the page writes it below that. The selected year's large total keeps its decimals. Every other
- * metric is a whole number already, a time or a percent.
+ * `wholeFrom`, since with cents and decimals watch hours and amounts of money have no room side by
+ * side, and as the page writes it below that. The selected year's large total keeps its decimals.
+ * Every other metric is a whole number already, a time or a percent.
  */
 function rowNumberOf(
   metric: YearReportMetric,
@@ -258,7 +273,8 @@ function rowNumberOf(
     return hours < wholeFrom ? value : hours.toLocaleString(locale, whole)
   }
   const { revenue } = selected.totals
-  if (metric !== 'estimatedRevenue' || revenue.refusal || Math.abs(figure) < wholeFrom) return value
+  const money = metric === 'estimatedRevenue' || metric === 'rpm'
+  if (!money || revenue.refusal || Math.abs(figure) < wholeFrom) return value
   return wrappableMoneyTextOf(figure, revenue.currency, locale, whole)
 }
 

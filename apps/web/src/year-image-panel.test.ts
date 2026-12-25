@@ -5,7 +5,12 @@
 // from the real clipboard, saves it and drives the panel at 1280, 728 and 390 pixels. Only a phone
 // shows its real share sheet, and only Discord its real preview: Nick tries both on staging.
 
-import type { ListedChannel, YearReportMetric, YearTotals } from '@creator-analytics/api-types'
+import type {
+  ListedChannel,
+  YearReportMetric,
+  YearRevenue,
+  YearTotals,
+} from '@creator-analytics/api-types'
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
@@ -272,12 +277,12 @@ function downloads(): { name: string; text: string }[] {
 describe('what the panel opens with (stillstats#688)', () => {
   const defaults = ['Engaged views', 'Estimated revenue']
   test.for([
-    { channel: 'with revenue', ticked: defaults, offered: 11 },
+    { channel: 'with revenue', ticked: defaults, offered: 12 },
     {
       channel: 'with revenue unticked on the page',
       choice: ['engagedViews', 'likes'] as YearReportMetric[],
       ticked: ['Engaged views'],
-      offered: 11,
+      offered: 12,
     },
     {
       channel: 'with no revenue consent',
@@ -304,6 +309,55 @@ describe('what the panel opens with (stillstats#688)', () => {
       /^Nick Vogel, 2026 through .*28.*\. Engaged views 12,000\. Down 20\.0%, 3,000 fewer than 2025 through /,
     )
     expect(events()).toEqual([opened])
+  })
+
+  describe('RPM (stillstats#698)', () => {
+    const revenue: YearRevenue = {
+      currency: 'USD',
+      estimatedRevenue: 60,
+      estimatedAdRevenue: 30,
+      estimatedRedPartnerRevenue: 6,
+    }
+
+    test.for([
+      { switched: 'off', rpm: 'RPM $5.00.' },
+      { switched: 'on', rpm: 'RPM $3.00.' },
+    ])(
+      "is drawn as the reader's RPM switch counts it, here $switched",
+      async ({ switched, rpm }) => {
+        const api = apiWithYears({ revenue })
+        api.preferences = { rpmAdsAndPremiumOnly: switched === 'on' }
+        await render()
+        await open()
+        await toggle('RPM')
+        expect(shown()).toBe('chat 2026: Engaged views, Estimated revenue, RPM')
+        expect(openPanel().querySelector('img')?.alt).toContain(rpm)
+      },
+    )
+
+    test.for<{ name: string; year: Partial<YearTotals>; adsAndPremiumOnly: boolean }>([
+      {
+        name: 'a year with no engaged views',
+        year: { engagedViews: 0, revenue },
+        adsAndPremiumOnly: false,
+      },
+      {
+        name: 'an answer that lacks the amounts the switch counts',
+        year: { revenue: dollars(60) },
+        adsAndPremiumOnly: true,
+      },
+    ])('is not offered for $name, where revenue still is', async ({ year, adsAndPremiumOnly }) => {
+      const api = apiWithYears(year)
+      api.preferences = { rpmAdsAndPremiumOnly: adsAndPremiumOnly }
+      await render()
+      await open()
+      expect(namesOf(boxes()).slice(0, 4)).toEqual([
+        'Estimated revenue',
+        'Engaged views',
+        'Watch hours',
+        'Views',
+      ])
+    })
   })
 
   test('a pick here is the picture alone: the page keeps its metrics, and nothing is kept or read', async () => {
@@ -336,7 +390,7 @@ describe('what the panel opens with (stillstats#688)', () => {
     await toggle('Watch hours')
     expect(boxes().filter(({ disabled }) => !disabled)).toHaveLength(3)
     await toggle('Watch hours')
-    expect(boxes().filter(({ disabled }) => !disabled)).toHaveLength(11)
+    expect(boxes().filter(({ disabled }) => !disabled)).toHaveLength(12)
     await toggle('Estimated revenue')
     expect(box('Engaged views').getAttribute('aria-disabled')).toBe('true')
     await toggle('Engaged views')
