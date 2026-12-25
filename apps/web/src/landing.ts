@@ -147,6 +147,8 @@ export type ProductEvent =
    * whether it is on, and no channel, user or figure.
    */
   | { name: 'year_report_metric_toggled'; metric: YearReportMetric; on: boolean }
+  /** The Year report's "Save as PDF" button (stillstats#680): the count of metrics it shows alone. */
+  | { name: 'year_report_saved'; metrics: number }
   /** The sponsor report's "Save as PDF" button: the count of figures it shows, and no video id. */
   | { name: 'sponsor_export_downloaded'; figures: number }
   /** A budget screen's LCP or INP, in whole ms, the screen named by its route template. */
