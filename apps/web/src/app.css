@@ -1581,6 +1581,25 @@
     grid-auto-rows: minmax(var(--grid-row), auto);
   }
 
+  /* In edit mode the 12 columns show behind the cards, a faint band each, so a creator reads a
+     card's width against them (stillstats issue 193). One tile is a column and its gap, and the
+     last column's gap falls outside the grid. */
+  .summary-grid:has(> .summary-grid-editing) {
+    position: relative;
+    isolation: isolate;
+  }
+
+  .summary-grid:has(> .summary-grid-editing)::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background:
+      linear-gradient(to right, var(--line) calc(100% - 1rem), var(--bg) 0) 0 0 /
+      calc((100% + 1rem) / 12) 100%;
+    opacity: 0.28;
+  }
+
   .summary-grid > * {
     grid-column: var(--card-column) / span var(--card-width);
     grid-row: var(--card-row) / span var(--card-rows);

@@ -17101,10 +17101,54 @@ try {
 
       // stillstats#194: "Edit layout" is in the dialog only where the summary's grid has its 12
       // columns: at 1280px and 960px beside the open sidebar and at 768px beside the collapsed one,
-      // not at 900px and 768px beside the open one.
-      await walk('state: edit mode only on the 12-column grid', () =>
+      // not at 900px and 768px beside the open one. stillstats#193: in edit mode the 12 columns show
+      // behind the cards, in light and dark mode, read off the screen as Chrome paints it in the empty
+      // cells beside the Subscribers card: each column's middle is told from the gap after it, and
+      // outside edit mode none is.
+      await walk('state: edit mode only on the 12-column grid, whose columns show', () =>
         withFlags({}, async () => {
           const problems: string[] = []
+          /** How far each empty column's middle is from the gap beside it, over the three channels. */
+          const columnSteps = async (): Promise<number[]> => {
+            const strip = (await evaluate(`(() => {
+              const grid = document.querySelector('.summary-grid')
+              const card = grid.querySelector(':scope > [data-card-type="subscribers"]')
+              card.scrollIntoView({ block: 'center', behavior: 'instant' })
+              const [box, row] = [grid.getBoundingClientRect(), card.getBoundingClientRect()]
+              return { x: box.left + scrollX, y: row.top + 16 + scrollY, width: box.width, height: row.height - 32, scale: 1 }
+            })()`)) as { x: number; y: number; width: number; height: number; scale: number }
+            const { data } = (await send('Page.captureScreenshot', {
+              format: 'png',
+              clip: strip,
+            })) as { data: string }
+            return (await evaluate(`(async () => {
+              const image = new Image()
+              image.src = 'data:image/png;base64,${data}'
+              await image.decode()
+              const canvas = document.createElement('canvas')
+              canvas.width = image.naturalWidth
+              canvas.height = image.naturalHeight
+              const paint = canvas.getContext('2d')
+              paint.drawImage(image, 0, 0)
+              const pitch = (${strip.width} + 16) / 12
+              // The mean color of a 10px wide piece at \`x\`, as the page's background has a grain.
+              const at = (x) => {
+                const { data } = paint.getImageData(Math.round(x) - 5, 0, 10, image.naturalHeight)
+                return [0, 1, 2].map((channel) => {
+                  let sum = 0
+                  for (let i = channel; i < data.length; i += 4) sum += data[i]
+                  return sum / (data.length / 4)
+                })
+              }
+              // The Subscribers card takes columns 1 to 4, and column 12 has no gap after it.
+              return [4, 5, 6, 7, 8, 9, 10].map((column) => {
+                const middle = at(column * pitch + (pitch - 16) / 2)
+                const gap = at((column + 1) * pitch - 8)
+                const step = middle.reduce((sum, value, i) => sum + Math.abs(value - gap[i]), 0)
+                return Math.round(step * 10) / 10
+              })
+            })()`)) as number[]
+          }
           try {
             for (const [width, sidebarOpen, offered] of [
               [1280, true, true],
@@ -17134,7 +17178,26 @@ try {
               if (shown)
                 problems.push(`in ${where} "Edit layout" is offered on ${columns} column(s)`)
             }
+            await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1280), mobile: false })
+            for (const scheme of ['light', 'dark'] as const) {
+              const where = `${scheme} mode at 1280px`
+              await send('Emulation.setEmulatedMedia', {
+                features: [{ name: 'prefers-color-scheme', value: scheme }],
+              })
+              await everythingFrom(saved, where)
+              const outside = await columnSteps()
+              await editModeIn(where)
+              const inside = await columnSteps()
+              if (outside.some((step) => step > 3) || inside.some((step) => step < 6)) {
+                problems.push(
+                  `in ${where} the empty columns stand ${JSON.stringify(inside)} from their gaps in edit mode and ${JSON.stringify(outside)} outside it`,
+                )
+              }
+            }
           } finally {
+            await send('Emulation.setEmulatedMedia', {
+              features: [{ name: 'prefers-color-scheme', value: 'light' }],
+            })
             await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
           }
           if (problems.length > 0) throw new Error(problems.join('; '))
