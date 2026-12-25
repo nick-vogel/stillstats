@@ -414,6 +414,21 @@ describe("the cards the detail's placeholder holds", () => {
     expect(detailCardCountOf(undefined, last28, metricSetOf(revenueOnlySaved), true)).toBe(1)
   })
 
+  test("are the two that land in a custom range that ends before the video's publish day, though the channel's history is expected: with no day of the video's, it has no traffic source to show the history beside (stillstats#158)", () => {
+    const known = { publishedAt: '2026-09-10T15:00:00Z', lastProcessedDay: '2026-10-03' }
+    const before = { window: 'custom', range: { from: '2026-08-01', to: '2026-09-09' } } as const
+    const { revenue: _, ...withoutRevenue } = answer
+    const landed = headlineOf({
+      ...withoutRevenue,
+      days: [],
+      trafficSources: [],
+      history: { impressions: 0, ctr: null, firstDay: '2026-08-01', newestDay: '2026-10-03' },
+    })
+
+    expect(landed.cards.map(({ label }) => label)).toEqual(['Engaged views', 'Watch hours'])
+    expect(detailCardCountOf(known, before, everyMetric, true)).toBe(2)
+  })
+
   test("the currency note's place is held where the page expects the video's revenue alone (stillstats#366)", () => {
     const last28 = { window: 'last28' } as const
     const noPublishDay = { publishedAt: null, lastProcessedDay: '2026-10-03' }
