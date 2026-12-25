@@ -32,7 +32,7 @@ import { EmptyGrid, LayoutChoice } from './LayoutChoice.tsx'
 import { loadingText } from './loading.ts'
 import { chartOrderOf, chartsExpectedOf, chartsHeldOf } from './metric-charts.ts'
 import type { MetricSet } from './metric-set.ts'
-import { averageColumnsOf } from './numbers-table.ts'
+import { averageColumnsOf, tableExpectedIn } from './numbers-table.ts'
 import {
   AfterPublishPlaceholder,
   LoadingStatus,
@@ -236,6 +236,8 @@ function SummaryFiguresView({
   )
   const Charts = useChartOfMount(LoadedMetricCharts, LazyMetricCharts)
   const canUpgrade = useCanUpgrade()
+  const revenueDrawn = daysCarryRevenue(view.daily)
+  const historyDrawn = daysCarryHistory(view.daily)
   // Each part is a card of its own in the grid, so each waits for the lazy chart chunk behind its
   // own boundary, holding its own placeholder's place (stillstats#146).
   const charts = (part: 'charts' | 'table') => {
@@ -274,10 +276,10 @@ function SummaryFiguresView({
             <MetricChartsPlaceholder
               route={route}
               part={part}
-              revenueExpected={daysCarryRevenue(view.daily)}
+              revenueExpected={revenueDrawn}
               charts={chartOrder}
               subscribersCard={subscribersCard}
-              historyExpected={daysCarryHistory(view.daily)}
+              historyExpected={historyDrawn}
               grouped
               bounds={view.bounds}
               phone={phone}
@@ -304,7 +306,17 @@ function SummaryFiguresView({
       )}
     </p>
   )
-  const placed = summaryGridOf(layoutOf(saved), view, edit)
+  const placed = summaryGridOf(
+    layoutOf(saved),
+    view,
+    edit,
+    edit
+      ? undefined
+      : {
+          charts: !!choice?.charts.length,
+          numbersTable: tableExpectedIn(metricSetOf(saved), revenueDrawn, historyDrawn),
+        },
+  )
   const chartFirst = phone && !edit ? chartFirstOrderOf(placed, shown, choice?.charts ?? []) : null
   const grid = (
     <SummaryGrid
@@ -394,9 +406,19 @@ function ChannelSummaryPlaceholder({
   const subscribersCard = subscribersCardIn(saved)
   // The charts' and their toggles' places follow the layout's cards, as they land (stillstats#394).
   const chartOrder = chartOrderOf(layoutOf(saved).cards)
-  const places = summaryPlacesOf(layoutOf(saved))
   const revenueExpected = revenueMessage === null
   const metrics = metricSetOf(saved)
+  const expected = chartsExpectedOf(
+    metrics,
+    revenueExpected,
+    chartOrder,
+    subscribersCard,
+    historyExpected,
+  )
+  const places = summaryPlacesOf(layoutOf(saved), {
+    charts: expected.length > 0,
+    numbersTable: tableExpectedIn(metrics, revenueExpected, historyExpected),
+  })
   const chartFirst = phone
     ? chartFirstOrderOf(
         places,
@@ -408,7 +430,7 @@ function ChannelSummaryPlaceholder({
           subscribersCard,
           historyExpected,
         ),
-        chartsExpectedOf(metrics, revenueExpected, chartOrder, subscribersCard, historyExpected),
+        expected,
       )
     : null
   return (
@@ -426,10 +448,10 @@ function ChannelSummaryPlaceholder({
         {({ type }) =>
           type === 'getMoreViews' ? (
             <ShortCardPlace />
-          ) : type === 'charts' ? (
+          ) : type === 'charts' || type === 'numbersTable' ? (
             <MetricChartsPlaceholder
               route={route}
-              part="charts"
+              part={type === 'charts' ? 'charts' : 'table'}
               revenueExpected={revenueExpected}
               charts={chartOrder}
               subscribersCard={subscribersCard}
@@ -437,17 +459,6 @@ function ChannelSummaryPlaceholder({
               grouped
               bounds={bounds}
               phone={phone}
-            />
-          ) : type === 'numbersTable' ? (
-            <MetricChartsPlaceholder
-              route={route}
-              part="table"
-              revenueExpected={revenueExpected}
-              charts={chartOrder}
-              subscribersCard={subscribersCard}
-              historyExpected={historyExpected}
-              grouped
-              bounds={bounds}
             />
           ) : type === 'revenue' && revenueMessage ? (
             <dl className="placeholder-message" inert>

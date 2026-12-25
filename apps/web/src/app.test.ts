@@ -64,6 +64,7 @@ import siteShell from 'virtual:site-shell'
 import {
   type AdminFeedbackMessage,
   appliedCopyOf,
+  type CardType,
   type ChannelEntitlement,
   type ChartCard,
   type EntitlementsAnswer,
@@ -7707,7 +7708,16 @@ describe('the channel summary on the grid', () => {
   })
 
   test('Revenue only draws the revenue card a third wide, "Get more views" a third wide in a row of its own under it, the charts and the numbers table', async () => {
-    installFakeApi(revenueOnlySaved).summaryDays = fakeDays
+    const api = earningDetailApi(revenueOnlySaved)
+    api.summaryDays = api.days
+    api.summaryRevenue = {
+      estimatedRevenue: 5.48,
+      estimatedAdRevenue: 2.74,
+      estimatedRedPartnerRevenue: 0,
+      currency: 'USD',
+      noFormatRevenue: 0,
+      everyFormatRevenue: 5.48,
+    }
     const { container } = await render()
     const grid = summaryGridIn(container)
 
@@ -7895,6 +7905,79 @@ function editCardOf(container: HTMLElement, type: string): HTMLElement {
   if (!card) throw new Error(`No focusable ${type} card`)
   return card
 }
+
+// stillstats#163: a charts or numbers table card that draws nothing leaves no blank row over the card
+// after it. Limits: happy-dom lays nothing out, so this reads the row the grid gives each card; the
+// browser walk's "the summary's gaps" step measures the gap.
+describe('a card that draws nothing takes no row of the summary (stillstats#163)', () => {
+  /** Each card of the grid that `selector` finds, by its type and the row it starts at. */
+  const rowsIn = (container: HTMLElement, selector: string) =>
+    [...container.querySelectorAll<HTMLElement>(`${selector} > *`)].map((card) => [
+      card.dataset.cardType,
+      Number(card.style.getPropertyValue('--card-row')),
+    ])
+  const { from: _from, ...revenueOnly } = appliedCopyOf('revenue_only')
+  const cardsOf = (first: CardType): Preferences => ({
+    layout: {
+      ...revenueOnly,
+      cards: [
+        { type: first, width: 4 },
+        { type: 'charts', width: 12 },
+        { type: 'numbersTable', width: 12 },
+        { type: 'getMoreViews', width: 4 },
+      ],
+    },
+  })
+
+  test.each([
+    // Without revenue consent the days carry no revenue, so neither part draws.
+    [
+      'revenue',
+      [
+        ['revenue', 1],
+        ['getMoreViews', 2],
+      ],
+    ],
+    // Subscribers gained has a chart and no column in the numbers table.
+    [
+      'subscribersGained',
+      [
+        ['subscribersGained', 1],
+        ['charts', 2],
+        ['getMoreViews', 3],
+      ],
+    ],
+  ] as const)(
+    'with the %s card, the charts and the numbers table, "Get more views" sits right under the last card that draws, held and landed',
+    async (first, rows) => {
+      const api = installFakeApi(cardsOf(first))
+      api.summaryDays = api.days.map((day) => ({ ...day, subscribersGained: 3 }))
+      const summary = api.hold('GET /api/channels/c-1/summary')
+      const { container } = await render()
+      const held = rowsIn(container, '.placeholders .summary-grid')
+
+      await act(async () => summary.release())
+      await settle()
+
+      expect(rowsIn(container, '.summary-grid')).toEqual(rows)
+      expect(held).toEqual(rows)
+    },
+  )
+
+  test('edit mode places the cards that draw nothing too, so a creator can move or remove them', async () => {
+    installFakeApi(cardsOf('revenue'))
+    const { container } = await render()
+
+    await startEditMode(container)
+
+    expect(rowsIn(container, '.summary-grid').map(([type]) => type)).toEqual([
+      'revenue',
+      'charts',
+      'numbersTable',
+      'getMoreViews',
+    ])
+  })
+})
 
 /** Starts edit mode as a creator does: opens the layout dialog, then presses "Edit layout". */
 async function startEditMode(container: HTMLElement): Promise<void> {
@@ -8478,12 +8561,8 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
 
     expect(editBarOrNullIn(container)).toBeNull()
     expect(savesOf(api)).toEqual([{ ...revenueOnlySaved, view: 'revenue' }])
-    expect(summaryWidthsIn(container).map(([type]) => type)).toEqual([
-      'revenue',
-      'getMoreViews',
-      'charts',
-      'numbersTable',
-    ])
+    // Without revenue consent, the charts and the numbers table draw nothing (stillstats#163).
+    expect(summaryWidthsIn(container).map(([type]) => type)).toEqual(['revenue', 'getMoreViews'])
   })
 
   test('a failed save of a layout applied from the dialog during edit mode brings edit mode back with the draft, which "Done" saves (stillstats#185)', async () => {
@@ -10423,12 +10502,8 @@ describe('the first run and the empty grid (stillstats#132)', () => {
 
       await click(buttonNamed(layoutStartIn(container), 'Revenue only'))
 
-      expect(summaryCardsIn(container)).toEqual([
-        'revenue',
-        'getMoreViews',
-        'charts',
-        'numbersTable',
-      ])
+      // Without revenue consent, the charts and the numbers table draw nothing (stillstats#163).
+      expect(summaryCardsIn(container)).toEqual(['revenue', 'getMoreViews'])
       expect(savesOf(api)).toEqual([{ ...revenueOnlySaved, view: 'revenue' }])
       expect(confirm).not.toHaveBeenCalled()
       expect(vi.mocked(track).mock.calls).toEqual([
@@ -10505,12 +10580,8 @@ describe('the first run and the empty grid (stillstats#132)', () => {
         [{ name: 'layout_applied', layout: 'revenue_only' }],
       ])
       expect(emptyGridOrNullIn(container)).toBeNull()
-      expect(summaryCardsIn(container)).toEqual([
-        'revenue',
-        'getMoreViews',
-        'charts',
-        'numbersTable',
-      ])
+      // Without revenue consent, the charts and the numbers table draw nothing (stillstats#163).
+      expect(summaryCardsIn(container)).toEqual(['revenue', 'getMoreViews'])
     })
 
     test('outside edit mode, "Start blank" over a saved layout of no cards drafts the blank layout: Audience and Retention on and no "Save layout", and "Done" saves it with no source (stillstats#182)', async () => {
@@ -15974,7 +16045,7 @@ describe('Average viewed without a release flag (stillstats#638)', () => {
       [...container.querySelectorAll<HTMLElement>('.summary-grid > [data-card-type]')].map(
         (each) => each.dataset.cardType,
       ),
-    ).toEqual(appliedCopyOf('revenue_only').cards.map(({ type }) => type))
+    ).toEqual(['revenue', 'getMoreViews'])
   })
 
   test('a failed first read of the preferences shows the fallback layout with Average viewed', async () => {

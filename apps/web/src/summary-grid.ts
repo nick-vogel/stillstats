@@ -59,16 +59,24 @@ function sharesRowOf(type: CardType): boolean {
 }
 
 /**
+ * Whether the charts and the numbers table draw anything outside edit mode, by their card type
+ * (stillstats#163): the landed grid gives what its answer's days carry, and the placeholder what the
+ * page expects of them. In Revenue only with no revenue, neither draws.
+ */
+export type SectionsDrawn = Partial<Record<CardType, boolean>>
+
+/**
  * Each item at its place on the 12-column grid. The items flow in order and wrap: one starts a new
  * row when it does not fit in the columns left in the row, or when it does not join the row. A
  * metric card or the Subscribers card joins a row of those alone, whatever their heights
  * (stillstats#254); any other item, "Get more views", the charts or the numbers table, joins a row of those alone, and only at its height (stillstats#257). So "Get more views" sits under
  * a lone revenue card, not beside it, at any height, and beside the charts of its height. A row is
  * as tall as its tallest item, and its next row starts after it. #129 and #130 move a card by this
- * one rule.
+ * one rule. An item `drawn` says draws nothing is left out, so it takes no row (stillstats#163).
  */
 export function placementsOf<Item extends { type: CardType; width: number; rows: number }>(
   items: readonly Item[],
+  drawn: SectionsDrawn = {},
 ): Placed<Item>[] {
   const placed: Placed<Item>[] = []
   let column = 1
@@ -82,6 +90,7 @@ export function placementsOf<Item extends { type: CardType; width: number; rows:
     return rowRows
   }
   for (const item of items) {
+    if (drawn[item.type] === false) continue
     const width = Math.min(item.width, gridColumns)
     const joins = sharesRowOf(item.type)
       ? rowItems.every((each) => sharesRowOf(each.type))
@@ -109,12 +118,14 @@ type FiguresView = Extract<SummaryView, { kind: 'figures' }>
  * with no stored history included (stillstats#133), and one it has none for is left out. The
  * Subscribers card carries the view's Subscribers card, in every metric set (stillstats#152). The
  * grid holds no notes: they are on their cards, and the purge note follows the grid (stillstats#255).
- * In edit mode (`edit`, stillstats#129) each card's key is the draft's.
+ * In edit mode (`edit`, stillstats#129) each card's key is the draft's, and the caller gives no
+ * `drawn`, so the creator can move or remove a card that draws nothing.
  */
 export function summaryGridOf(
   layout: Readonly<Layout>,
   view: Pick<FiguresView, 'cards' | 'subscribersCard'>,
   edit?: { keys: readonly string[] },
+  drawn?: SectionsDrawn,
 ): Placed<SummaryGridItem>[] {
   const items: SummaryGridItem[] = []
   layout.cards.forEach(({ type, width }, index) => {
@@ -130,15 +141,22 @@ export function summaryGridOf(
     const card = view.cards.find((each) => each.type === type)
     if (card) items.push({ ...item, card })
   })
-  return placementsOf(items)
+  return placementsOf(items, drawn)
 }
 
 /**
  * The places the summary's placeholder holds for the current layout, at the landed grid's places
- * and heights: every card of the layout, as the landed grid draws every one (stillstats#133, #257).
+ * and heights: every card of the layout, as the landed grid draws every one (stillstats#133, #257),
+ * but one the page expects to draw nothing (`drawn`).
  */
-export function summaryPlacesOf(layout: Readonly<Layout>): Placed<SummaryGridItem>[] {
-  return placementsOf(layout.cards.map(({ type, width }, index) => itemOf(type, width, index)))
+export function summaryPlacesOf(
+  layout: Readonly<Layout>,
+  drawn?: SectionsDrawn,
+): Placed<SummaryGridItem>[] {
+  return placementsOf(
+    layout.cards.map(({ type, width }, index) => itemOf(type, width, index)),
+    drawn,
+  )
 }
 
 /**

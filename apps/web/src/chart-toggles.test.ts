@@ -1109,8 +1109,11 @@ describe('the summary placeholder holds the places the landed charts take', () =
   test('Revenue only holds no charts card or numbers table without revenue consent, as neither lands, and the revenue chart and its marker row with it (stillstats#333, stillstats#334)', async () => {
     const unconsented = await heldThenLanded(togglesApi(revenueOnlySaved))
 
-    expect(unconsented.emptyCells.landed).toEqual(['charts', 'numbersTable'])
-    expect(unconsented.emptyCells.held).toEqual(unconsented.emptyCells.landed)
+    // Neither is a card of the grid then, so neither leaves an empty cell (stillstats#163).
+    expect(unconsented.emptyCells).toEqual({ held: [], landed: [] })
+    expect(unconsented.held.charts).toBe(0)
+    // No charts card landed to count the charts of.
+    expect(unconsented.landed.charts).toBeUndefined()
 
     rendered?.unmount()
     rendered = null
