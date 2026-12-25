@@ -72,6 +72,7 @@ export async function drawYearImage(image: YearImage, size: YearImageSize): Prom
     onAccent: tokenOf('--on-accent'),
     line: tokenOf('--line'),
     accent: tokenOf('--accent'),
+    ground: tokenOf('--bg'),
   }
   for (const mark of layout.marks) {
     context.save()
@@ -124,7 +125,7 @@ function drawGround(
   context.restore()
 }
 
-type Colors = Record<'ink' | 'inkSoft' | 'onAccent' | 'line' | 'accent', string>
+type Colors = Record<'ink' | 'inkSoft' | 'onAccent' | 'line' | 'accent' | 'ground', string>
 
 function drawMark(context: CanvasRenderingContext2D, mark: Mark, colors: Colors): void {
   if (mark.kind === 'text') {
@@ -138,8 +139,30 @@ function drawMark(context: CanvasRenderingContext2D, mark: Mark, colors: Colors)
     context.fillText(mark.text, mark.x, mark.y)
     return
   }
+  if (mark.kind === 'dot') {
+    const { x, y, radius, open } = mark
+    const edge = 1.5
+    context.beginPath()
+    context.arc(x, y, open ? radius - edge / 2 : radius, 0, Math.PI * 2)
+    // An open dot hides the line it stands on.
+    context.fillStyle = open ? colors.ground : colors.accent
+    context.fill()
+    if (!open) return
+    context.strokeStyle = colors.accent
+    context.lineWidth = edge
+    context.stroke()
+    return
+  }
   const { kind, x, y, width, height } = mark
-  context.fillStyle = { solid: colors.accent, outlined: colors.line, zero: colors.inkSoft }[kind]
+  context.fillStyle = {
+    solid: colors.accent,
+    outlined: colors.line,
+    axis: colors.inkSoft,
+    zero: colors.inkSoft,
+    stem: colors.accent,
+  }[kind]
+  // The line is the quietest part of a number line, behind zero's mark and the dot.
+  if (kind === 'axis') context.globalAlpha = 0.55
   context.fillRect(x, y, width, height)
   if (kind !== 'outlined') return
   context.strokeStyle = colors.accent

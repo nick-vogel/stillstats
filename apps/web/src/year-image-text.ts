@@ -1,5 +1,5 @@
 // The marks a **Year image** is made of (stillstats#688), its type styles, and how its text fits a
-// width. `year-image-block.ts` and `year-image-layout.ts` place the marks and `year-image-draw.ts`
+// width. `year-image-layout.ts` and the files under it place the marks, and `year-image-draw.ts`
 // draws them. Every length is in design units (`pixelsPerUnit`).
 
 export interface TextStyle {
@@ -35,12 +35,24 @@ export interface TextMark {
   within?: Box
 }
 
-/** The selected year's bar, an earlier year's, or the line at zero on a scale that goes below it. */
+/**
+ * The selected year's bar or an earlier year's (`outlined`), or a part of a year's number line: the
+ * line itself (`axis`), the upright mark at zero, and the heavier line from there to its dot (`stem`).
+ */
 export interface BoxMark extends Box {
-  kind: 'solid' | 'outlined' | 'zero'
+  kind: 'solid' | 'outlined' | 'axis' | 'zero' | 'stem'
 }
 
-export type Mark = TextMark | BoxMark
+/** The dot at a year's place on a number line, from its middle: open for an earlier year. */
+export interface DotMark {
+  kind: 'dot'
+  x: number
+  y: number
+  radius: number
+  open: boolean
+}
+
+export type Mark = TextMark | BoxMark | DotMark
 
 export function displayStyle(size: number): TextStyle {
   return { face: 'display', weight: 800, size, track: -0.03 * size }

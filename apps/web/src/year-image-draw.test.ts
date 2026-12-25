@@ -16,7 +16,7 @@ const context = {
   createRadialGradient: () => ({ addColorStop: nothing }),
   ...Object.fromEntries(
     ['save', 'restore', 'scale', 'fillRect', 'strokeRect', 'beginPath', 'rect', 'clip']
-      .concat('fillText')
+      .concat('fillText', 'arc', 'fill', 'stroke')
       .map((name) => [name, nothing]),
   ),
 } as unknown as CanvasRenderingContext2D
@@ -61,4 +61,13 @@ test('a browser that gives no canvas makes the drawing fail', async () => {
 test('a browser that makes no PNG makes the drawing fail, and hands on no empty file', async () => {
   vi.mocked(HTMLCanvasElement.prototype.toDataURL).mockReturnValue('data:,')
   await expect(drawYearImage(image, 'chat')).rejects.toThrow('no file')
+})
+
+test("a number line's dot is filled for the selected year and open for an earlier one", async () => {
+  const net = { subscribersGained: 0, subscribersLost: 30 }
+  const report = answer(running, 2026, [totals(12, net), totals(15)])
+  const filled = vi.spyOn(context, 'fill')
+  const edged = vi.spyOn(context, 'stroke')
+  await drawYearImage(yearImageOf(report, 'Sample channel', ['netSubscribers'], 'en-US'), 'chat')
+  expect([filled.mock.calls.length, edged.mock.calls.length]).toEqual([2, 1])
 })

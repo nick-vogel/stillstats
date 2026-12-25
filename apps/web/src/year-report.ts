@@ -216,6 +216,8 @@ export interface YearRow {
   selected: boolean
   /** "231 of 362 days" for a year the channel started partway through, else null. */
   days: string | null
+  /** The year's total in its metric's own unit, watch time in minutes, or null for a refused one. */
+  figure: number | null
   /** The year's exact total, or "Unavailable". */
   value: string
   /** Null for a year with no figure, and for a zero, which has no length. */
@@ -459,6 +461,7 @@ function figureCardOf(
         year,
         selected: index === 0,
         days: held < span ? heldDaysLabelOf(held, span) : null,
+        figure: value ?? null,
         value: value === undefined ? yearReportText.unavailable : textOf(value, locale),
         bar: bars[index] ?? null,
       }

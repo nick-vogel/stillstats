@@ -7,7 +7,7 @@ import { describe, expect, test } from 'vitest'
 import { type YearImageSize, yearImageOf } from './year-image.ts'
 import { answer, dollars, running, totals, whole, type Year } from './year-image-fixture.ts'
 import { pixelsPerUnit, type YearImageLayout, yearImageLayoutOf } from './year-image-layout.ts'
-import type { Box, BoxMark, Ruler, TextMark, TextStyle } from './year-image-text.ts'
+import type { Box, BoxMark, DotMark, Ruler, TextMark, TextStyle } from './year-image-text.ts'
 
 // Limits: the ruler below adds up each letter's own width and leaves out kerning, so a text here can
 // run a percent or so wider or narrower than Chrome draws it. No step of the browser walk checks how
@@ -157,6 +157,8 @@ const picks: YearReportMetric[][] = [
   ['netSubscribers', 'averageViewPercentage', 'averageViewDuration'],
   ['netSubscribers'],
   ['engagedViews', 'estimatedMinutesWatched', 'netSubscribers'],
+  ['netSubscribers', 'estimatedRevenue'],
+  ['engagedViews', 'netSubscribers', 'estimatedRevenue'],
 ]
 
 const longName = 'A Long Sample Channel Name About Small Wooden Boats and Slow Repairs'
@@ -198,6 +200,44 @@ const reports: Record<string, { years: [YearTotals, ...Year[]]; from?: string; n
       { refusal: 'google_failed' },
       totals(6, lost(-6)),
     ],
+  },
+  'net subscribers below zero in one earlier year of five': {
+    years: [
+      totals(12, lost(-4100)),
+      totals(15, lost(-8400)),
+      totals(6, lost(-13_000)),
+      totals(3, lost(4300)),
+      totals(4, lost(-9100)),
+    ],
+  },
+  'a long total below zero in the least height': {
+    name: longName,
+    years: [
+      totals(12, lost(1_234_567)),
+      totals(15, lost(-1_034_567)),
+      totals(6, lost(987_654)),
+      totals(3, lost(-1_111_111)),
+      totals(4, lost(1_000_001)),
+    ],
+  },
+  'net subscribers close to zero, then below it in a first year with part of its days': {
+    years: [
+      totals(12, lost(3)),
+      totals(15, lost(-13_000)),
+      totals(6, lost(0)),
+      totals(3, lost(-2)),
+      totals(4, lost(12_345)),
+    ],
+    from: '2022-05-12',
+  },
+  'revenue and net subscribers below zero': {
+    years: [
+      totals(12, { ...lost(312), revenue: dollars(-1234.56) }),
+      totals(15, { ...lost(-40), revenue: dollars(43_215.5) }),
+      totals(6, { ...lost(8), revenue: { refusal: 'google_failed' } }),
+      totals(3, { ...lost(-90), revenue: dollars(-60.4) }),
+    ],
+    from: '2023-05-12',
   },
   'a very long name': { years: [totals(12), totals(15), totals(6)], name: longName },
   'a very long currency': {
@@ -248,7 +288,39 @@ function textsIn({ marks }: YearImageLayout): TextMark[] {
 }
 
 function boxesIn({ marks }: YearImageLayout, kind: BoxMark['kind']): BoxMark[] {
-  return marks.filter((mark) => mark.kind !== 'text').filter((mark) => mark.kind === kind)
+  return marks
+    .filter((mark) => mark.kind !== 'text' && mark.kind !== 'dot')
+    .filter((mark) => mark.kind === kind)
+}
+
+function dotsIn({ marks }: YearImageLayout): DotMark[] {
+  return marks.filter((mark) => mark.kind === 'dot')
+}
+
+function boxOf({ x, y, radius }: DotMark): Box {
+  return { x: x - radius, y: y - radius, width: radius * 2, height: radius * 2 }
+}
+
+/** One year of a number line: its line, zero's mark on it, its dot and the way between the two. */
+interface YearOnLine {
+  line: BoxMark
+  zero: number
+  dot: DotMark
+  stem: BoxMark | null
+}
+
+/** Each number line's years from the top down, the number lines from left to right. */
+function numberLinesIn(layout: YearImageLayout): YearOnLine[][] {
+  const [zeros, stems, dots] = [boxesIn(layout, 'zero'), boxesIn(layout, 'stem'), dotsIn(layout)]
+  const years = boxesIn(layout, 'axis').map((line): YearOnLine => {
+    const zero = zeros.find((mark) => meet(mark, line))
+    const dot = dots.find((mark) => meet(boxOf(mark), line))
+    if (!zero || !dot) throw new Error('A line with no mark at zero, or no dot')
+    const stem = stems.find((mark) => meet(mark, line)) ?? null
+    return { line, zero: zero.x + zero.width / 2, dot, stem }
+  })
+  const starts = [...new Set(years.map(({ line }) => line.x))].sort((a, b) => a - b)
+  return starts.map((start) => years.filter(({ line }) => line.x === start))
 }
 
 /** The selected year's total as a reader sees it. */
@@ -278,7 +350,10 @@ function holds(outer: Box, inner: Box): boolean {
   return inner.x >= outer.x && inner.x + inner.width <= outer.x + outer.width
 }
 
-/** Every pair of texts that overlap, and every text across the edge of a bar it does not name. */
+/**
+ * Every pair of texts that overlap, every text across the edge of a bar it does not name, and every
+ * text over any part of a number line.
+ */
 function clashesIn(layout: YearImageLayout, totals: string[]): string[] {
   const texts = textsIn(layout)
   const pairs = texts.flatMap((a, index) =>
@@ -294,7 +369,15 @@ function clashesIn(layout: YearImageLayout, totals: string[]): string[] {
         .filter((box) => meet(spaceOf(text), box) && !holds(box, spaceOf(text)))
         .map((box) => `"${text.text}" across the edge of a ${box.kind} bar`),
     )
-  return [...pairs, ...edges]
+  const lines = texts.flatMap((text) =>
+    [
+      ...(['axis', 'zero', 'stem'] as const).flatMap((kind) => boxesIn(layout, kind)),
+      ...dotsIn(layout).map((dot) => ({ kind: dot.kind, ...boxOf(dot) })),
+    ]
+      .filter((mark) => meet(spaceOf(text), mark))
+      .map(({ kind }) => `"${text.text}" over the ${kind} of a number line`),
+  )
+  return [...pairs, ...edges, ...lines]
 }
 
 describe('no text of a picture overlaps or is cut (stillstats#688)', () => {
@@ -325,13 +408,15 @@ describe('no text of a picture overlaps or is cut (stillstats#688)', () => {
         // Every word of it is there, whole: a change may break before its percent, a label in two.
         const written = texts.map(({ text }) => text).join(' ')
         expect(written).not.toContain('…')
-        for (const { label, total, change, rows } of image.metrics) {
+        for (const { label, total, change, chart, rows } of image.metrics) {
           expect(written).toContain(label)
           expect(written).toContain(total)
           if (change) expect(written).toContain(change.text)
-          for (const { year, bar, value } of rows.slice(1)) {
+          for (const { year, bar, figure, value } of rows.slice(1)) {
             expect(written).toContain(String(year))
-            if (!bar) expect(written).toContain(value)
+            // A zero on a number line has its dot there.
+            const empty = chart.kind === 'line' ? figure === null : !bar
+            if (empty) expect(written).toContain(value)
           }
         }
         for (const { days } of image.metrics[0]?.rows ?? []) {
@@ -372,26 +457,6 @@ describe('no text of a picture overlaps or is cut (stillstats#688)', () => {
     for (const { style } of words) expect(style.size).toBeGreaterThan(9)
   })
 
-  test("a year's days stand before zero only where they have no room past it", () => {
-    // 2025 is above zero and 2026 below it, so what 2025 has past zero is its own bar.
-    const daysBeforeZero = (gained: number, below: number) => {
-      const years: [YearTotals, ...Year[]] = [
-        totals(1, { subscribersGained: 0, subscribersLost: below }),
-        totals(1, { subscribersGained: gained, subscribersLost: 0 }),
-      ]
-      const report = answer({ ...running, creationDay: '2025-05-12' }, 2026, years)
-      const image = yearImageOf(report, 'Sample channel', ['netSubscribers'], 'en-US')
-      const layout = yearImageLayoutOf(image, 'chat', ruler)
-      const days = textsIn(layout).find(({ text }) => text === '231 of 362 days')
-      const [zero] = boxesIn(layout, 'zero')
-      if (!days || !zero) throw new Error('No days, or no line at zero')
-      return days.x < zero.x
-    }
-    // Before zero they would have room for a larger size, but the bar holds them.
-    expect(daysBeforeZero(10, 30)).toBe(false)
-    expect(daysBeforeZero(1, 60)).toBe(true)
-  })
-
   test('a year with part of its days says how many beside a bar of any length', () => {
     for (let share = 0; share <= 100; share += 1) {
       const years: [YearTotals, ...Year[]] = [totals(100), totals(90), totals(80), totals(share)]
@@ -410,6 +475,31 @@ describe('no text of a picture overlaps or is cut (stillstats#688)', () => {
             ...seen,
             clashes: [],
             // A story of two metrics says it in each of its two blocks.
+            days: size === 'story' && metrics.length === 2 ? 2 : 1,
+          })
+        }
+      }
+    }
+  })
+
+  test('a year with part of its days says how many beside a number line, wherever its dot is', () => {
+    for (let net = -1000; net <= 1000; net += 50) {
+      const years: [YearTotals, ...Year[]] = [
+        totals(100, lost(700)),
+        totals(90, lost(-1000)),
+        totals(80, lost(net)),
+      ]
+      const report = answer({ ...running, creationDay: '2024-05-12' }, 2026, years)
+      for (const metrics of picks.filter((each) => each.includes('netSubscribers'))) {
+        const image = yearImageOf(report, 'Sample channel', metrics, 'en-US')
+        for (const size of sizes) {
+          const layout = yearImageLayoutOf(image, size, ruler)
+          const seen = { net, metrics, size }
+          const clashes = clashesIn(layout, [])
+          const days = textsIn(layout).filter(({ text }) => / of 363 days$/.test(text)).length
+          expect({ ...seen, clashes, days }).toEqual({
+            ...seen,
+            clashes: [],
             days: size === 'story' && metrics.length === 2 ? 2 : 1,
           })
         }
@@ -448,22 +538,9 @@ describe("a picture's bars and totals (stillstats#688)", () => {
         80, 100, 40, 20, 26.7,
       ])
       expect(bars.map(({ y }) => y)).toEqual(bars.map(({ y }) => y).sort((a, b) => a - b))
-      expect(boxesIn(layout, 'zero')).toEqual([])
+      expect(numberLinesIn(layout)).toEqual([])
     },
   )
-
-  test('a year below zero draws to the left of the line at zero, and the others to its right', () => {
-    const { layout } = layoutOf('net subscribers below zero', ['netSubscribers'], 'chat')
-    const [zero] = boxesIn(layout, 'zero')
-    if (!zero) throw new Error('No line at zero')
-    const at = zero.x + zero.width / 2
-    const sides = [...boxesIn(layout, 'solid'), ...boxesIn(layout, 'outlined')].map(
-      ({ x, width }) =>
-        Math.abs(x - at) < 0.01 ? 'right' : Math.abs(x + width - at) < 0.01 ? 'left' : x,
-    )
-    // −312, 3,343, −2,100 and 63.
-    expect(sides).toEqual(['left', 'right', 'left', 'right'])
-  })
 
   test.for(sizes)('every earlier year shows its total or none does: %s', (size) => {
     const totalsShown = (name: string, metrics: YearReportMetric[]) => {
@@ -553,19 +630,6 @@ describe("a picture's bars and totals (stillstats#688)", () => {
     expect(clashesIn(layout, shown)).toEqual([])
   })
 
-  test('a total of figures all below zero ends at the line at zero, however long it is', () => {
-    const layout = chatOfThree(
-      [
-        totals(1, { subscribersGained: 0, subscribersLost: 1_234_567 }),
-        totals(1, { subscribersGained: 0, subscribersLost: 1_034_567 }),
-      ],
-      ['engagedViews', 'netSubscribers', 'averageViewDuration'],
-    )
-    const { x, style, text } = totalIn(layout, '−1,234,567')
-    const [zero] = boxesIn(layout, 'zero')
-    expect((zero?.x ?? 0) - (x + ruler.widthOf(text, style))).toBeCloseTo(10.5)
-  })
-
   test('a story that needs less height sits in the middle of what it may use', () => {
     const { layout } = layoutOf('a first year with part of its days', ['engagedViews'], 'story')
     const spaces = textsIn(layout).map(spaceOf)
@@ -582,5 +646,129 @@ describe("a picture's bars and totals (stillstats#688)", () => {
     }
     expect(pixelsOf('chat')).toEqual([1650, 1050])
     expect(pixelsOf('story')).toEqual([1080, 1920])
+  })
+})
+
+describe('a metric with a year below zero draws a number line in place of its bars (stillstats#688)', () => {
+  const below = Object.keys(reports).filter((name) =>
+    picks.some((metrics) =>
+      layoutOf(name, metrics, 'chat').image.metrics.some(({ chart }) => chart.kind === 'line'),
+    ),
+  )
+
+  test.for(below)('each year has a line, zero and a dot on one scale: %s', (name) => {
+    for (const size of sizes) {
+      for (const metrics of picks) {
+        const { image, layout } = layoutOf(name, metrics, size)
+        const onLines = image.metrics.filter(({ chart }) => chart.kind === 'line')
+        const lines = numberLinesIn(layout)
+        // A story of two has one number line above the other, both from the same left edge.
+        const stacked = size === 'story' && onLines.length === 2 && metrics.length === 2
+        expect(lines).toHaveLength(stacked ? 1 : onLines.length)
+        expect(boxesIn(layout, 'solid')).toHaveLength(image.metrics.length - onLines.length)
+        const first = onLines[0]?.rows.filter(({ figure }) => figure !== null).length ?? 0
+        const each = stacked ? [lines[0]?.slice(0, first), lines[0]?.slice(first)] : lines
+
+        for (const [index, { rows, total }] of onLines.entries()) {
+          const drawn = each[index] ?? []
+          // A refused year has no line.
+          const known = rows.filter(({ figure }) => figure !== null)
+          expect(drawn).toHaveLength(known.length)
+          // One zero and one length, so the marks at zero line up down the column.
+          expect(new Set(drawn.map((year) => year.zero.toFixed(6))).size).toBe(1)
+          expect(new Set(drawn.map(({ line }) => line.width)).size).toBe(1)
+          const at = drawn[0]?.zero ?? 0
+          const reachOf = (of: number[]) => Math.max(...of.map(Math.abs))
+          const farthest = reachOf(known.map(({ figure }) => figure ?? 0))
+          const reach = reachOf(drawn.map(({ dot }) => dot.x - at))
+          for (const [year, { line, dot, stem }] of drawn.entries()) {
+            const row = known[year]
+            if (!row) throw new Error('A line of no year')
+            expect(dot.x - at).toBeCloseTo(((row.figure ?? 0) / farthest) * reach)
+            expect(dot.open).toBe(!row.selected)
+            // Whole inside its line, which starts under the label and ends inside the column.
+            expect(holds(line, boxOf(dot))).toBe(true)
+            expect(dot.y).toBeCloseTo(line.y + line.height / 2)
+            const ends = [Math.min(at, dot.x), Math.abs(dot.x - at)]
+            if (row.figure)
+              expect([stem?.x, stem?.width]).toEqual(ends.map((n) => expect.closeTo(n)))
+            else expect(stem).toBeNull()
+          }
+
+          const figure = totalIn(layout, total)
+          const [selected] = drawn
+          expect(figure.ink).toBe('ink')
+          expect(layout.marks.filter((mark) => mark.kind === 'text' && mark.within)).toHaveLength(
+            image.metrics.length - onLines.length,
+          )
+          expect(figure.x).toBe(selected?.line.x)
+          expect(figure.y).toBeLessThan(selected?.line.y ?? 0)
+          // Longer than two dots on any picture, whatever stands beside it.
+          expect(selected?.line.width).toBeGreaterThanOrEqual(60)
+        }
+      }
+    }
+  })
+
+  test.for(sizes)("the earlier years' totals stand past the ends of the lines: %s", (size) => {
+    const name = 'net subscribers below zero in one earlier year of five'
+    for (const metrics of [['netSubscribers'], ['engagedViews', 'netSubscribers']] as const) {
+      const { image, layout } = layoutOf(name, [...metrics], size)
+      const [line] = numberLinesIn(layout)
+      const rows = image.metrics.at(-1)?.rows.slice(1) ?? []
+      const figures = rows.map(({ value }) => textsIn(layout).find(({ text }) => text === value))
+      expect(figures).not.toContain(undefined)
+      const ends = figures.map((mark) => (mark ? mark.x + ruler.widthOf(mark.text, mark.style) : 0))
+      // One column of figures, ending at one edge.
+      expect(new Set(ends.map((end) => end.toFixed(6))).size).toBe(1)
+      for (const [index, mark] of figures.entries()) {
+        const drawn = line?.[index + 1]?.line
+        expect(mark?.x).toBeGreaterThan((drawn?.x ?? 0) + (drawn?.width ?? 0))
+      }
+    }
+  })
+
+  test('"0" stands under the mark at zero of the selected year where there is room, and nowhere else', () => {
+    const zerosIn = (name: string, metrics: YearReportMetric[], size: YearImageSize) => {
+      const { layout } = layoutOf(name, metrics, size)
+      const [selected] = numberLinesIn(layout)[0] ?? []
+      const written = textsIn(layout).filter(({ text, style }) => text === '0' && style.size < 12)
+      for (const zero of written.filter(({ style }) => style.face === 'body')) {
+        expect(zero.x + ruler.widthOf('0', zero.style) / 2).toBeCloseTo(selected?.zero ?? 0)
+        expect(zero.y).toBeGreaterThan(selected?.line.y ?? 0)
+      }
+      return written.filter(({ style }) => style.face === 'body').length
+    }
+    const three: YearReportMetric[] = ['engagedViews', 'netSubscribers', 'estimatedRevenue']
+    expect(zerosIn('net subscribers below zero in every year', three, 'chat')).toBe(1)
+    expect(zerosIn('net subscribers below zero in every year', ['netSubscribers'], 'story')).toBe(1)
+    const five = 'net subscribers below zero in one earlier year of five'
+    expect(zerosIn(five, ['engagedViews', 'netSubscribers'], 'story')).toBe(0)
+  })
+
+  test('a refused year says so where its line would start', () => {
+    const layout = chatOfThree(
+      [
+        totals(1, { engagedViews: 379_077_126, likes: 19_510_422, ...lost(48_011) }),
+        totals(1, { engagedViews: 301_200_300, likes: 15_410_400, ...lost(-51_200) }),
+        { refusal: 'google_failed' },
+      ],
+      ['engagedViews', 'likes', 'netSubscribers'],
+    )
+    const [line] = numberLinesIn(layout)
+    const words = textsIn(layout).filter(({ text }) => text === 'Unavailable')
+    expect(words).toHaveLength(3)
+    expect(words.map(({ x }) => x)).toContain(line?.[0]?.line.x)
+  })
+
+  test('a total takes the width of its column, wherever zero is', () => {
+    const totalOf = (net: number) => {
+      const years: [YearTotals, ...Year[]] = [totals(1, lost(-net)), totals(1, lost(12_000))]
+      const layout = chatOfThree(years, ['engagedViews', 'netSubscribers', 'averageViewDuration'])
+      return totalIn(layout, net < 0 ? '−11,000' : '11,000').style.size
+    }
+    // Two of one length: the scale of the first ends at zero, and the second has zero near its middle.
+    expect(totalOf(-11_000)).toBeGreaterThan(20)
+    expect(totalOf(11_000)).toBeGreaterThan(20)
   })
 })

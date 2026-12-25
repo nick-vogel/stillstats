@@ -1,5 +1,13 @@
 import type { YearImageMetric } from './year-image.ts'
 import {
+  earlierLineMarksOf,
+  largestOverLineOf,
+  lineHeightOf,
+  selectedLineMarksOf,
+  selectedLineOf,
+} from './year-image-line.ts'
+import { barOf, earlierRowsOf, rowsWidthOf } from './year-image-rows.ts'
+import {
   bodyStyle,
   displayStyle,
   fittedStyleOf,
@@ -10,10 +18,10 @@ import {
   type TextMark,
   type TextStyle,
 } from './year-image-text.ts'
-import type { YearRow } from './year-report.ts'
 
-// One block of a **Year image** (stillstats#688): the years down the side, then a column of bars for
-// each metric it holds. A picture has one, or a story of two or three metrics one above another.
+// One block of a **Year image** (stillstats#688): the years down the side, then a column for each
+// metric it holds, with its years as bars or on a number line. A picture has one, or a story of two or
+// three metrics one above another.
 
 /** The type and the spaces of a block. A pair holds the first metric's size, then the others'. */
 export interface BlockSpec {
@@ -71,13 +79,11 @@ interface Lines {
   ink: TextMark['ink']
 }
 
-/** One metric's place across the picture. */
-interface Column {
+/** One metric's place across the picture. Its bars start at `x`. */
+export interface Column {
   metric: YearImageMetric
   x: number
   width: number
-  /** Where zero lies on its bars' scale. */
-  zero: number
   label: Lines
   /** Under the selected year's bar: the change, or the days of a year the channel started in. */
   note: Lines | null
@@ -88,6 +94,7 @@ export function blockOf(ruler: Ruler, x: number, width: number, content: BlockCo
   const columns = columnsOf(ruler, x, width, content)
   const earlier = (columns[0]?.metric.rows ?? []).slice(1)
   const count = earlier.length
+  const { texts, lines } = earlierRowsOf(ruler, columns, content)
   const labelHeight = Math.max(...columns.map(({ label }) => heightOf(label)))
   const noteHeight = Math.max(...columns.map(({ note }) => heightOf(note)))
   const around = noteHeight > 0 ? 6 : spec.rowGap + 2
@@ -101,7 +108,11 @@ export function blockOf(ruler: Ruler, x: number, width: number, content: BlockCo
     let row = spec.rows[count] ?? 0
     let bar = height - fixedOf(row)
     // Totals held by their columns' width leave their bars too tall: the earlier years take some.
-    const most = Math.max(...largestTotalsOf(ruler, columns, spec, bar)) * 1.3
+    const most = Math.max(
+      ...largestTotalsOf(ruler, columns, spec, bar).map((size, index) =>
+        lines[index] ? lineHeightOf(ruler, size) : size * 1.3,
+      ),
+    )
     if (count > 0 && bar > most) {
       row = Math.max(row, Math.min(spec.rowMost[count] ?? 0, row + (bar - most) / count))
       bar = height - fixedOf(row)
@@ -113,41 +124,45 @@ export function blockOf(ruler: Ruler, x: number, width: number, content: BlockCo
     const tops = earlier.map((_, index) => rowsTop + index * (row + spec.rowGap))
     const bottom = rowsTop + count * (row + spec.rowGap) - (count > 0 ? spec.rowGap : 0)
     const sizes = totalSizesOf(ruler, columns, spec, bar, minor)
+    const overLines = sizes.filter((_, index) => lines[index])
+    const selected = selectedLineOf(ruler, Math.max(0, ...overLines), top, bar)
     // A figure's middle, not its line's, sits in the middle of its row.
     const centred = (top: number, style: TextStyle) => top + (row + ruler.riseOf(style)) / 2
 
     const marks = [
-      ...columns.flatMap((column, index) => [
-        // Labels of two sizes stand on one baseline.
-        ...lineMarksOf(column.x, y + labelHeight - 4, column.label),
-        ...totalMarksOf(ruler, column, spec, displayStyle(sizes[index] ?? 0), top, bar),
-        ...noteMarksOf(column, noteTop),
-      ]),
+      ...columns.flatMap((column, index) => {
+        const [line, size = 0] = [lines[index], sizes[index]]
+        const { total, rows } = column.metric
+        const figure = rows[0]?.figure ?? 0
+        return [
+          // Labels of two sizes stand on one baseline.
+          ...lineMarksOf(column.x, y + labelHeight - 4, column.label),
+          ...(line
+            ? selectedLineMarksOf(ruler, line, { total, figure, size }, selected)
+            : totalMarksOf(ruler, column, spec, displayStyle(size), top, bar)),
+          ...noteMarksOf(column, noteTop),
+        ]
+      }),
       ...yearMarksOf(ruler, x, top + bar / 2, spec, year, through),
       ...earlier.map((each, index): Mark => {
         const style = bodyStyle(spec.row)
         const y = centred(tops[index] ?? 0, style)
         return { kind: 'text', text: String(each.year), x, y, style, ink: 'inkSoft' }
       }),
-      ...columns.flatMap((column) =>
+      ...columns.flatMap((column, place) =>
         column.metric.rows.slice(1).flatMap((each, index): Mark[] => {
+          const y = tops[index] ?? 0
+          const line = lines[place]
+          if (line)
+            return each.figure === null ? [] : earlierLineMarksOf(line, each.figure, y + row / 2)
           const ends = barOf(column, each)
           if (!ends) return []
-          const y = tops[index] ?? 0
           return [{ kind: 'outlined', x: ends.from, y, width: ends.to - ends.from, height: row }]
         }),
       ),
-      ...rowTextsOf(ruler, columns, content).map(({ index, text, x, style, ink }): Mark => {
+      ...texts.map(({ index, text, x, style, ink }): Mark => {
         return { kind: 'text', text, x, y: centred(tops[index] ?? 0, style), style, ink }
       }),
-      // Zero runs beside the bars alone, never through the change between them.
-      ...columns
-        .filter(({ metric }) => metric.zero !== null)
-        .flatMap(({ zero }): Mark[] => {
-          const line = { kind: 'zero' as const, x: zero - 0.5, width: 1 }
-          const rows = { ...line, y: rowsTop, height: bottom - rowsTop }
-          return [{ ...line, y: top, height: bar }, ...(count > 0 ? [rows] : [])]
-        }),
     ]
     return { marks, left: y + height - bottom, total: Math.max(...sizes) }
   }
@@ -156,7 +171,7 @@ export function blockOf(ruler: Ruler, x: number, width: number, content: BlockCo
 
 /** The block's metrics side by side, each with its label and the line under its bar. */
 function columnsOf(ruler: Ruler, x: number, width: number, content: BlockContent): Column[] {
-  const { metrics, spec, minor } = content
+  const { metrics, spec, minor, totals } = content
   const notes = metrics.map(({ change, rows }, index) => {
     const size = spec.change[index === 0 ? 0 : 1]
     if (change) return { ...change, size, styleOf: monoStyle, ink: 'ink' as const }
@@ -168,11 +183,10 @@ function columnsOf(ruler: Ruler, x: number, width: number, content: BlockContent
   const needs = notes.map((note) =>
     note ? ruler.widthOf(note.text, note.styleOf(note.size)) + 1 : 0,
   )
-  const kept = metrics.map(({ label, rows }, index) => {
+  const kept = metrics.map((metric, index) => {
     const style = bodyStyle(spec.label[index === 0 ? 0 : 1])
-    const empty = rows.slice(1).filter(({ bar }) => !bar)
-    const beside = empty.map(({ value }) => 8 + ruler.widthOf(value, monoStyle(spec.least)))
-    return Math.max(needs[index] ?? 0, widthOnTwoLinesOf(ruler, label, style), ...beside)
+    const rows = rowsWidthOf(ruler, metric, spec, totals)
+    return Math.max(needs[index] ?? 0, widthOnTwoLinesOf(ruler, metric.label, style), rows)
   })
   const room = width - spec.yearColumn - spec.gap * (metrics.length - 1)
   const widths = columnWidthsOf(room, spec, kept)
@@ -203,7 +217,6 @@ function columnsOf(ruler: Ruler, x: number, width: number, content: BlockContent
       metric,
       x,
       width,
-      zero: x + ((metric.zero ?? 0) * width) / 100,
       label: { lines: linesOf(ruler, metric.label, style, width, 2), style, ink: 'ink' },
       note: noteOf(index, width),
     }
@@ -222,8 +235,8 @@ function widthOnTwoLinesOf(ruler: Ruler, text: string, style: TextStyle): number
 
 /**
  * The width of each column. Each starts from its weight, then one short of what it needs takes that
- * from those with some to spare. It needs its change on one line, its label on two, and the word of
- * a year with no bar beside zero.
+ * from those with some to spare. It needs its change on one line, its label on two, and what its
+ * earlier years ask (`rowsWidthOf`).
  */
 function columnWidthsOf(room: number, spec: BlockSpec, needs: number[]): number[] {
   const { weights, firstLeast } = spec
@@ -262,41 +275,13 @@ function noteMarksOf({ x, note }: Column, top: number): Mark[] {
   return note ? lineMarksOf(x, top + heightOf(note) - note.style.size * 0.3, note) : []
 }
 
-/** The two ends of a year's bar, at least one unit apart, or null for a year with none. */
-function barOf({ x, width }: Column, { bar }: YearRow): { from: number; to: number } | null {
-  if (!bar) return null
-  const from = x + (bar.start * width) / 100
-  return { from, to: from + Math.max(1, (bar.width * width) / 100) }
-}
-
-/**
- * The smallest a total goes beside zero before it runs across it: near the size of the year on the
- * same row (`BlockSpec.year`), which a total should not read smaller than.
- */
-const besideLeast = 24
-
-/**
- * Where a column's total starts, which way it runs from there, and how wide it may run. It stands on
- * the wider side of zero. With years on both sides, one that would be smaller there than
- * `besideLeast` runs across zero instead, from the column's left edge.
- */
-function totalSideOf(ruler: Ruler, column: Column, { inset }: BlockSpec) {
-  const { x, width, zero, metric } = column
-  const [left, right] = [zero - x, x + width - zero]
-  const toRight = right >= width / 2
-  const room = (toRight ? right : left) - inset * 1.9
-  const bothSides = metric.zero !== null && metric.zero < 100
-  if (!bothSides || room / unitWidthOf(ruler, column) >= besideLeast) {
-    return { from: zero, toRight, across: false, room }
-  }
-  return { from: x, toRight: true, across: true, room: width - inset * 1.9 }
-}
-
-/** The largest each column's total can be over a bar `height` tall. */
+/** The largest each column's total can be over a bar `height` tall, or over its number line there. */
 function largestTotalsOf(ruler: Ruler, columns: Column[], spec: BlockSpec, height: number) {
   return columns.map((column) => {
-    const room = totalSideOf(ruler, column, spec).room / unitWidthOf(ruler, column)
-    return Math.max(0, Math.min(spec.totalMost, height * 0.98, room))
+    const line = column.metric.chart.kind === 'line'
+    const room = column.width - (line ? 0 : spec.inset * 1.9)
+    const most = line ? largestOverLineOf(ruler, height) : height * 0.98
+    return Math.max(0, Math.min(spec.totalMost, most, room / unitWidthOf(ruler, column)))
   })
 }
 
@@ -321,11 +306,9 @@ function totalSizesOf(
   // end keeps its size.
   const clearOf = (column: Column, size: number) => {
     const row = column.metric.rows[0]
-    const bar = row ? barOf(column, row) : null
+    const bar = row && column.metric.chart.kind === 'bars' ? barOf(column, row) : null
     if (!bar) return size
-    const { toRight, across } = totalSideOf(ruler, column, spec)
-    if (across) return size
-    const length = toRight ? bar.to - column.zero : column.zero - bar.from
+    const length = bar.to - bar.from
     const share = (length - spec.inset * 1.9) / (unitWidthOf(ruler, column) * size)
     return share < 1 && share > 0.88 ? size * share : size
   }
@@ -347,8 +330,7 @@ function totalMarksOf(
   height: number,
 ): Mark[] {
   const text = column.metric.total
-  const { from, toRight } = totalSideOf(ruler, column, spec)
-  const x = from + (toRight ? spec.inset : -spec.inset - ruler.widthOf(text, style))
+  const x = column.x + spec.inset
   const y = top + (height + ruler.riseOf(style)) / 2
   const total: TextMark = { kind: 'text', text, x, y, style, ink: 'ink' }
   const row = column.metric.rows[0]
@@ -388,133 +370,4 @@ function yearMarksOf(
       }
     }),
   ]
-}
-
-/** A text on an earlier year's row: its total, or the days of a year the channel started in. */
-interface RowText extends Pick<TextMark, 'text' | 'x' | 'style' | 'ink'> {
-  index: number
-}
-
-/**
- * The texts of the earlier years' rows. Every one shows its total or none does, never some of them,
- * and a long currency sets them smaller first. A year with no bar says why, as a zero or as
- * "Unavailable". Only where some text has no room any other way (`tight`) do a year's days stand to
- * the left of zero, and the words of a year with no bar go under `spec.least`.
- */
-function rowTextsOf(ruler: Ruler, columns: Column[], content: BlockContent): RowText[] {
-  const { spec, totals } = content
-  for (const tight of [false, true]) {
-    for (const written of totals ? [true, false] : [false]) {
-      const least = tight && !written ? wordsLeast : spec.least
-      for (let size = spec.row * 0.93; size >= least; size -= 0.25) {
-        const texts = rowTextsAt(ruler, columns, content, written, monoStyle(size), tight)
-        if (texts) return texts
-      }
-    }
-  }
-  return []
-}
-
-/** The rows' texts with their totals in `style`, or null when one of them has no room. */
-function rowTextsAt(
-  ruler: Ruler,
-  columns: Column[],
-  { spec, minor }: BlockContent,
-  written: boolean,
-  style: TextStyle,
-  tight: boolean,
-): RowText[] | null {
-  const texts: RowText[] = []
-  const years = columns[0]?.metric.rows.slice(1) ?? []
-  for (const [index, { days }] of years.entries()) {
-    // Where each column's row has room again, past its bar and its total, and what its bar holds.
-    const rooms: RowRoom[] = []
-    for (const column of columns) {
-      const row = column.metric.rows[index + 1]
-      if (!row) return null
-      const bar = barOf(column, row)
-      const room = {
-        column,
-        bar,
-        before: Math.min(column.zero, bar?.from ?? column.zero) - 8,
-        after: Math.max(column.zero, bar?.to ?? 0) + 8,
-        inside: 0,
-      }
-      rooms.push(room)
-      if (bar && !written) continue
-      const text = row.value
-      const wide = ruler.widthOf(text, style)
-      const place = totalPlaceOf(column, bar, wide, spec.inset)
-      if (!place) return null
-      texts.push({ index, text, x: place.x, style, ink: place.inside ? 'ink' : 'inkSoft' })
-      const end = place.x + wide + 10
-      if (place.inside) room.inside = end
-      else if (place.x >= column.zero) room.after = Math.max(room.after, end)
-      else room.before = Math.min(room.before, place.x - 10)
-    }
-    if (!days || minor) continue
-    const place = daysPlaceOf(ruler, rooms, days, spec, tight)
-    if (!place) return null
-    texts.push({ index, text: days, ...place })
-  }
-  return texts
-}
-
-/** Where a total goes on an earlier year's row, in its bar or beside it, or null with no room. */
-function totalPlaceOf(
-  { x, width, zero }: Column,
-  bar: { from: number; to: number } | null,
-  wide: number,
-  inset: number,
-): { x: number; inside: boolean } | null {
-  const inside = bar && wide + inset * 2 <= bar.to - bar.from ? [bar.from + inset] : []
-  const { from, to } = bar ?? { from: zero, to: zero }
-  const after = to + 8 + wide <= x + width + 1 ? [to + 8] : []
-  const before = from - 8 - wide >= x ? [from - 8 - wide] : []
-  // A year below zero has the room past zero to itself, so its total stands there, clear of its bar.
-  const places = from < zero ? [after, inside, before] : [inside, after, before]
-  const place = places.find((each) => each.length > 0)
-  return place?.[0] === undefined ? null : { x: place[0], inside: place === inside }
-}
-
-/**
- * What one column's row has left: before and past its bar and its total, and inside the bar past a
- * total.
- */
-interface RowRoom {
-  column: Column
-  bar: { from: number; to: number } | null
-  before: number
-  after: number
-  inside: number
-}
-
-/**
- * The smallest a year's days go, and the words of a year with no bar. In a picture of three metrics,
- * a bar near half its column's width leaves the days no more room than this beside it or inside it.
- */
-const wordsLeast = 8
-
-/**
- * Where a year's days go: past a bar or inside it, as large as a column has room for. In a `tight`
- * picture they may stand before it too, to the left of zero.
- */
-function daysPlaceOf(
-  ruler: Ruler,
-  rooms: RowRoom[],
-  days: string,
-  { row, inset }: BlockSpec,
-  tight: boolean,
-): Pick<RowText, 'x' | 'style' | 'ink'> | null {
-  for (let size = row; size >= wordsLeast; size -= 0.25) {
-    const style = bodyStyle(size)
-    const wide = ruler.widthOf(days, style)
-    for (const { column, bar, before, after, inside } of rooms) {
-      if (after + wide <= column.x + column.width + 1) return { x: after, style, ink: 'inkSoft' }
-      const x = (bar?.to ?? 0) - inset - wide
-      if (bar && x >= Math.max(inside, bar.from + inset)) return { x, style, ink: 'ink' }
-      if (tight && before - wide >= column.x) return { x: before - wide, style, ink: 'inkSoft' }
-    }
-  }
-  return null
 }

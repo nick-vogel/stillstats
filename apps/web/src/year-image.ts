@@ -18,8 +18,9 @@ import {
 // The **Year image** (stillstats#688): what the picture of a Year report says, and what its panel
 // offers. `year-image-layout.ts` places it and `year-image-draw.ts` draws it. Every figure, change,
 // day and bar is the page's own card's (`yearCardsOf`), so the picture holds no rule of its own for
-// any of them. Every text here is approved word for word in stillstats#688 on 2026-12-24, but the
-// picture's spoken description, a draft there. Change it only with Nick.
+// any of them. What it draws in place of a metric's bars is its own (`YearChart`). Every text here is
+// approved word for word in stillstats#688 on 2026-12-24, but the picture's spoken description, a
+// draft there. Change it only with Nick.
 
 /** The shape of a picture: one for a chat, one for a story. */
 export type YearImageSize = 'chat' | 'story'
@@ -97,17 +98,22 @@ export function imageChecklistOf(
     .map((box) => ({ ...box, last: box.disabled, disabled: full && !box.checked }))
 }
 
-/** One metric of a picture, as its card on the page shows it. */
+/**
+ * How a picture draws a metric's years: as bars from zero, as the page does, or each as a dot on a
+ * number line that runs from `low` to `high`, zero between them.
+ */
+export type YearChart = { kind: 'bars' } | { kind: 'line'; low: number; high: number }
+
+/** One metric of a picture, as its card on the page shows it but for its `chart`. */
 export interface YearImageMetric {
   label: string
   /** The selected year's exact total. */
   total: string
   /** The change from the year before, or null for a year with none to set against. */
   change: ChangeLine | null
+  chart: YearChart
   /** The selected year, then up to four before it, newest first. */
   rows: YearRow[]
-  /** Where zero lies on the bars' scale, as a percent, when a year fell below it, else null. */
-  zero: number | null
 }
 
 /** What a picture says. */
@@ -146,8 +152,8 @@ export function yearImageOf(
     label: card.label,
     total: card.text,
     change: tooNew ? null : (card.change ?? null),
+    chart: chartOf(rows, zero),
     rows,
-    zero,
   }))
   return {
     channel,
@@ -159,6 +165,16 @@ export function yearImageOf(
       .map(sentenceOf)
       .join(' '),
   }
+}
+
+/**
+ * A year below zero puts its metric on a number line (Nick, 2026-12-25): bars on both sides of zero
+ * leave a total no side of its own. `zero` is where the page's card marks it, null with no such year.
+ */
+function chartOf(rows: YearRow[], zero: number | null): YearChart {
+  if (zero === null) return { kind: 'bars' }
+  const figures = rows.map(({ figure }) => figure ?? 0)
+  return { kind: 'line', low: Math.min(0, ...figures), high: Math.max(0, ...figures) }
 }
 
 function spokenMetricOf({ label, total, change }: YearImageMetric): string[] {

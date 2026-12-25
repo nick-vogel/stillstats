@@ -107,13 +107,12 @@ describe('what the picture says (stillstats#688)', () => {
     expect(image).toMatchObject({ channel: 'Sample channel', year: '2026', through })
     const cards = yearCardsOf(report, yearReportMetrics, 'en-US')
     expect(image.metrics).toHaveLength(11)
-    for (const { label, total, change, rows, zero } of image.metrics) {
+    for (const { label, total, change, rows } of image.metrics) {
       const card = cards.find((each) => each.card.label === label)
-      expect({ total, change, rows, zero }).toEqual({
+      expect({ total, change, rows }).toEqual({
         total: card?.card.text,
         change: card?.card.change,
         rows: card?.rows,
-        zero: card?.zero,
       })
     }
     expect(image.metrics[0]).toMatchObject({
@@ -158,6 +157,18 @@ describe('what the picture says (stillstats#688)', () => {
     )
     const first = yearImageOf(answer(young, 2025, [totals(3)]), 'New sample channel', ['likes'])
     expect(first.metrics).toMatchObject([{ change: null, rows: [{ days: '234 of 365 days' }] }])
+  })
+
+  test('a metric with a year below zero takes a number line that holds all its years, and zero', () => {
+    const net = (more: number) => ({ subscribersGained: 100 + more, subscribersLost: 100 })
+    const chartOf = (...[now = 0, ...before]: number[]) => {
+      const years = before.map((each) => totals(6, net(each)))
+      const report = answer(running, 2026, [totals(12, net(now)), ...years])
+      return yearImageOf(report, 'Sample channel', ['netSubscribers']).metrics[0]?.chart
+    }
+    expect(chartOf(312, 0, 40)).toEqual({ kind: 'bars' })
+    expect(chartOf(312, -90, 40)).toEqual({ kind: 'line', low: -90, high: 312 })
+    expect(chartOf(-90, -40)).toEqual({ kind: 'line', low: -90, high: 0 })
   })
 
   test('a refused year before says so in its row and its change, as the page does', () => {
