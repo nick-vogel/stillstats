@@ -155,6 +155,8 @@ const picks: YearReportMetric[][] = [
   ['views', 'netSubscribers'],
   ['engagedViews', 'estimatedMinutesWatched', 'estimatedRevenue'],
   ['netSubscribers', 'averageViewPercentage', 'averageViewDuration'],
+  ['netSubscribers'],
+  ['engagedViews', 'estimatedMinutesWatched', 'netSubscribers'],
 ]
 
 const longName = 'A Long Sample Channel Name About Small Wooden Boats and Slow Repairs'
@@ -184,6 +186,18 @@ const reports: Record<string, { years: [YearTotals, ...Year[]]; from?: string; n
   },
   'net subscribers below zero in every year': {
     years: [totals(12, lost(312)), totals(15, lost(3343)), totals(6, lost(40))],
+  },
+  'net subscribers below zero after a part year at zero': {
+    years: [totals(12, lost(1)), totals(3, lost(0))],
+    from: '2025-05-12',
+  },
+  'net subscribers on both sides of zero with a refused year': {
+    years: [
+      totals(12, lost(-10)),
+      totals(15, lost(8)),
+      { refusal: 'google_failed' },
+      totals(6, lost(-6)),
+    ],
   },
   'a very long name': { years: [totals(12), totals(15), totals(6)], name: longName },
   'a very long currency': {
@@ -342,6 +356,40 @@ describe('no text of a picture overlaps or is cut (stillstats#688)', () => {
     )
     const written = textsIn(layout).map(({ text }) => text)
     expect(written.join(' ')).toContain('Average view duration')
+  })
+
+  test('a refused year between two long changes says so no smaller than the small print', () => {
+    const layout = chatOfThree(
+      [
+        totals(1, { engagedViews: 180_000_000, shares: 900, revenue: dollars(3_150_000) }),
+        totals(1, { engagedViews: 300_000_000, shares: 900, revenue: dollars(4_213_000) }),
+        { refusal: 'google_failed' },
+      ],
+      ['engagedViews', 'shares', 'estimatedRevenue'],
+    )
+    const words = textsIn(layout).filter(({ text }) => text === 'Unavailable')
+    expect(words).toHaveLength(3)
+    for (const { style } of words) expect(style.size).toBeGreaterThan(9)
+  })
+
+  test("a year's days stand before zero only where they have no room past it", () => {
+    // 2025 is above zero and 2026 below it, so what 2025 has past zero is its own bar.
+    const daysBeforeZero = (gained: number, below: number) => {
+      const years: [YearTotals, ...Year[]] = [
+        totals(1, { subscribersGained: 0, subscribersLost: below }),
+        totals(1, { subscribersGained: gained, subscribersLost: 0 }),
+      ]
+      const report = answer({ ...running, creationDay: '2025-05-12' }, 2026, years)
+      const image = yearImageOf(report, 'Sample channel', ['netSubscribers'], 'en-US')
+      const layout = yearImageLayoutOf(image, 'chat', ruler)
+      const days = textsIn(layout).find(({ text }) => text === '231 of 362 days')
+      const [zero] = boxesIn(layout, 'zero')
+      if (!days || !zero) throw new Error('No days, or no line at zero')
+      return days.x < zero.x
+    }
+    // Before zero they would have room for a larger size, but the bar holds them.
+    expect(daysBeforeZero(10, 30)).toBe(false)
+    expect(daysBeforeZero(1, 60)).toBe(true)
   })
 
   test('a year with part of its days says how many beside a bar of any length', () => {

@@ -168,9 +168,11 @@ function columnsOf(ruler: Ruler, x: number, width: number, content: BlockContent
   const needs = notes.map((note) =>
     note ? ruler.widthOf(note.text, note.styleOf(note.size)) + 1 : 0,
   )
-  const kept = metrics.map(({ label }, index) => {
+  const kept = metrics.map(({ label, rows }, index) => {
     const style = bodyStyle(spec.label[index === 0 ? 0 : 1])
-    return Math.max(needs[index] ?? 0, widthOnTwoLinesOf(ruler, label, style))
+    const empty = rows.slice(1).filter(({ bar }) => !bar)
+    const beside = empty.map(({ value }) => 8 + ruler.widthOf(value, monoStyle(spec.least)))
+    return Math.max(needs[index] ?? 0, widthOnTwoLinesOf(ruler, label, style), ...beside)
   })
   const room = width - spec.yearColumn - spec.gap * (metrics.length - 1)
   const widths = columnWidthsOf(room, spec, kept)
@@ -219,8 +221,9 @@ function widthOnTwoLinesOf(ruler: Ruler, text: string, style: TextStyle): number
 }
 
 /**
- * The width of each column. Each starts from its weight, then one whose change would not fit on one
- * line, or whose label would not on two, takes the width it needs from those with some to spare.
+ * The width of each column. Each starts from its weight, then one short of what it needs takes that
+ * from those with some to spare. It needs its change on one line, its label on two, and the word of
+ * a year with no bar beside zero.
  */
 function columnWidthsOf(room: number, spec: BlockSpec, needs: number[]): number[] {
   const { weights, firstLeast } = spec
@@ -394,15 +397,19 @@ interface RowText extends Pick<TextMark, 'text' | 'x' | 'style' | 'ink'> {
 
 /**
  * The texts of the earlier years' rows. Every one shows its total or none does, never some of them,
- * and a long currency sets them smaller first. A year with no bar always says why, as a zero or as
- * "Unavailable".
+ * and a long currency sets them smaller first. A year with no bar says why, as a zero or as
+ * "Unavailable". Only where some text has no room any other way (`tight`) do a year's days stand to
+ * the left of zero, and the words of a year with no bar go under `spec.least`.
  */
 function rowTextsOf(ruler: Ruler, columns: Column[], content: BlockContent): RowText[] {
   const { spec, totals } = content
-  for (const written of totals ? [true, false] : [false]) {
-    for (let size = spec.row * 0.93; size >= spec.least; size -= 0.25) {
-      const texts = rowTextsAt(ruler, columns, content, written, monoStyle(size))
-      if (texts) return texts
+  for (const tight of [false, true]) {
+    for (const written of totals ? [true, false] : [false]) {
+      const least = tight && !written ? wordsLeast : spec.least
+      for (let size = spec.row * 0.93; size >= least; size -= 0.25) {
+        const texts = rowTextsAt(ruler, columns, content, written, monoStyle(size), tight)
+        if (texts) return texts
+      }
     }
   }
   return []
@@ -415,6 +422,7 @@ function rowTextsAt(
   { spec, minor }: BlockContent,
   written: boolean,
   style: TextStyle,
+  tight: boolean,
 ): RowText[] | null {
   const texts: RowText[] = []
   const years = columns[0]?.metric.rows.slice(1) ?? []
@@ -425,7 +433,13 @@ function rowTextsAt(
       const row = column.metric.rows[index + 1]
       if (!row) return null
       const bar = barOf(column, row)
-      const room = { column, bar, after: Math.max(column.zero, bar?.to ?? 0) + 8, inside: 0 }
+      const room = {
+        column,
+        bar,
+        before: Math.min(column.zero, bar?.from ?? column.zero) - 8,
+        after: Math.max(column.zero, bar?.to ?? 0) + 8,
+        inside: 0,
+      }
       rooms.push(room)
       if (bar && !written) continue
       const text = row.value
@@ -436,9 +450,10 @@ function rowTextsAt(
       const end = place.x + wide + 10
       if (place.inside) room.inside = end
       else if (place.x >= column.zero) room.after = Math.max(room.after, end)
+      else room.before = Math.min(room.before, place.x - 10)
     }
     if (!days || minor) continue
-    const place = daysPlaceOf(ruler, rooms, days, spec)
+    const place = daysPlaceOf(ruler, rooms, days, spec, tight)
     if (!place) return null
     texts.push({ index, text: days, ...place })
   }
@@ -462,34 +477,43 @@ function totalPlaceOf(
   return place?.[0] === undefined ? null : { x: place[0], inside: place === inside }
 }
 
-/** What one column's row has left: past its bar and its total, and inside the bar past a total. */
+/**
+ * What one column's row has left: before and past its bar and its total, and inside the bar past a
+ * total.
+ */
 interface RowRoom {
   column: Column
   bar: { from: number; to: number } | null
+  before: number
   after: number
   inside: number
 }
 
 /**
- * The smallest a year's days go. In a picture of three metrics, a bar near half its column's width
- * leaves them no more room than this beside it or inside it.
+ * The smallest a year's days go, and the words of a year with no bar. In a picture of three metrics,
+ * a bar near half its column's width leaves the days no more room than this beside it or inside it.
  */
-const daysLeast = 8
+const wordsLeast = 8
 
-/** Where a year's days go: beside a bar or inside it, as large as a column has room for. */
+/**
+ * Where a year's days go: past a bar or inside it, as large as a column has room for. In a `tight`
+ * picture they may stand before it too, to the left of zero.
+ */
 function daysPlaceOf(
   ruler: Ruler,
   rooms: RowRoom[],
   days: string,
   { row, inset }: BlockSpec,
+  tight: boolean,
 ): Pick<RowText, 'x' | 'style' | 'ink'> | null {
-  for (let size = row; size >= daysLeast; size -= 0.25) {
+  for (let size = row; size >= wordsLeast; size -= 0.25) {
     const style = bodyStyle(size)
     const wide = ruler.widthOf(days, style)
-    for (const { column, bar, after, inside } of rooms) {
+    for (const { column, bar, before, after, inside } of rooms) {
       if (after + wide <= column.x + column.width + 1) return { x: after, style, ink: 'inkSoft' }
       const x = (bar?.to ?? 0) - inset - wide
       if (bar && x >= Math.max(inside, bar.from + inset)) return { x, style, ink: 'ink' }
+      if (tight && before - wide >= column.x) return { x: before - wide, style, ink: 'inkSoft' }
     }
   }
   return null
