@@ -216,7 +216,7 @@ export function YearReport({
                     {yearReportText.savePdf}
                   </QuietButton>
                 ) : (
-                  <Placeholder shape="year-action" />
+                  <YearActionPlace text={yearReportText.savePdf} />
                 )}
               </div>
             )}
@@ -231,8 +231,8 @@ export function YearReport({
           <div className="year-title">
             <Placeholder shape="year-heading" />
             <div className="year-actions">
-              <Placeholder shape="year-action" />
-              <Placeholder shape="year-action" />
+              <YearActionPlace text={yearReportText.shareImage} />
+              <YearActionPlace text={yearReportText.savePdf} />
             </div>
           </div>
           <Placeholder shape="year-compared" />
@@ -280,6 +280,15 @@ export function YearReport({
         </div>
       )}
     </section>
+  )
+}
+
+/** The place of a button beside the year while the report is read, as wide as its `text` makes it. */
+function YearActionPlace({ text }: { text: string }) {
+  return (
+    <span className="button button-quiet placeholder placeholder-year-action" aria-hidden="true">
+      {text}
+    </span>
   )
 }
 

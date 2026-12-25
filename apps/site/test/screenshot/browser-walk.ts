@@ -8337,10 +8337,12 @@ try {
       }),
   )
   // stillstats#688: with the report's read held, the place of the heading and its buttons is as tall
-  // as they are once they land, so the cards under them stay put.
+  // as they are once they land, so the cards under them stay put: as the page loads, then as 2025 is
+  // picked, whose shorter heading leaves the two buttons room beside it at 390px.
   await walk('state: the Year report heading lands as tall as its place (stillstats#688)', () =>
     withFlags({ release_year_report: true, release_phone_controls: true }, async () => {
       const headHeight = `document.querySelector('.year-head').getBoundingClientRect().height`
+      const problems: string[] = []
       for (const width of [1280, 728, 390]) {
         await send('Emulation.setDeviceMetricsOverride', {
           width,
@@ -8348,25 +8350,36 @@ try {
           deviceScaleFactor: 1,
           mobile: false,
         })
-        await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/channels/*/year-report*' }] })
-        await send('Page.navigate', { url: `${stub.origin}/app/year-report` })
-        await waitFor(
-          `!!document.querySelector('.placeholder-year-action')`,
-          `At ${width}px, the Year report held no place for its buttons`,
-        )
-        const place = await evaluate(headHeight)
-        await send('Fetch.disable')
-        await waitFor(
-          `!!document.querySelector('.year-actions button') && !document.querySelector('.placeholder-year-action')`,
-          'The Year report never landed',
-        )
-        const landed = await evaluate(headHeight)
-        if (Math.abs(Number(place) - Number(landed)) > 0.5) {
-          throw new Error(
-            `At ${width}px, the heading's place is ${place}px and it lands ${landed}px`,
+        const landsAsHeld = async (when: string, act: () => Promise<unknown>) => {
+          await send('Fetch.enable', {
+            patterns: [{ urlPattern: '*/api/channels/*/year-report*' }],
+          })
+          await act()
+          await waitFor(
+            `!!document.querySelector('.placeholder-year-action')`,
+            `At ${width}px, ${when}, the Year report held no place for its buttons`,
           )
+          const place = await evaluate(headHeight)
+          await send('Fetch.disable')
+          await waitFor(
+            `!!document.querySelector('.year-actions button') && !document.querySelector('.placeholder-year-action')`,
+            'The Year report never landed',
+          )
+          const landed = await evaluate(headHeight)
+          if (Math.abs(Number(place) - Number(landed)) > 0.5) {
+            problems.push(
+              `At ${width}px, ${when}, the heading's place is ${place}px and it lands ${landed}px`,
+            )
+          }
         }
+        await landsAsHeld('as the page loads', () =>
+          send('Page.navigate', { url: `${stub.origin}/app/year-report` }),
+        )
+        await landsAsHeld('as 2025 is picked', async () =>
+          pick(await control('combobox', 'Year'), '2025'),
+        )
       }
+      if (problems.length > 0) throw new Error(problems.join('; '))
     }),
   )
 

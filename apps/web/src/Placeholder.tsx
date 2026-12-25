@@ -73,7 +73,6 @@ export type PlaceholderShape =
   | 'year-field'
   | 'year-processed'
   | 'year-heading'
-  | 'year-action'
   | 'year-compared'
   | 'year-card'
 

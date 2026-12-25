@@ -5428,17 +5428,21 @@
   height: 2.75rem;
 }
 
-/* As wide as a running year's heading, so the button's place beside it wraps where the button will. */
+/* About as wide as a running year's heading, so the buttons' places beside it wrap about where the
+   buttons will. The heading's width goes with its date, which is not known yet. */
 .placeholder-year-heading {
   --size: clamp(2.25rem, 6vw, 3.5rem);
-  width: min(var(--size) * 5.85, 100%);
+  width: min(var(--size) * 5.6, 100%);
   height: calc(var(--size) * 1.05);
 }
 
+/* A button's place beside the year holds the button's own text, hidden in the fill, so it is as wide
+   as the button and wraps where it will (stillstats issue 688). It never reacts to the pointer. */
 .placeholder-year-action {
-  width: 7.58rem;
-  height: calc(0.9375rem + 1rem + 2px);
+  border-color: var(--line);
   border-radius: 999px;
+  color: var(--line);
+  pointer-events: none;
 }
 
 .placeholder-year-compared {
