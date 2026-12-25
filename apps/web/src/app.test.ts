@@ -6646,9 +6646,9 @@ describe('the sidebar from 48rem (creator-analytics#476)', () => {
     expect(buttonLabelled(header, settingsName)).toBeTruthy()
   })
 
-  // 44rem is 704px at happy-dom's 16px root (sidebar-column.ts, stillstats#100, stillstats#128).
+  // 46rem is 736px at happy-dom's 16px root (sidebar-column.ts, stillstats#677).
   test("a window too short for the column's rows keeps the header, with its Menu, and no sidebar (creator-analytics#891)", async () => {
-    setViewport({ width: 1024, height: 703 })
+    setViewport({ width: 1024, height: 735 })
     try {
       const api = installFakeApi()
       api.channels = [fakeChannel, anotherChannel]
@@ -6666,7 +6666,7 @@ describe('the sidebar from 48rem (creator-analytics#476)', () => {
   })
 
   test("a window as tall as the column's rows need shows the column, and no header", async () => {
-    setViewport({ width: 1024, height: 704 })
+    setViewport({ width: 1024, height: 736 })
     try {
       const api = installFakeApi()
       api.channels = [fakeChannel, anotherChannel]

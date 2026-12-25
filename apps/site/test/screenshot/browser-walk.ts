@@ -2929,8 +2929,8 @@ try {
     },
   )
 
-  // creator-analytics#531, #582, #799, stillstats#100, stillstats#128, stillstats#210: with the second channel,
-  // "Layout", "Thumbnail preview", "Get more views", "Send feedback" and the support item listed, at 1280px and the column's minimum height
+  // creator-analytics#531, #582, #799, stillstats#100, stillstats#128, stillstats#210, stillstats#677: with the second channel,
+  // "Year report", "Layout", "Thumbnail preview", "Get more views", "Send feedback" and the support item listed, at 1280px and the column's minimum height
   // (`sidebarColumnQuery`), the collapse button's bottom sits inside the window; one pixel
   // shorter, the header shows with its Menu and the account menu, the links are off view until
   // the Menu opens, and no collapse button (creator-analytics#891).
@@ -2942,6 +2942,7 @@ try {
     )) as number
     const height = Math.round(Number(minimum) * rem)
     stub.listSecondChannel(true)
+    stub.setFlags({ release_year_report: true })
     try {
       await send('Emulation.setDeviceMetricsOverride', { ...viewport, height, mobile: false })
       await send('Page.navigate', { url: `${stub.origin}/app/` })
@@ -3000,6 +3001,7 @@ try {
       }
     } finally {
       stub.listSecondChannel(false)
+      stub.setFlags({})
       await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
       await send('Page.navigate', { url: `${stub.origin}/app/` })
       await ready()

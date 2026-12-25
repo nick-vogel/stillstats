@@ -4558,7 +4558,7 @@
   max-width: 100%;
 }
 
-@media (min-width: 48rem) and (min-height: 44rem) {
+@media (min-width: 48rem) and (min-height: 46rem) {
   /* The screen starts right of the sidebar, open or collapsed, and fills the window beside it with
      the gutter, up to the screen stop; past a 2560px window the extra width falls to its right
      (creator-analytics issue 477). Its top space is the site header's, as the sidebar's
