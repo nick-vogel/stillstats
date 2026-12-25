@@ -8045,6 +8045,47 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
     expect(widthOf('charts')).toBe(11)
   })
 
+  // stillstats#189: a polite live region speaks only when its content changes, so a press that
+  // changes nothing has to change the region too. Its text alone reads the same either way.
+  // Limits: happy-dom has no screen reader; this reads the region's DOM changes, not speech.
+  test.each([
+    {
+      end: 'the first card moved earlier',
+      type: 'engagedViews',
+      back: 'ArrowRight',
+      shiftKey: false,
+    },
+    { end: 'a card narrowed at its minimum', type: 'revenue', back: null, shiftKey: true },
+  ])('$end is announced again', async ({ type, back, shiftKey }) => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    await act(async () => editCardOf(container, type).focus())
+    // To the end: the first place by a move there and back, the 3 column minimum from 4 columns.
+    if (back) await pressWith(back, { shiftKey })
+    await pressWith('ArrowLeft', { shiftKey })
+    const atEnd = summaryWidthsIn(container)
+    const region = editBarIn(container).querySelector('[aria-live="polite"]')
+    if (!region) throw new Error('No live region in the edit mode bar')
+    expect(region.textContent).not.toBe('')
+    let changes = 0
+    const count = (records: MutationRecord[]) => {
+      changes += records.length
+    }
+    const observer = new MutationObserver(count)
+    observer.observe(region, { childList: true, characterData: true, subtree: true })
+
+    await pressWith('ArrowLeft', { shiftKey })
+
+    count(observer.takeRecords())
+    observer.disconnect()
+    expect(summaryWidthsIn(container)).toEqual(atEnd)
+    expect(region.isConnected).toBe(true)
+    expect(region.textContent).not.toBe('')
+    expect(changes).toBeGreaterThan(0)
+  })
+
   test('an arrow key pressed on a control inside a card moves nothing', async () => {
     const api = installFakeApi(everythingSaved)
     api.summaryDays = fakeDays
