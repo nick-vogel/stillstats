@@ -79,12 +79,14 @@ const chatOfOne: BlockSpec = {
   label: [18, 18],
   change: [17, 17],
   row: 15,
-  rowGap: 4,
   rows: [0, 44, 34, 25, 19],
   rowMost: [0, 72, 56, 42, 34],
+  rowGaps: [4, 4, 4, 4, 4],
   barMost: 400,
   totalMost: 108,
   inset: 11,
+  number: 14,
+  numberInset: 11,
   least: 11.5,
   weights: [1],
   firstLeast: 1,
@@ -100,6 +102,8 @@ const chatSpecs: BlockSpec[] = [
     yearColumn: 68,
     label: [17.5, 14],
     change: [16, 13.5],
+    number: 12,
+    numberInset: 7,
     weights: [1.5, 1, 1],
     firstLeast: 0.36,
   },
@@ -113,12 +117,14 @@ const storyBlock: BlockSpec = {
   label: [17.5, 14],
   change: [16, 12.5],
   row: 13.5,
-  rowGap: 3,
   rows: [0, 32, 24, 18.5, 15.5],
   rowMost: [0, 46, 36, 30, 26],
+  rowGaps: [3, 3, 3, 3, 3],
   barMost: 96,
   totalMost: 84,
   inset: 9,
+  number: 12.5,
+  numberInset: 9,
   least: 10.5,
   weights: [1],
   firstLeast: 1,
@@ -131,12 +137,14 @@ const storyOfOne: BlockSpec = {
   label: [21, 21],
   change: [19, 19],
   row: 16,
-  rowGap: 7,
   rows: [0, 44, 38, 32, 28],
   rowMost: [0, 72, 60, 52, 44],
+  rowGaps: [7, 7, 7, 7, 7],
   barMost: 128,
   totalMost: 104,
   inset: 11,
+  number: 15,
+  numberInset: 11,
 }
 
 /** The two smaller metrics of a story's three, side by side under the first. */
@@ -147,8 +155,12 @@ const storyPair: BlockSpec = {
   label: [13.2, 13.2],
   change: [12.5, 12.5],
   row: 11.5,
-  rows: [0, 28, 19, 15, 12.5],
-  rowMost: [0, 40, 30, 24, 20],
+  number: 11,
+  numberInset: 7,
+  rows: [0, 28, 19, 15, 13.25],
+  rowMost: [0, 40, 30, 24, 20.75],
+  // Four earlier years stand closer, so each bar is tall enough for its number.
+  rowGaps: [3, 3, 3, 3, 2],
   weights: [1, 1],
   firstLeast: 0.36,
 }
@@ -226,9 +238,12 @@ function footMarksOf(frame: Frame, { through, print }: YearImage, ruler: Ruler) 
   return { marks, base }
 }
 
-/** The bars: one block, or on a story of two or three metrics the first over the others. */
+/**
+ * The years: one block, or on a story of two or three metrics the first over the others. Where the
+ * bars of one block have no room for their numbers, those of the other go without them too.
+ */
 function blocksOf(
-  { metrics, year, through }: YearImage,
+  image: YearImage,
   size: YearImageSize,
   ruler: Ruler,
   x: number,
@@ -236,19 +251,34 @@ function blocksOf(
   top: number,
   room: number,
 ): { marks: Mark[]; left: number } {
+  const blocksWith = (numbers: boolean) =>
+    placedBlocksOf(image, size, ruler, x, width, top, room, numbers)
+  const blocks = blocksWith(true)
+  return blocks.numbered ? blocks : blocksWith(false)
+}
+
+function placedBlocksOf(
+  { metrics, year, through }: YearImage,
+  size: YearImageSize,
+  ruler: Ruler,
+  x: number,
+  width: number,
+  top: number,
+  room: number,
+  numbers: boolean,
+): { marks: Mark[]; left: number; numbered: boolean } {
   const chat = size === 'chat'
   if (chat || metrics.length === 1) {
     const spec = (chat ? chatSpecs[metrics.length - 1] : undefined) ?? storyOfOne
-    const totals = metrics.length < 3
-    const content = { metrics, year, through, spec, totals, minor: false }
+    const content = { metrics, year, through, spec, numbers, minor: false }
     return blockOf(ruler, x, width, content).place(top, room)
   }
   const minor = metrics.length > 2
-  const blockAs = (content: Pick<BlockContent, 'metrics' | 'spec' | 'totals' | 'minor'>) =>
-    blockOf(ruler, x, width, { ...content, year, through })
-  const first = { metrics: metrics.slice(0, 1), spec: storyBlock, totals: true, minor: false }
+  const blockAs = (content: Pick<BlockContent, 'metrics' | 'spec' | 'minor'>) =>
+    blockOf(ruler, x, width, { ...content, year, through, numbers })
+  const first = { metrics: metrics.slice(0, 1), spec: storyBlock, minor: false }
   const spec = minor ? storyPair : storyBlock
-  const others = { metrics: metrics.slice(1), spec, totals: !minor, minor }
+  const others = { metrics: metrics.slice(1), spec, minor }
   const upper = blockAs(first)
   const { fixed } = blockAs(others)
   const upperRoom = upper.fixed + (room - twoBlocks.between - upper.fixed - fixed) * twoBlocks.first
@@ -259,5 +289,9 @@ function blocksOf(
     top + upperRoom - above.left + twoBlocks.between,
     room - twoBlocks.between - upperRoom,
   )
-  return { marks: [...above.marks, ...below.marks], left: above.left + below.left }
+  return {
+    marks: [...above.marks, ...below.marks],
+    left: above.left + below.left,
+    numbered: above.numbered && below.numbered,
+  }
 }

@@ -26,8 +26,13 @@ export function revenueConsentExpectedOf(channel: ListedChannel | null): boolean
   return channel === null || channel.revenueConsentedAt !== null
 }
 
-function moneyFormatOf(currency: RevenueCurrency, locale?: string): Intl.NumberFormat {
-  return new Intl.NumberFormat(locale, { style: 'currency', currency, signDisplay: 'negative' })
+function moneyFormatOf(
+  currency: RevenueCurrency,
+  locale?: string,
+  decimals: Intl.NumberFormatOptions = {},
+): Intl.NumberFormat {
+  const style = { style: 'currency', currency, signDisplay: 'negative' } as const
+  return new Intl.NumberFormat(locale, { ...style, ...decimals })
 }
 
 /**
@@ -63,13 +68,15 @@ export function axisMoneyTextOf(
  * An amount as `moneyTextOf` writes it, but with an ordinary space between the currency and the
  * amount, where the locale puts a no-break one, so a card too narrow for "UZS 62,193,167.99" breaks
  * the line after the code. The amount keeps its own no-break separators, so it never breaks inside.
+ * `decimals` says how many it has, where that is not the currency's own number.
  */
 export function wrappableMoneyTextOf(
   amount: number,
   currency: RevenueCurrency,
   locale?: string,
+  decimals?: Intl.NumberFormatOptions,
 ): string {
-  return moneyFormatOf(currency, locale)
+  return moneyFormatOf(currency, locale, decimals)
     .formatToParts(amount)
     .map(({ type, value }) => (type === 'literal' ? value.replace(/\s/g, ' ') : value))
     .join('')

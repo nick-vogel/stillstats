@@ -109,7 +109,7 @@ describe('what the picture says (stillstats#688)', () => {
     expect(image.metrics).toHaveLength(11)
     for (const { label, total, change, rows } of image.metrics) {
       const card = cards.find((each) => each.card.label === label)
-      expect({ total, change, rows }).toEqual({
+      expect({ total, change, rows: rows.map(({ number, ...row }) => row) }).toEqual({
         total: card?.card.text,
         change: card?.card.change,
         rows: card?.rows,
@@ -180,6 +180,48 @@ describe('what the picture says (stillstats#688)', () => {
     expect(charts.filter(([, kind]) => kind !== 'bars')).toEqual([
       ['averageViewPercentage', 'circles'],
     ])
+  })
+
+  describe("an earlier year's number (stillstats#688)", () => {
+    const numbersOf = (metric: YearReportMetric, years: YearTotals[], locale: string) => {
+      const report = answer(running, 2026, [years[0] ?? totals(12), ...years.slice(1)])
+      const [drawn] = yearImageOf(report, 'Sample channel', [metric], locale).metrics
+      return [drawn?.total, ...(drawn?.rows.slice(1).map(({ number }) => number) ?? [])]
+    }
+
+    test.for([
+      { locale: 'en-US', numbers: ['$43,215.50', '$37,903', '$1,000', '$999.99', '-$1,235'] },
+      { locale: 'de-DE', numbers: ['43.215,50 €', '37.903 €', '1.000 €', '999,99 €', '-1.235 €'] },
+    ])('of revenue is whole from 1,000 on, as $locale writes it', ({ locale, numbers }) => {
+      const currency = locale === 'en-US' ? 'USD' : 'EUR'
+      const years = [43_215.5, 37_902.6, 1000, 999.99, -1234.56].map((estimatedRevenue) =>
+        totals(12, { revenue: { currency, estimatedRevenue } }),
+      )
+      expect(numbersOf('estimatedRevenue', years, locale)).toEqual(numbers)
+    })
+
+    test('of watch hours is whole from 1,000 hours on, and the large total never is', () => {
+      const years = [646_295.8, 517_036.6, 1000.2, 999.9].map((hours) =>
+        totals(12, { estimatedMinutesWatched: hours * 60 }),
+      )
+      expect(numbersOf('estimatedMinutesWatched', years, 'en-US')).toEqual([
+        '646,295.8',
+        '517,037',
+        '1,000',
+        '999.9',
+      ])
+      expect(numbersOf('estimatedMinutesWatched', years, 'fr-FR')[1]).toBe(
+        (517_037).toLocaleString('fr-FR'),
+      )
+    })
+
+    test('of any other metric is as the page writes it', () => {
+      const long = { averageViewDuration: 1234, averageViewPercentage: 1034.5 }
+      const years = [totals(12), totals(15, long)]
+      expect(numbersOf('averageViewDuration', years, 'en-US')[1]).toBe('20:34')
+      expect(numbersOf('averageViewPercentage', years, 'en-US')[1]).toBe('1,034.5%')
+      expect(numbersOf('engagedViews', years, 'en-US')[1]).toBe('15,000')
+    })
   })
 
   test('a refused year before says so in its row and its change, as the page does', () => {

@@ -148,10 +148,13 @@ function advanceOf(face: TextStyle['face'], letter: string): number {
   return advanceOfLetter[face]?.get(letter) ?? 0.6
 }
 
+/** How far a figure rises at a size of 1, measured with the advances. */
+const rises: Record<TextStyle['face'], number> = { display: 0.68, body: 0.66, mono: 0.74 }
+
 const ruler: Ruler = {
   widthOf: (text, { face, size, track }) =>
     [...text].reduce((sum, letter) => sum + advanceOf(face, letter) * size + track, 0),
-  riseOf: ({ size }) => size * 0.68,
+  riseOf: ({ face, size }) => size * rises[face],
 }
 
 const sizes: YearImageSize[] = ['chat', 'story']
@@ -583,23 +586,6 @@ describe("a picture's bars and totals (stillstats#688)", () => {
     },
   )
 
-  test.for(sizes)('every earlier year shows its total or none does: %s', (size) => {
-    const totalsShown = (name: string, metrics: YearReportMetric[]) => {
-      const { image, layout } = layoutOf(name, metrics, size)
-      const written = textsIn(layout).map(({ text }) => text)
-      return image.metrics.flatMap(({ rows }) =>
-        rows.slice(1).map(({ value }) => written.includes(value)),
-      )
-    }
-    expect(totalsShown('five years', ['engagedViews', 'estimatedRevenue'])).toEqual(
-      Array(8).fill(true),
-    )
-    // The accepted limit of the ticket: a long currency leaves them out of the chat's picture.
-    expect(totalsShown('a very long currency', ['engagedViews', 'estimatedRevenue'])).toEqual(
-      Array(8).fill(size === 'story'),
-    )
-  })
-
   test.for(sizes)('the first metric has the largest total, whichever they are: %s', (size) => {
     for (const name of Object.keys(reports)) {
       for (const metrics of picks.filter(({ length }) => length > 1)) {
@@ -745,20 +731,22 @@ describe('a metric with a year below zero draws a number line in place of its ba
           expect(again).toHaveLength(bars.length)
           expect(figure.x).toBe(selected?.line.x)
           expect(figure.y).toBeLessThan(selected?.line.y ?? 0)
-          // Longer than two dots on any picture, whatever stands beside it.
-          expect(selected?.line.width).toBeGreaterThanOrEqual(60)
+          // Long enough to read on any picture, whatever stands past its end.
+          expect(selected?.line.width).toBeGreaterThan(51)
         }
       }
     }
   })
 
-  test.for(sizes)("the earlier years' totals stand past the ends of the lines: %s", (size) => {
+  test.for(sizes)("the earlier years' numbers stand past the ends of the lines: %s", (size) => {
     const name = 'net subscribers below zero in one earlier year of five'
-    for (const metrics of [['netSubscribers'], ['engagedViews', 'netSubscribers']] as const) {
-      const { image, layout } = layoutOf(name, [...metrics], size)
+    const first: YearReportMetric[] = ['engagedViews', 'estimatedMinutesWatched']
+    for (const before of [0, 1, 2]) {
+      const metrics: YearReportMetric[] = [...first.slice(0, before), 'netSubscribers']
+      const { image, layout } = layoutOf(name, metrics, size)
       const [line] = numberLinesIn(layout)
       const rows = image.metrics.at(-1)?.rows.slice(1) ?? []
-      const figures = rows.map(({ value }) => textsIn(layout).find(({ text }) => text === value))
+      const figures = rows.map(({ number }) => textsIn(layout).find(({ text }) => text === number))
       expect(figures).not.toContain(undefined)
       const ends = figures.map((mark) => (mark ? mark.x + ruler.widthOf(mark.text, mark.style) : 0))
       // One column of figures, ending at one edge.
@@ -788,7 +776,7 @@ describe('a metric with a year below zero draws a number line in place of its ba
     expect(zerosIn(five, ['engagedViews', 'netSubscribers'], 'story')).toBe(0)
   })
 
-  test('a refused year says so where its line would start', () => {
+  test('a refused year says so in the column of the numbers, over no line', () => {
     const layout = chatOfThree(
       [
         totals(1, { engagedViews: 379_077_126, likes: 19_510_422, ...lost(48_011) }),
@@ -797,10 +785,13 @@ describe('a metric with a year below zero draws a number line in place of its ba
       ],
       ['engagedViews', 'likes', 'netSubscribers'],
     )
-    const [line] = numberLinesIn(layout)
+    expect(numberLinesIn(layout)[0]).toHaveLength(2)
     const words = textsIn(layout).filter(({ text }) => text === 'Unavailable')
     expect(words).toHaveLength(3)
-    expect(words.map(({ x }) => x)).toContain(line?.[0]?.line.x)
+    const endOf = ({ text, x, style }: TextMark) => x + ruler.widthOf(text, style)
+    const number = textsIn(layout).find(({ text }) => text === '51,200')
+    if (!number) throw new Error('No number past the line')
+    expect(words.map(endOf)).toContainEqual(expect.closeTo(endOf(number)))
   })
 
   test('a total takes the width of its column, wherever zero is', () => {
@@ -851,6 +842,34 @@ describe('average view percentage draws circles in place of its bars (stillstats
     }
   })
 
+  test('a circle leaves the names, bars, totals and changes beside it as they are', () => {
+    for (const name of Object.keys(reports)) {
+      for (const metrics of withCircles.filter(([first]) => first !== 'averageViewPercentage')) {
+        for (const size of sizes) {
+          const { image, layout } = layoutOf(name, metrics, size)
+          if (image.metrics.some(({ chart }) => chart.kind === 'line')) continue
+          const bars = image.metrics.map((metric) => ({
+            ...metric,
+            chart: { kind: 'bars' as const },
+          }))
+          const barred = yearImageLayoutOf({ ...image, metrics: bars }, size, ruler)
+          const others = image.metrics.filter(({ chart }) => chart.kind === 'bars')
+          const besideCircle = (of: YearImageLayout) =>
+            textsIn(of)
+              .filter(({ text }) =>
+                others.some(
+                  ({ label, total, change }) =>
+                    label.startsWith(text) || text === total || text === change?.text,
+                ),
+              )
+              .filter(({ ink }) => ink === 'ink')
+          expect(besideCircle(layout)).toEqual(besideCircle(barred))
+          expect(boxesIn(barred, 'solid')).toEqual(expect.arrayContaining(boxesIn(layout, 'solid')))
+        }
+      }
+    }
+  })
+
   test('the total stands in the middle of a large circle, and past a small one', () => {
     const placeOf = (metrics: YearReportMetric[], size: YearImageSize, name = 'five years') => {
       const { image, layout } = layoutOf(name, metrics, size)
@@ -871,6 +890,215 @@ describe('average view percentage draws circles in place of its bars (stillstats
       for (const size of sizes) {
         expect(placeOf(metrics, size).size).toBeGreaterThanOrEqual(15)
       }
+    }
+  })
+})
+
+describe("the earlier years' numbers (stillstats#688)", () => {
+  /** The small print is 9 units tall. */
+  const readable = 9.5
+  const numbersIn = (layout: YearImageLayout) =>
+    textsIn(layout).filter(({ style }) => style.face === 'mono')
+
+  test.for(sizes)('are small and muted, and every bar has one or none does: %s', (size) => {
+    for (const name of Object.keys(reports)) {
+      for (const metrics of picks) {
+        const { image, layout } = layoutOf(name, metrics, size)
+        const seen = { name, metrics }
+        const changes = image.metrics.flatMap(({ change }) => change?.text ?? [])
+        const numbers = numbersIn(layout).filter(({ ink }) => ink === 'inkSoft')
+        const drawn = numbers.map(({ text }) => text).sort()
+        const expected = (kinds: string[]) =>
+          image.metrics
+            .filter(({ chart }) => kinds.includes(chart.kind))
+            .flatMap(({ rows }) => rows.slice(1).map(({ number }) => number))
+        const [all, bare] = [expected(['bars', 'line', 'circles']), expected(['line', 'circles'])]
+        // Without their numbers, bars leave the word or the zero of a year with none.
+        const empty = image.metrics
+          .filter(({ chart }) => chart.kind === 'bars')
+          .flatMap(({ rows }) => rows.slice(1).filter(({ bar }) => !bar))
+        const without = [...bare, ...empty.map(({ number }) => number)]
+        expect({ ...seen, drawn }).toEqual({
+          ...seen,
+          drawn: (drawn.length === all.length ? all : without).sort(),
+        })
+        for (const { style, text } of numbers) {
+          expect(style.size).toBeGreaterThanOrEqual(readable)
+          if (text !== 'Unavailable') expect(changes).not.toContain(text)
+        }
+        // One size in a block, so all of them look alike, but for those past its number lines.
+        const blocks = size === 'story' && metrics.length > 1 ? 2 : 1
+        const lines = image.metrics.some(({ chart }) => chart.kind === 'line') ? 2 : 1
+        expect(new Set(numbers.map(({ style }) => style.size)).size).toBeLessThanOrEqual(
+          blocks * lines,
+        )
+      }
+    }
+  })
+
+  test.for(sizes)('stand whole inside a bar or past it, in their own column: %s', (size) => {
+    for (const name of Object.keys(reports)) {
+      for (const metrics of picks) {
+        const { image, layout } = layoutOf(name, metrics, size)
+        const bars = boxesIn(layout, 'outlined')
+        const labels = textsIn(layout).filter(({ text }) =>
+          image.metrics.some(({ label }) => label.startsWith(text)),
+        )
+        for (const number of numbersIn(layout).filter(({ ink }) => ink === 'inkSoft')) {
+          const space = spaceOf(number)
+          const over = bars.find((bar) => meet(space, bar))
+          if (over) {
+            expect(space.y).toBeGreaterThan(over.y)
+            expect(space.y + space.height).toBeLessThan(over.y + over.height)
+          }
+          const next = labels.filter(({ x, y }) => x > number.x && y < number.y)
+          for (const { x } of next) expect(space.x + space.width).toBeLessThan(x)
+        }
+      }
+    }
+  })
+
+  test.for(sizes)("no letter of a text touches its bar's outline: %s", (size) => {
+    // A dollar sign stands above the figures, and a comma or a "y" hangs under them, as measured.
+    const inks = { mono: { above: 0.87, under: 0.16 }, body: { above: 0.73, under: 0.23 } }
+    for (const name of Object.keys(reports)) {
+      for (const metrics of picks) {
+        const { layout } = layoutOf(name, metrics, size)
+        for (const { text, x, y, style, ink } of textsIn(layout)) {
+          const bar = boxesIn(layout, 'outlined').find(
+            (box) =>
+              holds(box, { x, y, width: 0, height: 0 }) && y > box.y && y < box.y + box.height,
+          )
+          if (!bar || ink !== 'inkSoft' || style.face === 'display') continue
+          const { above, under } = inks[style.face]
+          const spaces = [
+            y - above * style.size - bar.y,
+            bar.y + bar.height - y - under * style.size,
+          ]
+          // The outline is one unit wide.
+          const clear = Math.min(...spaces) - 1
+          expect({ name, metrics, text, clear: clear > 0.4 }).toMatchObject({ clear: true })
+        }
+      }
+    }
+  })
+
+  test('a number line between two metrics leaves the numbers of their bars at their size', () => {
+    const scales = [12_345.67, 9876.54, 8010, 6120, 4075]
+    const nets = [-1200, 8400, 13_000, -4300, 9100]
+    const [now = totals(1), ...before] = scales.map((scale, index) =>
+      totals(scale, {
+        engagedViews: Math.round(scale * 1000),
+        revenue: dollars(scale * 3.5),
+        ...lost(-(nets[index] ?? 0)),
+      }),
+    )
+    for (const count of [1, 2, 4]) {
+      const sizesWith = (middle: YearReportMetric) => {
+        const metrics: YearReportMetric[] = ['engagedViews', middle, 'estimatedRevenue']
+        const numbers = numbersIn(chatOfThree([now, ...before.slice(0, count)], metrics))
+        const sizeOf = (number: string) => numbers.find(({ text }) => text === number)?.style.size
+        return [sizeOf('9,876,540'), sizeOf('$34,568'), sizeOf('8,400')]
+      }
+      const [views = 0, revenue, line = 0] = sizesWith('netSubscribers')
+      expect(revenue).toBe(views)
+      expect(views).toBeGreaterThanOrEqual(sizesWith('averageViewPercentage')[0] ?? 0)
+      expect(line).toBeGreaterThanOrEqual(readable)
+      expect(line).toBeLessThanOrEqual(views)
+    }
+  })
+
+  const wide: YearReportMetric[] = ['engagedViews', 'estimatedMinutesWatched', 'estimatedRevenue']
+  const wideYears = (from: string) => {
+    const scales = [12_345.67, 9876.54, 8010, 6120, 4075]
+    const [now = totals(1), ...before] = scales.map((scale) =>
+      totals(scale, {
+        engagedViews: Math.round(scale * 1000),
+        estimatedMinutesWatched: scale * 3141,
+        revenue: dollars(scale * 3.5),
+      }),
+    )
+    return yearImageOf(
+      answer({ ...running, creationDay: from }, 2026, [now, ...before]),
+      'Sample channel',
+      wide,
+      'en-US',
+    )
+  }
+
+  test.for(sizes)('fit with watch hours beside revenue at five years: %s', (size) => {
+    const image = wideYears('2019-03-01')
+    const written = textsIn(yearImageLayoutOf(image, size, ruler)).map(({ text }) => text)
+    for (const { rows } of image.metrics) {
+      expect(written).toEqual(expect.arrayContaining(rows.slice(1).map(({ number }) => number)))
+    }
+    expect(written).toContain('$34,568')
+  })
+
+  test('keep their place when the first year has its days, which then go under that year', () => {
+    const layout = yearImageLayoutOf(wideYears('2022-05-12'), 'chat', ruler)
+    const texts = textsIn(layout)
+    expect(numbersIn(layout).filter(({ ink }) => ink === 'inkSoft')).toHaveLength(12)
+    const year = texts.find(({ text }) => text === '2022')
+    const days = texts.find(({ text }) => text === '231 of 362 days')
+    expect(days?.x).toBe(year?.x)
+    expect(days?.y).toBeGreaterThan(year?.y ?? Number.POSITIVE_INFINITY)
+    expect(clashesIn(layout, ['12,345,670', '646,295.8', '$43,209.85'])).toEqual([])
+  })
+
+  test('stay past a number line whose column and both others have long changes', () => {
+    const layout = chatOfThree(
+      [
+        totals(1, { views: 10_722_117, comments: 25_267, revenue: dollars(78_872.16) }),
+        totals(1, { views: 12_334_604, comments: 17_750, revenue: dollars(-83_064.26) }),
+      ],
+      ['views', 'comments', 'estimatedRevenue'],
+      { locale: 'fr-FR' },
+    )
+    const numbers = numbersIn(layout).filter(({ ink }) => ink === 'inkSoft')
+    expect(numbers.map(({ text }) => text.replaceAll(/\s/g, ' '))).toEqual([
+      '12 334 604',
+      '17 750',
+      '-83 064 $US',
+    ])
+    expect(numberLinesIn(layout)[0]?.[0]?.line.width).toBeGreaterThan(51)
+  })
+
+  test('a word with no room in its column costs the other columns nothing', () => {
+    // A font so wide that a side column has no room for the word, as no font of the app is.
+    const wideRuler: Ruler = {
+      ...ruler,
+      widthOf: (text, style) => ruler.widthOf(text, style) * (style.face === 'mono' ? 3 : 1),
+    }
+    const report = answer(running, 2026, [totals(12), { refusal: 'google_failed' }])
+    const image = yearImageOf(report, 'Sample channel', ['views', 'likes', 'shares'], 'en-US')
+    const words = textsIn(yearImageLayoutOf(image, 'chat', wideRuler)).filter(
+      ({ text, ink }) => text === 'Unavailable' && ink === 'inkSoft',
+    )
+    expect(words).toHaveLength(1)
+  })
+
+  test('leave every bar of the picture where one has no room at any size, and no circle or line', () => {
+    const years = [1, 0.62, 0.55].map((share) =>
+      totals(12, {
+        ...longSums(share * 62_194_154_880_000),
+        ...lost(share < 0.6 ? 40 : -312),
+      }),
+    )
+    const report = answer(running, 2026, [years[0] ?? totals(12), ...years.slice(1)])
+    const picked = (metrics: YearReportMetric[], size: YearImageSize) => {
+      const image = yearImageOf(report, 'Sample channel', metrics, 'en-US')
+      return numbersIn(yearImageLayoutOf(image, size, ruler))
+        .filter(({ ink }) => ink === 'inkSoft')
+        .map(({ text }) => text)
+    }
+    for (const size of sizes) {
+      expect(picked(wide, size)).toEqual([])
+      expect(picked(['averageViewPercentage', 'likes', 'estimatedRevenue'], size)).toEqual([
+        '41.2%',
+        '41.2%',
+      ])
+      expect(picked(['netSubscribers', 'likes', 'estimatedRevenue'], size)).toEqual(['312', '−40'])
     }
   })
 })

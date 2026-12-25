@@ -7,6 +7,8 @@ import {
 import type { ChangeLine } from './card-change.ts'
 import type { Option } from './ListSelect.tsx'
 import type { ProductEvent } from './landing.ts'
+import { wrappableMoneyTextOf } from './revenue.ts'
+import { watchHoursOf } from './watch-hours.ts'
 import {
   type MetricBox,
   metricChecklistOf,
@@ -19,9 +21,10 @@ import {
 // The **Year image** (stillstats#688): what the picture of a Year report says, and what its panel
 // offers. `year-image-layout.ts` places it and `year-image-draw.ts` draws it. Every figure, change,
 // day and bar is the page's own card's (`yearCardsOf`), so the picture holds no rule of its own for
-// any of them. What it draws in place of a metric's bars is its own (`YearChart`). Every text here is
-// approved word for word in stillstats#688 on 2026-12-24, but the picture's spoken description, a
-// draft there. Change it only with Nick.
+// any of them. Its own are what it draws in place of a metric's bars (`YearChart`) and the rounding
+// of an earlier year's number (`rowNumberOf`). Every text here is approved word for word in
+// stillstats#688 on 2026-12-24, but the picture's spoken description, a draft there. Change it only
+// with Nick.
 
 /** The shape of a picture: one for a chat, one for a story. */
 export type YearImageSize = 'chat' | 'story'
@@ -118,7 +121,13 @@ export interface YearImageMetric {
   change: ChangeLine | null
   chart: YearChart
   /** The selected year, then up to four before it, newest first. */
-  rows: YearRow[]
+  rows: YearImageRow[]
+}
+
+/** One year of a metric, as its row on the page. */
+export interface YearImageRow extends YearRow {
+  /** What an earlier year's row in the picture says: its total (`rowNumberOf`), or "Unavailable". */
+  number: string
 }
 
 /** What a picture says. */
@@ -159,7 +168,7 @@ export function yearImageOf(
       total: card.text,
       change: tooNew ? null : (card.change ?? null),
       chart: chartOf(metric, rows, zero),
-      rows,
+      rows: rows.map((row) => ({ ...row, number: rowNumberOf(metric, row, answer, locale) })),
     })),
   )
   return {
@@ -184,6 +193,32 @@ function chartOf(metric: YearReportMetric, rows: YearRow[], zero: number | null)
   if (zero === null) return { kind: 'bars' }
   const figures = rows.map(({ figure }) => figure ?? 0)
   return { kind: 'line', low: Math.min(0, ...figures), high: Math.max(0, ...figures) }
+}
+
+/** From this on an earlier year's number is a whole one. */
+const wholeFrom = 1000
+const whole = { minimumFractionDigits: 0, maximumFractionDigits: 0 }
+
+/**
+ * An earlier year's number in the picture (Nick, 2026-12-25): rounded to a whole one from
+ * `wholeFrom`, since with cents and decimals watch hours and revenue have no room side by side, and
+ * as the page writes it below that. The selected year's large total keeps its decimals. Every other
+ * metric is a whole number already, a time or a percent.
+ */
+function rowNumberOf(
+  metric: YearReportMetric,
+  { figure, value }: YearRow,
+  { selected }: YearReportAnswer,
+  locale?: string,
+): string {
+  if (figure === null) return value
+  if (metric === 'estimatedMinutesWatched') {
+    const hours = watchHoursOf(figure)
+    return hours < wholeFrom ? value : hours.toLocaleString(locale, whole)
+  }
+  const { revenue } = selected.totals
+  if (metric !== 'estimatedRevenue' || revenue.refusal || Math.abs(figure) < wholeFrom) return value
+  return wrappableMoneyTextOf(figure, revenue.currency, locale, whole)
 }
 
 function spokenMetricOf({ label, total, change }: YearImageMetric): string[] {

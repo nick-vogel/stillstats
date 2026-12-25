@@ -12,7 +12,7 @@ import {
   selectedLineMarksOf,
   selectedLineOf,
 } from './year-image-line.ts'
-import { barOf, earlierRowsOf, rowsWidthOf } from './year-image-rows.ts'
+import { barOf, earlierRowsOf, numberLeast, rowsWidthOf } from './year-image-rows.ts'
 import {
   bodyStyle,
   displayStyle,
@@ -40,15 +40,21 @@ export interface BlockSpec {
   label: [number, number]
   change: [number, number]
   row: number
-  rowGap: number
-  /** An earlier year's bar by how many years there are: its height, and the most it grows to. */
+  /**
+   * By how many earlier years there are: a bar's height, the most it grows to and the space between
+   * two. The space for none also sets the one under a selected year with no change.
+   */
   rows: number[]
   rowMost: number[]
+  rowGaps: number[]
   /** The most the selected year's bar and its total grow to. */
   barMost: number
   totalMost: number
   inset: number
-  /** The smallest a change or an earlier total goes. */
+  /** The largest an earlier year's number is, and its space from the ends of its bar. */
+  number: number
+  numberInset: number
+  /** The smallest a change goes. */
   least: number
   /** Each metric's part of the width, and the smallest part the first one keeps. */
   weights: number[]
@@ -60,8 +66,8 @@ export interface BlockContent {
   year: string
   through: string | null
   spec: BlockSpec
-  /** Whether the earlier years write their totals where they fit. */
-  totals: boolean
+  /** Whether the earlier years' bars hold their numbers, where they all fit. */
+  numbers: boolean
   /**
    * Whether it is the smaller block under a first one: its totals share one size, and it leaves the
    * days of a year the channel started in to the block above.
@@ -72,12 +78,21 @@ export interface BlockContent {
 export interface Block {
   /** The height of everything in it but the selected year's bars. */
   fixed: number
-  /** Its marks from `y` down, what it left of its height, and the size of its largest total. */
-  place(y: number, height: number): { marks: Mark[]; left: number; total: number }
+  /**
+   * Its marks from `y` down, what it left of its height, the size of its largest total, and whether
+   * its bars hold their numbers.
+   */
+  place(
+    y: number,
+    height: number,
+  ): { marks: Mark[]; left: number; total: number; numbered: boolean }
 }
 
 /** The line height of a label and of the line under a bar. */
 const lineHeight = 1.22
+
+/** The size of an earlier year's days under it, where they fill the width it has. */
+const daysUnder = 9
 
 /** Lines of one style, one under another. */
 interface Lines {
@@ -103,9 +118,10 @@ export function blockOf(ruler: Ruler, x: number, width: number, content: BlockCo
   const count = earlier.length
   const labelHeight = Math.max(...columns.map(({ label }) => heightOf(label)))
   const noteHeight = Math.max(...columns.map(({ note }) => heightOf(note)))
-  const around = noteHeight > 0 ? 6 : spec.rowGap + 2
+  const rowGap = spec.rowGaps[count] ?? 0
+  const around = noteHeight > 0 ? 6 : (spec.rowGaps[0] ?? 0) + 2
   const fixedOf = (row: number) => {
-    const rows = count * row + Math.max(0, count - 1) * spec.rowGap
+    const rows = count * row + Math.max(0, count - 1) * rowGap
     const spaces = around * ((noteHeight > 0 ? 1 : 0) + (count > 0 ? 1 : 0))
     return labelHeight + 5 + noteHeight + rows + spaces
   }
@@ -127,9 +143,9 @@ export function blockOf(ruler: Ruler, x: number, width: number, content: BlockCo
     const top = y + labelHeight + 5
     const noteTop = top + bar + around
     const rowsTop = noteTop + (noteHeight > 0 ? noteHeight + around : 0)
-    const tops = earlier.map((_, index) => rowsTop + index * (row + spec.rowGap))
-    const bottom = rowsTop + count * (row + spec.rowGap) - (count > 0 ? spec.rowGap : 0)
-    const { texts, lines } = earlierRowsOf(ruler, columns, content, row)
+    const tops = earlier.map((_, index) => rowsTop + index * (row + rowGap))
+    const bottom = rowsTop + count * (row + rowGap) - (count > 0 ? rowGap : 0)
+    const { texts, lines, numbered, under } = earlierRowsOf(ruler, columns, content, row)
     const circles = columns.map(({ metric, width }, index) => {
       const least = index === 0 && !minor ? spec.year : insideLeast
       const circle = selectedCircleOf(ruler, metric.total, { width, height: bar }, least)
@@ -169,28 +185,34 @@ export function blockOf(ruler: Ruler, x: number, width: number, content: BlockCo
         ...noteMarksOf(column, noteTop),
       ]),
       ...yearMarksOf(ruler, x, top + bar / 2, spec, year, through),
-      ...earlier.map((each, index): Mark => {
-        const style = bodyStyle(spec.row)
-        const y = centred(tops[index] ?? 0, style)
-        return { kind: 'text', text: String(each.year), x, y, style, ink: 'inkSoft' }
+      ...earlier.flatMap((each, index) => {
+        const days = under?.index === index ? [under.days] : []
+        const middle = (tops[index] ?? 0) + row / 2
+        const label = {
+          text: String(each.year),
+          style: bodyStyle(spec.row),
+          ink: 'inkSoft' as const,
+        }
+        return yearStackOf(ruler, x, middle, label, days, daysUnder, spec.yearColumn - 6)
       }),
       ...columns.flatMap((column, place) =>
         column.metric.rows
           .slice(1)
           .flatMap((each, index) => earlierOf(column, each, tops[index] ?? 0, place)),
       ),
-      ...texts.map(({ index, text, x, style, ink }): Mark => {
-        return { kind: 'text', text, x, y: centred(tops[index] ?? 0, style), style, ink }
+      ...texts.map(({ index, text, x, style }): Mark => {
+        const y = centred(tops[index] ?? 0, style)
+        return { kind: 'text', text, x, y, style, ink: 'inkSoft' }
       }),
     ]
-    return { marks, left: y + height - bottom, total: Math.max(...sizes) }
+    return { marks, left: y + height - bottom, total: Math.max(...sizes), numbered }
   }
   return { fixed: fixedOf(spec.rows[count] ?? 0), place }
 }
 
 /** The block's metrics side by side, each with its label and the line under its bar. */
 function columnsOf(ruler: Ruler, x: number, width: number, content: BlockContent): Column[] {
-  const { metrics, spec, minor, totals } = content
+  const { metrics, spec, minor } = content
   const notes = metrics.map(({ change, rows }, index) => {
     const size = spec.change[index === 0 ? 0 : 1]
     if (change) return { ...change, size, styleOf: monoStyle, ink: 'ink' as const }
@@ -202,13 +224,28 @@ function columnsOf(ruler: Ruler, x: number, width: number, content: BlockContent
   const needs = notes.map((note) =>
     note ? ruler.widthOf(note.text, note.styleOf(note.size)) + 1 : 0,
   )
-  const kept = metrics.map((metric, index) => {
-    const style = bodyStyle(spec.label[index === 0 ? 0 : 1])
-    const rows = rowsWidthOf(ruler, metric, spec, totals)
-    return Math.max(needs[index] ?? 0, widthOnTwoLinesOf(ruler, metric.label, style), rows)
-  })
+  const rowsAt = (number: number) =>
+    metrics.map((metric) => rowsWidthOf(ruler, metric, spec, number))
   const room = width - spec.yearColumn - spec.gap * (metrics.length - 1)
-  const widths = columnWidthsOf(room, spec, kept)
+  // What the columns ask for, with their changes at a share of their size and the numbers past a line
+  // or a circle at `number`.
+  const keptAt = (number: number, changes = 1) => {
+    const rows = rowsAt(number)
+    return metrics.map(({ label }, index) => {
+      const style = bodyStyle(spec.label[index === 0 ? 0 : 1])
+      const words = widthOnTwoLinesOf(ruler, label, style)
+      return Math.max((needs[index] ?? 0) * changes, words, rows[index] ?? 0)
+    })
+  }
+  // Those numbers are as large as leaves no other column short, but at their least they come before
+  // a change's size.
+  let size = spec.number
+  while (size - 0.25 >= numberLeast && sumOf(keptAt(size)) > room) size -= 0.25
+  let widths = columnWidthsOf(room, spec, keptAt(size))
+  if (rowsAt(numberLeast).some((least, index) => least > (widths[index] ?? 0))) {
+    const smallest = spec.least / Math.max(...spec.change)
+    widths = columnWidthsOf(room, spec, keptAt(numberLeast, smallest))
+  }
 
   const noteOf = (index: number, width: number): Lines | null => {
     const note = notes[index]
@@ -320,7 +357,9 @@ function unitWidthOf(ruler: Ruler, { metric }: Column): number {
 
 /**
  * The size of each column's total over a bar `height` tall. The first metric's is as large as it can
- * be, and the others share one size, never above it. A total inside a circle has the circle's own size.
+ * be, and the others share one size, never above it. A circle's total counts as one over a bar here
+ * too, so the others keep the size they have beside bars. It then takes what its circle has room for,
+ * inside the circle whatever the others have.
  */
 function totalSizesOf(
   ruler: Ruler,
@@ -330,32 +369,29 @@ function totalSizesOf(
   minor: boolean,
   circles: (SelectedCircle | null)[],
 ): number[] {
-  const largest = largestTotalsOf(ruler, columns, spec, height).map((size, index) => {
-    const circle = circles[index]
-    return circle ? Math.min(spec.totalMost, height * 0.98, circle.size) : size
-  })
+  const largest = largestTotalsOf(ruler, columns, spec, height)
   // A total that would end right at its bar's end steps back inside it. One that runs well past the
   // end keeps its size.
   const clearOf = (column: Column, size: number) => {
     const row = column.metric.rows[0]
-    const bar = row && column.metric.chart.kind === 'bars' ? barOf(column, row) : null
+    const bar = row && column.metric.chart.kind !== 'line' ? barOf(column, row) : null
     if (!bar) return size
     const length = bar.to - bar.from
     const share = (length - spec.inset * 1.9) / (unitWidthOf(ruler, column) * size)
     return share < 1 && share > 0.88 ? size * share : size
   }
+  const unbound = Number.POSITIVE_INFINITY
   const [first] = columns
-  const lead = first && !minor ? clearOf(first, largest[0] ?? 0) : null
-  const own = (index: number) => (index === 0 && lead !== null) || circles[index]?.inside === true
-  const most = Math.min(
-    lead ?? Number.POSITIVE_INFINITY,
-    ...largest.filter((_, index) => !own(index)),
-  )
-  const others = columns.filter((_, index) => !own(index))
+  const lead =
+    first && !minor ? Math.min(clearOf(first, largest[0] ?? 0), circles[0]?.size ?? unbound) : null
+  const others = lead === null ? columns : columns.slice(1)
+  const most = Math.min(lead ?? unbound, ...largest.slice(lead === null ? 0 : 1))
   const shared = Math.min(most, ...others.map((column) => clearOf(column, most)))
   return columns.map((_, index) => {
-    if (!own(index)) return shared
-    return Math.min(lead ?? Number.POSITIVE_INFINITY, largest[index] ?? 0)
+    const circle = circles[index]
+    if (index === 0 && lead !== null) return lead
+    if (circle?.inside) return Math.min(lead ?? spec.totalMost, circle.size)
+    return Math.min(shared, circle?.size ?? unbound)
   })
 }
 
@@ -391,22 +427,29 @@ function yearMarksOf(
   // "through 28 Dec" breaks after its first word.
   const [word, ...day] = through?.split(' ') ?? []
   const lines = word ? [word, day.join(' ')] : []
-  const yearStyle = displayStyle(spec.year)
-  const style = fittedStyleOf(ruler, lines, bodyStyle, spec.through, spec.yearColumn - 4)
-  const rise = ruler.riseOf(yearStyle)
-  const step = spec.through * 1.2
+  const label = { text: year, style: displayStyle(spec.year), ink: 'ink' as const }
+  return yearStackOf(ruler, x, middle, label, lines, spec.through, spec.yearColumn - 4)
+}
+
+/** A year with its lines under it, `size` at most and never past `width`, all around one middle. */
+function yearStackOf(
+  ruler: Ruler,
+  x: number,
+  middle: number,
+  year: Pick<TextMark, 'text' | 'style' | 'ink'>,
+  lines: string[],
+  size: number,
+  width: number,
+): Mark[] {
+  const style = fittedStyleOf(ruler, lines, bodyStyle, size, width)
+  const rise = ruler.riseOf(year.style)
+  const step = size * 1.2
   const top = middle - (rise + (lines.length > 0 ? lines.length * step + 2 : 0)) / 2
   return [
-    { kind: 'text', text: year, x, y: top + rise, style: yearStyle, ink: 'ink' },
+    { kind: 'text', ...year, x, y: top + rise },
     ...lines.map((text, index): Mark => {
-      return {
-        kind: 'text',
-        text,
-        x,
-        y: top + rise + 2 + (index + 1) * step,
-        style,
-        ink: 'inkSoft',
-      }
+      const y = top + rise + 2 + (index + 1) * step
+      return { kind: 'text', text, x, y, style, ink: 'inkSoft' }
     }),
   ]
 }
