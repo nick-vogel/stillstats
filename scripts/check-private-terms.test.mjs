@@ -566,6 +566,49 @@ describe('pnpm check:private', () => {
       expect(found.join('\n')).not.toContain('jordan')
     })
 
+    it('fails a home folder right after a string escape, never printing it, and passes the allowed forms there', () => {
+      const paths = (user) => [
+        `/Users/${user}/x`,
+        `/home/${user}`,
+        `file://localhost/Users/${user}/x`,
+        ['C:', 'Users', user, 'x'].join('\\'),
+        ['C:', 'Users', user, 'x'].join('\\\\'),
+      ]
+      // The second name starts with a letter that a Windows path's backslash makes look like an escape.
+      for (const before of ['\\n', '\\t', '\\r\\n', '\\\\n', '\\x0a', '\\u000a', '\\u001b[32m']) {
+        for (const path of [...paths('jordan'), ...paths('taylor')])
+          expect([before, path, scanText('it', `up${before}${path}${before}`)]).toEqual([
+            before,
+            path,
+            ['it holds a home folder path'],
+          ])
+        for (const path of [...paths('someone'), '~/x', 'https://example.com/home/feed'])
+          expect([before, path, scanText('it', `up${before}${path}${before}`)]).toEqual([
+            before,
+            path,
+            [],
+          ])
+      }
+      // A one-letter account name after a Windows backslash is no escape.
+      expect(scanText('it', ['C:', 'Users', 'n/x'].join('\\'))).toEqual([
+        'it holds a home folder path',
+      ])
+    })
+
+    it('fails a file whose name holds a home folder path, and does not print the name', async () => {
+      const first = await scratch()
+      const file = ['C:', 'Users', 'jordan.md'].join('\\')
+      const sha = (await commit(file, 'At Example Fellowship.\n')).slice(0, 7)
+      const [path, line] = check([]).stderr.split('\n')
+      expect(path).toBe('check:private: path (home folder path) holds a home folder path')
+      expect(line).toContain('check:private: (home folder path):1 holds the term on line 3')
+      const range = check(['--range', `${first}..HEAD`]).stderr.split('\n')
+      expect(range[0]).toBe(
+        `check:private: commit ${sha}, path (home folder path) holds a home folder path`,
+      )
+      expect(range[1]).toContain(`commit ${sha}, (home folder path) holds the term on line 3`)
+    })
+
     it('passes the made-up someone in Windows and lowercase paths and a URL path after a host, and fails another user in a file URI', async () => {
       const first = await scratch()
       const named = ['file://localhost', 'Users', 'jordan', 'page.html'].join('/')

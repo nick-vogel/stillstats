@@ -16,7 +16,7 @@
 //   committer address that is not a GitHub noreply address.
 //
 // A finding names where it is and which check found it, never the matched text: CI logs are public. A file name that
-// holds an address shows `(address)` in its place.
+// holds an address or a home folder path shows `(address)` or `(home folder path)` in its place.
 //
 //   node scripts/check-private-terms.mjs                 every tracked text file of the working tree
 //   node scripts/check-private-terms.mjs --range A..B    each line the commits in A..B add, their messages, and their
@@ -153,6 +153,11 @@ const homeFolder =
  */
 const stringEscape =
   /\\(?:(?:x1[Bb]|u001[Bb]|033|e)\[[0-9;]*m|x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|[abefnrtv0])/g
+/** An escape that a path or a `file://` URI starts right after. A Windows path's own backslashes are left (`\\bob`). */
+const escapeBeforePath = new RegExp(`${stringEscape.source}(?=/|[A-Za-z]+:)`, 'g')
+/** Whether a text holds a home folder, as it stands or right after an escape, whose letter would join it to a word. */
+const holdsHomeFolder = (text) =>
+  homeFolder.test(text) || homeFolder.test(text.replace(escapeBeforePath, ' '))
 /** What an address check reads in place of an escape: a number after it may still be the end of a name (`\\t2.<ip>`). */
 const escaped = '\0'
 /**
@@ -330,10 +335,12 @@ const outsideDocumentationPrefix = (text) =>
   )
 const holdsAddress = (text) => outsideDocumentationRanges(text) || outsideDocumentationPrefix(text)
 /**
- * A path as a finding names it, with each part that holds an address left out. A part is read with the slash before it,
- * as in the path, since `v2.<ip>` is a version where it stands alone and a host name after a slash.
+ * A path as a finding names it: none of one that holds a home folder, and any other without each part that holds an
+ * address. A part is read with the slash before it, as in the path, since `v2.<ip>` is a version where it stands alone
+ * and a host name after a slash.
  */
 const shown = (path) => {
+  if (holdsHomeFolder(path)) return '(home folder path)'
   const name = path
     .split('/')
     .map((part, index) => (holdsAddress(index === 0 ? part : `/${part}`) ? '(address)' : part))
@@ -378,7 +385,7 @@ export const noreplyAddress =
  * reads the text with its SVG path data masked; the others read the text as it is.
  */
 const listFree = [
-  { holds: 'a home folder path', test: (text) => homeFolder.test(text) },
+  { holds: 'a home folder path', test: holdsHomeFolder },
   {
     holds: 'an IP address outside the documentation ranges',
     test: (_, masked) => outsideDocumentationRanges(masked),
