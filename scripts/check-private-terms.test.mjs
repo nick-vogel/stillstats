@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -599,6 +599,10 @@ describe('pnpm check:private', () => {
           'Version 1.2.3.4.5 and 1.2.3, and 300.1.1.1.',
           'The preview on https://192.0.2.10.nip.io, and build v10.0.0.1.',
           'Versions v10.0.0.1.2, v1.10.0.0.1, V1.2.3.4, v1.10.0.0.1-beta and 10.0.0.1.2.',
+          'Versions v11.2.3.4.5, V3.3.11.2.1 and 11.2.3.4.5.6, and RFC 5321, section 4.5.3.1.3.',
+          'tcp4  0  0  127.0.0.1.52311  192.0.2.10.443  ESTABLISHED, and 11.2.3.4.65536.',
+          'On worker-2.192.0.2.10, web.2.198.51.100.7, app_1.127.0.0.1, stage-2.192.0.2.10.1-a.nip.io and worker-2.192.0.2.10.443.',
+          'The share \\\\v2.192.0.2.10\\sets, and "\\n2.192.0.2.10".',
           '',
         ].join('\n'),
       )
@@ -656,6 +660,80 @@ describe('pnpm check:private', () => {
       }
       // A backslash of a path before an address that starts with 0: no escape, and the 0 is the address's own.
       expect(scanText('it', ['share\\0', '8', '8', '4'].join('.'))).toEqual(finding)
+    })
+
+    it('fails an IPv4 address with its port after a dot, as macOS netstat prints it, beside a name or an escape too', () => {
+      const lowPort = [100, 127, 5, 6, 22].join('.')
+      for (const text of [
+        `tcp4  0  0  192.0.2.10.52311  ${tailnetAddress}.443  ESTABLISHED`,
+        `IP ${tailnetAddress}.51234 > 192.0.2.10.8000: UDP, length 24`,
+        `${tailnetAddress}.22`,
+        `${tailnetAddress}.65535`,
+        `worker-2.${tailnetAddress}.443`,
+        `web.2.${tailnetAddress}`,
+        `https://node1.${tailnetAddress}.443`,
+        `up\\n${tailnetAddress}.22`,
+        // The last four numbers of these read as loopback, and the first four are the address.
+        lowPort,
+        `web-${lowPort}`,
+        `up\\n${lowPort}`,
+        // A version of five numbers reads as an address and its port, unless a `v` stands in front.
+        `version ${[11, 2, 3, 4, 5].join('.')}`,
+      ])
+        expect([text, scanText('it', text)]).toEqual([
+          text,
+          ['it holds an IP address outside the documentation ranges'],
+        ])
+    })
+
+    it('fails an address in a percent-encoded URL, encoded twice too, or beside a colour code, and passes a sample address there', () => {
+      const link = (host) =>
+        `https://example.com/?next=${encodeURIComponent(`http://${host}:8080/`)}`
+      const forms = [
+        link,
+        (host) => link(link(host)),
+        (host) => `mailto:a@example.com?body=On%20${encodeURIComponent(host)}`,
+        (host) => `?host=${host.replaceAll('.', '%2E').replaceAll(':', '%3a')}`,
+        (host) => `?text=${encodeURIComponent(`up\\n${host}`)}`,
+        (host) => `"\\u001b[32m${host}\\u001b[0m"`,
+        (host) => `"\\033[1;31m${host}"`,
+      ]
+      for (const form of forms) {
+        for (const [host, holds] of [
+          [tailnetAddress, 'it holds an IP address outside the documentation ranges'],
+          [tailnetIPv6, 'it holds an IPv6 address outside 2001:db8::/32'],
+          [`[${tailnetIPv6}]`, 'it holds an IPv6 address outside 2001:db8::/32'],
+        ])
+          expect([form(host), scanText('it', form(host))]).toEqual([form(host), [holds]])
+        for (const host of ['192.0.2.10', '127.0.0.1', '2001:db8::7', '[::1]'])
+          expect([form(host), scanText('it', form(host))]).toEqual([form(host), []])
+      }
+    })
+
+    it('fails a file whose name holds an address, and names the file without the address', async () => {
+      const first = await scratch()
+      for (const [address, holds] of [
+        [`${tailnetAddress}.443`, 'holds an IP address outside the documentation ranges'],
+        [encodeURIComponent(tailnetIPv6), 'holds an IPv6 address outside 2001:db8::/32'],
+      ]) {
+        const before = git('rev-parse', 'HEAD')
+        await mkdir(join(dir, 'hosts'), { recursive: true })
+        const file = `hosts/${address}.md`
+        const sha = (await commit(file, `On ${address}, at Example Fellowship.\n`)).slice(0, 7)
+        expect(check([]).stderr.split('\n')).toEqual([
+          `check:private: path hosts/(address) ${holds}`,
+          expect.stringMatching(/^check:private: hosts\/\(address\):1 holds the term on line 3 /),
+          `check:private: hosts/(address):1 ${holds}`,
+        ])
+        expect(check(['--range', `${before}..HEAD`]).stderr.split('\n')).toEqual([
+          `check:private: commit ${sha}, path hosts/(address) ${holds}`,
+          expect.stringMatching(/, hosts\/\(address\) holds the term on line 3 /),
+          `check:private: commit ${sha}, hosts/(address) ${holds}`,
+        ])
+        git('rm', '-q', file)
+        git('commit', '-q', '-m', 'Remove it')
+      }
+      expect(check(['--range', `${first}..HEAD`]).stderr).not.toContain(tailnetAddress)
     })
 
     it('passes 2001:db8::/32 and the IPv6 addresses that name no machine, and fails another IPv6 address in every mode, never printing it', async () => {
