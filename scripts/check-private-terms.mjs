@@ -225,21 +225,26 @@ const stringEscape = /\\(?:x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|[abefnrtv0])/g
 /** A run without its last part, or its first: a port, a key (`ip6:<address>`), or the start of a word. */
 const withoutTail = (run) => run.slice(0, run.lastIndexOf(':') + 1).replace(/(?<!:):$/, '')
 const withoutHead = (run) => run.replace(/^[^:]*/, '').replace(/^:(?!:)/, '')
+/** A run before its last `::`, or after its first, where that `::` may end a word or a workflow command. */
+const beforeScope = (run) => run.slice(0, Math.max(0, run.lastIndexOf('::')))
+const afterScope = (run) => run.slice(run.indexOf('::') + 2)
 /**
  * The IPv6 addresses a run can be read as. A run that stands alone and is an address is only that. Any other is read
- * with and without the part at each end, which may be a port, a key or a word. Such a reading that joins a word, or that
- * a cut leaves with `::` at an end, is an address only with a single colon in it, so a scope, a CSS pseudo-element or a
- * workflow command (`std::fs`, `a::before`, `::add-mask::`) is none.
+ * with and without what each end may hold: a port, a key, a word, or the `::` of `::add-mask::<address>`. Such a reading
+ * that joins a word, or that a cut leaves with `::` at an end, is an address only with a single colon in it, so a scope,
+ * a CSS pseudo-element or a workflow command (`std::fs`, `a::before`, `::add-mask::`, `::error line=1::`) is none.
  */
 const ipv6Readings = (run, before, after) => {
   if (!run.includes('::') && run.split(':').length < 8) return []
   const joinedHead = joinsWord.test(before)
   const joinedTail =
-    joinsWord.test(after[0] ?? '') || (run.startsWith('::') && /^-\p{L}/u.test(after))
+    joinsWord.test(after[0] ?? '') ||
+    (run.startsWith('::') && /^-\p{L}/u.test(after)) ||
+    (before === '=' && /^\d+::$/.test(run))
   if (!joinedHead && !joinedTail && isIPv6(run)) return [run]
   const readings = []
-  for (const head of [run, withoutHead(run)])
-    for (const reading of [head, withoutTail(head)]) {
+  for (const head of [run, withoutHead(run), afterScope(run)])
+    for (const reading of [head, withoutTail(head), beforeScope(head)]) {
       const partOfWord =
         (joinedHead && head === run) || (joinedTail && reading === head) || /^::|::$/.test(reading)
       if (isIPv6(reading) && (!partOfWord || /[^:]:[^:]/.test(reading))) readings.push(reading)
