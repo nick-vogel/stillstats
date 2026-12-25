@@ -217,3 +217,16 @@ Tests added: 6 unit cases and 2 walk steps. Green against the merge-base: 0 of t
 ## Verdict
 
 **Not ready until finding 1 is fixed.** The patch is written and tested. Findings 2 to 5 are LOW and can ship as follow-ups. Finding 2 breaks the stylesheet's own statement that no other print changes, so it is worth taking in the same pass.
+
+## Remediation (2026-12-25)
+
+| Finding          | Commit | Proof | Comments added | Verify verdict |
+| ---------------- | ------ | ----- | -------------- | -------------- |
+| 1 (MEDIUM)       | `98ca25f8` stillstats#680 pre-PR review 1 finding 1: The walk's print step passed with a dark sheet, no selected bar, a cut channel name, or five metrics on two sheets | red to green: `sh docs/reviews/stillstats-680/repro/walk-catches.sh <break>` for `bar-gone`, `dark-page`, `dark-cards`, `five-cards` and `name-cut` exits 1 before and 0 after, each on the check meant for it. `none` and `bars-plain` exit 0 before and after | 0 new, 4 corrected | proved by execution |
+| 2, 3, 4, 5 (LOW) | not worked | outside this pass by its brief | none | deferred |
+
+The fix is `repro/walk-fix.patch` as written, with one line beyond it: the comment on `yearSheetChecked` lists what the function reports, so it now names the cut channel name too.
+
+At `98ca25f8`: the full `pnpm test` passes (323 files, 8,294 tests, and 1 expected failure), and so do `pnpm test:tooling` (271 tests), `pnpm typecheck` and `pnpm lint` (95 warnings and 2 infos, the review's count of warnings). The whole `pnpm test:browser` was not run: only its two stillstats#680 steps were, which hold every line this fix changes. `pnpm test:evals` was not run. Local runs used Node 26.3.0, while the repository pins 24.
+
+The one fix was not critical, high or in a shared core, and its proof was executed, so no verify agent ran. The Approach decisions above hold, and this pass adds none.
