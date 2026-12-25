@@ -282,3 +282,40 @@ Tests added: 74 across three new files, and two steps in the browser walk. Run a
 ## Verdict
 
 **Not ready to merge.** The gate is findings 1, 2 and 6 (MEDIUM). Finding 3 closes with the same patch as 1 and 2. Findings 4 and 5 (LOW) can follow, but both fixes are a few lines and already tried. No finding is CRITICAL or HIGH: every figure, change and bar matched the page's own.
+
+## Remediation (2026-12-25)
+
+| Finding    | Commit                                                                                                                                 | Proof                                                                                                                                                                               | Comments added                                                                  | Verify verdict      |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------- |
+| 1 (MEDIUM) | `76474930` stillstats#688 pre-PR review 1 finding 1 and pre-PR review 2 finding 1: A Chat picture of three metrics cut a metric's name | red to green: the three "no metric name is cut" tests of `repro/picture-fit.test.ts`, and "a metric between two long changes keeps its whole name" in `year-image-layout.test.ts`   | 1 JSDoc and 1 rewritten. In the test, 2 JSDoc and the Limits header rewritten   | proved by execution |
+| 2 (MEDIUM) | `a24a10fe` stillstats#688 pre-PR review 1 finding 2: Net subscribers on both sides of zero shrank the totals until none could be read  | red to green: "a total is never set smaller" of `repro/picture-fit.test.ts`, and "no total is smaller than the small print" in `year-image-layout.test.ts`                          | 1 JSDoc and 1 rewritten, as the brief asks. In the test, 1 JSDoc and 1 line     | proved by execution |
+| 3 (LOW)    | `2a7d7e02` stillstats#688 pre-PR review 2 finding 2: An earlier year lost its part-year days, its "Unavailable" or its zero            | closed with that finding. "a year whose read was refused says so beside it" passes                                                                                                  | see review 2                                                                    | proved by execution |
+| 6 (MEDIUM) | `5819f11a` (layout), `25958f29` (panel), `78931a6a` (drawing), `d22d449c` (walk)                                                       | each rule of the table broken alone turns its new test or walk step red, and all pass as the code stands. The table's first row came with findings 1 and 2 and review 2's finding 2 | 1 Limits header in the new file. The walk's header and 1 step comment rewritten | proved by execution |
+| 4, 5 (LOW) | not worked                                                                                                                             | outside this pass by its brief. Their repros still fail                                                                                                                             | none                                                                            | deferred            |
+
+**Finding 1 leaves out one step of `repro/fit.patch`,** the label that shrinks when no width is left. Nothing reaches it: with the measured widths the widest label needs 88 units on two lines, and the narrowest column starts at 115 and never gives away what it needs.
+
+**Finding 2 keeps one case where it was.** Where every year is below zero, a total still ends at the line at zero, since running across the column would give it no more width. The patch would have moved it to the left edge. The 24 units have no source in the review, so the reason in the code, near the size of the year on the same row, is this pass's own reading.
+
+**Finding 6's `InvalidStateError` row has another test than the one it names.** The repro asks for the fix of finding 4, which this pass leaves open, so it would be red. The new test checks that a second press while the sheet is open leaves no message once that share is done, which holds before and after that fix.
+
+**For Nick:** a picture of finding 2 still needs his look, since it differs from the mockup.
+
+At `d22d449c`: `pnpm typecheck`, `pnpm lint` (95 warnings and 2 infos, the counts of review 1) and `node scripts/check-private-terms.mjs --range origin/main..HEAD` pass. The full suite passes in two shards (327 files, 8,381 tests, and 1 expected failure), and so does `pnpm test:tooling` (271 tests). The whole `pnpm test:browser` passes (322 steps). `pnpm test:evals` was not run. Local runs used Node 26.3.0, while the repository pins 24.
+
+**The two layouts compared.** 20,000 invented reports, each in both sizes, through the layout of `bc886929` and of `2a7d7e02`, with the measured letter widths. The reports are awkward on purpose, so a count says a case is reachable and not how often a real channel meets it.
+
+| Of 40,000 pictures                         | Before | After |
+| ------------------------------------------ | ------ | ----- |
+| A metric's name is cut                     | 168    | 0     |
+| A part year's days are missing             | 216    | 3     |
+| "Unavailable" is missing                   | 113    | 4     |
+| A zero is missing                          | 96     | 1     |
+| A total is smaller than 9 units            | 20     | 2     |
+| Two texts overlap, or one is past a margin | 0      | 0     |
+
+Both totals still under 9 units are revenue of ten digits in Uzbek som beside two other metrics, with no line at zero.
+
+In headless Chrome with the app's real fonts, 12,000 other invented pictures at `2a7d7e02` held no cut name, no overlap, nothing past a margin and no total under 9 units.
+
+No fix was critical or high, and each has an executed proof, so no verify agent ran. The comparison above stands in for the differential run over the layout.
