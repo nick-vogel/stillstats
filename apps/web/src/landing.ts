@@ -147,6 +147,18 @@ export type ProductEvent =
    * whether it is on, and no channel, user or figure.
    */
   | { name: 'year_report_metric_toggled'; metric: YearReportMetric; on: boolean }
+  /** The Year report's "Share image" panel opened (stillstats#688), each time: no property. */
+  | { name: 'year_report_image_opened' }
+  /**
+   * The Year report's picture copied, saved or shared (stillstats#688): its size and how many metrics
+   * it held, and never which, so none says that revenue was in it. No channel, user or figure. A
+   * share the creator cancels sends none.
+   */
+  | {
+      name: 'year_report_image_copied' | 'year_report_image_saved' | 'year_report_image_shared'
+      size: 'chat' | 'story'
+      metrics: number
+    }
   /** The Year report's "Save as PDF" button (stillstats#680): the count of metrics it shows alone. */
   | { name: 'year_report_saved'; metrics: number }
   /** The sponsor report's "Save as PDF" button: the count of figures it shows, and no video id. */

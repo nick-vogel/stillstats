@@ -13,6 +13,7 @@ import { track } from './analytics.ts'
 import { latestOnly, readAnswer } from './api.ts'
 import { MetricCard } from './Cards.tsx'
 import { ProcessedLine } from './ControlsBar.tsx'
+import { channelTitleOf } from './channel-picker.ts'
 import { phoneControlsBarClass } from './controls-bar.ts'
 import { boundsOf } from './custom-range.ts'
 import { ListSelect } from './ListSelect.tsx'
@@ -23,6 +24,7 @@ import { QuietButton } from './QuietButton.tsx'
 import { refusalMessageOf } from './refusals.ts'
 import { type Navigate, type Route, routeToYearReport } from './route.ts'
 import { usePhoneLayout } from './wide-viewport.ts'
+import { YearImageButton } from './YearImageButton.tsx'
 import { YearMetrics } from './YearMetrics.tsx'
 import {
   barsNameOf,
@@ -57,8 +59,10 @@ const defaultCardCount = 3
  * place of the cards, with the select kept to leave it by. The address keeps the year. It hands the
  * answer's bounds to `onBounds`, as the channel's other screens do.
  *
- * "Save as PDF" beside the heading opens the browser's print dialog (stillstats#680). It shows with
- * the cards alone, as there is nothing to print before them, and holds its place while they are read.
+ * The actions beside the heading start with the **Year image**'s, "Share image" (stillstats#688).
+ * "Save as PDF" after it opens the browser's print dialog (stillstats#680). That
+ * one shows with the cards alone, as there is nothing to print before them, and holds its place while
+ * they are read.
  * The print stylesheet (app.css) hides the shell, the controls bar and every button, and shows the
  * lines of `year-print-only`: the channel's name, the last day of the year's data and where the
  * metrics come from.
@@ -195,6 +199,13 @@ export function YearReport({
             </h1>
             {refusal === null && (
               <div className="year-actions">
+                {channel && (
+                  <YearImageButton
+                    report={report}
+                    channel={channelTitleOf(channel)}
+                    shown={chosen ?? []}
+                  />
+                )}
                 {report && chosen ? (
                   <QuietButton
                     onClick={() => {
@@ -205,7 +216,7 @@ export function YearReport({
                     {yearReportText.savePdf}
                   </QuietButton>
                 ) : (
-                  <Placeholder shape="year-action" />
+                  <YearActionPlace text={yearReportText.savePdf} />
                 )}
               </div>
             )}
@@ -219,7 +230,10 @@ export function YearReport({
         <div className="year-head">
           <div className="year-title">
             <Placeholder shape="year-heading" />
-            <Placeholder shape="year-action" />
+            <div className="year-actions">
+              <YearActionPlace text={yearReportText.shareImage} />
+              <YearActionPlace text={yearReportText.savePdf} />
+            </div>
           </div>
           <Placeholder shape="year-compared" />
         </div>
@@ -266,6 +280,15 @@ export function YearReport({
         </div>
       )}
     </section>
+  )
+}
+
+/** The place of a button beside the year while the report is read, as wide as its `text` makes it. */
+function YearActionPlace({ text }: { text: string }) {
+  return (
+    <span className="button button-quiet placeholder placeholder-year-action" aria-hidden="true">
+      {text}
+    </span>
   )
 }
 

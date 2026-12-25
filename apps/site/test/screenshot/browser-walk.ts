@@ -173,7 +173,13 @@
 // marked by its fill and its weight; the same with 1, 2, 4, 5, 7 and 11 metrics stored, one card
 // alone at 1280px taking half the row; when the Metrics checklist, or the note behind the Views card's info
 // button, does not open, stay in the window and close by the keyboard with focus back on its
-// button, or that note opens under the pointer alone (stillstats#679); when "Save as PDF" does not
+// button, or that note opens under the pointer alone (stillstats#679); when the heading's place is
+// not as tall as the heading and its buttons that land in it, when "Share image"'s panel at those
+// widths is not modal, does not open and close by the keyboard, lets Tab out or onto a control out of
+// view, scrolls itself or the page sideways, keeps its picture through a change of theme or prints,
+// or when it draws a picture before the app's fonts come, copies or
+// saves another than the one on view or at other than its size's pixels, asks for anything but the
+// app's own files or stores anything (stillstats#688); when "Save as PDF" does not
 // open the print dialog by the mouse and the keyboard, or the page does not print on one sheet of A4
 // and of Letter, light, with its own lines, no control and the selected year apart in grey, at five
 // years and 1, 3, 5, 6, 9 and 11 metrics (stillstats#680); and with the flag off, when
@@ -8327,6 +8333,330 @@ try {
           } finally {
             stub.setYearReportChoice(null)
           }
+        }
+      }),
+  )
+  // stillstats#688: with the report's read held, the place of the heading and its buttons is as tall
+  // as they are once they land, so the cards under them stay put: as the page loads, then as 2025 is
+  // picked, whose shorter heading leaves the two buttons room beside it at 390px.
+  await walk('state: the Year report heading lands as tall as its place (stillstats#688)', () =>
+    withFlags({ release_year_report: true, release_phone_controls: true }, async () => {
+      const headHeight = `document.querySelector('.year-head').getBoundingClientRect().height`
+      const problems: string[] = []
+      for (const width of [1280, 728, 390]) {
+        await send('Emulation.setDeviceMetricsOverride', {
+          width,
+          height: 844,
+          deviceScaleFactor: 1,
+          mobile: false,
+        })
+        const landsAsHeld = async (when: string, act: () => Promise<unknown>) => {
+          await send('Fetch.enable', {
+            patterns: [{ urlPattern: '*/api/channels/*/year-report*' }],
+          })
+          await act()
+          await waitFor(
+            `!!document.querySelector('.placeholder-year-action')`,
+            `At ${width}px, ${when}, the Year report held no place for its buttons`,
+          )
+          const place = await evaluate(headHeight)
+          await send('Fetch.disable')
+          await waitFor(
+            `!!document.querySelector('.year-actions button') && !document.querySelector('.placeholder-year-action')`,
+            'The Year report never landed',
+          )
+          const landed = await evaluate(headHeight)
+          if (Math.abs(Number(place) - Number(landed)) > 0.5) {
+            problems.push(
+              `At ${width}px, ${when}, the heading's place is ${place}px and it lands ${landed}px`,
+            )
+          }
+        }
+        await landsAsHeld('as the page loads', () =>
+          send('Page.navigate', { url: `${stub.origin}/app/year-report` }),
+        )
+        await landsAsHeld('as 2025 is picked', async () =>
+          pick(await control('combobox', 'Year'), '2025'),
+        )
+      }
+      if (problems.length > 0) throw new Error(problems.join('; '))
+    }),
+  )
+
+  /** The picture on view in the Share image panel, once it is the wanted size and has loaded. */
+  const yearPicture = `document.querySelector('.year-image img')`
+  const yearPictureShows = (width: number, height: number) =>
+    waitFor(
+      `${yearPicture}?.complete === true && ${yearPicture}.naturalWidth === ${width} && ${yearPicture}.naturalHeight === ${height}`,
+      `The Share image panel showed no picture of ${width} by ${height} pixels`,
+    )
+
+  // stillstats#688: the Year report's Share image panel at 1280, 728 and 390px in light and dark mode,
+  // by the keyboard alone. Enter on "Share image" opens a modal dialog of that name inside the window
+  // with focus on "Chat" and the Chat picture drawn, Right moves to the Story's, neither the page nor
+  // the panel scrolls sideways, and Escape closes it with focus back on the button. In light mode, in
+  // both sizes, Tab goes round the panel and back to the size without leaving it, and every control
+  // it lands on is on view, under nothing. At 1280px a change to dark mode draws the picture on view
+  // again. On paper neither the button nor the open panel shows.
+  await walk('state: the Share image panel by keyboard at three widths (stillstats#688)', () =>
+    withFlags({ release_year_report: true, release_phone_controls: true }, async () => {
+      const problems: string[] = []
+      for (const scheme of ['light', 'dark'] as const) {
+        const media = (type: string, value: 'light' | 'dark' = scheme) =>
+          send('Emulation.setEmulatedMedia', {
+            media: type,
+            features: [{ name: 'prefers-color-scheme', value }],
+          })
+        await media('')
+        for (const width of [1280, 728, 390]) {
+          const say = (problem: string) =>
+            problems.push(`At ${width}px in ${scheme} mode, ${problem}`)
+          const focusShouldBe = async (expected: string, when: string) => {
+            const focused = await focusedRoleAndName()
+            if (focused !== expected) say(`${when} focus is on ${focused}, not ${expected}`)
+          }
+          await send('Emulation.setDeviceMetricsOverride', {
+            width,
+            height: 844,
+            deviceScaleFactor: 1,
+            mobile: false,
+          })
+          await goTo({ path: '/app/year-report', page: false })
+          await on(await control('button', 'Share image'), 'function () { this.focus() }')
+          await pressKey('Enter', 13, { text: '\r' })
+          await yearPictureShows(1650, 1050)
+          await delay(settleMs)
+          const modal = await on(
+            await control('dialog', 'Share image'),
+            `function () { return this.getAttribute('aria-modal') }`,
+          )
+          if (modal !== 'true') say('the panel is not modal')
+          await focusShouldBe('radio Chat', 'on opening')
+          for (const size of ['Chat', 'Story']) {
+            if (size === 'Story') {
+              await pressKey('ArrowRight', 39)
+              await yearPictureShows(1080, 1920)
+              await focusShouldBe('radio Story', 'after Right')
+            }
+            const read = (await evaluate(`(() => {
+              const panel = document.querySelector('.year-image')
+              const { left, top, right, bottom } = panel.getBoundingClientRect()
+              return {
+                box: { left, top, right, bottom },
+                page: document.documentElement.scrollWidth,
+                sideways: [panel, ...panel.querySelectorAll('*')]
+                  .filter((each) => each.scrollWidth > each.clientWidth && getComputedStyle(each).overflowX !== 'visible' && each.clientWidth > 1)
+                  .map((each) => each.className || each.tagName),
+              }
+            })()`)) as {
+              box: Record<'left' | 'top' | 'right' | 'bottom', number>
+              page: number
+              sideways: string[]
+            }
+            const { left, top, right, bottom } = read.box
+            if (left < 0 || top < 0 || right > width || bottom > 844) {
+              say(`on ${size} the panel runs out of the window: ${JSON.stringify(read.box)}`)
+            }
+            if (read.page > width) say(`on ${size} the page scrolls sideways to ${read.page}px`)
+            if (read.sideways.length > 0) {
+              say(`on ${size} these scroll sideways: ${read.sideways.join(', ')}`)
+            }
+            if (scheme === 'dark') continue
+            const passed: string[] = []
+            for (let press = 0; press < 20 && passed.at(-1) !== `radio ${size}`; press++) {
+              await pressKey('Tab', 9)
+              // The dialog moves focus round in a frame of its own.
+              await delay(50)
+              const seen = await evaluate(`(() => {
+                const focused = document.activeElement
+                if (!document.querySelector('.year-image').contains(focused)) return 'outside the panel'
+                const box = focused.getBoundingClientRect()
+                const onTop = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+                const label = focused.closest('label')
+                return onTop && (focused.contains(onTop) || label?.contains(onTop)) ? '' : 'out of view'
+              })()`)
+              const focused = await focusedRoleAndName()
+              if (seen !== '') say(`on ${size} Tab put focus on ${focused}, ${seen}`)
+              passed.push(focused)
+            }
+            for (const expected of [`radio ${size}`, 'button Close share image']) {
+              if (!passed.includes(expected)) {
+                say(`on ${size} Tab never came to ${expected}: ${passed.join(', ')}`)
+              }
+            }
+          }
+          if (scheme === 'light' && width === 1280) {
+            await evaluate(`{ window.lightYearPicture = ${yearPicture}.src }`)
+            await media('', 'dark')
+            await waitFor(
+              `${yearPicture}.src !== window.lightYearPicture`,
+              'A change to dark mode left the Share image panel on the picture drawn in light mode',
+            )
+            await media('')
+          }
+          await media('print')
+          const printed = await evaluate(
+            `['.year-actions', '.year-image'].filter((selector) => document.querySelector(selector).getClientRects().length > 0)`,
+          )
+          await media('')
+          if (JSON.stringify(printed) !== '[]') say(`paper holds ${JSON.stringify(printed)}`)
+          await pressKey('Escape', 27)
+          await waitFor(
+            `!document.querySelector('.year-image')`,
+            `At ${width}px in ${scheme} mode, Escape did not close the Share image panel`,
+          )
+          await delay(settleMs)
+          await focusShouldBe('button Share image', 'on closing')
+        }
+      }
+      if (problems.length > 0) throw new Error(problems.join('; '))
+    }),
+  )
+
+  // stillstats#688: at 1280px on a screen of two pixels a point, with the app's fonts held back, the
+  // Share image panel shows no picture until they come. Then in each size a real press on "Copy image"
+  // puts a PNG on the clipboard whose pixels are the preview's, 1650 by 1050 or 1080 by 1920, and a
+  // real press on "Save image" downloads the preview's own bytes under the year's name. The preview's
+  // description gives each picked card's total as the page does. From the opening on, the page asks for
+  // nothing but the app's own files, stores nothing and keeps its address.
+  await walk(
+    'state: the copied and the saved Year image are the one on view (stillstats#688)',
+    () =>
+      withFlags({ release_year_report: true, release_phone_controls: true }, async () => {
+        const downloads = await mkdtemp(join(tmpdir(), 'browser-walk-downloads-'))
+        const asked: string[] = []
+        const heldFonts: string[] = []
+        let listening = true
+        listen(({ method, params }) => {
+          if (!listening) return
+          if (method === 'Network.requestWillBeSent') {
+            const { request } = params as { request: { url: string; method: string } }
+            asked.push(`${request.method} ${request.url}`)
+          }
+          if (method === 'Fetch.requestPaused') heldFonts.push(String(params.requestId))
+        })
+        const kept = `JSON.stringify([{ ...localStorage }, { ...sessionStorage }, location.href, document.cookie])`
+        const pressOn = async (name: string) => {
+          const { x, y } = await centreOf(await control('button', name))
+          await pressAt(x, y)
+        }
+        try {
+          await send('Emulation.setDeviceMetricsOverride', {
+            width: 1280,
+            height: 844,
+            deviceScaleFactor: 2,
+            mobile: false,
+          })
+          await browser.send('Browser.setDownloadBehavior', {
+            behavior: 'allow',
+            downloadPath: downloads,
+          })
+          await send('Fetch.enable', { patterns: [{ urlPattern: '*.woff2*' }] })
+          await send('Page.navigate', { url: `${stub.origin}/app/year-report` })
+          await waitFor(`!!document.querySelector('.year-cards > .card')`, 'No Year report landed')
+          const before = await evaluate(kept)
+          await send('Network.enable')
+          // Chrome answers no accessibility query while a page still loads, as this one does.
+          await evaluate(`document.querySelector('.year-actions button').click()`)
+          await waitFor(
+            `!!document.querySelector('.year-image-frame')`,
+            'No Share image panel opened',
+          )
+          await delay(1000)
+          if (heldFonts.length === 0) throw new Error('No font was held back')
+          if (await evaluate(`!!${yearPicture}`)) {
+            throw new Error('The picture was drawn before the fonts came')
+          }
+          await send('Fetch.disable')
+          for (const { size, width, height, file } of [
+            { size: 'Chat', width: 1650, height: 1050, file: 'stillstats-2026.png' },
+            { size: 'Story', width: 1080, height: 1920, file: 'stillstats-2026-story.png' },
+          ]) {
+            if (size === 'Story') {
+              const { x, y } = await centreOf(await control('radio', size))
+              await pressAt(x, y)
+            }
+            await yearPictureShows(width, height)
+            await pressOn('Copy image')
+            await waitFor(
+              `document.querySelector('.year-image [role="status"]').textContent.startsWith('Image copied.')`,
+              `No word that the ${size} image was copied`,
+            )
+            // Only the read needs a grant, which refuses every other permission while it lasts.
+            await browser.send('Browser.grantPermissions', {
+              origin: stub.origin,
+              permissions: ['clipboardReadWrite'],
+            })
+            const copied = await evaluate(`(async () => {
+            const pixelsOf = (picture, width, height) => {
+              const canvas = document.createElement('canvas')
+              canvas.width = width
+              canvas.height = height
+              const context = canvas.getContext('2d')
+              context.drawImage(picture, 0, 0)
+              return context.getImageData(0, 0, width, height).data
+            }
+            const [item] = await navigator.clipboard.read()
+            const bitmap = await createImageBitmap(await item.getType('image/png'))
+            const { width, height } = bitmap
+            const copied = pixelsOf(bitmap, width, height)
+            const shown = pixelsOf(${yearPicture}, width, height)
+            const inks = new Set()
+            let differ = 0
+            for (let at = 0; at < copied.length; at += 4) {
+              inks.add(copied[at] + ',' + copied[at + 1] + ',' + copied[at + 2])
+              if ([0, 1, 2, 3].some((channel) => copied[at + channel] !== shown[at + channel])) differ++
+            }
+            return { width, height, differ, blank: inks.size < 10 }
+          })()`)
+            await browser.send('Browser.resetPermissions')
+            const expected = { width, height, differ: 0, blank: false }
+            if (JSON.stringify(copied) !== JSON.stringify(expected)) {
+              throw new Error(`The copied ${size} image is ${JSON.stringify(copied)}`)
+            }
+            await pressOn('Save image')
+            let saved: Buffer | null = null
+            for (let attempt = 0; attempt < 50 && !saved; attempt++) {
+              await delay(100)
+              saved = await readFile(join(downloads, file)).catch(() => null)
+            }
+            if (!saved) {
+              throw new Error(`No ${file} was saved: ${(await readdir(downloads)).join(', ')}`)
+            }
+            const shown = await evaluate(`${yearPicture}.src`)
+            if (`data:image/png;base64,${saved.toString('base64')}` !== shown) {
+              throw new Error(`The saved ${file} is not the picture on view`)
+            }
+            // Each ticked metric's total, read off the selected year's row on its card.
+            const unsaid = await evaluate(`[...document.querySelectorAll('.year-image label')]
+            .filter((label) => label.querySelector('input').checked)
+            .map((label) => {
+              const card = [...document.querySelectorAll('.year-cards > .card')]
+                .find((each) => each.querySelector('dt').textContent === label.textContent)
+              return label.textContent + ' ' + card?.querySelector('.year-selected .year-value').textContent
+            })
+            .filter((figure) => !${yearPicture}.alt.includes(figure + '.'))`)
+            if (JSON.stringify(unsaid) !== '[]') {
+              throw new Error(
+                `The ${size} image's description leaves out ${JSON.stringify(unsaid)}`,
+              )
+            }
+          }
+          const others = asked.filter(
+            (request) =>
+              !request.startsWith(`GET ${stub.origin}/app/assets/`) &&
+              !/^GET (data|blob):/.test(request),
+          )
+          if (others.length > 0) throw new Error(`The panel asked for ${others.join(', ')}`)
+          const after = await evaluate(kept)
+          if (after !== before)
+            throw new Error(`The panel left ${String(after)}, not ${String(before)}`)
+        } finally {
+          listening = false
+          await send('Network.disable')
+          await browser.send('Browser.resetPermissions')
+          await browser.send('Browser.setDownloadBehavior', { behavior: 'default' })
+          await rm(downloads, { recursive: true, force: true })
         }
       }),
   )
