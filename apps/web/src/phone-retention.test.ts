@@ -247,6 +247,21 @@ describe('Retention below 40rem with release_phone_retention on (stillstats#576)
     )
   })
 
+  test('while the read of a first pick is held, the chart no longer asks for a pick', async () => {
+    setViewport(375)
+    const api = comparedApi(true)
+    const shown = await render('retention?window=lifetime')
+    api.hold(`GET /api/channels/${fakeChannel.id}/retention-curves`)
+
+    await click(pickBoxOf(shown.container, 'Video 1'))
+
+    expect(pickedCounts(shown.container)).toEqual(['1 of 5 picked'])
+    expect(shown.container.querySelector('.comparison-chart [role="slider"]')).toBeNull()
+    expect(shown.container.querySelector('.comparison-chart-section')?.textContent).not.toContain(
+      comparisonText.empty,
+    )
+  })
+
   test('removing the last pick in the list moves focus to the pick before it, and removing the only pick to the candidate list', async () => {
     setViewport(375)
     comparedApi(true)
