@@ -226,6 +226,7 @@ interface YearFigure {
   textOf(value: number, locale?: string): string
   /** The change of a selected year's figure, given the year before's totals when they were read. */
   changeOf(current: number, before: YearTotals | undefined): ChangeFigure
+  perView?: true
 }
 
 function countTextOf(value: number, locale?: string): string {
@@ -293,11 +294,13 @@ const figures: Record<Exclude<YearReportMetric, 'estimatedRevenue'>, YearFigure>
     figureOf: ({ averageViewDuration }) => averageViewDuration,
     textOf: timeLabelOf,
     changeOf: averageViewDurationChangeOf,
+    perView: true,
   },
   averageViewPercentage: {
     figureOf: ({ averageViewPercentage }) => averageViewPercentage,
     textOf: averageViewedTextOf,
     changeOf: averageViewedChangeOf,
+    perView: true,
   },
   likes: countFigureOf(({ likes }) => likes),
   comments: countFigureOf(({ comments }) => comments),
@@ -413,7 +416,7 @@ function messageCardOf(card: Card): YearCard {
 
 function figureCardOf(
   label: string,
-  { figureOf, textOf, changeOf }: YearFigure,
+  { figureOf, textOf, changeOf, perView }: YearFigure,
   answer: YearReportAnswer,
   locale?: string,
 ): YearCard {
@@ -426,7 +429,10 @@ function figureCardOf(
     card: {
       label,
       text: textOf(current, locale),
-      change: changeLineOf(yearBeforeTotalsOf(answer), change, locale),
+      change:
+        perView && answer.selected.totals.views === 0
+          ? null
+          : changeLineOf(yearBeforeTotalsOf(answer), change, locale),
     },
     rows: years.map(({ year, span, held }, index) => {
       const value = values[index]

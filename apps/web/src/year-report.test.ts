@@ -542,6 +542,18 @@ describe('the eight other metrics (stillstats#679)', () => {
     }
   })
 
+  test.for([
+    { label: 'Average view duration', text: '0:00', rows: ['0:00', '3:00'] },
+    { label: 'Average view percentage', text: '0%', rows: ['0%', '42.5%'] },
+  ])('a year with no views has no $label, so its card shows no change', ({ label, text, rows }) => {
+    const report = twoYears({ views: 0, averageViewDuration: 0, averageViewPercentage: 0 }, {})
+    const { card, rows: shown } = cardOf(report, label)
+    expect(card.change).toBeNull()
+    expect(card.text).toBe(text)
+    expect(shown.map(({ value }) => value)).toEqual(rows)
+    expect(cardOf(report, 'Views').card.change?.text).toBe('−9,000 (−100%)')
+  })
+
   test('a refused year before leaves every one of them unavailable in its row and its change', () => {
     const refused = answer(running, 2026, [
       totals(5000, 60_000, dollars(1250)),
