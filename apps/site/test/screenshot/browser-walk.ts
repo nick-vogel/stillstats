@@ -16967,11 +16967,11 @@ try {
       // stillstats#255: in edit mode, on the paid sample channel, the
       // revenue, impressions and CTR cards' info buttons and their remove controls share no part of
       // their boxes, and, the card scrolled into view, a press at the centre of each lands on that
-      // control. In Everything, at 1440px, where the cards are 4 columns wide, and at 900px. In edit
-      // mode no card chooses its chart at any width (stillstats#411), so each label is plain text.
-      // Neither reaches a narrow 3-column card: 900px drops the screen to one column, and 1440px
-      // holds 4-column cards. So in a copy of Everything with those three cards at 3 columns, at
-      // 950px, 960px and 1024px: the 12-column screen's narrowest widths, where the label and
+      // control. In Everything, at 1440px, and at 900px beside the collapsed sidebar, where edit mode
+      // is offered (stillstats#194), its cards 4 columns wide. In edit mode no card chooses its chart
+      // at any width (stillstats#411), so each label is plain text. Neither reaches a narrow
+      // 3-column card. So in a copy of Everything with those three cards at 3 columns, at 960px and
+      // 1024px: the narrowest widths edit mode has beside the open sidebar, where the label and
       // the info button do not fit side by side beside the remove control (stillstats#315). The
       // button leaves the label's line only there: wherever the label's widest word, the gap and
       // the button fit in the head, the button stays on the label's line, as it does outside edit
@@ -17065,15 +17065,19 @@ try {
           }
         }
       }
-      for (const [width, size, layout] of [
+      for (const [width, size, preferences] of [
         [1440, wideAt(1440), null],
-        [900, wideAt(900), null],
+        [900, wideAt(900), { sidebarOpen: false }],
         [1024, wideAt(1024), null],
-        [950, wideAt(950), everythingThreeColumnNotes],
-        [960, wideAt(960), everythingThreeColumnNotes],
-        [1024, wideAt(1024), everythingThreeColumnNotes],
+        [960, wideAt(960), { layout: everythingThreeColumnNotes }],
+        [1024, wideAt(1024), { layout: everythingThreeColumnNotes }],
       ] as const) {
-        const cards = layout ? ' with 3-column cards' : ''
+        const layout = preferences !== null && 'layout' in preferences
+        const cards = layout
+          ? ' with 3-column cards'
+          : preferences
+            ? ' beside the collapsed sidebar'
+            : ''
         await walk(
           `state: a card's info button and remove control apart in edit mode at ${width}px${cards}`,
           () =>
@@ -17081,12 +17085,12 @@ try {
               const where = `light mode at ${width}px${cards} in edit mode`
               await send('Emulation.setDeviceMetricsOverride', { ...size, mobile: false })
               try {
-                if (layout) await preferencesCall('PUT', { layout })
+                if (preferences) await preferencesCall('PUT', preferences)
                 await goTo({ path: '/app/', page: false })
                 await editModeIn(where)
                 await infoAndRemoveApart(where, layout ? 3 : null)
               } finally {
-                if (layout) {
+                if (preferences) {
                   await preferencesCall('DELETE')
                   if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
                 }
@@ -17094,6 +17098,48 @@ try {
             }),
         )
       }
+
+      // stillstats#194: "Edit layout" is in the dialog only where the summary's grid has its 12
+      // columns: at 1280px and 960px beside the open sidebar and at 768px beside the collapsed one,
+      // not at 900px and 768px beside the open one.
+      await walk('state: edit mode only on the 12-column grid', () =>
+        withFlags({}, async () => {
+          const problems: string[] = []
+          try {
+            for (const [width, sidebarOpen, offered] of [
+              [1280, true, true],
+              [960, true, true],
+              [900, true, false],
+              [768, true, false],
+              [768, false, true],
+            ] as const) {
+              const where = `light mode at ${width}px beside the ${sidebarOpen ? 'open' : 'collapsed'} sidebar`
+              await send('Emulation.setDeviceMetricsOverride', { ...wideAt(width), mobile: false })
+              await everythingFrom({ ...saved, sidebarOpen }, where)
+              const columns = (await evaluate(
+                `getComputedStyle(document.querySelector('.summary-grid')).gridTemplateColumns.split(' ').length`,
+              )) as number
+              if ((columns === 12) !== offered) {
+                problems.push(`in ${where} the grid has ${columns} columns`)
+              }
+              if (offered) {
+                await editModeIn(where)
+                continue
+              }
+              await openLayoutDialog(false, where)
+              await controlOnceShown('button', 'Revenue only')
+              const shown = await evaluate(
+                `[...document.querySelectorAll('button')].some((each) => each.textContent.trim() === 'Edit layout')`,
+              )
+              if (shown)
+                problems.push(`in ${where} "Edit layout" is offered on ${columns} column(s)`)
+            }
+          } finally {
+            await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+          }
+          if (problems.length > 0) throw new Error(problems.join('; '))
+        }),
+      )
 
       await walk('state: outside edit mode a drag moves nothing', async () => {
         const where = 'light mode at 1280px outside edit mode'
