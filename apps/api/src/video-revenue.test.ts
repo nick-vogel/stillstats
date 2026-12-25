@@ -205,6 +205,38 @@ describe('seam 1: revenue in the video list', () => {
     )
   })
 
+  // With no revenue day to add up, the list reads the videos' totals too, so both of the window's
+  // revenue reads go out.
+  test('in a window after publish, every revenue query asks Google for the saved currency, and the list names it', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await earningCreator(api, [
+      upload(1, '2026-09-01', 0, {
+        rangeMetrics: [
+          {
+            startDate: '2026-09-01',
+            endDate: '2026-09-07',
+            metrics: { ...numbers(1), estimatedRevenue: 0 },
+          },
+        ],
+      }),
+    ])
+    await savePreferences(browser, { currency: 'EUR' })
+
+    const listed = await listVideos(browser, channelId, { window: 'first7' })
+
+    expect(listed.body.revenue).toEqual({ currency: 'EUR', reported: true })
+    expect(
+      revenueQueriesOf(api).map((query) => [query.get('dimensions'), query.get('currency')]),
+    ).toEqual([
+      ['video,day', 'EUR'],
+      ['video', 'EUR'],
+    ])
+  })
+
   test.for(['lifetime', 'last28', 'first28'] as const)(
     'a %s list sorts by revenue in either direction, ties newest first',
     async (window, { web, clock }) => {
