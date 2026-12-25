@@ -2930,8 +2930,8 @@ describe("a video's detail screen in each view (stillstats#104)", () => {
         route: defaultRoute,
         navigate: noop,
         onGiveRevenueConsent: noop,
-        // The channel has revenue consent, so the placeholder holds the revenue chart's place.
-        revenueConsented: true,
+        // The channel reports revenue, so the placeholder holds the revenue chart's place.
+        revenueExpected: true,
       }),
       saved,
     )

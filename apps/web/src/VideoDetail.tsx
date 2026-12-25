@@ -55,7 +55,7 @@ import {
 } from './processing.ts'
 import { RouteLink } from './RouteLink.tsx'
 import { revenueExpectedFor } from './reported-revenue.ts'
-import { revenueConsentExpectedOf, revenueText } from './revenue.ts'
+import { revenueText } from './revenue.ts'
 import {
   type Navigate,
   type Route,
@@ -317,7 +317,7 @@ function VideoDetailBreakdowns({ answer }: { answer: VideoDetailAnswer }) {
  * (stillstats#104), the screen shows what the video earned and nothing else: the head without
  * "Sponsor report", and none of audience retention, its player, or the breakdowns
  * (`detailSectionsOf`), so nothing loads from YouTube there at all. The cards toggle the charts
- * (stillstats#292), and the placeholder holds the chosen charts' places, the revenue and RPM ones only with `revenueConsented`. The note on how
+ * (stillstats#292), and the placeholder holds the chosen charts' places, the revenue and RPM ones only with `revenueExpected`. The note on how
  * current the numbers are is the controls bar's (stillstats#385), so neither the sections nor their
  * placeholder hold it, and the line on other sources is in a revenue heading's toggletip, so neither
  * holds that line (stillstats#413). While the layout is not known (`layoutKnown`), which every
@@ -332,8 +332,7 @@ export function VideoDetailScreen({
   route,
   navigate,
   onGiveRevenueConsent,
-  revenueConsented = false,
-  revenueExpected = revenueConsented,
+  revenueExpected = false,
   historyExpected = false,
   phoneRetention = false,
   phoneControls = false,
@@ -350,13 +349,8 @@ export function VideoDetailScreen({
   navigate: Navigate
   onGiveRevenueConsent: () => void
   /**
-   * Whether the channel on view has revenue consent, as far as the page knows
-   * (`revenueConsentExpectedOf`), for the placeholder's chart places.
-   */
-  revenueConsented?: boolean
-  /**
-   * Whether the page expects the channel to report revenue (`revenueExpectedFor`), for the currency
-   * note's and the revenue sources button's places: with its consent when absent.
+   * Whether the page expects the channel to report revenue (`revenueExpectedFor`), for the
+   * placeholder's revenue and RPM charts, currency note and revenue sources button: off when absent.
    */
   revenueExpected?: boolean
   /** Whether the page expects the channel's stored history, for the history cards' places. */
@@ -433,7 +427,6 @@ export function VideoDetailScreen({
             withHead={head === null}
             metrics={metrics}
             sections={sections}
-            revenueConsented={revenueConsented}
             revenueExpected={revenueExpected}
             historyExpected={historyExpected}
             phone={phone}
@@ -495,7 +488,7 @@ export function VideoDetailScreen({
  * revenue chart, with no smaller figures and no since publish table (`sections`); the awaiting
  * answer's are the same. The charts' place holds the places (stillstats#292)
  * of the chosen charts the screen draws (`detailCharts`), the revenue and RPM ones only with
- * `revenueConsented`, and no upload marker rows, as the detail draws none. It holds the "Show
+ * `revenueExpected`, and no upload marker rows, as the detail draws none. It holds the "Show
  * numbers as" place only where a chart it changes lands (stillstats#391). It holds no place for the note on how current the numbers are, the
  * controls bar's (stillstats#385), nor for a line on other sources under the numbers table, which a
  * revenue heading's toggletip holds (stillstats#413).
@@ -506,7 +499,6 @@ function VideoDetailPlaceholder({
   withHead,
   metrics,
   sections,
-  revenueConsented,
   revenueExpected,
   historyExpected,
   phone,
@@ -517,7 +509,6 @@ function VideoDetailPlaceholder({
   withHead: boolean
   metrics: MetricSet
   sections: DetailSections
-  revenueConsented: boolean
   revenueExpected: boolean
   historyExpected: boolean
   /** Whether the charts' place holds the phone's Chart options button (stillstats#572). */
@@ -564,9 +555,10 @@ function VideoDetailPlaceholder({
       {figureCount > 0 && <FiguresPlaceholder count={figureCount} smaller />}
       <MetricChartsPlaceholder
         route={route}
-        revenueConsented={revenueConsented}
         revenueExpected={revenueExpected}
         charts={detailCharts}
+        // A video's days carry no stored history (`detailCharts`), so no table lands for it alone.
+        historyExpected={false}
         uploadMarkers={false}
         phone={phone}
       />
@@ -753,7 +745,6 @@ export function VideoDetail({
   phoneRetention?: boolean | undefined
 }) {
   const channelId = channel === null ? null : channel.id
-  const revenueConsented = revenueConsentExpectedOf(channel)
   const [held, setHeld] = useState<{ channelId: string; view: VideoDetailView } | null>(null)
   const view = held?.channelId === channelId ? viewOfVideo(held.view, video) : null
   const opened = useRef<string | null>(null)
@@ -889,7 +880,6 @@ export function VideoDetail({
             route={route}
             navigate={navigate}
             onGiveRevenueConsent={onGiveRevenueConsent}
-            revenueConsented={revenueConsented}
             revenueExpected={revenueExpectedFor(channel)}
             historyExpected={historyKnownFor(channelId, historyReadable) === true}
             phoneRetention={phoneRetention}

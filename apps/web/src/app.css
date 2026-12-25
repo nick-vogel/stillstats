@@ -3653,6 +3653,23 @@
   color: var(--line);
 }
 
+/* The revenue card's place where the page knows it lands with a sentence in place of a number: the
+   card itself, its text and button hidden in the fill, so its row is as tall as the landed one at
+   every width (stillstats issue 309). */
+.placeholder-message {
+  display: grid;
+  margin: 0;
+}
+
+.placeholder-message > .card {
+  border-color: var(--line);
+  background: var(--line);
+}
+
+.placeholder-message > .card > * {
+  visibility: hidden;
+}
+
 /* A figure's label above its 1.75rem number, or its 1.125rem number among the smaller figures. */
 .placeholder-figure {
   width: 8rem;
