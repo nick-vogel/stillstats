@@ -204,10 +204,10 @@ async function move(name: string): Promise<HTMLButtonElement> {
   return button
 }
 
-/** What the panel's live regions say from now on, each change of one as a line of its own. */
+/** What the panel's live regions that are read whole say from now on, a line for each change. */
 function heard(): string[] {
   const lines: string[] = []
-  const regions = openPanel().querySelectorAll('[aria-live], [role="status"]')
+  const regions = openPanel().querySelectorAll('[aria-live][aria-atomic="true"], [role="status"]')
   for (const region of regions) {
     const watch = new MutationObserver(() => {
       if (region.textContent) lines.push(region.textContent)
@@ -450,12 +450,14 @@ describe("the order of the picture's metrics (stillstats#695)", () => {
     apiWithYears()
     await render()
     await open()
-    await toggle('Likes')
     const lines = heard()
     const hears = async (name: string, line: string) => {
       await move(name)
       expect(lines.splice(0)).toEqual([line])
     }
+    await hears('Move Estimated revenue up', 'Estimated revenue, 1 of 2')
+    await hears('Move Estimated revenue down', 'Estimated revenue, 2 of 2')
+    await toggle('Likes')
     await hears('Move Estimated revenue up', 'Estimated revenue, 1 of 3')
     await hears('Move Estimated revenue down', 'Estimated revenue, 2 of 3')
     await hears('Move Estimated revenue up', 'Estimated revenue, 1 of 3')

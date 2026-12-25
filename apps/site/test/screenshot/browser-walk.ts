@@ -8538,7 +8538,7 @@ try {
           boxes: [...list.querySelectorAll('label')].map((label) =>
             Math.round((label.getBoundingClientRect().top + body.scrollTop) * 10) / 10),
           sideways: Math.max(
-            document.documentElement.scrollWidth - innerWidth,
+            document.documentElement.scrollWidth - document.documentElement.clientWidth,
             ...[...document.querySelectorAll('.year-image-body, .year-image-order ol, .year-image-order li, .year-image-placed')]
               .map((each) => each.scrollWidth - each.clientWidth),
           ),
