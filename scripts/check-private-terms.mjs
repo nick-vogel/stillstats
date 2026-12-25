@@ -210,18 +210,23 @@ const allowedAddress = ([a, b, c, d]) =>
   (a === 203 && b === 0 && c === 113) ||
   a === 127 ||
   (a === 0 && b === 0 && c === 0 && d === 0)
-const outsideDocumentationRanges = (text) => {
-  for (const octets of dottedQuads(text)) {
-    if (octets.every((octet) => octet <= 255) && !allowedAddress(octets)) return true
-  }
-  return false
-}
+/** A string escape, such as `\n`, whose letter is no part of the text after it. */
+const stringEscape = /\\(?:x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|[abefnrtv0])/g
+/**
+ * The text is read as it stands and again with its string escapes dropped, since the `n` of a `\n` would make the first
+ * number after it a name. Each reading finds what the other cannot: in `share\0.<rest>` the 0 is the address's own.
+ */
+const outsideDocumentationRanges = (text) =>
+  [...new Set([text, text.replace(stringEscape, ' ')])].some((reading) => {
+    for (const octets of dottedQuads(reading)) {
+      if (octets.every((octet) => octet <= 255) && !allowedAddress(octets)) return true
+    }
+    return false
+  })
 
 /** A run of hex digits and colons, with the dotted quad that may end an IPv6 address, as in `::ffff:127.0.0.1`. */
 const colonRun = /[0-9A-Fa-f:]{2,}(?:(?:\.\d{1,3}){3}(?![\p{L}\p{N}]|\.\d))?/gu
 const joinsWord = /[\p{L}\p{N}]/u
-/** A string escape, such as `\n`, whose letter is no part of the text after it. */
-const stringEscape = /\\(?:x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|[abefnrtv0])/g
 /** A run without its last part, or its first: a port, a key (`ip6:<address>`), or the start of a word. */
 const withoutTail = (run) => run.slice(0, run.lastIndexOf(':') + 1).replace(/(?<!:):$/, '')
 const withoutHead = (run) => run.replace(/^[^:]*/, '').replace(/^:(?!:)/, '')
