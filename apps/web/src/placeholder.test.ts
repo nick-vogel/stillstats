@@ -51,7 +51,7 @@ test('the bar rows placeholder holds as many bar rows as it is given, and three 
 function chartsPlaceholderOn(
   route: Route,
   saved: Preferences = {},
-  revenueConsented = true,
+  revenueExpected = true,
   part?: 'charts' | 'table',
   subscribersCard = false,
   grouped = false,
@@ -63,7 +63,7 @@ function chartsPlaceholderOn(
       createElement(MetricChartsPlaceholder, {
         route,
         ...(part ? { part } : {}),
-        revenueConsented,
+        revenueExpected,
         subscribersCard,
         grouped,
       }),

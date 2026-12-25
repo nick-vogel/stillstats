@@ -141,7 +141,7 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * note on other sources is in a revenue heading's toggletip (stillstats#383), so no line under the
  * table holds a place. On a channel with revenue consent whose answers report none, the page moves
  * up the button's height when its first numbers land, the cost creator-analytics#509 accepted for a
- * still page on a channel with revenue. The mode and the
+ * still page on a channel with revenue; after them it holds none of these places. The mode and the
  * choice are the ones `MetricCharts` takes from the route and the saved preference. With a `part`,
  * as `MetricCharts` takes it on the channel summary's grid (stillstats#127), it holds that part's
  * places alone: `charts`, up to the running total note; `table`, the revenue sources button and the
@@ -152,7 +152,7 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * chart's axis. Before the answer the placeholder cannot know whether the window holds an upload.
  * A window with none moves up by the rows when the numbers land, the cost creator-analytics#509
  * accepted for the revenue sources button too.
- * Without `revenueConsented`, the channel on view's revenue consent, it holds no revenue or RPM
+ * Without `revenueExpected`, as on a channel with no revenue consent, it holds no revenue or RPM
  * chart's place, as none lands, and without `historyExpected`, as on a free channel (stillstats#364) or in
  * a window the page knows the stored history does not reach (stillstats#623), no impressions or CTR
  * chart's; a channel with consent but no revenue, or a paid one whose
@@ -169,7 +169,7 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * charts card's heading toggles, one per expected chart (stillstats#291); for the saved empty set,
  * the toggles' and the empty state's line's alone, with the "Group by" control's where more than
  * Day is expected, as the modes hide over no chart.
- * A part holds no place where nothing can draw for the layout and the channel's revenue consent, as
+ * A part holds no place where nothing can draw for the layout and the revenue expected, as
  * the landed charts then render nothing (stillstats#333): the charts part none where no chart is
  * expected, and the table part none where no numbers table column beside the day is
  * (`tableExpectedIn`). Where neither part holds a place it renders nothing, so its cell in the
@@ -198,8 +198,7 @@ export function TablePlaceholder({ rows }: { rows: number }) {
 export function MetricChartsPlaceholder({
   route,
   part,
-  revenueConsented = true,
-  revenueExpected = revenueConsented,
+  revenueExpected = true,
   charts,
   uploadMarkers = true,
   subscribersCard = false,
@@ -210,11 +209,7 @@ export function MetricChartsPlaceholder({
 }: {
   route: Route
   part?: 'charts' | 'table'
-  revenueConsented?: boolean
-  /**
-   * Whether the page expects the channel to report revenue (`revenueExpectedFor`), as its revenue
-   * consent says when absent.
-   */
+  /** Whether the page expects the channel to report revenue (`revenueExpectedFor`); it does when absent. */
   revenueExpected?: boolean
   /**
    * The screen's charts, in the order of its cards, which the places follow (stillstats#394);
@@ -253,7 +248,7 @@ export function MetricChartsPlaceholder({
   const grouping = groupingInForceOf(chartGroupingOf(route, saved), offered)
   const expected = chartsExpectedOf(
     metrics,
-    revenueConsented,
+    revenueExpected,
     charts,
     subscribersCard,
     historyExpected,
@@ -261,7 +256,7 @@ export function MetricChartsPlaceholder({
   const held = chartsHeldOf(
     chartChoiceOf(route, saved),
     metrics,
-    revenueConsented,
+    revenueExpected,
     charts,
     subscribersCard,
     historyExpected,
@@ -299,7 +294,7 @@ export function MetricChartsPlaceholder({
   // A part holds a place only where the page expects it to draw, as the landed charts draw it
   // (stillstats#333).
   const chartsHeld = part !== 'table' && expected.length > 0
-  const tableHeld = part !== 'charts' && tableExpectedIn(metrics, revenueConsented, historyExpected)
+  const tableHeld = part !== 'charts' && tableExpectedIn(metrics, revenueExpected, historyExpected)
   // Any first chart can carry the upload row under its axis, including Revenue (stillstats#334).
   const markersShown = uploadMarkers && chartsHeld && held.length > 0
   if (!chartsHeld && !tableHeld) return null

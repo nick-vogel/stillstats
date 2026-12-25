@@ -17,7 +17,7 @@ import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
 import { useCanUpgrade } from './can-upgrade.ts'
 import { changeShownOf } from './card-change.ts'
 import { cardNoteOf } from './card-notes.ts'
-import { revenueReportedIn } from './cards.ts'
+import { type Card, revenueReportedIn } from './cards.ts'
 import {
   type SummaryView,
   summaryPlaceOf,
@@ -53,8 +53,7 @@ import {
   visibilityOf,
 } from './preferences.ts'
 import { RouteLink } from './RouteLink.tsx'
-import { rememberRevenueOf, revenueExpectedFor } from './reported-revenue.ts'
-import { revenueConsentExpectedOf } from './revenue.ts'
+import { rememberRevenueOf, revenueMessageFor } from './reported-revenue.ts'
 import { type Navigate, type Route, routeToSettings, useRangeFallback } from './route.ts'
 import { type GridEdit, SummaryGrid } from './SummaryGrid.tsx'
 import { historyExpectedIn, rememberHistoryOf } from './stored-history.ts'
@@ -205,7 +204,6 @@ function SummaryFiguresView({
   navigate,
   onGiveRevenueConsent,
   edit,
-  revenueConsented,
   compare,
   phoneControls,
 }: {
@@ -214,8 +212,6 @@ function SummaryFiguresView({
   navigate: Navigate
   onGiveRevenueConsent: () => void
   edit: SummaryEdit | undefined
-  /** Whether the channel on view has revenue consent, which the charts' placeholder reads. */
-  revenueConsented: boolean
   /** Whether the cards hold the **Change** line's place (`changeShownOf`, stillstats#277). */
   compare: boolean
   /** Whether `release_phone_controls` is on (stillstats#568), which App reads. */
@@ -277,7 +273,6 @@ function SummaryFiguresView({
             <MetricChartsPlaceholder
               route={route}
               part={part}
-              revenueConsented={revenueConsented}
               revenueExpected={revenueReportedIn(view.daily)}
               charts={chartOrder}
               subscribersCard={subscribersCard}
@@ -360,8 +355,9 @@ function SummaryFiguresView({
  * gaps (stillstats#256), and each card's place is its type's height, as the landed
  * card is (stillstats#257), with the **Change** line's place where the landed cards hold it
  * (`compare`, stillstats#277). The charts' place holds the charts the saved choice shows
- * (stillstats#290), the revenue and RPM charts only with
- * `revenueConsented`, the impressions and CTR charts only with `historyExpected`, as they land on no
+ * (stillstats#290), the revenue and RPM charts only with no `revenueMessage`, the sentence the page
+ * expects the revenue card to land with in place of a number, whose card then holds the sentence's
+ * own place (stillstats#309), the impressions and CTR charts only with `historyExpected`, as they land on no
  * free channel (stillstats#364) and in no window the stored history does not reach (stillstats#623),
  * and the net subscribers chart only with the Subscribers card in the layout,
  * in the order of the layout's cards, as they land (`chartOrderOf`, stillstats#394).
@@ -379,15 +375,14 @@ function SummaryFiguresView({
 function ChannelSummaryPlaceholder({
   route,
   bounds,
-  revenueConsented,
-  revenueExpected,
+  revenueMessage,
   historyExpected,
   compare,
   phoneControls,
 }: {
   route: Route
-  revenueConsented: boolean
-  revenueExpected: boolean
+  /** The sentence the revenue card is expected to show, or null for a number (`revenueMessageFor`). */
+  revenueMessage: Card | null
   historyExpected: boolean
   compare: boolean
   bounds: RangeBounds | null
@@ -399,6 +394,7 @@ function ChannelSummaryPlaceholder({
   // The charts' and their toggles' places follow the layout's cards, as they land (stillstats#394).
   const chartOrder = chartOrderOf(layoutOf(saved).cards)
   const places = summaryPlacesOf(layoutOf(saved))
+  const revenueExpected = revenueMessage === null
   const metrics = metricSetOf(saved)
   const chartFirst = phone
     ? chartFirstOrderOf(
@@ -406,12 +402,12 @@ function ChannelSummaryPlaceholder({
         chartsHeldOf(
           chartChoiceOf(route, saved),
           metrics,
-          revenueConsented,
+          revenueExpected,
           chartOrder,
           subscribersCard,
           historyExpected,
         ),
-        chartsExpectedOf(metrics, revenueConsented, chartOrder, subscribersCard, historyExpected),
+        chartsExpectedOf(metrics, revenueExpected, chartOrder, subscribersCard, historyExpected),
       )
     : null
   return (
@@ -433,7 +429,7 @@ function ChannelSummaryPlaceholder({
             <MetricChartsPlaceholder
               route={route}
               part="charts"
-              revenueConsented={revenueConsented}
+              revenueExpected={revenueExpected}
               charts={chartOrder}
               subscribersCard={subscribersCard}
               historyExpected={historyExpected}
@@ -445,7 +441,6 @@ function ChannelSummaryPlaceholder({
             <MetricChartsPlaceholder
               route={route}
               part="table"
-              revenueConsented={revenueConsented}
               revenueExpected={revenueExpected}
               charts={chartOrder}
               subscribersCard={subscribersCard}
@@ -453,6 +448,13 @@ function ChannelSummaryPlaceholder({
               grouped
               bounds={bounds}
             />
+          ) : type === 'revenue' && revenueMessage ? (
+            <dl className="placeholder-message" inert>
+              <MetricCard
+                card={compare ? { ...revenueMessage, change: null } : revenueMessage}
+                onGiveRevenueConsent={() => {}}
+              />
+            </dl>
           ) : (
             <Placeholder shape="card" />
           )
@@ -598,7 +600,6 @@ export function ChannelSummaryFigures({
 }) {
   const [read, setRead] = useState<SummaryRead | { kind: 'refused'; message: string } | null>(null)
   const channelId = channel === null ? null : channel.id
-  const revenueConsented = revenueConsentExpectedOf(channel)
   const { window, range, format } = route
   const { saved, layoutKnown = true, confirmed, confirmedNow, settled } = usePreferences()
   // The uploads follow the video list's visibility switch, so a change of it reads again.
@@ -725,19 +726,17 @@ export function ChannelSummaryFigures({
   )
 
   const landed = useRangeFallback(view, route, navigate)
+  // What the next placeholder reads of the channel: its days, its stored history
+  // (`historyExpectedIn`), and the revenue card as it landed (`revenueMessageFor`).
   useEffect(() => {
-    if (landed?.kind === 'figures' && read?.kind === 'read' && read.key === readKey) {
-      onBounds?.(landed.bounds)
-    }
-  }, [landed, read, readKey, onBounds])
-  // The channel's stored history and whether it reports revenue, which the next placeholder reads
-  // (`historyExpectedIn`, `revenueExpectedFor`).
-  useEffect(() => {
-    if (channelId === null || read?.kind !== 'read' || read.key !== readKey) return
-    if ('refusal' in read.body || 'error' in read.body) return
-    rememberHistoryOf(channelId, read.body.history)
-    rememberRevenueOf(channelId, read.body.daily)
-  }, [channelId, read, readKey])
+    if (landed?.kind !== 'figures' || read?.kind !== 'read' || read.key !== readKey) return
+    if (channelId === null) return
+    onBounds?.(landed.bounds)
+    // Figures land from a summary alone.
+    rememberHistoryOf(channelId, (read.body as ChannelSummaryAnswer).history)
+    const revenueCard = landed.cards.find(({ type }) => type === 'revenue')
+    if (revenueCard) rememberRevenueOf(channelId, revenueCard)
+  }, [landed, read, readKey, onBounds, channelId])
   const shown = summary !== null
   // Preload the chart library chunk in the background once the screen mounts so it lands alongside
   // the summary response without delaying first paint or the video list.
@@ -784,8 +783,7 @@ export function ChannelSummaryFigures({
         <ChannelSummaryPlaceholder
           route={route}
           bounds={bounds}
-          revenueConsented={revenueConsented}
-          revenueExpected={revenueExpectedFor(channel)}
+          revenueMessage={revenueMessageFor(channel)}
           historyExpected={historyExpectedIn(route, channelId, historyReadable, bounds)}
           compare={compare}
           phoneControls={phoneControls}
@@ -799,7 +797,6 @@ export function ChannelSummaryFigures({
           navigate={navigate}
           onGiveRevenueConsent={onGiveRevenueConsent}
           edit={edit}
-          revenueConsented={revenueConsented}
           compare={compare}
           phoneControls={phoneControls}
         />
