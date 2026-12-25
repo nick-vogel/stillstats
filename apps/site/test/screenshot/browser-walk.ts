@@ -2948,6 +2948,7 @@ try {
       await send('Page.navigate', { url: `${stub.origin}/app/` })
       await ready()
       await control('combobox', sampleChannelIcon)
+      await control('link', 'Year report')
       await control('link', thumbnailPreviewItem)
       await control('link', getMoreViewsItem)
       await control('button', 'Layout')
