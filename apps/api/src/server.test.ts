@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { fixtureContentRoot } from '@creator-analytics/releases/testing'
 import { startFakeGlitchTip } from '@creator-analytics/reporter/testing'
-import { describe, expect, onTestFinished, test } from 'vitest'
+import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { readApiBootConfig, readApiRuntimeConfig, requiredEnv } from './server-config.ts'
 
 const entry = fileURLToPath(new URL('./server.ts', import.meta.url))
@@ -17,8 +17,8 @@ let server: ChildProcess | undefined
 
 /**
  * Starts the API's entry script with `env` and nothing else but PATH, and waits for its exit.
- * `signal` is the test's own, which Vitest aborts when the test times out or the run is cancelled:
- * the server is killed then, since nothing would wait for its exit any more.
+ * The server is killed when `signal` aborts, since nothing would wait for its exit any more. A test
+ * gives its own signal, which Vitest aborts when the test times out or the run is cancelled.
  */
 async function startWith(
   signal: AbortSignal,
@@ -38,6 +38,17 @@ async function startWith(
   } catch (error) {
     const { code, stderr } = error as { code: number; stderr: string }
     return { code, stderr }
+  }
+}
+
+/** Starts the API with `env`, and gives its exit code and the first event it sent to GlitchTip. */
+async function reportOf(signal: AbortSignal, env: Record<string, string>) {
+  const glitchTip = await startFakeGlitchTip()
+  try {
+    const { code } = await startWith(signal, { ...env, GLITCHTIP_DSN: glitchTip.dsn })
+    return { code, event: glitchTip.events()[0] }
+  } finally {
+    await glitchTip.close()
   }
 }
 
@@ -142,49 +153,52 @@ describe('the API at start', () => {
     ).toThrow('DATABASE_URL is not set')
   })
 
-  test('entry process reports an error with its environment and version as the release', async ({
-    signal,
-  }) => {
-    const glitchTip = await startFakeGlitchTip()
-    onTestFinished(() => glitchTip.close())
+  // Each start takes the better part of a second of CPU, so on a busy machine one can outlast a
+  // test's own time limit. The servers start here instead, and the tests read what each reported.
+  describe('its entry process', () => {
+    const run = new AbortController()
+    let withoutDatabase: Awaited<ReturnType<typeof reportOf>>
+    let withHalfOfStripe: Awaited<ReturnType<typeof reportOf>>
 
-    const { code } = await startWith(signal, {
-      STILLSTATS_ENVIRONMENT: 'staging',
-      RELEASE_CONTENT_ROOT: fixtureContentRoot,
-      ...stagingAccess,
-      GLITCHTIP_DSN: glitchTip.dsn,
+    beforeAll(async () => {
+      ;[withoutDatabase, withHalfOfStripe] = await Promise.all([
+        reportOf(run.signal, {
+          STILLSTATS_ENVIRONMENT: 'staging',
+          RELEASE_CONTENT_ROOT: fixtureContentRoot,
+          ...stagingAccess,
+        }),
+        reportOf(run.signal, {
+          STILLSTATS_ENVIRONMENT: 'production',
+          RELEASE_CONTENT_ROOT: fixtureContentRoot,
+          STRIPE_SECRET_KEY: 'sk_test_only_key_missing_prices',
+        }),
+      ])
+    })
+    // Vitest gives a hook no signal, and runs this one after a `beforeAll` that timed out too.
+    afterAll(() => run.abort())
+
+    test('reports an error with its environment and version as the release', () => {
+      const { code, event } = withoutDatabase
+      expect(code).not.toBe(0)
+      expect(event?.exception?.values?.map(({ value }) => value)).toContain(
+        'DATABASE_URL is not set',
+      )
+      expect({ environment: event?.environment, release: event?.release }).toEqual({
+        environment: 'staging',
+        release: '2026.11.9.1',
+      })
     })
 
-    expect(code).not.toBe(0)
-    const [event] = glitchTip.events()
-    expect(event?.exception?.values?.map(({ value }) => value)).toContain('DATABASE_URL is not set')
-    expect({ environment: event?.environment, release: event?.release }).toEqual({
-      environment: 'staging',
-      release: '2026.11.9.1',
-    })
-  })
-
-  test('entry process reports a post-init runtime config error to GlitchTip', async ({
-    signal,
-  }) => {
-    const glitchTip = await startFakeGlitchTip()
-    onTestFinished(() => glitchTip.close())
-
-    const { code } = await startWith(signal, {
-      STILLSTATS_ENVIRONMENT: 'production',
-      RELEASE_CONTENT_ROOT: fixtureContentRoot,
-      STRIPE_SECRET_KEY: 'sk_test_only_key_missing_prices',
-      GLITCHTIP_DSN: glitchTip.dsn,
-    })
-
-    expect(code).not.toBe(0)
-    const [event] = glitchTip.events()
-    expect(event?.exception?.values?.map(({ value }) => value)).toContain(
-      'Set all three of STRIPE_SECRET_KEY, STRIPE_PRICE_MONTHLY and STRIPE_PRICE_ANNUAL, or none',
-    )
-    expect({ environment: event?.environment, release: event?.release }).toEqual({
-      environment: 'production',
-      release: '2026.11.9.1',
+    test('reports a post-init runtime config error to GlitchTip', () => {
+      const { code, event } = withHalfOfStripe
+      expect(code).not.toBe(0)
+      expect(event?.exception?.values?.map(({ value }) => value)).toContain(
+        'Set all three of STRIPE_SECRET_KEY, STRIPE_PRICE_MONTHLY and STRIPE_PRICE_ANNUAL, or none',
+      )
+      expect({ environment: event?.environment, release: event?.release }).toEqual({
+        environment: 'production',
+        release: '2026.11.9.1',
+      })
     })
   })
 })
