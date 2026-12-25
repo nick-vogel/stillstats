@@ -411,15 +411,19 @@ describe('seam 2: the retention engine', () => {
     const daysAgo364 = new Date(now.getTime() - 364 * 24 * hourMs)
     await send('A year and a day', yearAndADayAgo, yearAndADayAgo)
     await send('364 days', daysAgo364, daysAgo364)
-    await send('Never done', null, now)
+    // Both sent more than a year ago, so only the time a message was handled tells them from the first.
+    const twoYearsAgo = new Date('2024-11-15T12:00:00.000Z')
+    await send('Sent two years ago, done 364 days ago', daysAgo364, twoYearsAgo)
+    await send('Never done', null, new Date(twoYearsAgo.getTime() + hourMs))
 
     const deleted = await worker.asSystem(retention.feedbackRetention)
     const deletedAgain = await worker.asSystem(retention.feedbackRetention)
 
     expect([deleted, deletedAgain]).toEqual([1, 0])
     expect(await readFeedbackMessages(transaction)).toMatchObject([
-      { text: '364 days' },
+      { text: 'Sent two years ago, done 364 days ago' },
       { text: 'Never done', doneAt: null },
+      { text: '364 days' },
     ])
   })
 

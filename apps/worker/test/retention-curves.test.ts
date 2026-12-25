@@ -1,13 +1,15 @@
 // Limits: Google is the fake Google server, whose retention curve is the same for any range, so
 // these tests cannot prove that a real curve read over a video's lifetime answers the curve the
 // video page shows, nor that Google answers no rows for a video too small to draw one. Nick's walk
-// of a paid channel on production covers them. They run each handler the way `work` does, inside
-// the test's transaction; that transaction holds every scope's locks to its end, and a scope opened
-// inside another becomes a savepoint, so these tests cannot show a run releasing the quota rows
-// every channel shares between reads. The scope count test holds the shape that releases them, and
-// the repro in `docs/reviews/creator-analytics-936/repro/quota-row-lock.test.ts` shows the release
-// on separate connections. pg-boss's cron pass sending the roster job at 09:00 UTC is outside them,
-// and the schedules test reads back the stored schedule.
+// of a paid channel on production covers them. The tests of which videos a run of 100 reads picks
+// answer its reads in-process instead (`refreshOver`), so they say nothing of the requests a run
+// sends; the tests of a few videos do. They run each handler the way `work` does, inside the test's
+// transaction; that transaction holds every scope's locks to its end, and a scope opened inside
+// another becomes a savepoint, so these tests cannot show a run releasing the quota rows every
+// channel shares between reads. The scope count test holds the shape that releases them, and the
+// repro in `docs/reviews/creator-analytics-936/repro/quota-row-lock.test.ts` shows the release on
+// separate connections. pg-boss's cron pass sending the roster job at 09:00 UTC is outside them, and
+// the schedules test reads back the stored schedule.
 import {
   connections,
   quotaUsage,
@@ -20,6 +22,7 @@ import type { FakeGoogle, FakeUpload } from '@creator-analytics/fake-google'
 import { quotaDayOf } from '@creator-analytics/youtube-gateway'
 import { asc, eq, sql } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
+import { type RetentionCurveOptions, refreshRetentionCurves } from '../src/retention-curves.ts'
 import { connectedChannel, subscribe, test } from './reporting-harness.ts'
 
 type FakeRetentionPoint = NonNullable<FakeUpload['retention']>[number]
@@ -127,6 +130,25 @@ function readVideos(google: FakeGoogle): string[] {
   )
 }
 
+/**
+ * The daily refresh over a gateway that answers the uploads and an empty curve in-process, and the
+ * videos it reads, in order. A test of which videos a run of 100 reads picks uses it: through the
+ * fake Google server each read is a request and its own token and quota queries, and a hundred of
+ * them in a row ran past the test's 5 seconds on a busy machine. The plan still comes from
+ * Postgres, and each read is still stored there. The other tests read through the real gateway.
+ */
+function refreshOver(uploads: FakeUpload[], reporter: RetentionCurveOptions['reporter']) {
+  const picked: string[] = []
+  const read = async (tx: { now: Date }, _: string, name: string, request: object) => {
+    if (name === 'uploads') return { ok: true, value: { uploads }, fetchedAt: tx.now }
+    if (name !== 'audienceRetention') throw new Error(`The refresh read ${name}`)
+    picked.push((request as { videoId: string }).videoId)
+    return { ok: true, value: [], fetchedAt: tx.now }
+  }
+  const gateway = { read } as unknown as RetentionCurveOptions['gateway']
+  return { refresh: refreshRetentionCurves({ gateway, reporter }), picked }
+}
+
 /** The channel already holds a read of the video at the time, with the curve's points. */
 async function seedRead(
   worker: WorkerDatabase,
@@ -211,6 +233,7 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
     clock,
     google,
     keys,
+    reporter,
     handlers,
   }) => {
     setNow(clock, google, today)
@@ -218,27 +241,21 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
     await subscribe(web, worker, channelId)
     // 101 videos, published a day apart, the newest 40 days ago: none of them under 28 days.
     const videoIds = Array.from({ length: 101 }, (_, i) => `video-${String(i).padStart(3, '0')}`)
-    uploadsAt(
-      google,
-      'UC-backfill',
-      videoIds.map((videoId, i) => published(videoId, daysBefore(140 - i))),
-    )
+    const uploads = videoIds.map((videoId, i) => published(videoId, daysBefore(140 - i)))
+    uploadsAt(google, 'UC-backfill', uploads)
+    const { refresh, picked } = refreshOver(uploads, reporter)
 
-    await handlers.retentionCurveRefresh(worker, { channelId })
-    const firstDay = {
-      reads: Object.keys(await storedReads(worker, channelId)),
-      units: await analyticsUnits(worker, channelId),
-    }
+    await refresh(worker, { channelId })
+    const firstDay = Object.keys(await storedReads(worker, channelId))
     setNow(clock, google, daysAfter(1))
     await handlers.retentionCurveRefresh(worker, { channelId })
 
-    expect(firstDay).toEqual({ reads: videoIds.slice(1), units: 100 })
+    expect(picked).toEqual(videoIds.slice(1).toReversed())
+    expect(firstDay).toEqual(videoIds.slice(1))
+    expect(readVideos(google)).toEqual(['video-000'])
     expect(await analyticsUnits(worker, channelId)).toBe(1)
     expect(Object.keys(await storedReads(worker, channelId))).toEqual(videoIds)
-    const { curves } = await storedCurves(worker, channelId)
-    expect(Object.keys(curves)).toEqual(videoIds)
-    expect(curves['video-000']).toEqual(storedCurve(1))
-    expect(readVideos(google).toSorted()).toEqual(videoIds)
+    expect((await storedCurves(worker, channelId)).curves).toEqual({ 'video-000': storedCurve(1) })
   })
 
   test('a video under 28 days old read yesterday is read again today, its points and read time replaced', async ({
@@ -321,7 +338,7 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
     clock,
     google,
     keys,
-    handlers,
+    reporter,
   }) => {
     setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'curves-large', 'UC-curves-large')
@@ -331,10 +348,9 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
       videoId: `video-${String(i).padStart(4, '0')}`,
       readAt: daysBefore(30 - Math.floor(i / 101)),
     }))
-    uploadsAt(
-      google,
-      'UC-curves-large',
+    const { refresh, picked } = refreshOver(
       videos.map(({ videoId }) => published(videoId, daysBefore(60))),
+      reporter,
     )
     await worker.forChannel(channelId, (tx) =>
       tx.sql
@@ -342,9 +358,9 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
         .values(videos.map(({ videoId, readAt }) => ({ channelId, videoId, readAt }))),
     )
 
-    await handlers.retentionCurveRefresh(worker, { channelId })
+    await refresh(worker, { channelId })
 
-    expect(readVideos(google).toSorted()).toEqual(
+    expect(picked.toSorted()).toEqual(
       videos.filter(({ readAt }) => readAt <= daysBefore(30)).map(({ videoId }) => videoId),
     )
   })
@@ -355,16 +371,19 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
     clock,
     google,
     keys,
-    handlers,
+    reporter,
   }) => {
     setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'curves-busy', 'UC-curves-busy')
     await subscribe(web, worker, channelId)
     const youngIds = Array.from({ length: 100 }, (_, i) => `young-${String(i).padStart(3, '0')}`)
-    uploadsAt(google, 'UC-curves-busy', [
-      ...youngIds.map((videoId, i) => published(videoId, daysBefore(2 + i / 4))),
-      published('older', daysBefore(60)),
-    ])
+    const { refresh, picked } = refreshOver(
+      [
+        ...youngIds.map((videoId, i) => published(videoId, daysBefore(2 + i / 4))),
+        published('older', daysBefore(60)),
+      ],
+      reporter,
+    )
     await worker.forChannel(channelId, (tx) =>
       tx.sql
         .insert(retentionCurveReads)
@@ -374,9 +393,9 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
         ]),
     )
 
-    await handlers.retentionCurveRefresh(worker, { channelId })
+    await refresh(worker, { channelId })
 
-    expect(readVideos(google).toSorted()).toEqual([...youngIds, 'older'].toSorted())
+    expect(picked.toSorted()).toEqual([...youngIds, 'older'].toSorted())
   })
 
   test('a run with more videos due than it reads takes the daily reads first, oldest read first, then the never-read videos newest first, and leaves the monthly reads', async ({
@@ -385,7 +404,7 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
     clock,
     google,
     keys,
-    handlers,
+    reporter,
   }) => {
     setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'curves-order', 'UC-curves-order')
@@ -396,11 +415,14 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
     const daily = ids('daily')
     const neverRead = ids('never')
     const monthly = ids('monthly')
-    uploadsAt(google, 'UC-curves-order', [
-      ...daily.map((videoId, i) => published(videoId, daysBefore(2 + i / 4))),
-      ...neverRead.map((videoId, i) => published(videoId, daysBefore(40 + i))),
-      ...monthly.map((videoId) => published(videoId, daysBefore(100))),
-    ])
+    const { refresh, picked } = refreshOver(
+      [
+        ...daily.map((videoId, i) => published(videoId, daysBefore(2 + i / 4))),
+        ...neverRead.map((videoId, i) => published(videoId, daysBefore(40 + i))),
+        ...monthly.map((videoId) => published(videoId, daysBefore(100))),
+      ],
+      reporter,
+    )
     await worker.forChannel(channelId, (tx) =>
       tx.sql.insert(retentionCurveReads).values([
         // Read yesterday, a minute apart, daily-00 first.
@@ -413,9 +435,9 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
       ]),
     )
 
-    await handlers.retentionCurveRefresh(worker, { channelId })
+    await refresh(worker, { channelId })
 
-    expect(readVideos(google)).toEqual([...daily, ...neverRead.slice(0, 40)])
+    expect(picked).toEqual([...daily, ...neverRead.slice(0, 40)])
   })
 
   test('a video read daily while under 28 days old is not read the day it passes 28 days', async ({
