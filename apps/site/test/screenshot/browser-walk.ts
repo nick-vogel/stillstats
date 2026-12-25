@@ -177,9 +177,11 @@
 // not as tall as the heading and its buttons that land in it, when "Share image"'s panel at those
 // widths is not modal, does not open and close by the keyboard, lets Tab out or onto a control out of
 // view, scrolls itself or the page sideways, keeps its picture through a change of theme or prints,
-// or when it draws a picture before the app's fonts come, copies or
-// saves another than the one on view or at other than its size's pixels, asks for anything but the
-// app's own files or stores anything (stillstats#688); when "Save as PDF" does not
+// or when it draws a picture before the app's fonts come, copies or saves another than the one on
+// view or at other than its size's pixels, asks for anything but the app's own files or stores
+// anything (stillstats#688); when a press in its order list, by the mouse, a finger or a key, does
+// not move the metric in the list and the picture, takes the focus off the pressed button, is not
+// said once, or moves a checkbox (stillstats#695); when "Save as PDF" does not
 // open the print dialog by the mouse and the keyboard, or the page does not print on one sheet of A4
 // and of Letter, light, with its own lines, no control and the selected year apart in grey, at five
 // years and 1, 3, 5, 6, 9 and 11 metrics (stillstats#680); and with the flag off, when
@@ -8463,7 +8465,7 @@ try {
             }
             if (scheme === 'dark') continue
             const passed: string[] = []
-            for (let press = 0; press < 20 && passed.at(-1) !== `radio ${size}`; press++) {
+            for (let press = 0; press < 30 && passed.at(-1) !== `radio ${size}`; press++) {
               await pressKey('Tab', 9)
               // The dialog moves focus round in a frame of its own.
               await delay(50)
@@ -8513,10 +8515,175 @@ try {
     }),
   )
 
+  // stillstats#695: the panel's order list with three metrics, the longest name among them, at 1280px
+  // by the mouse, at 728px by Enter and Space, and at 390px by a finger. Each press moves its metric
+  // one place in the list and in the picture, with the focus never off the pressed button, at both
+  // ends of the list too, and the new place said once. A press on a faded button changes nothing. The
+  // checkboxes stay where they are through a tick and every move. No name is cut or runs into its
+  // buttons, nothing scrolls sideways, and in the phone's sheet each button is 44 by 44 pixels.
+  await walk('state: the order of the Year image, by mouse, key and finger (stillstats#695)', () =>
+    withFlags({ release_year_report: true, release_phone_controls: true }, async () => {
+      const problems: string[] = []
+      const longest = 'Average view percentage'
+      const state = `(() => {
+        const rows = [...document.querySelectorAll('.year-image-order li')]
+        const names = rows.map((row) => row.querySelector('.year-image-placed')?.textContent ?? '')
+        const spoken = document.querySelector('.year-image img').alt
+        const at = names.filter(Boolean).map((name) => spoken.indexOf('. ' + name + ' '))
+        const body = document.querySelector('.year-image-body')
+        const list = document.querySelector('.year-image-choices fieldset')
+        return {
+          names,
+          drawn: at.every((each, index) => each > (at[index - 1] ?? 0)),
+          boxes: [...list.querySelectorAll('label')].map((label) =>
+            Math.round((label.getBoundingClientRect().top + body.scrollTop) * 10) / 10),
+          sideways: Math.max(
+            document.documentElement.scrollWidth - innerWidth,
+            ...[...document.querySelectorAll('.year-image-body, .year-image-order ol, .year-image-order li, .year-image-placed')]
+              .map((each) => each.scrollWidth - each.clientWidth),
+          ),
+          tight: rows.flatMap((row) => {
+            const name = row.querySelector('.year-image-placed')
+            const [button] = row.querySelectorAll('button')
+            if (!name || !button) return []
+            const range = document.createRange()
+            range.selectNodeContents(name)
+            const [lines, box] = [name.getBoundingClientRect(), row.getBoundingClientRect()]
+            const clear = range.getBoundingClientRect().right <= button.getBoundingClientRect().left
+              && lines.top > box.top + 1 && lines.bottom < box.bottom - 1
+            return clear ? [] : [name.textContent]
+          }),
+          buttons: [...document.querySelectorAll('.year-image-order button')].map((each) => {
+            const { width, height } = each.getBoundingClientRect()
+            return Math.min(width, height)
+          }),
+        }
+      })()`
+      type OrderState = {
+        names: string[]
+        drawn: boolean
+        boxes: number[]
+        sideways: number
+        tight: string[]
+        buttons: number[]
+      }
+      try {
+        for (const { width, by } of [
+          { width: 1280, by: 'mouse' },
+          { width: 728, by: 'key' },
+          { width: 390, by: 'finger' },
+        ] as const) {
+          const say = (problem: string) => problems.push(`At ${width}px by ${by}, ${problem}`)
+          const mobile = by === 'finger'
+          await send('Emulation.setTouchEmulationEnabled', { enabled: mobile, maxTouchPoints: 1 })
+          const metrics = { width, height: 844, deviceScaleFactor: 1, mobile }
+          await send('Emulation.setDeviceMetricsOverride', metrics)
+          await goTo({ path: '/app/year-report', page: false })
+          await click(await control('button', 'Share image'))
+          await yearPictureShows(1650, 1050)
+          const opened = (await evaluate(state)) as OrderState
+          await click(await control('checkbox', longest))
+          await waitFor(`(${state}).names[2] === ${JSON.stringify(longest)}`, 'The tick never came')
+          // What the list says and where the focus goes, from the first press to the last.
+          await evaluate(`{
+            window.orderSaid = []
+            window.orderLeft = []
+            const region = document.querySelector('.year-image-order [aria-live]')
+            new MutationObserver(() => window.orderSaid.push(region.textContent))
+              .observe(region, { characterData: true, childList: true, subtree: true })
+            document.querySelector('.year-image-order')
+              .addEventListener('focusout', ({ target }) => window.orderLeft.push(target.getAttribute('aria-label')))
+          }`)
+          const press = async (name: string) => {
+            const button = await control('button', name)
+            await on(button, `function () { this.scrollIntoView({ block: 'center' }) }`)
+            // Focus comes to the button here, so only the press itself could take it away.
+            await on(button, 'function () { this.focus() }')
+            await evaluate('{ window.orderSaid = []; window.orderLeft = [] }')
+            if (by === 'key') {
+              if (name.endsWith('up')) await pressKey('Enter', 13, { text: '\r' })
+              else await pressKey(' ', 32, { code: 'Space', text: ' ' })
+            } else {
+              const { x, y } = await centreOf(button)
+              if (by === 'mouse') await pressAt(x, y)
+              else {
+                await send('Input.dispatchTouchEvent', {
+                  type: 'touchStart',
+                  touchPoints: [{ x, y }],
+                })
+                await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+              }
+            }
+            await delay(settleMs)
+            const focused = await focusedRoleAndName()
+            if (focused !== `button ${name}`) say(`"${name}" left the focus on ${focused}`)
+            const left = (await evaluate('window.orderLeft')) as string[]
+            if (left.length > 0) say(`"${name}" took the focus off ${left.join(', ')}`)
+          }
+          for (const { name, names, says } of [
+            {
+              name: `Move ${longest} up`,
+              names: ['Engaged views', longest, 'Estimated revenue'],
+              says: [`${longest}, 2 of 3`],
+            },
+            {
+              name: `Move ${longest} up`,
+              names: [longest, 'Engaged views', 'Estimated revenue'],
+              says: [`${longest}, 1 of 3`],
+            },
+            // Faded now, with the focus still on it.
+            {
+              name: `Move ${longest} up`,
+              names: [longest, 'Engaged views', 'Estimated revenue'],
+              says: [],
+            },
+            {
+              name: 'Move Engaged views down',
+              names: [longest, 'Estimated revenue', 'Engaged views'],
+              says: ['Engaged views, 3 of 3'],
+            },
+            {
+              name: `Move ${longest} down`,
+              names: ['Estimated revenue', longest, 'Engaged views'],
+              says: [`${longest}, 2 of 3`],
+            },
+          ]) {
+            await press(name)
+            const said = await evaluate('window.orderSaid')
+            if (JSON.stringify(said) !== JSON.stringify(says)) {
+              say(`"${name}" was said as ${JSON.stringify(said)}, not ${JSON.stringify(says)}`)
+            }
+            const now = (await evaluate(state)) as OrderState
+            if (now.names.join() !== names.join()) {
+              say(`"${name}" left the order ${now.names.join(', ')}, not ${names.join(', ')}`)
+            }
+            if (!now.drawn) say(`after "${name}" the picture is not in the list's order`)
+            if (now.boxes.join() !== opened.boxes.join()) {
+              say(
+                `"${name}" moved the checkboxes from ${opened.boxes.join()} to ${now.boxes.join()}`,
+              )
+            }
+            if (now.sideways > 0)
+              say(`after "${name}" something scrolls ${now.sideways}px sideways`)
+            if (now.tight.length > 0) say(`after "${name}" ${now.tight.join(', ')} has no room`)
+            const least = by === 'finger' ? 44 : 32
+            if (now.buttons.some((each) => each < least)) {
+              say(`the buttons are ${now.buttons.join(', ')}px, not ${least}px or more`)
+            }
+          }
+        }
+      } finally {
+        await send('Emulation.setTouchEmulationEnabled', { enabled: false })
+      }
+      if (problems.length > 0) throw new Error(problems.join('; '))
+    }),
+  )
+
   // stillstats#688: at 1280px on a screen of two pixels a point, with the app's fonts held back, the
   // Share image panel shows no picture until they come. Then in each size a real press on "Copy image"
   // puts a PNG on the clipboard whose pixels are the preview's, 1650 by 1050 or 1080 by 1920, and a
-  // real press on "Save image" downloads the preview's own bytes under the year's name. The preview's
+  // real press on "Save image" downloads the preview's own bytes under the year's name. The Story has
+  // its metrics in another order by then (stillstats#695). The preview's
   // description gives each picked card's total as the page does. From the opening on, the page asks for
   // nothing but the app's own files, stores nothing and keeps its address.
   await walk(
@@ -8575,6 +8742,11 @@ try {
             if (size === 'Story') {
               const { x, y } = await centreOf(await control('radio', size))
               await pressAt(x, y)
+              await pressOn('Move Estimated revenue up')
+              await waitFor(
+                `/Estimated revenue .*Engaged views /.test(${yearPicture}.alt)`,
+                'Estimated revenue never came first in the picture',
+              )
             }
             await yearPictureShows(width, height)
             await pressOn('Copy image')

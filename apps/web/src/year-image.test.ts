@@ -11,6 +11,9 @@ import {
 import { describe, expect, test } from 'vitest'
 import {
   imageChecklistOf,
+  imageOrderOf,
+  movedImageMetricsOf,
+  nextImageMetricsOf,
   openingImageMetricsOf,
   yearImageEvent,
   yearImageFileOf,
@@ -38,7 +41,7 @@ describe("the metrics the picture's panel opens with (stillstats#688)", () => {
       name: 'a channel with revenue on its page',
       revenue: dollars(90),
       shown: ['estimatedRevenue', 'engagedViews', 'estimatedMinutesWatched'],
-      opens: ['estimatedRevenue', 'engagedViews'],
+      opens: ['engagedViews', 'estimatedRevenue'],
       offersRevenue: true,
     },
     {
@@ -97,6 +100,38 @@ describe("the panel's checklist (stillstats#688)", () => {
   })
 })
 
+describe("the panel's order list (stillstats#695)", () => {
+  const order: YearReportMetric[] = ['likes', 'estimatedRevenue', 'engagedViews']
+
+  test('a ticked metric joins at the end, and one that leaves lets those after it move up', () => {
+    expect(nextImageMetricsOf(['likes', 'estimatedRevenue'], 'engagedViews', true)).toEqual(order)
+    expect(nextImageMetricsOf(order, 'likes', false)).toEqual(['estimatedRevenue', 'engagedViews'])
+    expect(nextImageMetricsOf(order, 'estimatedRevenue', false)).toEqual(['likes', 'engagedViews'])
+  })
+
+  test.for<[YearReportMetric, -1 | 1, YearReportMetric[]]>([
+    ['estimatedRevenue', -1, ['estimatedRevenue', 'likes', 'engagedViews']],
+    ['estimatedRevenue', 1, ['likes', 'engagedViews', 'estimatedRevenue']],
+    ['likes', 1, ['estimatedRevenue', 'likes', 'engagedViews']],
+    ['engagedViews', -1, ['likes', 'engagedViews', 'estimatedRevenue']],
+    ['likes', -1, order],
+    ['engagedViews', 1, order],
+  ])('%s moved by %i swaps with its neighbor, and stays at an end', ([metric, by, moved]) => {
+    expect(movedImageMetricsOf(order, metric, by)).toEqual(moved)
+  })
+
+  test('names each metric as the checklist does, and says which way it can move', () => {
+    expect(imageOrderOf(order)).toEqual([
+      { metric: 'likes', label: 'Likes', up: false, down: true },
+      { metric: 'estimatedRevenue', label: 'Estimated revenue', up: true, down: true },
+      { metric: 'engagedViews', label: 'Engaged views', up: true, down: false },
+    ])
+    expect(imageOrderOf(['likes'])).toEqual([
+      { metric: 'likes', label: 'Likes', up: false, down: false },
+    ])
+  })
+})
+
 describe('what the picture says (stillstats#688)', () => {
   test.for([
     { name: 'a running year', bounds: running, through: 'through Dec 28' },
@@ -115,7 +150,7 @@ describe('what the picture says (stillstats#688)', () => {
         rows: card?.rows,
       })
     }
-    expect(image.metrics[0]).toMatchObject({
+    expect(image.metrics[1]).toMatchObject({
       label: 'Engaged views',
       total: '12,000',
       change: { text: '−3,000 (−20.0%)' },
@@ -128,17 +163,25 @@ describe('what the picture says (stillstats#688)', () => {
     })
   })
 
-  test("revenue comes last and the others keep the page's order, whatever the order of the picks", () => {
+  test('its metrics stand in the order of the picks, revenue too, and are spoken in it (stillstats#695)', () => {
     const report = answer(running, 2026, fourYears)
-    expect(
-      labelsOf(yearImageOf(report, 'Sample channel', ['estimatedRevenue', 'engagedViews'])),
-    ).toEqual(['Engaged views', 'Estimated revenue'])
-    expect(
-      labelsOf(yearImageOf(report, 'Sample channel', ['shares', 'estimatedRevenue', 'views'])),
-    ).toEqual(['Views', 'Shares', 'Estimated revenue'])
-    expect(labelsOf(yearImageOf(report, 'Sample channel', ['estimatedRevenue']))).toEqual([
-      'Estimated revenue',
-    ])
+    for (const { picked, labels } of [
+      {
+        picked: ['estimatedRevenue', 'engagedViews'],
+        labels: ['Estimated revenue', 'Engaged views'],
+      },
+      {
+        picked: ['shares', 'estimatedRevenue', 'views'],
+        labels: ['Shares', 'Estimated revenue', 'Views'],
+      },
+      { picked: ['views', 'shares'], labels: ['Views', 'Shares'] },
+    ] satisfies { picked: YearReportMetric[]; labels: string[] }[]) {
+      const image = yearImageOf(report, 'Sample channel', picked, 'en-US')
+      expect(labelsOf(image)).toEqual(labels)
+      const spoken = labels.map((label) => image.description.indexOf(`${label} `))
+      expect(spoken).toEqual(spoken.toSorted((a, b) => a - b))
+      expect(spoken).not.toContain(-1)
+    }
   })
 
   test('a year with no full year before it has its days and no change', () => {
@@ -249,7 +292,7 @@ describe('what the picture says (stillstats#688)', () => {
   test('a screen reader hears the channel, the year, and each total with its change', () => {
     const report = answer(running, 2026, fourYears)
     const spokenIn = (locale: string) =>
-      yearImageOf(report, 'Sample channel', ['estimatedRevenue', 'engagedViews'], locale)
+      yearImageOf(report, 'Sample channel', ['engagedViews', 'estimatedRevenue'], locale)
         .description
     expect(spokenIn('en-US')).toBe(
       'Sample channel, 2026 through Dec 28. Engaged views 12,000. Down 20.0%, 3,000 fewer than 2025 through Dec 28. Estimated revenue $1,080.00. Down 20.0%, $270.00 less than 2025 through Dec 28.',

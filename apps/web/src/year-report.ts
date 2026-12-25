@@ -64,7 +64,7 @@ export const yearReportText = {
  * Each metric's name, on its card and in the checklist: the channel screen's own, but for the average
  * view percentage, which is named as on the sponsor report (stillstats#675, decision 4).
  */
-const metricLabels: Record<YearReportMetric, string> = {
+export const metricLabels: Record<YearReportMetric, string> = {
   estimatedRevenue: cardLabels.estimatedRevenue,
   engagedViews: cardLabels.engagedViews,
   estimatedMinutesWatched: cardLabels.watchHours,

@@ -15,8 +15,10 @@ import { track } from './analytics.ts'
 import { latestOnly } from './api.ts'
 import { SegmentedControl } from './SegmentedControl.tsx'
 import { useWideViewport } from './wide-viewport.ts'
+import { YearImageOrder } from './YearImageOrder.tsx'
 import {
   imageChecklistOf,
+  nextImageMetricsOf,
   openingImageMetricsOf,
   type YearImage,
   type YearImageSize,
@@ -28,7 +30,7 @@ import {
   yearImageText,
 } from './year-image.ts'
 import { drawYearImage, type YearPicture } from './year-image-draw.ts'
-import { nextMetricsOf, yearReportText } from './year-report.ts'
+import { yearReportText } from './year-report.ts'
 
 interface MakerProps {
   report: YearReportAnswer
@@ -87,13 +89,15 @@ interface Wanted {
 type Way = keyof typeof yearImageFailures
 
 /**
- * The picture and what makes it: a preview, the size, the metrics and the buttons. A pick draws the
- * picture again in the browser and reads nothing. Every way out takes the newest pick's picture, one
- * still being drawn included, so none ever leaves with an older pick's. A message belongs to the
- * pick it was said of and to the newest press, so it goes when either changes.
+ * The picture and what makes it: a preview, the size, the metrics in their order and the buttons. A
+ * pick or a move draws the picture again in the browser and reads nothing. Every way out takes the
+ * newest pick's picture, one still being drawn included, so none ever leaves with an older pick's. A
+ * message belongs to the pick it was said of and to the newest press, so it goes when either
+ * changes.
  */
 function YearImageMaker({ report, channel, shown }: MakerProps) {
   const [size, setSize] = useState<YearImageSize>('chat')
+  // In the order of the picture, where the checklist keeps the page's.
   const [picked, setPicked] = useState(() => openingImageMetricsOf(report, shown))
   const dark = useDarkScheme()
   // biome-ignore lint/correctness/useExhaustiveDependencies: a change of scheme draws again.
@@ -171,6 +175,7 @@ function YearImageMaker({ report, channel, shown }: MakerProps) {
             options={yearImageSizes}
             onChange={setSize}
           />
+          <YearImageOrder picked={picked} onOrder={setPicked} />
           <fieldset aria-describedby={mostId}>
             <legend>{yearReportText.metrics}</legend>
             <p className="year-image-quiet" id={mostId}>
@@ -184,7 +189,7 @@ function YearImageMaker({ report, channel, shown }: MakerProps) {
                   disabled={disabled}
                   aria-disabled={last || undefined}
                   onChange={({ target }) =>
-                    last || setPicked(nextMetricsOf(picked, metric, target.checked))
+                    last || setPicked(nextImageMetricsOf(picked, metric, target.checked))
                   }
                 />
                 {label}

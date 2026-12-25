@@ -2,7 +2,6 @@ import {
   type YearReportAnswer,
   type YearReportMetric,
   yearBeforeOf,
-  yearReportMetrics,
 } from '@creator-analytics/api-types'
 import type { ChangeLine } from './card-change.ts'
 import type { Option } from './ListSelect.tsx'
@@ -12,6 +11,7 @@ import { watchHoursOf } from './watch-hours.ts'
 import {
   type MetricBox,
   metricChecklistOf,
+  metricLabels,
   viewCountChangesOn,
   type YearRow,
   yearCardsOf,
@@ -22,9 +22,9 @@ import {
 // offers. `year-image-layout.ts` places it and `year-image-draw.ts` draws it. Every figure, change,
 // day and bar is the page's own card's (`yearCardsOf`), so the picture holds no rule of its own for
 // any of them. Its own are what it draws in place of a metric's bars (`YearChart`) and the rounding
-// of an earlier year's number (`rowNumberOf`). Every text here is approved word for word in
-// stillstats#688 on 2026-12-24, but the picture's spoken description, a draft there. Change it only
-// with Nick.
+// of an earlier year's number (`rowNumberOf`). Every text here is approved word for word: in
+// stillstats#688 on 2026-12-24, the picture's spoken description in stillstats#681 on 2026-12-25, and
+// the order list's in stillstats#695 on the same day. Change it only with Nick.
 
 /** The shape of a picture: one for a chat, one for a story. */
 export type YearImageSize = 'chat' | 'story'
@@ -38,6 +38,13 @@ export const yearImageText = {
   save: 'Save image',
   share: 'Share',
   copied: 'Image copied. Paste it into your chat.',
+  /** Over the list of the picked metrics in the picture's order. */
+  order: 'Order',
+  /** The spoken names of the two buttons that move a metric in the list, by its own name. */
+  moveUp: (label: string) => `Move ${label} up`,
+  moveDown: (label: string) => `Move ${label} down`,
+  /** What a screen reader hears after a move: the metric's new place, and how many are ticked. */
+  moved: (label: string, place: number, of: number) => `${label}, ${place} of ${of}`,
   /** The spoken name of the panel's close button. */
   close: 'Close share image',
 }
@@ -70,15 +77,15 @@ function hasRevenue(answer: YearReportAnswer): boolean {
 }
 
 /**
- * The metrics the panel opens with, given those the page shows: engaged views, and estimated revenue
- * when the page shows it and the year has a figure for it.
+ * The metrics the panel opens with, given those the page shows: engaged views first, then estimated
+ * revenue when the page shows it and the year has a figure for it.
  */
 export function openingImageMetricsOf(
   answer: YearReportAnswer,
   shown: readonly YearReportMetric[],
 ): YearReportMetric[] {
   return shown.includes('estimatedRevenue') && hasRevenue(answer)
-    ? ['estimatedRevenue', 'engagedViews']
+    ? ['engagedViews', 'estimatedRevenue']
     : ['engagedViews']
 }
 
@@ -100,6 +107,45 @@ export function imageChecklistOf(
   return metricChecklistOf(picked)
     .filter(({ metric }) => metric !== 'estimatedRevenue' || hasRevenue(answer))
     .map((box) => ({ ...box, last: box.disabled, disabled: full && !box.checked }))
+}
+
+/** The picked metrics once a box is ticked, its metric then the last, or unticked. */
+export function nextImageMetricsOf(
+  picked: readonly YearReportMetric[],
+  metric: YearReportMetric,
+  on: boolean,
+): YearReportMetric[] {
+  const others = picked.filter((each) => each !== metric)
+  return on ? [...others, metric] : others
+}
+
+/** One metric of the panel's order list, and whether it can move up and down there. */
+export interface PlacedMetric {
+  metric: YearReportMetric
+  label: string
+  up: boolean
+  down: boolean
+}
+
+/** The panel's order list: the picked metrics as the picture has them, the large one first. */
+export function imageOrderOf(picked: readonly YearReportMetric[]): PlacedMetric[] {
+  return picked.map((metric, index) => ({
+    metric,
+    label: metricLabels[metric],
+    up: index > 0,
+    down: index < picked.length - 1,
+  }))
+}
+
+/** The picked metrics once one has swapped with its neighbor, as they are where it has none. */
+export function movedImageMetricsOf(
+  picked: readonly YearReportMetric[],
+  metric: YearReportMetric,
+  by: -1 | 1,
+): YearReportMetric[] {
+  const neighbor = picked[picked.indexOf(metric) + by]
+  if (neighbor === undefined) return [...picked]
+  return picked.map((each) => (each === metric ? neighbor : each === neighbor ? metric : each))
 }
 
 /**
@@ -136,7 +182,7 @@ export interface YearImage {
   year: string
   /** "through 28 Dec" when the year stops there, or null for a whole year. */
   through: string | null
-  /** At least one, the large one first. Revenue is last, so it is the large one only alone. */
+  /** At least one, in the creator's own order (stillstats#695). The first is the large one. */
   metrics: YearImageMetric[]
   /** The small print on how YouTube counts views, or null. */
   print: string | null
@@ -145,8 +191,8 @@ export interface YearImage {
 }
 
 /**
- * What the picture of a report says, for the `picked` metrics: the page's order, but with revenue
- * last. A year with no full year before it says nothing of a change, where its card says "Too new".
+ * What the picture of a report says, for the `picked` metrics in their order. A year with no full
+ * year before it says nothing of a change, where its card says "Too new".
  */
 export function yearImageOf(
   answer: YearReportAnswer,
@@ -157,12 +203,7 @@ export function yearImageOf(
   const { year } = answer.selected
   const { through, name } = yearHeadOf(year, answer, locale)
   const { tooNew } = yearBeforeOf(year, answer)
-  const chosen = yearReportMetrics.filter((metric) => picked.includes(metric))
-  const ordered = [
-    ...chosen.filter((metric) => metric !== 'estimatedRevenue'),
-    ...chosen.filter((metric) => metric === 'estimatedRevenue'),
-  ]
-  const metrics = ordered.flatMap((metric) =>
+  const metrics = picked.flatMap((metric) =>
     yearCardsOf(answer, [metric], locale).map(({ card, rows, zero }) => ({
       label: card.label,
       total: card.text,
