@@ -14216,6 +14216,63 @@ try {
           return small
         })()`) as Promise<unknown[]>
 
+      // stillstats#625: the "What's new" notice sits above the controls bar on a first visit after a
+      // release with highlights. At 360x640 the first plot still starts on the first screen under it,
+      // the notice's link and close button take a touch across 44px, and one press closes it. At
+      // 320x568 the first plot starts 22px above the fold with no notice at all, so only the
+      // notice's targets and its close are checked there.
+      await walk(
+        'state: on a phone the "What\'s new" notice leaves the plot on the first screen, with 44px targets (stillstats#625)',
+        () =>
+          withFlags(chartFirstFlags, () =>
+            withNoChartChoice(async () => {
+              const problems: string[] = []
+              const saved = (await preferencesCall('GET')) as object
+              const notice = `document.querySelector('section[aria-label=${JSON.stringify(bannerLabel)}]')`
+              try {
+                for (const [label, metrics] of phoneSizes) {
+                  await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: true })
+                  // No saved marker, as on a first visit after a release with highlights.
+                  await preferencesCall('DELETE')
+                  await goTo({ path: '/app/?window=last28', page: false })
+                  await landed()
+                  await waitFor(`${notice} !== null`, `At ${label}: no notice`)
+                  await delay(settleMs)
+                  const read = (await evaluate(`(() => {
+                    scrollTo(0, 0)
+                    const grid = [...document.querySelectorAll('.summary-grid')].find((each) => !each.closest('.placeholders'))
+                    return {
+                      plotTop: grid.querySelector('[data-card-type="charts"] .metric-chart .chart').getBoundingClientRect().top,
+                      overflow: document.documentElement.scrollWidth > innerWidth + 1,
+                      missed: [...${notice}.querySelectorAll('a, button')].filter((target) => {
+                        const { left, top, width, height } = target.getBoundingClientRect()
+                        return [-21, 21].some((x) => [-21, 21].some((y) =>
+                          !target.contains(document.elementFromPoint(left + width / 2 + x, top + height / 2 + y))))
+                      }).map((target) => target.getAttribute('aria-label') ?? target.textContent),
+                    }
+                  })()`)) as { plotTop: number; overflow: boolean; missed: string[] }
+                  if (label !== '320x568' && read.plotTop >= metrics.height) {
+                    problems.push(
+                      `At ${label} the plot starts at ${Math.round(read.plotTop)} of ${metrics.height}px under the notice`,
+                    )
+                  }
+                  if (read.overflow) problems.push(`At ${label} the page scrolls sideways`)
+                  if (read.missed.length > 0) {
+                    problems.push(`At ${label} under 44px: ${JSON.stringify(read.missed)}`)
+                  }
+                  const { x, y } = await centreOf(await control('button', bannerCloseLabel))
+                  await pressAt(x, y)
+                  await waitFor(`${notice} === null`, `At ${label}: one press left the notice`, 30)
+                }
+              } finally {
+                await preferencesCall('DELETE')
+                if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+              }
+              if (problems.length > 0) throw new Error(problems.join('; '))
+            }),
+          ),
+      )
+
       // stillstats#622: the header is the same on every screen with the phone controls bar, so its
       // controls take the same touch, at least 44px each way, on all three.
       await walk(

@@ -229,6 +229,39 @@
   height: 1rem;
 }
 
+/* On a phone the notice is one row, as tall as its link's and its close's 44px targets, so the
+   first chart still starts on a 360 by 640 pixel phone's first screen (stillstats issue 625). */
+@media (max-width: 40rem) {
+  .whats-new-banner {
+    gap: 0;
+    margin-bottom: 0;
+    padding: 0 0 0 0.75rem;
+  }
+
+  .whats-new-banner p {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 0.875rem;
+    line-height: 1.3;
+    text-wrap: balance;
+  }
+
+  .whats-new-banner a {
+    display: flex;
+    flex: none;
+    align-items: center;
+    min-height: 2.75rem;
+  }
+
+  .whats-new-banner button {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+}
+
 .channel-head {
   display: flex;
   flex-wrap: wrap;
