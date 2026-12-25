@@ -40,7 +40,7 @@ Lengths below are in the picture's design units. One unit is 3 pixels in the fil
 
 ## Confirmed Issues
 
-### 1. A Chat picture of three metrics cuts a metric's name: "Average view durati…" (MEDIUM)
+### 1. A Chat picture of three metrics cuts a metric's name: "Average view durati…" — MEDIUM
 
 - **Location:** `apps/web/src/year-image-block.ts:168-172`, `:195-201`, `:211-226`
 - **Attribution:** introduced. The file is new in `bc886929`. The approved mockup's script shares widths the same way, but this is not among the limits the issue accepts.
@@ -68,7 +68,7 @@ label: { lines: linesOf(ruler, metric.label, style, width, 2), style, ink: 'ink'
 - **Do not touch:** `linesOf` in `year-image-text.ts`, which the channel's name needs as it is.
 - **Proof:** `pnpm exec vitest run --config docs/reviews/stillstats-688/repro/vitest.config.ts picture-fit`. The three "no metric name is cut" tests fail now and pass with `patch -p1 < docs/reviews/stillstats-688/repro/fit.patch`.
 
-### 2. Net subscribers on both sides of zero shrinks its total, and revenue's with it, until neither can be read (MEDIUM)
+### 2. Net subscribers on both sides of zero shrinks its total, and revenue's with it, until neither can be read — MEDIUM
 
 - **Location:** `apps/web/src/year-image-block.ts:256-259`, `:278-303`
 - **Attribution:** introduced, in `bc886929`. The mockup's script does the same, and the issue does not accept it as a limit.
@@ -95,7 +95,7 @@ const most = Math.min(lead ?? Number.POSITIVE_INFINITY, ...largest.slice(lead ==
 - **Proof:** the same command as finding 1. "a total is never set smaller than the 9 units of the small print" fails now (7.66) and passes with the patch.
 - **Escalation:** Nick looks at one such picture, since it differs from the mockup.
 
-### 3. A refused year can lose its "Unavailable" and its days, and shows a bare year (LOW)
+### 3. A refused year can lose its "Unavailable" and its days, and shows a bare year — LOW
 
 - **Location:** `apps/web/src/year-image-block.ts:368-377`
 - **Attribution:** introduced, in `bc886929`.
@@ -124,7 +124,7 @@ const most = Math.min(lead ?? Number.POSITIVE_INFINITY, ...largest.slice(lead ==
 - **Do not touch:** `daysLeast` and `daysPlaceOf`, which a test sweeps over every bar length.
 - **Proof:** the same command as finding 1. "a year whose read was refused says so beside it" fails now and passes with the patch.
 
-### 4. A share the browser refuses with `InvalidStateError` says nothing and offers no file (LOW)
+### 4. A share the browser refuses with `InvalidStateError` says nothing and offers no file — LOW
 
 - **Location:** `apps/web/src/YearImagePanel.tsx:128`, `:256-259`
 - **Attribution:** introduced, in `bc886929`.
@@ -169,7 +169,7 @@ return reason instanceof DOMException && ['AbortError', 'InvalidStateError'].inc
 - **Do not touch:** the promise `copy` hands to `ClipboardItem`, which Safari needs inside the press.
 - **Proof:** `pnpm exec vitest run --config docs/reviews/stillstats-688/repro/vitest.config.ts panel-failures`. "a share that never opens says so and offers the file" fails now and passes with the diff.
 
-### 5. After one failed drawing, "Share image" stays dead on every year until a reload, and still counts as opened (LOW)
+### 5. After one failed drawing, "Share image" stays dead on every year until a reload, and still counts as opened — LOW
 
 - **Location:** `apps/web/src/YearImageButton.tsx:29-37`, `:51-64`
 - **Attribution:** introduced, in `bc886929`.
@@ -211,7 +211,7 @@ return reason instanceof DOMException && ['AbortError', 'InvalidStateError'].inc
 - **Do not touch:** `usePicture`'s `throw`, which is the branch's deliberate way to show the app's own message.
 - **Proof:** the same command as finding 4. "after a drawing that failed, another year opens the panel again" fails now and passes with the diff.
 
-### 6. Several of the picture's and the panel's rules have no test that can fail (MEDIUM)
+### 6. Several of the picture's and the panel's rules have no test that can fail — MEDIUM
 
 - **Location:** `apps/web/src/year-image-layout.test.ts:12-44`, `apps/web/src/year-image-panel.test.ts`, `apps/site/test/screenshot/browser-walk.ts:8421`
 - **Attribution:** introduced, in `bc886929`.
