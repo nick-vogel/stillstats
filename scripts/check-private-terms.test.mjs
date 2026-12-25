@@ -16,6 +16,8 @@ const TERMS = ['# a comment', '', 'Example Fellowship', 'word:EXF', 'retired-hos
 // The values the list-free checks refuse are built here at runtime, so this file passes the tree check itself.
 const homeFolder = ['', 'Users', 'jordan'].join('/')
 const tailnetAddress = [100, 64, 0, 7].join('.')
+// Made up, in the range a tailnet uses.
+const tailnetIPv6 = ['fd7a', '115c', 'a1e0', '', '4a'].join(':')
 const teamLabel = 'harbor-crew'
 const teamDomain = `${teamLabel}.cloudflareaccess.com`
 
@@ -629,6 +631,74 @@ describe('pnpm check:private', () => {
       expect(stdin.status).toBe(1)
       expect(stdin.stderr).toContain('stdin holds an IP address outside the documentation ranges')
       for (const result of [tree, range, stdin]) expect(result.stderr).not.toContain(tailnetAddress)
+    })
+
+    it('passes 2001:db8::/32 and the IPv6 addresses that name no machine, and fails another IPv6 address in every mode, never printing it', async () => {
+      const first = await scratch()
+      await commit(
+        'notes.md',
+        [
+          'Hosts 2001:db8::7, [2001:DB8:0:1::2]:443 and 2001:db8:1:2:3:4:5:6, in 2001:db8::/32.',
+          'The API on http://[::1]:3000 listens on ::, and ::ffff:127.0.0.1 and fe80::1%lo0 are loopback.',
+          'li::before, a::after, std::fs, $1::uuid[] and now()::date, at 12:34:56.',
+          'A key 0a:1b:2c:3d:4e:5f:60:71:82:93:a4:b5:c6:d7:e8:f9 and a MAC 00:00:5e:00:53:01.',
+          '',
+        ].join('\n'),
+      )
+      expect(check([])).toEqual({ status: 0, stderr: '' })
+      expect(check(['--range', `${first}..HEAD`])).toEqual({ status: 0, stderr: '' })
+      expect(check(['--stdin'], { input: 'Point it at 2001:db8::7.' }).status).toBe(0)
+
+      const before = git('rev-parse', 'HEAD')
+      await commit('hosts.md', `clean\nThe box is on ${tailnetIPv6}.\n`, `Reach ${tailnetIPv6}`)
+      const holds = 'holds an IPv6 address outside 2001:db8::/32'
+      const tree = check([])
+      expect(tree.stderr).toContain(`hosts.md:2 ${holds}`)
+      const range = check(['--range', `${before}..HEAD`])
+      expect(range.stderr).toContain(`, hosts.md ${holds}`)
+      expect(range.stderr).toContain(`'s message ${holds}`)
+      const stdin = check(['--stdin'], { input: `Fix the chart\n\nSee http://[${tailnetIPv6}]:80` })
+      expect(stdin.stderr).toContain(`stdin ${holds}`)
+      for (const result of [tree, range, stdin]) {
+        expect(result.status).toBe(1)
+        expect(result.stderr).not.toContain(tailnetIPv6)
+      }
+    })
+
+    it('fails an IPv6 address however it is written: in full, in capitals, with a prefix, a port, a key or a zone, or beside a word', () => {
+      const full = ['fd7a', '115c', 'a1e0', '0', '0', '0', '0', '4a'].join(':')
+      const mapped = ['', '', 'ffff', tailnetAddress].join(':')
+      for (const text of [
+        full,
+        tailnetIPv6.toUpperCase(),
+        `${tailnetIPv6}/128`,
+        `[${full}]:443`,
+        `${full}:443`,
+        `${tailnetIPv6}:https`,
+        `ip6:${tailnetIPv6}`,
+        `ip6:${full}`,
+        `addr:${tailnetIPv6},`,
+        `${tailnetIPv6}%en0`,
+        `box_${tailnetIPv6}_old`,
+        `${tailnetIPv6}th`,
+        `on ${tailnetIPv6}: down`,
+        ['fd7a', '115c', 'a1e0', '', 'prod'].join(':'),
+        ['2001', 'db80', '', '1'].join(':'),
+        ['2001', '', 'db8'].join(':'),
+        ['fe80', '', '1c2d'].join(':'),
+        mapped,
+      ])
+        expect([text, scanText('it', text).some((each) => each.includes('IPv6'))]).toEqual([
+          text,
+          true,
+        ])
+    })
+
+    it('reads a long run of hex digits and colons in linear time, and still fails an address after it', () => {
+      for (const run of ['a:'.repeat(200_000), ':'.repeat(400_000), `${'a'.repeat(400_000)}::x`])
+        expect(scanText('it', `${run} ${tailnetIPv6}`)).toEqual([
+          'it holds an IPv6 address outside 2001:db8::/32',
+        ])
     })
 
     it('passes SVG path data that Biome wraps onto its own line, and still fails an address in the d of another element', async () => {

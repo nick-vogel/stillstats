@@ -11,8 +11,9 @@
 //   comment on the next line, so a hard wrap does not hide a name.
 // - The checks that need no list, which run everywhere: a home folder path, in its macOS, Linux and Windows forms
 //   and inside a file:// URI (`~/` and the made-up `/Users/someone` pass), an IPv4 address outside the RFC 5737
-//   documentation ranges and loopback, a Cloudflare Access team domain other than example.cloudflareaccess.com,
-//   and, for a range, a commit author or committer address that is not a GitHub noreply address.
+//   documentation ranges and loopback, an IPv6 address outside 2001:db8::/32 (RFC 3849) that can name a machine, a
+//   Cloudflare Access team domain other than example.cloudflareaccess.com, and, for a range, a commit author or
+//   committer address that is not a GitHub noreply address.
 //
 // A finding names where it is and which check found it, never the matched text: CI logs are public.
 //
@@ -25,6 +26,7 @@
 // imports nothing local: the maintainer's pre-push hook copies it alone out of the pushed commit and runs it.
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { isIPv6 } from 'node:net'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -215,6 +217,51 @@ const outsideDocumentationRanges = (text) => {
   return false
 }
 
+/** A run of hex digits and colons, with the dotted quad that may end an IPv6 address, as in `::ffff:127.0.0.1`. */
+const colonRun = /[0-9A-Fa-f:]{2,}(?:(?:\.\d{1,3}){3}(?![\p{L}\p{N}]|\.\d))?/gu
+const joinsWord = /[\p{L}\p{N}]/u
+/** A run without its last part, or its first: a port, a key (`ip6:<address>`), or the start of a word. */
+const withoutTail = (run) => run.slice(0, run.lastIndexOf(':') + 1).replace(/(?<!:):$/, '')
+const withoutHead = (run) => run.replace(/^[^:]*/, '').replace(/^:(?!:)/, '')
+/**
+ * The IPv6 address a run holds, or undefined. A part that a letter joins to a word is not part of the address, and a run
+ * that is no address as it stands is read without a part at either end too. What is left with `::` at its end after
+ * that is an address only with a single colon in it, so a scope or a CSS pseudo-element (`std::fs`, `a::before`) is none.
+ */
+const ipv6In = (run, joinedHead, joinedTail) => {
+  if (!run.includes('::') && run.split(':').length < 8) return undefined
+  const whole = !joinedHead && !joinedTail
+  for (const head of joinedHead ? [withoutHead(run)] : [run, withoutHead(run)])
+    for (const reading of joinedTail ? [withoutTail(head)] : [head, withoutTail(head)])
+      if (
+        isIPv6(reading) &&
+        ((whole && reading === run) || !/^::|::$/.test(reading) || /[^:]:[^:]/.test(reading))
+      )
+        return reading
+  return undefined
+}
+/**
+ * Whether an address, in the form a URL gives it, is in 2001:db8::/32 or names no machine: the unspecified address,
+ * loopback, `fe80::1`, which every Mac gives its loopback interface, and the `::ffff:` that starts a mapped IPv4 address,
+ * alone or before a loopback one.
+ */
+const allowedIPv6 = (address) =>
+  address.startsWith('2001:db8:') ||
+  ['::', '::1', '::ffff', 'fe80::1'].includes(address) ||
+  (address.startsWith('::ffff:') && /^7f[0-9a-f]{2}:[0-9a-f]+$/.test(address.slice(7)))
+const outsideDocumentationPrefix = (text) => {
+  if (!/::|(?::[0-9A-Fa-f]+){7}/.test(text)) return false
+  for (const { 0: run, index } of text.matchAll(colonRun)) {
+    const address = ipv6In(
+      run,
+      joinsWord.test(text[index - 1] ?? ''),
+      joinsWord.test(text[index + run.length] ?? ''),
+    )
+    if (address && !allowedIPv6(new URL(`http://[${address}]`).hostname.slice(1, -1))) return true
+  }
+  return false
+}
+
 /** Labels joined by single dots, such as a domain: `<team>.cloudflareaccess.com` and the bare domain hold no team. */
 const dottedLabels = /[a-z0-9-]+(?:\.[a-z0-9-]+)*/gi
 const otherAccessTeam = (text) => {
@@ -243,6 +290,10 @@ const listFree = [
   {
     holds: 'an IP address outside the documentation ranges',
     test: (_, masked) => outsideDocumentationRanges(masked),
+  },
+  {
+    holds: 'an IPv6 address outside 2001:db8::/32',
+    test: (text) => outsideDocumentationPrefix(text),
   },
   {
     holds: 'a Cloudflare Access team domain other than example.cloudflareaccess.com',
