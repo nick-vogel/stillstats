@@ -16839,7 +16839,7 @@ try {
           throw new Error(`In ${where} after the drag focus is on ${focused}, not the moved card`)
         }
         const said = await evaluate(editAnnouncement)
-        if (said !== 'Engaged views, place 3 of 13.') {
+        if (said !== 'Engaged views, place 3 of 13, 4 of 12 columns wide.') {
           throw new Error(`In ${where} after the drag the live region says ${JSON.stringify(said)}`)
         }
         const after = await doneSaving(before, where)
@@ -16889,7 +16889,7 @@ try {
                 )
               }
               const said = await evaluate(editAnnouncement)
-              if (said !== `Engaged views, ${columns} of 12 columns wide.`) {
+              if (said !== `Engaged views, place 1 of 13, ${columns} of 12 columns wide.`) {
                 throw new Error(
                   `In ${where} a drag of ${travel} columns has the live region say ${JSON.stringify(said)}`,
                 )

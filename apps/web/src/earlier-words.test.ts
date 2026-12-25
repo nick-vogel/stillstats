@@ -54,6 +54,33 @@ describe('the switch names the earlier period that matches the selection (stills
       changeSwitchDatesOf({ window: 'last12months' }, young, 'en-GB'),
     ]).toEqual(['Compare to the previous 12 months', '3 May 2025 to 2 May 2026'])
   })
+
+  // stillstats#595: a hand-edited address takes any four-digit year. An earlier range that starts
+  // before the year 1 gave dates with no era, or threw as the switch's name was written.
+  test.each([
+    { from: '0000-01-01', to: '0000-12-31' },
+    { from: '0001-01-01', to: '2026-12-12' },
+    { from: '0001-01-03', to: '0001-01-05' },
+    { from: '1013-01-01', to: '2026-12-12' },
+  ])(
+    'a custom range from $from to $to, whose earlier range starts before the year 1, has no switch',
+    (range) => {
+      const choice: WindowChoice = { window: 'custom', range }
+      const bounds = channelBounds('2026-12-12')
+      expect(changeSwitchNameOf(choice, bounds, 'en-GB')).toBeNull()
+      expect(changeSwitchDatesOf(choice, bounds, 'en-GB')).toBeNull()
+    },
+  )
+
+  test('an earlier range from the first day of the year 1 keeps its switch', () => {
+    const choice: WindowChoice = {
+      window: 'custom',
+      range: { from: '0001-01-04', to: '0001-01-06' },
+    }
+    expect(changeSwitchDatesOf(choice, channelBounds('2026-12-12'), 'en-GB')).toBe(
+      '1 to 3 January 1',
+    )
+  })
 })
 
 /** An earlier answer with views of 1,000 and the impressions history the case gives. */

@@ -154,6 +154,17 @@ export function Settings({
   const channelsWaiting = channels === null && !channelsFailed
   const heading = useRef<HTMLHeadingElement>(null)
   const { saved, save } = usePreferences()
+  // The chooser of a block removal answered by its cancel or its confirm, whose buttons leave the
+  // page with it, so focus goes to the Pro section's heading once it closes (stillstats#73), unless
+  // the creator moved it meanwhile. Not to "Keep the block" or "Remove a block": either acts at
+  // once, so an Enter still held from the answer would undo it.
+  const chooserAnswered = useRef(false)
+  const proSection = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (!chooserAnswered.current || removal) return
+    chooserAnswered.current = false
+    if (document.activeElement === document.body) proSection.current?.focus()
+  }, [removal])
   // Named in the browser's language.
   const currencyOptions = useMemo(() => currencyOptionsOf(), [])
   const totalBlocks = pro ? totalBlocksOf(pro) : 0
@@ -252,7 +263,9 @@ export function Settings({
       </section>
       {pro && (
         <section className="settings-section">
-          <h2>{proHeading}</h2>
+          <h2 ref={proSection} tabIndex={-1}>
+            {proHeading}
+          </h2>
           {totalBlocks > 0 && <p>{proSlotsTextOf(pro.slotsInUse, totalBlocks)}</p>}
           {pro.grants.map((grant, place) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: a grant carries no ID here, and the list changes only as a whole, with a new answer.
@@ -309,8 +322,14 @@ export function Settings({
               totalBlocks={totalBlocks}
               titleOf={titleOf}
               blockChanging={blockChanging}
-              onConfirm={onConfirmRemoval}
-              onCancel={onCancelRemoval}
+              onConfirm={(leaving) => {
+                chooserAnswered.current = true
+                onConfirmRemoval(leaving)
+              }}
+              onCancel={() => {
+                chooserAnswered.current = true
+                onCancelRemoval()
+              }}
             />
           )}
         </section>

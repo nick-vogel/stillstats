@@ -16,7 +16,8 @@ import { Switch } from './Switch.tsx'
  * "Add card" (`AddCardMenu`), a menu of the catalog's card types in their groups, each held one
  * offered disabled; the Audience and Retention switches; "Save layout", only while the current layout came from a
  * saved layout the creator still holds, and "Save as new layout" (stillstats#131); and "Done". It holds the cards' keyboard instructions, which
- * each card is described by, and the live region that says each edit. Focus goes to "Add card"
+ * each card is described by, and the live region that says each edit, in a new node each time, so a
+ * press that changes nothing at either end is said again (stillstats#189). Focus goes to "Add card"
  * when the request to focus (`focus`) names no card, as after the last card's removal.
  */
 export function EditLayoutBar({
@@ -118,7 +119,7 @@ export function EditLayoutBar({
         {editInstructions}
       </p>
       <p className="visually-hidden" aria-live="polite">
-        {announcement}
+        <span key={focus.request}>{announcement}</span>
       </p>
     </section>
   )

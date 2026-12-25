@@ -89,7 +89,8 @@ export function changeShownOf(window: VideoWindow, saved: Preferences): boolean 
  * window's with `bounds` (`calendarReadRangeOf`). Null where the switch does not show, on lifetime
  * or a window after publish, before bounds give a calendar window's days, and for a channel
  * awaiting its first processed day. A custom range before bounds load takes no creation day, as
- * the rule needs none for its dates.
+ * the rule needs none for its dates. Null too for one a hand-edited address starts so early that
+ * the days before it start before the year 1, which no YYYY-MM-DD day writes (stillstats#595).
  */
 function switchEarlierOf(
   { window, range }: WindowChoice,
@@ -99,7 +100,8 @@ function switchEarlierOf(
   if (window === 'custom') {
     if (!range) return null
     const known = bounds ?? { lastProcessedDay: range.to, creationDay: null }
-    return comparisonOf(window, range, known)?.earlier ?? null
+    const earlier = comparisonOf(window, range, known)?.earlier
+    return earlier && earlier.from >= '0001' ? earlier : null
   }
   if (!bounds) return null
   const selected = calendarReadRangeOf(window, bounds.lastProcessedDay, bounds.creationDay)

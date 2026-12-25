@@ -1,5 +1,5 @@
 import type { BlockRemovalPreviewAnswer } from '@creator-analytics/api-types'
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { QuietButton } from './QuietButton.tsx'
 import {
   cancelRemovalText,
@@ -15,7 +15,9 @@ import {
  * by its name with a checkbox, the newest picks checked first, and "Loses Pro on <date>" beside
  * each checked one. The confirm sends the checked channels, and is enabled only with exactly as
  * many checked as must leave and no block change under way, so a second click sends no second
- * removal; the cancel closes it and changes nothing.
+ * removal; the cancel closes it and changes nothing. It is a group named by the day and the slots
+ * line, and takes focus as it opens, since the button that opened it has left the page
+ * (stillstats#73): the group and not a control in it, so a repeated key press answers nothing.
  */
 export function BlockRemoval({
   preview,
@@ -37,6 +39,11 @@ export function BlockRemoval({
 }) {
   const [chosen, setChosen] = useState(() => new Set(defaultLeavingOf(preview)))
   const id = useId()
+  const group = useRef<HTMLDivElement>(null)
+  // Focus the creator moved while the preview was read stays where they put it.
+  useEffect(() => {
+    if (document.activeElement === document.body) group.current?.focus()
+  }, [])
   const leaving = preview.channels.filter((channelId) => chosen.has(channelId))
 
   function toggle(channelId: string, checked: boolean) {
@@ -49,8 +56,15 @@ export function BlockRemoval({
   }
 
   return (
-    <div className="block-removal">
-      <p>{removalLineOf(preview, totalBlocks)}</p>
+    // biome-ignore lint/a11y/useSemanticElements: a fieldset's name is its legend, which is no grid item, so the line would lose the chooser's gap.
+    <div
+      className="block-removal"
+      ref={group}
+      role="group"
+      tabIndex={-1}
+      aria-labelledby={`${id}-line`}
+    >
+      <p id={`${id}-line`}>{removalLineOf(preview, totalBlocks)}</p>
       {preview.leave > 0 && (
         <ul className="block-removal-channels">
           {preview.channels.map((channelId, place) => (
