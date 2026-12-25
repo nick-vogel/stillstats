@@ -1,10 +1,11 @@
 import {
+  type RevenueCurrency,
   type YearReportMetric,
   type YearTotals,
   yearReportMetrics,
 } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
-import { type YearImageSize, yearImageOf } from './year-image.ts'
+import { type YearImage, type YearImageSize, yearImageOf } from './year-image.ts'
 import { answer, dollars, running, totals, whole, type Year } from './year-image-fixture.ts'
 import { pixelsPerUnit, type YearImageLayout, yearImageLayoutOf } from './year-image-layout.ts'
 import type {
@@ -1034,6 +1035,53 @@ describe("the earlier years' numbers (stillstats#688)", () => {
       expect(written).toEqual(expect.arrayContaining(rows.slice(1).map(({ number }) => number)))
     }
     expect(written).toContain('$34,568')
+  })
+
+  /**
+   * The picture of a channel with these views in each year, paid `rate` for each 1,000 of them, and
+   * these net subscribers.
+   */
+  const paidImage = (
+    metrics: YearReportMetric[],
+    [locale, currency, rate]: [string, RevenueCurrency, number],
+    years: { views: number; net?: number }[],
+  ) => {
+    const [now = totals(1), ...before] = years.map(({ views, net = 1 }) =>
+      totals(1, {
+        ...lost(-net),
+        engagedViews: Math.round(views * 0.83),
+        estimatedMinutesWatched: Math.round(views * 3.4),
+        revenue: { currency, estimatedRevenue: Math.round((views * rate) / 10) / 100 },
+      }),
+    )
+    return yearImageOf(answer(running, 2026, [now, ...before]), 'Sample channel', metrics, locale)
+  }
+
+  /** The earlier years' numbers that a picture leaves out. */
+  const leftOut = (image: YearImage, size: YearImageSize): string[] => {
+    const written = numbersIn(yearImageLayoutOf(image, size, ruler)).map(({ text }) => text)
+    const numbers = image.metrics.flatMap(({ rows }) => rows.slice(1).map(({ number }) => number))
+    return numbers.filter((number) => !written.includes(number))
+  }
+
+  test('go down to their least size before a number line loses them', () => {
+    const metrics: YearReportMetric[] = ['engagedViews', 'netSubscribers', 'estimatedRevenue']
+    const rupees = [
+      { views: 600_000, net: -720 },
+      { views: 1_250_000, net: 2500 },
+      { views: 1_050_000, net: 2100 },
+      { views: 850_000, net: 1700 },
+      { views: 650_000, net: -780 },
+    ]
+    expect(leftOut(paidImage(metrics, ['en-IN', 'INR', 176.4], rupees), 'story')).toEqual([])
+    const euros = [
+      { views: 100_415_574, net: -5594 },
+      { views: 86_840_793, net: 10_206 },
+      { views: 145_074_295, net: 8397 },
+      { views: 127_098_347, net: 9378 },
+      { views: 94_427_925, net: -827 },
+    ]
+    expect(leftOut(paidImage(metrics, ['de-DE', 'EUR', 1.08], euros), 'story')).toEqual([])
   })
 
   test('keep their place when the first year has its days, which then go under that year', () => {

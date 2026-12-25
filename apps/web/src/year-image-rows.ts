@@ -141,8 +141,8 @@ function largestOf<T extends RowTexts>(
 ): T & { size: number } {
   let size = most
   let texts = textsAt(monoStyle(size))
-  while (!texts.whole && size - 0.25 >= least) {
-    size -= 0.25
+  while (!texts.whole && size > least) {
+    size = Math.max(least, size - 0.25)
     texts = textsAt(monoStyle(size))
   }
   return { ...texts, size }
