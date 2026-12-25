@@ -405,6 +405,41 @@ describe('the way out on a computer (stillstats#688)', () => {
     ])
   })
 
+  test('an older copy that fails after a newer one is done says nothing over it', async () => {
+    const copies: PromiseWithResolvers<void>[] = []
+    setNavigator('clipboard', {
+      write() {
+        const copy = Promise.withResolvers<void>()
+        copies.push(copy)
+        return copy.promise
+      },
+    })
+    apiWithYears()
+    await render()
+    await open()
+    await press('Copy image')
+    await press('Copy image')
+    await act(async () => copies[1]?.resolve())
+    expect(message()).toBe('Image copied. Paste it into your chat.')
+    await act(async () => copies[0]?.reject(new DOMException('Refused', 'NotAllowedError')))
+    expect(message()).toBe('Image copied. Paste it into your chat.')
+  })
+
+  test('a save pressed on a drawing that then fails saves no file and sends nothing', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const saved = downloads()
+    apiWithYears()
+    await render()
+    await open()
+    const drawings = holdDrawings()
+    await toggle('Likes')
+    await press('Save image')
+    await drawings[0]?.fail()
+    await settle()
+    expect(saved).toEqual([])
+    expect(events()).toEqual([opened])
+  })
+
   test('a saved story is named for its size, and is the picture on screen', async () => {
     clipboard()
     const saved = downloads()
@@ -468,6 +503,24 @@ describe('the way out on a phone (stillstats#688)', () => {
     expect(events()).toEqual([opened])
   })
 
+  test('a second press while the sheet is open leaves no message once that share is done', async () => {
+    const first = Promise.withResolvers<void>()
+    const ends = [() => first.promise, refuse('InvalidStateError')]
+    shareSheet(() => ends.shift()?.() ?? Promise.resolve())
+    apiWithYears()
+    await render()
+    await open()
+    await press('Share')
+    await press('Share')
+    await act(async () => first.resolve())
+    await settle()
+    expect(message()).toBe('')
+    expect(events()).toEqual([
+      opened,
+      { name: 'year_report_image_shared', size: 'chat', metrics: 2 },
+    ])
+  })
+
   test('a share that fails says so and offers the file, which stays through a pick', async () => {
     shareSheet(refuse('NotAllowedError'))
     const saved = downloads()
@@ -522,7 +575,7 @@ describe('the panel as a dialog (stillstats#688)', () => {
   test.for([
     { name: 'another year', address: '/year-report?year=2024', shows: 'chat 2024: ' },
     { name: 'another channel', address: '/year-report?channel=c-2', shows: 'chat 2026: ' },
-  ])('$name closes it, and a drawing left behind lands nowhere', async ({ address, shows }) => {
+  ])('$name closes it, and the next opening shows that one', async ({ address, shows }) => {
     const api = apiWithYears()
     api.channels = [fakeChannel, otherChannel]
     await render()
