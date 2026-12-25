@@ -38,7 +38,8 @@ let id = 0
 const pending = new Map()
 socket.addEventListener('message', ({ data }) => {
   const message = JSON.parse(data)
-  pending.get(message.id)?.(message.result ?? Promise.reject(new Error(data)))
+  const settle = pending.get(message.id)
+  if (typeof settle === 'function') settle(message.result ?? Promise.reject(new Error(data)))
 })
 const call = (method, params = {}, sessionId) =>
   new Promise((resolve) => {
