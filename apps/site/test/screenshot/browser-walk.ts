@@ -12288,6 +12288,103 @@ try {
       }),
     )
 
+    // stillstats#309: where the revenue card lands with a sentence in place of its number, nothing on
+    // the summary moves as it lands, in Everything and Revenue only at 1280px, 1024px, 768px and
+    // 375px. Without revenue consent from the first load, with no flag on and with the phone flags
+    // on as production runs them. On a channel that earns nothing from the second read of a page
+    // load, a press on Shorts, as only the first answer tells it earns nothing.
+    for (const [width, metrics] of [
+      ['1280px', wideAt(1280)],
+      ['1024px', wideAt(1024)],
+      ['768px', wideAt(768)],
+      ['375px', narrow],
+    ] as const) {
+      await walk(
+        `state: the revenue card's sentence lands in its place at ${width} (stillstats#309)`,
+        async () => {
+          const problems: string[] = []
+          const phoneFlags = { release_phone_controls: true, release_phone_retention: true }
+          /** Runs `check` in each layout, under `flags`, at this width, which the flags' load resets. */
+          const inEachLayout = async (
+            state: string,
+            flags: Record<string, boolean>,
+            check: (where: string) => Promise<string[]>,
+          ) => {
+            await withFlags(flags, async () => {
+              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+              try {
+                for (const [name, layout] of [
+                  ['Everything', 'everything'],
+                  ['Revenue only', 'revenue_only'],
+                ] as const) {
+                  const where = `${state} in ${name}`
+                  await preferencesCall('PUT', { layout: appliedCopyOf(layout) })
+                  problems.push(...(await check(where)).map((problem) => `${where}: ${problem}`))
+                }
+              } finally {
+                await preferencesCall('PUT', { layout: appliedCopyOf('everything') })
+              }
+            })
+          }
+          const heldSentence = `document.querySelector('.placeholders [data-card-type="revenue"]')?.textContent ?? ''`
+          try {
+            stub.setRevenueConsented(false)
+            for (const [name, flags] of [
+              ['no flag', {}],
+              ['the phone flags', phoneFlags],
+            ] as const) {
+              await inEachLayout(
+                `without revenue consent, with ${name} on,`,
+                flags,
+                async (where) => {
+                  const { problems: moved } = await summaryLanding(where)
+                  return moved
+                },
+              )
+            }
+            stub.setRevenueConsented(true)
+            stub.setRevenueReported(false)
+            await inEachLayout('with no revenue', {}, async (where) => {
+              await goTo({ path: '/app/', page: false })
+              await waitFor(
+                `${landedGrid}?.querySelector('[data-card-type="revenue"] .card-message') != null`,
+                `${where} no sentence landed on the revenue card`,
+              )
+              heldSummaryReads.length = 0
+              await send('Fetch.enable', {
+                patterns: [{ urlPattern: '*/api/channels/*/summary*' }],
+              })
+              try {
+                const { x, y } = await centreOf(await control('radio', 'Shorts'))
+                await pressAt(x, y)
+                await waitFor(
+                  `document.querySelector('.placeholders .summary-grid') !== null`,
+                  `${where} a press on Shorts showed no placeholder`,
+                )
+                await awaitHeldSummaryRead(`${where} the summary read was never held`)
+                const place = await summaryBoxesOf(true)
+                if (!place) throw new Error(`${where} no summary placeholder shows`)
+                const sentence = await evaluate(heldSentence)
+                await send('Fetch.disable')
+                let off = landingProblems(place, await summaryBoxesOf(false), true, true)
+                for (let attempt = 0; attempt < 30 && off.length > 0; attempt++) {
+                  await delay(100)
+                  off = landingProblems(place, await summaryBoxesOf(false), true, true)
+                }
+                return sentence === '' ? ['the place holds no sentence', ...off] : off
+              } finally {
+                await send('Fetch.disable')
+              }
+            })
+          } finally {
+            stub.setRevenueConsented(true)
+            stub.setRevenueReported(true)
+          }
+          if (problems.length > 0) throw new Error(`At ${width} ${problems.join('; ')}`)
+        },
+      )
+    }
+
     // stillstats#634: with the phone flags on as production runs them, and Everything applied with
     // the Average viewed card, set through the preferences API as the layout dialog does, the
     // summary lands in its placeholder's places on Last 28 days, where the card holds the change

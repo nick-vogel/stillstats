@@ -1,4 +1,4 @@
-import type { ListedChannel, RevenueCurrency } from '@creator-analytics/api-types'
+import type { RevenueCurrency } from '@creator-analytics/api-types'
 
 // The text is approved word for word in creator-analytics#78. Change it only with Nick.
 export const revenueText = {
@@ -14,16 +14,6 @@ export const revenueText = {
   // Approved word for word in creator-analytics#79. Change it only with Nick.
   currencyNote:
     'YouTube converts revenue at its daily exchange rate. Your final amount is in AdSense.',
-}
-
-/**
- * Whether the channel on view has revenue consent, as far as the page knows, for the places its
- * placeholders hold. A page that still reads its channel list, as one served without its embedded
- * bootstrap does, counts it as given, so on a channel with consent the places keep their shape when
- * the list lands (stillstats#363). On one without, the revenue and RPM charts' places go then.
- */
-export function revenueConsentExpectedOf(channel: ListedChannel | null): boolean {
-  return channel === null || channel.revenueConsentedAt !== null
 }
 
 function moneyFormatOf(

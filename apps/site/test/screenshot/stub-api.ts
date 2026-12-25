@@ -434,6 +434,16 @@ function withoutRevenueConsent(answer: ChannelSummaryAnswer): ChannelSummaryAnsw
   }
 }
 
+/** The summary as YouTube answers it for a channel that earns nothing: zeros, on every day too. */
+function withNoRevenue(answer: ChannelSummaryAnswer): ChannelSummaryAnswer {
+  const none = { estimatedRevenue: 0, estimatedAdRevenue: 0, estimatedRedPartnerRevenue: 0 }
+  return {
+    ...answer,
+    revenue: { ...none, noFormatRevenue: 0, everyFormatRevenue: 0, currency: 'USD' },
+    daily: answer.daily.map((day) => ({ ...day, ...none })),
+  }
+}
+
 /**
  * The summary's answer, with its earlier range (`earlierOf`) and its every day (stillstats#281)
  * when `compare`, the stored `compareToEarlierRange` on, on any window but lifetime.
@@ -1274,6 +1284,11 @@ export interface StubApi {
    */
   setRevenueConsented(consented: boolean): void
   /**
+   * Answers the summary with the sample channel's revenue from now on, as it starts, or with none:
+   * while off, zeros, as YouTube answers a channel that earns nothing (stillstats#309).
+   */
+  setRevenueReported(reported: boolean): void
+  /**
    * Stores these Year report metrics for the sample channel, as a save of the choice does, or with
    * null none, as it starts, when the page shows its defaults (stillstats#679).
    */
@@ -1368,6 +1383,7 @@ export async function startStubApi(
   let sessionOn = true
   let sessionReads = 0
   let revenueConsented = true
+  let revenueReported = true
   let yearReportChoice: YearReportMetric[] | null = null
   let fullYearReportSince: string | null = null
   const unanswered: string[] = []
@@ -1500,7 +1516,8 @@ export async function startStubApi(
       const compare = preferences.compareToEarlierRange !== false
       const answer = summaryOf(url.searchParams, history, compare)
       if (!answer) return missing()
-      return sendJson(response, 200, revenueConsented ? answer : withoutRevenueConsent(answer))
+      if (!revenueConsented) return sendJson(response, 200, withoutRevenueConsent(answer))
+      return sendJson(response, 200, revenueReported ? answer : withNoRevenue(answer))
     }
     if (route === `GET ${channelPath}/videos`) {
       // A sort that needs revenue consent is refused without it, as the API refuses it.
@@ -1599,6 +1616,9 @@ export async function startStubApi(
     sessionReads: () => sessionReads,
     setRevenueConsented: (consented) => {
       revenueConsented = consented
+    },
+    setRevenueReported: (reported) => {
+      revenueReported = reported
     },
     setYearReportChoice: (metrics) => {
       yearReportChoice = metrics

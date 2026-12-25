@@ -9,6 +9,7 @@ import { addDays } from '@creator-analytics/api-types'
 import { act, createElement, use } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { fakeChannel, installFakeApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
+import { revenueOnlySaved } from './layout-seeds.ts'
 
 const chunk = vi.hoisted(() => {
   let pending = true
@@ -109,6 +110,44 @@ describe('the charts fallback while the chunk loads (stillstats#357)', () => {
       expect(held).toEqual(landed)
     },
   )
+})
+
+// stillstats#309: a format can earn nothing on a channel that earns, as Live on one that never
+// streams, and its days then land with their $0.00.
+// Limits: the fake answers with revenue the test sets, so only a real channel in the YouTube Partner
+// Program shows what Google reports for such a format; Nick's check at /app under Live covers that.
+describe('the fallback in Revenue only on a format that earned nothing, on a channel that earns (stillstats#309)', () => {
+  test('holds the revenue chart and the numbers table that land', async () => {
+    const api = installFakeApi(revenueOnlySaved)
+    api.channels = [{ ...fakeChannel, revenueConsentedAt: '2026-09-01T00:00:00Z' }]
+    const none = { estimatedRevenue: 0, estimatedAdRevenue: 0, estimatedRedPartnerRevenue: 0 }
+    api.summaryRevenue = { ...none, currency: 'USD', noFormatRevenue: 0, everyFormatRevenue: 5.48 }
+    const live = Array.from({ length: 28 }, (_, i) => ({
+      day: addDays('2026-09-07', i),
+      engagedViews: 0,
+      views: 0,
+      estimatedMinutesWatched: 0,
+      ...none,
+    }))
+    api.summaryDaysByFormat = { live }
+    rendered = await renderApp('?window=last28&format=live')
+    const { container } = rendered
+    const held = {
+      charts: placesIn(container).charts,
+      tables: container.querySelectorAll('.summary-grid .placeholder-table').length,
+    }
+
+    await act(async () => chunk.release())
+    await settle()
+    expect(container.querySelector('.summary-grid .placeholder-table')).toBeNull()
+    expect({
+      held,
+      landed: {
+        charts: placesIn(container).charts,
+        tables: container.querySelectorAll('.summary-grid .numbers-table').length,
+      },
+    }).toEqual({ held: { charts: 1, tables: 1 }, landed: { charts: 1, tables: 1 } })
+  })
 })
 
 // stillstats#336: the numbers table's fallback holds a row per period the summary's own window

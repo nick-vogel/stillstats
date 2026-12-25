@@ -633,6 +633,31 @@ describe('pnpm check:private', () => {
       for (const result of [tree, range, stdin]) expect(result.stderr).not.toContain(tailnetAddress)
     })
 
+    it('fails an IPv4 address right after a string escape, never printing it, and passes a documentation address there', () => {
+      const finding = ['it holds an IP address outside the documentation ranges']
+      const escapes = [
+        '\\n',
+        '\\t',
+        '\\r',
+        '\\a',
+        '\\b',
+        '\\e',
+        '\\f',
+        '\\v',
+        '\\0',
+        '\\x0a',
+        '\\u000a',
+      ]
+      for (const before of [...escapes, '\\\\n', '\\r\\n']) {
+        const text = `up${before}${tailnetAddress}${before}`
+        expect([text, scanText('it', text)]).toEqual([text, finding])
+        const sample = `up${before}192.0.2.10${before}`
+        expect([sample, scanText('it', sample)]).toEqual([sample, []])
+      }
+      // A backslash of a path before an address that starts with 0: no escape, and the 0 is the address's own.
+      expect(scanText('it', ['share\\0', '8', '8', '4'].join('.'))).toEqual(finding)
+    })
+
     it('passes 2001:db8::/32 and the IPv6 addresses that name no machine, and fails another IPv6 address in every mode, never printing it', async () => {
       const first = await scratch()
       await commit(

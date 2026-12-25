@@ -27,6 +27,7 @@ import type { ViewsTotal } from './numbers-table.ts'
 import { partialLabelOf } from './processing.ts'
 import { isRangeRefusal, type RefusedRangeView, refusalMessageOf } from './refusals.ts'
 import { revenueText } from './revenue.ts'
+import { isWindowAfterPublish } from './route.ts'
 import type { SincePublishKnown } from './since-publish.ts'
 import { averageViewedColumn, subscribersGainedColumn } from './video-list.ts'
 
@@ -127,6 +128,32 @@ export interface Headline {
 
 const smallerColumns = [averageViewedColumn, subscribersGainedColumn]
 
+/** The detail screen's cards, each named by the metric it shows, in their order on the screen. */
+const detailCards = ['engagedViews', 'watchTime', 'revenue', 'impressions', 'ctr'] as const
+type DetailCard = (typeof detailCards)[number]
+
+/**
+ * Which cards the detail screen draws, for what lands (`headlineOf`) and for its placeholder
+ * (`detailCardCountOf`) alike (stillstats#158): each with its metric in the metric set, the revenue
+ * card only where the answer carries revenue or why it has none (`revenue`), and the impressions and
+ * CTR cards only where the history shows (`history`). With revenue in the set and no other card, as
+ * in Revenue only (stillstats#104), the revenue card always shows alone, with its message.
+ */
+function detailCardsOf(
+  metrics: MetricSet,
+  { revenue, history }: { revenue: boolean; history: boolean },
+): DetailCard[] {
+  const carried = {
+    engagedViews: true,
+    watchTime: true,
+    revenue,
+    impressions: history,
+    ctr: history,
+  }
+  const cards = detailCards.filter((card) => metrics.has(card) && carried[card])
+  return cards.length === 0 && metrics.has('revenue') ? ['revenue'] : cards
+}
+
 /**
  * The video's engaged views card, with its views and how many times engaged views they are, and
  * its watch hours card, then, when the answer carries revenue, the channel summary's revenue card
@@ -147,30 +174,28 @@ export function headlineOf(
 ): Headline {
   const { totals, revenue, days } = answer
   const { metrics = everyMetric } = options
-  const revenueCard =
-    metrics.has('revenue') &&
-    revenue &&
-    revenueCardOf(revenue, totals.engagedViews, revenueReportedIn(days), locale, options)
   const reach = historyShownOf(answer)
   const partial = reach ? partialLabelOf(reach) : null
-  const others = [
-    ...(metrics.has('engagedViews') ? [engagedViewsCardOf(totals, locale)] : []),
-    ...(metrics.has('watchTime') ? [watchHoursCardOf(totals.estimatedMinutesWatched, locale)] : []),
-  ]
-  const reachCards = reach
-    ? [
-        ...(metrics.has('impressions') ? [impressionsCardOf(reach, partial, locale)] : []),
-        ...(metrics.has('ctr') ? [ctrCardOf(reach, partial, locale)] : []),
-      ].map(({ chart: _chart, ...card }) => card)
-    : []
-  const alone = others.length === 0 && reachCards.length === 0
-  const revenueCards = revenueCard
-    ? [revenueCard]
-    : metrics.has('revenue') && alone
-      ? [noRevenueCardOf()]
-      : []
+  const cardOf = (card: DetailCard): Card[] => {
+    if (card === 'engagedViews') return [engagedViewsCardOf(totals, locale)]
+    if (card === 'watchTime') return [watchHoursCardOf(totals.estimatedMinutesWatched, locale)]
+    if (card === 'revenue') {
+      if (!revenue) return [noRevenueCardOf()]
+      const reported = revenueReportedIn(days)
+      return [revenueCardOf(revenue, totals.engagedViews, reported, locale, options)]
+    }
+    if (!reach) return []
+    const { chart: _chart, ...reachCard } =
+      card === 'impressions'
+        ? impressionsCardOf(reach, partial, locale)
+        : ctrCardOf(reach, partial, locale)
+    return [reachCard]
+  }
   return {
-    cards: [...others, ...revenueCards, ...reachCards],
+    cards: detailCardsOf(metrics, {
+      revenue: revenue !== undefined,
+      history: reach !== null,
+    }).flatMap(cardOf),
     figures: smallerColumns
       .filter(({ shownIn }) => shownIn === undefined || shownIn(metrics))
       .map(({ label, textOf }) => ({ label, text: textOf(totals, locale) })),
@@ -178,14 +203,12 @@ export function headlineOf(
 }
 
 /**
- * How many cards the detail's placeholder holds places for, as far as the page knows the video:
- * the engaged views and watch hours cards, the impressions and CTR cards where the page expects the
- * channel's stored history (`historyExpected`, stillstats#366), and the revenue card's place when
- * the answer will carry revenue (`revenueCarriedFor`). A revenue refusal still makes a card
- * (`headlineOf`), so it keeps its place. A video awaiting processing has its own placeholder. Each
- * place counts only with its metric in the metric set (stillstats#125). With revenue the only card
- * metric in the set, as in Revenue only, one: the revenue card, or its message, always shows alone
- * (`headlineOf`, stillstats#104).
+ * How many cards the detail's placeholder holds places for: those `detailCardsOf` gives for what the
+ * page expects of the answer. Revenue, a refusal included, where the page expects the answer to carry
+ * it (`revenueCarriedIn`), and the history where the page expects the channel's stored one
+ * (`historyExpected`, stillstats#366) and the window holds a day of the video's, as the history shows only
+ * beside a traffic source (`historyShownOf`, stillstats#158). A video awaiting processing has its own
+ * placeholder.
  */
 export function detailCardCountOf(
   known: SincePublishKnown | undefined,
@@ -193,14 +216,10 @@ export function detailCardCountOf(
   metrics: MetricSet,
   historyExpected = false,
 ): number {
-  const others = [
-    metrics.has('engagedViews'),
-    metrics.has('watchTime'),
-    historyExpected && metrics.has('impressions'),
-    historyExpected && metrics.has('ctr'),
-  ].filter(Boolean).length
-  if (!metrics.has('revenue')) return others
-  return others === 0 || revenueCarriedFor(known, choice) ? others + 1 : others
+  return detailCardsOf(metrics, {
+    revenue: revenueCarriedIn(known, choice),
+    history: historyExpected && daysExpectedIn(known, choice),
+  }).length
 }
 
 /**
@@ -215,22 +234,30 @@ export function detailCurrencyNoteExpectedOf(
   metrics: MetricSet,
   revenueExpected: boolean,
 ): boolean {
-  return metrics.has('revenue') && revenueExpected && revenueCarriedFor(known, choice)
+  return metrics.has('revenue') && revenueExpected && revenueCarriedIn(known, choice)
 }
 
 /**
- * Whether the detail's answer will carry the video's revenue on a channel with revenue consent, as
- * far as the page knows the video, one it knows nothing of included. It mirrors the API's rule for leaving revenue out (apps/api/src/video-detail.ts, where
- * `revenue` is read): no revenue for a video with no publish day, in any window, nor for a window
- * with no day of the video's, which for a video Google has processed is only a custom range that
- * ends before its publish day.
+ * Whether the page expects the answer to carry the video's revenue, or why it carries none: the API
+ * reads it only for a video with a publish day, in a window that holds a day of the video's
+ * (`needWindowRevenue` in apps/api/src/video-detail.ts).
  */
-function revenueCarriedFor(
+function revenueCarriedIn(known: SincePublishKnown | undefined, choice: WindowChoice): boolean {
+  return known?.publishedAt !== null && daysExpectedIn(known, choice)
+}
+
+/**
+ * Whether the window holds a day of the video's, as far as the page knows the video, one it knows
+ * nothing of included; a window without such a day has no traffic source. A video with no publish
+ * day, such as a draft, has days in every window but one after publish, and one Google has processed
+ * lacks them only in a custom range that ends before its publish day.
+ */
+function daysExpectedIn(
   known: SincePublishKnown | undefined,
   { window, range }: WindowChoice,
 ): boolean {
   if (known === undefined) return true
-  if (known.publishedAt === null) return false
+  if (known.publishedAt === null) return !isWindowAfterPublish(window)
   return window !== 'custom' || range.to >= pacificDayOf(known.publishedAt)
 }
 

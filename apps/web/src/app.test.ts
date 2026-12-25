@@ -697,6 +697,9 @@ describe('the channel screen', () => {
   })
 })
 
+/** A card's gray place on the summary: a plain one, or one that holds the card's sentence (stillstats#309). */
+const cardPlace = ':is(.placeholder-card, .placeholder-message)'
+
 describe('the summary placeholder holds the place of "Get more views" (stillstats#123)', () => {
   test.for([
     ['everything', 10],
@@ -709,7 +712,7 @@ describe('the summary placeholder holds the place of "Get more views" (stillstat
       const summary = holdBoth(api, 'GET /api/channels/c-1/summary')
       const { container } = await render()
       const placeholders = container.querySelector('.placeholders')
-      const cardPlaces = [...(placeholders?.querySelectorAll('.placeholder-card') ?? [])]
+      const cardPlaces = [...(placeholders?.querySelectorAll(cardPlace) ?? [])]
       const shortCardPlaces = [...(placeholders?.querySelectorAll('.placeholder-short-card') ?? [])]
 
       expect([cardPlaces.length, shortCardPlaces.length]).toEqual([count, 1])
@@ -7326,7 +7329,7 @@ describe('the sidebar and the Menu in Revenue only (stillstats#101)', () => {
     const { container } = await render()
     const onView = () => ({
       nav: linkTextsIn(sidebarNavIn(container)),
-      cardPlaces: container.querySelectorAll('.placeholders .placeholder-card').length,
+      cardPlaces: container.querySelectorAll(`.placeholders ${cardPlace}`).length,
     })
     const before = onView()
 
