@@ -7924,7 +7924,7 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
     expect(document.activeElement).toBe(sidebarLayoutItemIn(container))
   })
 
-  test('the arrow keys move the focused card one place, earlier on the left and up arrows and later on the right and down arrows, never past either end, focus staying on it and each place announced; "Done" saves the new order with the view', async () => {
+  test('the arrow keys move the focused card one place, earlier on the left and up arrows and later on the right and down arrows, never past either end, focus staying on it and each place announced with the width; "Done" saves the new order with the view', async () => {
     const api = installFakeApi(everythingSaved)
     api.summaryDays = fakeDays
     const { container } = await render()
@@ -7934,7 +7934,9 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
     await press('ArrowRight')
     expect(order().slice(0, 3)).toEqual(['watchTime', 'engagedViews', 'revenue'])
     expect(document.activeElement).toBe(editCardOf(container, 'engagedViews'))
-    expect(editAnnouncementIn(container)).toBe('Engaged views, place 2 of 13.')
+    expect(editAnnouncementIn(container)).toBe(
+      'Engaged views, place 2 of 13, 4 of 12 columns wide.',
+    )
     expect(editCardOf(container, 'engagedViews').getAttribute('aria-label')).toBe(
       'Engaged views, place 2 of 13',
     )
@@ -7942,23 +7944,31 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
     await press('ArrowDown')
     expect(order().slice(0, 3)).toEqual(['watchTime', 'revenue', 'engagedViews'])
     expect(document.activeElement).toBe(editCardOf(container, 'engagedViews'))
-    expect(editAnnouncementIn(container)).toBe('Engaged views, place 3 of 13.')
+    expect(editAnnouncementIn(container)).toBe(
+      'Engaged views, place 3 of 13, 4 of 12 columns wide.',
+    )
 
     await press('ArrowUp')
     await press('ArrowLeft')
     expect(order().slice(0, 3)).toEqual(['engagedViews', 'watchTime', 'revenue'])
-    expect(editAnnouncementIn(container)).toBe('Engaged views, place 1 of 13.')
+    expect(editAnnouncementIn(container)).toBe(
+      'Engaged views, place 1 of 13, 4 of 12 columns wide.',
+    )
 
     // The first card does not move earlier, and says its place again.
     await press('ArrowLeft')
     expect(order()[0]).toBe('engagedViews')
-    expect(editAnnouncementIn(container)).toBe('Engaged views, place 1 of 13.')
+    expect(editAnnouncementIn(container)).toBe(
+      'Engaged views, place 1 of 13, 4 of 12 columns wide.',
+    )
 
     // The last card does not move later.
     await act(async () => editCardOf(container, 'numbersTable').focus())
     await press('ArrowRight')
     expect(order().at(-1)).toBe('numbersTable')
-    expect(editAnnouncementIn(container)).toBe('Numbers table, place 13 of 13.')
+    expect(editAnnouncementIn(container)).toBe(
+      'Numbers table, place 13 of 13, 12 of 12 columns wide.',
+    )
 
     await act(async () => editCardOf(container, 'watchTime').focus())
     await press('ArrowLeft')
@@ -7977,7 +7987,7 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
     ])
   })
 
-  test('Shift and the right or left arrow widen or narrow the focused card by one column, never below its minimum or past the full row, each width announced', async () => {
+  test('Shift and the right or left arrow widen or narrow the focused card by one column, never below its minimum or past the full row, each width announced with the place', async () => {
     const api = installFakeApi(everythingSaved)
     api.summaryDays = fakeDays
     const { container } = await render()
@@ -7988,23 +7998,29 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
     await act(async () => editCardOf(container, 'revenue').focus())
     await pressWith('ArrowLeft', { shiftKey: true })
     expect(widthOf('revenue')).toBe(3)
-    expect(editAnnouncementIn(container)).toBe('Estimated revenue, 3 of 12 columns wide.')
+    expect(editAnnouncementIn(container)).toBe(
+      'Estimated revenue, place 3 of 13, 3 of 12 columns wide.',
+    )
     expect(document.activeElement).toBe(editCardOf(container, 'revenue'))
 
     // 3 columns is the revenue card's minimum.
     await pressWith('ArrowLeft', { shiftKey: true })
     expect(widthOf('revenue')).toBe(3)
-    expect(editAnnouncementIn(container)).toBe('Estimated revenue, 3 of 12 columns wide.')
+    expect(editAnnouncementIn(container)).toBe(
+      'Estimated revenue, place 3 of 13, 3 of 12 columns wide.',
+    )
 
     await pressWith('ArrowRight', { shiftKey: true })
     expect(widthOf('revenue')).toBe(4)
-    expect(editAnnouncementIn(container)).toBe('Estimated revenue, 4 of 12 columns wide.')
+    expect(editAnnouncementIn(container)).toBe(
+      'Estimated revenue, place 3 of 13, 4 of 12 columns wide.',
+    )
 
     // The charts are the full row already.
     await act(async () => editCardOf(container, 'charts').focus())
     await pressWith('ArrowRight', { shiftKey: true })
     expect(widthOf('charts')).toBe(12)
-    expect(editAnnouncementIn(container)).toBe('Charts, 12 of 12 columns wide.')
+    expect(editAnnouncementIn(container)).toBe('Charts, place 12 of 13, 12 of 12 columns wide.')
 
     // Shift with the up or down arrow, and an arrow with another modifier, do nothing.
     await pressWith('ArrowLeft', { shiftKey: true })
