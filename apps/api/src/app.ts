@@ -55,6 +55,7 @@ import { supportRoute } from './routes/support.ts'
 import { upgradeRoute } from './routes/upgrade.ts'
 import { videoDetailRoute } from './routes/video-detail.ts'
 import { videoListRoute } from './routes/videos.ts'
+import { yearReportMetricsRoute } from './routes/year-report-metrics.ts'
 import { channelIdOf, refuse, type SignedIn } from './signed-in.ts'
 import type { SupportSettings } from './support.ts'
 import { createWebEntryHandler } from './web-entry.ts'
@@ -442,6 +443,7 @@ export function createApi({
   videoDetailRoute(signedIn, { database, gateway })
   retentionCurvesRoute(signedIn, { database, gateway })
   sponsorReportRoute(signedIn, { database, gateway })
+  yearReportMetricsRoute(signedIn, { database })
   channelSummaryRoute(signedIn, { database, gateway, reporter })
   audienceRoute(signedIn, { database, gateway })
   eventRelayRoute(signedIn, { eventRelay, eventLimit })

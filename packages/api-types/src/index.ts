@@ -282,3 +282,10 @@ export {
   videoWindows,
   type WindowChoice,
 } from './videos.ts'
+export {
+  type YearReportMetric,
+  type YearReportMetricsAnswer,
+  type YearReportMetricsSavedAnswer,
+  yearReportChoiceOf,
+  yearReportMetrics,
+} from './year-report-metrics.ts'

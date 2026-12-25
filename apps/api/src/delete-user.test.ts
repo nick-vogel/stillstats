@@ -18,6 +18,7 @@ import {
   savedLayouts,
   sponsorReportFigureChoices,
   subscriptions,
+  yearReportMetricChoices,
 } from '@creator-analytics/database'
 import {
   channelRowCounts,
@@ -268,6 +269,9 @@ describe('seam 1: user deletion', () => {
       await tx.sql
         .insert(sponsorReportFigureChoices)
         .values({ channelId, figures: ['views'], updatedAt: tx.now })
+      await tx.sql
+        .insert(yearReportMetricChoices)
+        .values({ channelId, metrics: ['views'], updatedAt: tx.now })
       await tx.sql.insert(fixtureNotes).values({ channelId, body: 'end-state' })
     })
     // The channel's pick, which a purchase makes and its end leaves, and its end of Pro.
