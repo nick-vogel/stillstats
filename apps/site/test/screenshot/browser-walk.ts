@@ -176,7 +176,8 @@
 // button, or that note opens under the pointer alone (stillstats#679); when the heading's place is
 // not as tall as the heading and "Share image" that land in it, when that button's panel at those
 // widths is not modal, does not open and close by the keyboard, lets Tab out or onto a control out of
-// view, scrolls sideways or prints, or when it draws a picture before the app's fonts come, copies or
+// view, scrolls itself or the page sideways, keeps its picture through a change of theme or prints,
+// or when it draws a picture before the app's fonts come, copies or
 // saves another than the one on view or at other than its size's pixels, asks for anything but the
 // app's own files or stores anything (stillstats#688); and with the flag off, when
 // the page's address does not open the video list (stillstats#677). It fails when Last 28 days under
@@ -8371,15 +8372,16 @@ try {
   // with focus on "Chat" and the Chat picture drawn, Right moves to the Story's, neither the page nor
   // the panel scrolls sideways, and Escape closes it with focus back on the button. In light mode, in
   // both sizes, Tab goes round the panel and back to the size without leaving it, and every control
-  // it lands on is on view, under nothing. On paper neither the button nor the open panel shows.
+  // it lands on is on view, under nothing. At 1280px a change to dark mode draws the picture on view
+  // again. On paper neither the button nor the open panel shows.
   await walk('state: the Share image panel by keyboard at three widths (stillstats#688)', () =>
     withFlags({ release_year_report: true, release_phone_controls: true }, async () => {
       const problems: string[] = []
       for (const scheme of ['light', 'dark'] as const) {
-        const media = (type: string) =>
+        const media = (type: string, value: 'light' | 'dark' = scheme) =>
           send('Emulation.setEmulatedMedia', {
             media: type,
-            features: [{ name: 'prefers-color-scheme', value: scheme }],
+            features: [{ name: 'prefers-color-scheme', value }],
           })
         await media('')
         for (const width of [1280, 728, 390]) {
@@ -8417,18 +8419,21 @@ try {
               const { left, top, right, bottom } = panel.getBoundingClientRect()
               return {
                 box: { left, top, right, bottom },
-                sideways: [document.documentElement, panel, ...panel.querySelectorAll('*')]
+                page: document.documentElement.scrollWidth,
+                sideways: [panel, ...panel.querySelectorAll('*')]
                   .filter((each) => each.scrollWidth > each.clientWidth && getComputedStyle(each).overflowX !== 'visible' && each.clientWidth > 1)
                   .map((each) => each.className || each.tagName),
               }
             })()`)) as {
               box: Record<'left' | 'top' | 'right' | 'bottom', number>
+              page: number
               sideways: string[]
             }
             const { left, top, right, bottom } = read.box
             if (left < 0 || top < 0 || right > width || bottom > 844) {
               say(`on ${size} the panel runs out of the window: ${JSON.stringify(read.box)}`)
             }
+            if (read.page > width) say(`on ${size} the page scrolls sideways to ${read.page}px`)
             if (read.sideways.length > 0) {
               say(`on ${size} these scroll sideways: ${read.sideways.join(', ')}`)
             }
@@ -8455,6 +8460,15 @@ try {
                 say(`on ${size} Tab never came to ${expected}: ${passed.join(', ')}`)
               }
             }
+          }
+          if (scheme === 'light' && width === 1280) {
+            await evaluate(`{ window.lightYearPicture = ${yearPicture}.src }`)
+            await media('', 'dark')
+            await waitFor(
+              `${yearPicture}.src !== window.lightYearPicture`,
+              'A change to dark mode left the Share image panel on the picture drawn in light mode',
+            )
+            await media('')
           }
           await media('print')
           const printed = await evaluate(
