@@ -6,7 +6,12 @@
 // for the awaiting paragraph's place, and states its own limits. Nick checks that at /app, the
 // charts in running total mode included, with a throttled network.
 import { readFileSync } from 'node:fs'
-import type { ListedChannel, Preferences, VideoRow } from '@creator-analytics/api-types'
+import {
+  appliedCopyOf,
+  type ListedChannel,
+  type Preferences,
+  type VideoRow,
+} from '@creator-analytics/api-types'
 import { createElement, type ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, test } from 'vitest'
@@ -819,6 +824,23 @@ describe("the video detail's charts placeholder (stillstats#292)", () => {
     expect(placesIn(chartsSectionOf(revenueOnlySaved, channelOf(true))).charts).toBe(1)
     expect(detailOf(revenueOnlySaved, channelOf(false))).not.toContain('metric-charts')
   })
+
+  // stillstats#367: a video's days carry no stored history (`detailCharts`), so no column of the
+  // numbers table can land there for a layout of these two cards.
+  test.each([true, false])(
+    'a layout of the impressions and CTR cards alone holds no numbers table place, as none lands, with revenue consent %s (stillstats#367)',
+    (consented) => {
+      const layout = {
+        ...appliedCopyOf('everything'),
+        cards: [
+          { type: 'impressions' as const, width: 6 as const },
+          { type: 'ctr' as const, width: 6 as const },
+        ],
+      }
+
+      expect(detailOf({ layout }, channelOf(consented))).not.toContain('placeholder-table')
+    },
+  )
 
   test('the same saved choice holds watch hours alone without revenue consent', () => {
     const saved: Preferences = { chartChoice: ['watchTime', 'revenue', 'impressions'] }

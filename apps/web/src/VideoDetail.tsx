@@ -567,6 +567,8 @@ function VideoDetailPlaceholder({
         revenueConsented={revenueConsented}
         revenueExpected={revenueExpected}
         charts={detailCharts}
+        // A video's days carry no stored history (`detailCharts`), so no table lands for it alone.
+        historyExpected={false}
         uploadMarkers={false}
         phone={phone}
       />
