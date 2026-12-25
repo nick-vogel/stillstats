@@ -839,44 +839,41 @@ const optionalColumnMetrics: Record<OptionalColumn, Metric> = {
 
 /**
  * The list's column switches for the metric set of the saved preferences (`metrics`,
- * stillstats#125). With engaged views in the set, the saved ones (`listColumnsOf`), each off while
- * its metric is out of the set. Without engaged views, as in Revenue only, each column whose metric
- * is in the set is on whatever its saved switch, Revenue only on a channel with revenue consent, and
- * the rest off, so the list never shows no metric at all. Nothing is saved, so a set with engaged
- * views shows the saved switches again.
+ * stillstats#125): each off while its metric is out of the set, and the saved ones (`listColumnsOf`)
+ * where the list offers them (`optionalColumnsOf`). Without engaged views in the set, a switch never
+ * saved is on, Views and Watch hours included, so a creator who touched none sees the set's metrics;
+ * a saved one wins, so a creator can switch every column off and keep Video and Published alone
+ * (stillstats#157). A set whose one column has no switch, as Revenue only, shows it whatever is
+ * saved. Nothing is saved, so a set with engaged views reads the saved switches again.
  */
 export function listSwitchesOf(
   saved: Preferences,
   revenueConsented: boolean,
   metrics: MetricSet = metricSetOf(saved),
 ): ColumnSwitches {
-  const inSet = (column: OptionalColumn) => metrics.has(optionalColumnMetrics[column])
-  if (!metrics.has('engagedViews')) {
-    return {
-      views: inSet('views'),
-      watchTime: inSet('watchTime'),
-      revenue: revenueConsented && inSet('revenue'),
-    }
-  }
-  const switches = listColumnsOf(saved, revenueConsented)
-  return {
-    views: switches.views && inSet('views'),
-    watchTime: switches.watchTime && inSet('watchTime'),
-    revenue: switches.revenue && inSet('revenue'),
-  }
+  const offered = optionalColumnsOf(revenueConsented, metrics).length > 0 ? saved : {}
+  const switches = listColumnsOf(
+    metrics.has('engagedViews')
+      ? offered
+      : { viewsColumn: true, watchTimeColumn: true, ...offered },
+    revenueConsented,
+  )
+  const inSet = (column: OptionalColumn) =>
+    switches[column] && metrics.has(optionalColumnMetrics[column])
+  return { views: inSet('views'), watchTime: inSet('watchTime'), revenue: inSet('revenue') }
 }
 
 /**
  * The column switches the list offers: those whose metric is in the metric set, revenue only on a
- * channel with revenue consent, and none without engaged views in the set, as in Revenue only, whose
- * columns no switch changes (`listSwitchesOf`).
+ * channel with revenue consent. Without engaged views in the set it offers them from two up
+ * (stillstats#157): a set with one, as Revenue only, keeps its one column on with no switch.
  */
 export function optionalColumnsOf(revenueConsented: boolean, metrics: MetricSet): OptionalColumn[] {
-  if (!metrics.has('engagedViews')) return []
   const offered: OptionalColumn[] = revenueConsented
     ? ['views', 'watchTime', 'revenue']
     : ['views', 'watchTime']
-  return offered.filter((column) => metrics.has(optionalColumnMetrics[column]))
+  const inSet = offered.filter((column) => metrics.has(optionalColumnMetrics[column]))
+  return metrics.has('engagedViews') || inSet.length > 1 ? inSet : []
 }
 
 /** The route after the source columns are hidden: a source sort runs newest first, page 1. */

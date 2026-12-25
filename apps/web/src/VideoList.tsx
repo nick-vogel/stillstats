@@ -325,10 +325,15 @@ export function VideoListRow({
         ))
       ) : (
         <>
-          <td className="video-list-not-processed" colSpan={metrics.colSpan}>
+          {/* With no metric column on a wide screen, the text sits under the views a narrow screen
+              shows (stillstats#157). */}
+          <td
+            className={`video-list-not-processed ${metrics.colSpan ? '' : narrowOnlyClass}`}
+            colSpan={metrics.colSpan || 1}
+          >
             {metrics.text}
           </td>
-          {metrics.narrowOnlyCell && <td className={narrowOnlyClass} />}
+          {metrics.colSpan > 0 && metrics.narrowOnlyCell && <td className={narrowOnlyClass} />}
         </>
       )}
     </tr>
