@@ -804,6 +804,70 @@ describe('pnpm check:private', () => {
       }
     })
 
+    it("fails a merge that keeps, through one parent's whole file, a line its parent outside the range removed, whichever parent that is", async () => {
+      const kept = `old ${tailnetAddress}\nline2-kept\n`
+      const scrubbed = 'scrubbed\nline2-scrubbed\n'
+      for (const [ours, theirs, outside] of [
+        [kept, scrubbed, '^2'],
+        [scrubbed, kept, '^1'],
+      ]) {
+        await scratch()
+        await commit('notes.md', `old ${tailnetAddress}\nline2\n`)
+        const merged = await merge('notes.md', ours, theirs, kept)
+        await commit('notes.md', 'scrubbed\nline2-kept\n')
+        expect(check([]).status).toBe(0)
+        const range = check(['--range', `${merged}${outside}..HEAD`])
+        expect(range.status).toBe(1)
+        expect(range.stderr).toContain(
+          `commit ${merged.slice(0, 7)}, notes.md holds an IP address outside the documentation ranges`,
+        )
+        expect(range.stderr).not.toContain(tailnetAddress)
+        await rm(dir, { recursive: true, force: true })
+      }
+    })
+
+    it('fails a merge that keeps a line both of its parents outside the range removed, and passes one that keeps a line either still holds', async () => {
+      const kept = `old ${tailnetAddress}\n`
+      for (const [second, status] of [
+        ['scrubbed another way\n', 1],
+        [`${kept}more\n`, 0],
+      ]) {
+        await scratch()
+        const base = await commit('notes.md', kept)
+        const first = await commit('notes.md', 'scrubbed\n')
+        git('checkout', '-q', '-b', 'other', base)
+        const other = await commit('notes.md', second)
+        git('checkout', '-q', '-b', 'branch', base)
+        const own = await commit('own.md', 'clean\n')
+        const mergeOf = (tree, ...parents) =>
+          git(
+            'commit-tree',
+            `${tree}^{tree}`,
+            ...parents.flatMap((each) => ['-p', each]),
+            '-m',
+            'M',
+          )
+        const start = mergeOf(first, first, other)
+        const merged = mergeOf(own, own, first, other)
+        const range = check(['--range', `${start}..${merged}`])
+        expect(range.status).toBe(status)
+        await rm(dir, { recursive: true, force: true })
+      }
+    })
+
+    it('fails a merge that keeps a file whose name its parent outside the range removed', async () => {
+      await scratch()
+      const base = await commit(`${tailnetAddress}.md`, 'clean\n')
+      git('checkout', '-q', '-b', 'side')
+      git('rm', '-q', `${tailnetAddress}.md`)
+      git('commit', '-q', '-m', 'Remove it')
+      git('checkout', '-q', 'main')
+      const own = await commit('own.md', 'clean\n')
+      const merged = git('commit-tree', `${own}^{tree}`, '-p', own, '-p', 'side', '-m', 'M')
+      expect(check(['--range', `${base}..${own}`]).status).toBe(0)
+      expect(check(['--range', `side..${merged}`]).status).toBe(1)
+    })
+
     it('reads the list terms and home folders in wrapped SVG path data and beside it, which only the IPv4 check skips', async () => {
       const first = await scratch()
       // A term made only of path commands, which the mask would take in as data.
