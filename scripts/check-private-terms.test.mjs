@@ -16,6 +16,8 @@ const TERMS = ['# a comment', '', 'Example Fellowship', 'word:EXF', 'retired-hos
 // The values the list-free checks refuse are built here at runtime, so this file passes the tree check itself.
 const homeFolder = ['', 'Users', 'jordan'].join('/')
 const tailnetAddress = [100, 64, 0, 7].join('.')
+// Made up, in the range a tailnet uses.
+const tailnetIPv6 = ['fd7a', '115c', 'a1e0', '', '4a'].join(':')
 const teamLabel = 'harbor-crew'
 const teamDomain = `${teamLabel}.cloudflareaccess.com`
 
@@ -631,6 +633,92 @@ describe('pnpm check:private', () => {
       for (const result of [tree, range, stdin]) expect(result.stderr).not.toContain(tailnetAddress)
     })
 
+    it('passes 2001:db8::/32 and the IPv6 addresses that name no machine, and fails another IPv6 address in every mode, never printing it', async () => {
+      const first = await scratch()
+      await commit(
+        'notes.md',
+        [
+          'Hosts 2001:db8::7, [2001:DB8:0:1::2]:443 and 2001:db8:1:2:3:4:5:6, in 2001:db8::/32.',
+          'The API on http://[::1]:3000 listens on ::, and ::ffff:127.0.0.1 and fe80::1%lo0 are loopback, ::ffff a prefix.',
+          'An SPF record holds ip6:2001:db8::7, and a string "web 2001:db8::7\\n2001:db8::8\\n".',
+          'Bind 2001:db8:1:2:3:4:5:6:443. A workflow runs echo "::add-mask::$TOKEN" and ::add-path::.',
+          'It masks ::add-mask::2001:db8::7 and warns ::notice line=1::2001:db8:1:2:3:4:5:6 or ::error line=1::$TEXT.',
+          'li::before, a::after, std::fs, $1::uuid[] and now()::date, at 12:34:56.',
+          'A key 0a:1b:2c:3d:4e:5f:60:71:82:93:a4:b5:c6:d7:e8:f9 and a MAC 00:00:5e:00:53:01.',
+          '',
+        ].join('\n'),
+      )
+      expect(check([])).toEqual({ status: 0, stderr: '' })
+      expect(check(['--range', `${first}..HEAD`])).toEqual({ status: 0, stderr: '' })
+      expect(check(['--stdin'], { input: 'Point it at 2001:db8::7.' }).status).toBe(0)
+
+      const before = git('rev-parse', 'HEAD')
+      await commit('hosts.md', `clean\nThe box is on ${tailnetIPv6}.\n`, `Reach ${tailnetIPv6}`)
+      const holds = 'holds an IPv6 address outside 2001:db8::/32'
+      const tree = check([])
+      expect(tree.stderr).toContain(`hosts.md:2 ${holds}`)
+      const range = check(['--range', `${before}..HEAD`])
+      expect(range.stderr).toContain(`, hosts.md ${holds}`)
+      expect(range.stderr).toContain(`'s message ${holds}`)
+      const stdin = check(['--stdin'], { input: `Fix the chart\n\nSee http://[${tailnetIPv6}]:80` })
+      expect(stdin.stderr).toContain(`stdin ${holds}`)
+      for (const result of [tree, range, stdin]) {
+        expect(result.status).toBe(1)
+        expect(result.stderr).not.toContain(tailnetIPv6)
+      }
+    })
+
+    it('fails an IPv6 address however it is written: in full, in capitals, with a prefix, a port, a key or a zone, or beside a word', () => {
+      const full = ['fd7a', '115c', 'a1e0', '0', '0', '0', '0', '4a'].join(':')
+      const shortest = ['fd12', '', '4a'].join(':')
+      const mapped = ['', '', 'ffff', tailnetAddress].join(':')
+      for (const text of [
+        full,
+        tailnetIPv6.toUpperCase(),
+        `${tailnetIPv6}/128`,
+        `[${full}]:443`,
+        `${full}:443`,
+        `${tailnetIPv6}:https`,
+        `ip6:${tailnetIPv6}`,
+        `ip6:${full}`,
+        `addr:${tailnetIPv6},`,
+        `${tailnetIPv6}%en0`,
+        `box_${tailnetIPv6}_old`,
+        `up\\n${full}`,
+        `up\\t${full}\\n`,
+        `up\\u000a${full}`,
+        `\\b${full}\\b`,
+        `up\\n${shortest}`,
+        `${shortest}-old`,
+        `x${full}`,
+        `x${full}:443`,
+        `${full}th`,
+        `echo "::add-mask::${tailnetIPv6}"`,
+        `::add-mask::${full}`,
+        `::error::${shortest}`,
+        ['', 'notice line=1', tailnetIPv6].join('::'),
+        `${tailnetIPv6}::gateway`,
+        `${tailnetIPv6}th`,
+        `on ${tailnetIPv6}: down`,
+        ['fd7a', '115c', 'a1e0', '', 'prod'].join(':'),
+        ['2001', 'db80', '', '1'].join(':'),
+        ['2001', '', 'db8'].join(':'),
+        ['fe80', '', '1c2d'].join(':'),
+        mapped,
+      ])
+        expect([text, scanText('it', text).some((each) => each.includes('IPv6'))]).toEqual([
+          text,
+          true,
+        ])
+    })
+
+    it('reads a long run of hex digits and colons in linear time, and still fails an address after it', () => {
+      for (const run of ['a:'.repeat(200_000), ':'.repeat(400_000), `${'a'.repeat(400_000)}::x`])
+        expect(scanText('it', `${run} ${tailnetIPv6}`)).toEqual([
+          'it holds an IPv6 address outside 2001:db8::/32',
+        ])
+    })
+
     it('passes SVG path data that Biome wraps onto its own line, and still fails an address in the d of another element', async () => {
       const first = await scratch()
       // The shape of apps/web/src/StillstatsMark.tsx: `<path` on one line, its data lines below.
@@ -732,6 +820,70 @@ describe('pnpm check:private', () => {
         expect(range.stderr).not.toContain(tailnetAddress)
         await rm(dir, { recursive: true, force: true })
       }
+    })
+
+    it("fails a merge that keeps, through one parent's whole file, a line its parent outside the range removed, whichever parent that is", async () => {
+      const kept = `old ${tailnetAddress}\nline2-kept\n`
+      const scrubbed = 'scrubbed\nline2-scrubbed\n'
+      for (const [ours, theirs, outside] of [
+        [kept, scrubbed, '^2'],
+        [scrubbed, kept, '^1'],
+      ]) {
+        await scratch()
+        await commit('notes.md', `old ${tailnetAddress}\nline2\n`)
+        const merged = await merge('notes.md', ours, theirs, kept)
+        await commit('notes.md', 'scrubbed\nline2-kept\n')
+        expect(check([]).status).toBe(0)
+        const range = check(['--range', `${merged}${outside}..HEAD`])
+        expect(range.status).toBe(1)
+        expect(range.stderr).toContain(
+          `commit ${merged.slice(0, 7)}, notes.md holds an IP address outside the documentation ranges`,
+        )
+        expect(range.stderr).not.toContain(tailnetAddress)
+        await rm(dir, { recursive: true, force: true })
+      }
+    })
+
+    it('fails a merge that keeps a line both of its parents outside the range removed, and passes one that keeps a line either still holds', async () => {
+      const kept = `old ${tailnetAddress}\n`
+      for (const [second, status] of [
+        ['scrubbed another way\n', 1],
+        [`${kept}more\n`, 0],
+      ]) {
+        await scratch()
+        const base = await commit('notes.md', kept)
+        const first = await commit('notes.md', 'scrubbed\n')
+        git('checkout', '-q', '-b', 'other', base)
+        const other = await commit('notes.md', second)
+        git('checkout', '-q', '-b', 'branch', base)
+        const own = await commit('own.md', 'clean\n')
+        const mergeOf = (tree, ...parents) =>
+          git(
+            'commit-tree',
+            `${tree}^{tree}`,
+            ...parents.flatMap((each) => ['-p', each]),
+            '-m',
+            'M',
+          )
+        const start = mergeOf(first, first, other)
+        const merged = mergeOf(own, own, first, other)
+        const range = check(['--range', `${start}..${merged}`])
+        expect(range.status).toBe(status)
+        await rm(dir, { recursive: true, force: true })
+      }
+    })
+
+    it('fails a merge that keeps a file whose name its parent outside the range removed', async () => {
+      await scratch()
+      const base = await commit(`${tailnetAddress}.md`, 'clean\n')
+      git('checkout', '-q', '-b', 'side')
+      git('rm', '-q', `${tailnetAddress}.md`)
+      git('commit', '-q', '-m', 'Remove it')
+      git('checkout', '-q', 'main')
+      const own = await commit('own.md', 'clean\n')
+      const merged = git('commit-tree', `${own}^{tree}`, '-p', own, '-p', 'side', '-m', 'M')
+      expect(check(['--range', `${base}..${own}`]).status).toBe(0)
+      expect(check(['--range', `side..${merged}`]).status).toBe(1)
     })
 
     it('reads the list terms and home folders in wrapped SVG path data and beside it, which only the IPv4 check skips', async () => {
