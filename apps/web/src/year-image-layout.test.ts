@@ -501,15 +501,16 @@ describe('no text of a picture overlaps or is cut (stillstats#688)', () => {
     for (const { style } of words) expect(style.size).toBeGreaterThan(9)
   })
 
-  test('a year with part of its days says how many beside a bar of any length', () => {
-    for (let share = 0; share <= 100; share += 1) {
-      const years: [YearTotals, ...Year[]] = [totals(100), totals(90), totals(80), totals(share)]
-      const report = answer({ ...running, creationDay: '2023-05-12' }, 2026, years)
-      for (const metrics of picks) {
+  test.for(picks.map((metrics) => ({ metrics, names: metrics.join(', ') })))(
+    'a year with part of its days says how many beside a bar of any length: $names',
+    ({ metrics }) => {
+      for (let share = 0; share <= 100; share += 1) {
+        const years: [YearTotals, ...Year[]] = [totals(100), totals(90), totals(80), totals(share)]
+        const report = answer({ ...running, creationDay: '2023-05-12' }, 2026, years)
         const image = yearImageOf(report, 'Sample channel', metrics, 'en-US')
         for (const size of sizes) {
           const layout = yearImageLayoutOf(image, size, ruler)
-          const seen = { share, metrics, size }
+          const seen = { share, size }
           const clashes = clashesIn(
             layout,
             image.metrics.map(({ total }) => total),
@@ -523,8 +524,8 @@ describe('no text of a picture overlaps or is cut (stillstats#688)', () => {
           })
         }
       }
-    }
-  })
+    },
+  )
 
   test('a year with part of its days says how many beside a number line, wherever its dot is', () => {
     for (let net = -1000; net <= 1000; net += 50) {
