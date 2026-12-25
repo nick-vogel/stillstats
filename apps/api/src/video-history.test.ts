@@ -746,6 +746,37 @@ describe('seam 1: the video list sorted by impressions or CTR', () => {
   )
 
   apiTest(
+    'in a CTR sort too, a video whose counted days the history does not hold whole follows every complete one, in either direction',
+    async ({ web, worker, clock }) => {
+      clock.set(noonToday)
+      const api = await startApi(web)
+      const { browser, channelId } = await connectedCreator(api)
+      await subscribeOwner(web, worker, channelId)
+      // As above, v3 misses a day, and its CTR runs between v1's and v2's. The history holds none
+      // of v-old's days, so it has no CTR and follows v3.
+      await storeReach(
+        worker,
+        channelId,
+        [
+          ['v1', '2026-09-12', 100, 0.1],
+          ['v2', '2026-09-15', 100, 0.3],
+          ['v3', '2026-09-20', 100, 0.2],
+        ],
+        { firstDay: '2026-09-10', missing: ['2026-09-25'] },
+      )
+
+      const ascending = await idsAcrossPages(browser, channelId, { window: 'first7', sort: 'ctr' })
+      const descending = await idsAcrossPages(browser, channelId, {
+        window: 'first7',
+        sort: '-ctr',
+      })
+
+      expect(ascending).toEqual(['v1', 'v2', 'v3', 'v-old'])
+      expect(descending).toEqual(['v2', 'v1', 'v3', 'v-old'])
+    },
+  )
+
+  apiTest(
     'videos that tie on impressions and CTR run newest first, in either direction',
     async ({ web, worker, clock }) => {
       clock.set(noonToday)

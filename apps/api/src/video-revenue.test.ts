@@ -1157,6 +1157,30 @@ describe('seam 1: revenue on the video detail', () => {
     expect(revenueQueriesOf(api)).toHaveLength(1)
   })
 
+  test("a video's not_monetized is cached for 6 hours, and after them a channel that joined the YouTube Partner Program gets the video's revenue", async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await earningCreator(api, [earningVideo])
+    api.google.setPartnerProgram('UC-video-earner', false)
+    api.google.setLastProcessedDay('2026-09-04')
+    const detailNow = () => videoDetail(browser, channelId, 'video-1', { window: 'lifetime' })
+    await detailNow()
+    api.google.setPartnerProgram('UC-video-earner', true)
+
+    clock.set(new Date(noonToday.getTime() + sixHours - 60_000))
+    const cached = await detailNow()
+    const callsWhileCached = revenueQueriesOf(api).length
+    clock.set(new Date(noonToday.getTime() + sixHours + 60_000))
+    const joined = await detailNow()
+
+    expect(cached.body.revenue).toEqual({ refusal: 'not_monetized' })
+    expect(callsWhileCached).toBe(1)
+    expect(joined.body.revenue).toMatchObject({ currency: 'USD', estimatedRevenue: 12.5 })
+  })
+
   test('a video Google has processed no day of since publish carries no revenue, on the detail or its since publish rows, in a calendar, a first-N, a lifetime and a custom window, and makes no revenue call', async ({
     web,
     clock,
