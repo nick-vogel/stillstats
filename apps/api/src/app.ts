@@ -55,6 +55,7 @@ import { supportRoute } from './routes/support.ts'
 import { upgradeRoute } from './routes/upgrade.ts'
 import { videoDetailRoute } from './routes/video-detail.ts'
 import { videoListRoute } from './routes/videos.ts'
+import { yearReportRoute } from './routes/year-report.ts'
 import { channelIdOf, refuse, type SignedIn } from './signed-in.ts'
 import type { SupportSettings } from './support.ts'
 import { createWebEntryHandler } from './web-entry.ts'
@@ -443,6 +444,7 @@ export function createApi({
   retentionCurvesRoute(signedIn, { database, gateway })
   sponsorReportRoute(signedIn, { database, gateway })
   channelSummaryRoute(signedIn, { database, gateway, reporter })
+  yearReportRoute(signedIn, { database, gateway, reporter })
   audienceRoute(signedIn, { database, gateway })
   eventRelayRoute(signedIn, { eventRelay, eventLimit })
   // One transaction: the revoked connection, the deletion request with its jobs and the ended

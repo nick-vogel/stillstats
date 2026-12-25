@@ -17,10 +17,12 @@ export function selectedChannelOf(channels: ListedChannel[], route: Route): List
 /**
  * The route to another channel's screen: its first page, with the list's controls and chart choices
  * kept. From the Audience screen it is the new channel's Audience screen, on the window chosen there
- * and keeping the list's own; from any other screen, its channel screen.
+ * and keeping the list's own; from the Year report, its Year report of the same year, or of the year
+ * it opens on when the new channel does not have that one; from any other screen, its channel
+ * screen.
  */
 export function routeToChannel(route: Route, channelId: string): Route {
-  if (route.audience) return { ...route, page: 1, channel: channelId }
+  if (route.audience || route.yearReport) return { ...route, page: 1, channel: channelId }
   return { ...routeToList(route), page: 1, channel: channelId }
 }
 

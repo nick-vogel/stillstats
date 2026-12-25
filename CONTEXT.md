@@ -219,6 +219,10 @@ _Avoid_: Launch stats, milestones
 One video's page made to print for a sponsor, and the read behind it: the video's views, engaged views, watch time, average view duration, average view percentage, likes, comments, shares and subscribers gained over its first 7, 14 and 30 days, the publish day as day 1, each Google's own total up to the last processed day and partial as a window after publish is. Its 14 and 30 days are windows of this read only, never a window after publish. Which figures it shows is the channel's figure choice: a per-channel record any member of the channel writes, read by every sponsor report of the channel. It is not a **Preference**, which belongs to one user and is outside any channel.
 _Avoid_: Media kit, export (the export workbook is a different thing)
 
+**Year report**:
+One channel's page for a year it has, and the read behind it: each metric's total over the year on a card, its **Change** from the year before, and a bar for each of up to five years, every total YouTube's own and never a sum of days (ADR 0013). While the selected year runs, every year beside it stops on the last processed day's month and day; a past year is whole, beside whole years. It opens on the last processed day's year, or, while that day is in January, on the year that just ended. A year the channel started partway through says how many of its days it covers. It takes no window and no format, and each year reads its totals and its revenue in at most one query each. `packages/api-types/src/year-report.test.ts` holds its days and years, and `apps/api/src/year-report.test.ts` its reads.
+_Avoid_: Year in review, annual report
+
 **Visibility**:
 Which of a channel's videos the full video list shows: the public ones only, by default, or the unlisted and private ones too, by each video's privacy status on YouTube. It applies to the full list only. The channel summary's uploads, which the upload markers show, follow it too, while the summary's numbers stay the whole channel's whatever it says.
 _Avoid_: Privacy (that word means a single video's status)

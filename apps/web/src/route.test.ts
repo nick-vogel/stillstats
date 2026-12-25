@@ -20,6 +20,7 @@ import {
   routeToUpgrade,
   routeToVideo,
   routeToWhatsNew,
+  routeToYearReport,
   routeWithChartChoice,
   routeWithChartMode,
   routeWithColumnOff,
@@ -975,6 +976,45 @@ describe('the retention comparison route (creator-analytics#951)', () => {
 
     expect(retention.retention).toBe(true)
     expect(routeToFeedback(retention).feedback).toBe('video_list')
+  })
+})
+
+describe('the Year report route (stillstats#677)', () => {
+  test("reads its path and its year, and keeps the list's controls for the links back", () => {
+    const route = routeOf('year-report', '?channel=c-2&window=last90&year=2025')
+
+    expect(route).toMatchObject({ yearReport: true, year: 2025 })
+    expect(addressOf(route)).toBe('year-report?channel=c-2&window=last90&year=2025')
+    expect(addressOf(routeToList(route))).toBe('?channel=c-2&window=last90')
+    expect(addressOf(routeToSettings(route))).toBe('settings?channel=c-2&window=last90')
+  })
+
+  test.for(['25', '02025', 'twenty', '-2025', ''])('drops the year %j', (year) => {
+    const route = routeOf('year-report', `?year=${year}`)
+
+    expect(addressOf(route)).toBe('year-report')
+  })
+
+  test('reads a year on the Year report alone', () => {
+    expect(addressOf(routeOf('', '?year=2025'))).toBe('')
+    expect(addressOf(routeOf('audience', '?year=2025'))).toBe('audience')
+  })
+
+  test('a picked year is in the address, and the sidebar opens the report with none', () => {
+    const list = routeOf('', '?window=last90&page=2')
+
+    expect(addressOf(routeToYearReport(list, 2024))).toBe(
+      'year-report?window=last90&page=2&year=2024',
+    )
+    expect(addressOf(routeToYearReport(routeToYearReport(list, 2024)))).toBe(
+      'year-report?window=last90&page=2',
+    )
+  })
+
+  test('its template carries no year, so no event names one', () => {
+    expect(routeTemplateOf(`${import.meta.env.BASE_URL}year-report`)).toBe(
+      `${import.meta.env.BASE_URL}year-report`,
+    )
   })
 })
 

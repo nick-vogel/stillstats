@@ -52,6 +52,7 @@ import {
   videoRevenue,
 } from './reads/video-revenue.ts'
 import { type VideoSponsorFigures, videoSponsorFigures } from './reads/video-sponsor-figures.ts'
+import { endedYearTotals, type YearFigures, yearTotals } from './reads/year-totals.ts'
 import { type VideoDetailReads, videoDetailCatalogue } from './video-detail-catalogue.ts'
 
 export interface Reads extends VideoDetailReads {
@@ -101,6 +102,10 @@ export interface Reads extends VideoDetailReads {
   videoDailyRevenueRows: { request: VideoRevenueRequest; value: DailyRevenueRowsByVideo }
   /** A sponsor report's nine figures of one video, null when Google has no row for it. */
   videoSponsorFigures: { request: OneVideoRequest; value: VideoSponsorFigures | null }
+  /** A year report's ten figures of the whole channel, for a year still running. */
+  yearTotals: { request: DateRange; value: YearFigures }
+  /** `yearTotals` for a year that has ended, cached for 24 hours. */
+  endedYearTotals: { request: DateRange; value: YearFigures }
 }
 
 export const catalogue: {
@@ -133,4 +138,6 @@ export const catalogue: {
   videoRevenue,
   videoDailyRevenueRows,
   videoSponsorFigures,
+  yearTotals,
+  endedYearTotals,
 }

@@ -566,6 +566,19 @@ async function failedOnSettings() {
   return { api, ...shown }
 }
 
+/**
+ * The fake API with `release_year_report` off, whatever the suite's flags say, for a test that lists
+ * every item of the nav. year-report-page.test.ts and sidebar.test.ts hold the nav with it on.
+ */
+function installFakeApiYearReportOff(...saved: Parameters<typeof installFakeApi>) {
+  const api = installFakeApi(...saved)
+  api.clientSettings = {
+    ...api.clientSettings,
+    flags: { ...api.clientSettings.flags, release_year_report: false },
+  }
+  return api
+}
+
 beforeEach(() => {
   vi.stubGlobal('confirm', () => true)
   vi.mocked(track).mockClear()
@@ -6395,7 +6408,7 @@ describe('collapsing the sidebar', () => {
   ])(
     '%s, the nav keeps its name, each link its text as its name, "Thumbnail preview" then "Get more views" last, and the current link aria-current="page"',
     async (_state, saved) => {
-      installFakeApi(saved)
+      installFakeApiYearReportOff(saved)
       const { container } = await render('audience')
 
       expect(navNamesIn(container)).toContain(sidebarLabel)
@@ -6859,7 +6872,7 @@ function holdsPlaceholders(part: HTMLElement): boolean {
 
 describe('the sidebar while the session is read (creator-analytics#507)', () => {
   test('from 48rem, holds the wordmark and the places of its links and footer from the first paint, and becomes the sidebar with no header at any point', async () => {
-    const api = installFakeApi()
+    const api = installFakeApiYearReportOff()
     const session = holdBoth(api, 'GET /api/me')
     const { container } = await render()
     const sidebar = sidebarIn(container)
@@ -7050,7 +7063,7 @@ describe("the header's Menu below 48rem (creator-analytics#891)", () => {
   })
 
   test('the panel holds the channel screens, "Thumbnail preview" and "Get more views" in its nav, then a rule, then "Layout", "Send feedback" and the support item with its Hide, each item with its icon', async () => {
-    const api = installFakeApi()
+    const api = installFakeApiYearReportOff()
     api.support = { link: sidebarSupportLink, prompt: true }
     const { container } = await render()
     const panel = await openMenuPanel(container)
@@ -7283,7 +7296,7 @@ describe('the sidebar and the Menu in Revenue only (stillstats#101)', () => {
     [...(nav?.querySelectorAll('a') ?? [])].map((each) => each.textContent)
 
   test('the column\'s nav holds Videos, "What\'s new", "Thumbnail preview" and "Get more views", and no Audience or Retention', async () => {
-    installFakeApi(revenueOnlySaved)
+    installFakeApiYearReportOff(revenueOnlySaved)
     const { container } = await render()
 
     expect(linkTextsIn(sidebarNavIn(container))).toEqual(revenueOnlyNav)
@@ -7292,7 +7305,7 @@ describe('the sidebar and the Menu in Revenue only (stillstats#101)', () => {
   // The page carries no bootstrap here, as when the server's read of it failed (`web-entry.ts`), so
   // the app reads the preferences itself.
   test('before the preferences read lands, the nav and the summary placeholder hold nothing Revenue only then takes away (stillstats#107)', async () => {
-    const api = installFakeApi(revenueOnlySaved)
+    const api = installFakeApiYearReportOff(revenueOnlySaved)
     const preferences = api.hold('GET /api/me/preferences')
     const summary = holdBoth(api, 'GET /api/channels/c-1/summary')
     const { container } = await render()
@@ -7316,7 +7329,7 @@ describe('the sidebar and the Menu in Revenue only (stillstats#101)', () => {
   })
 
   test('before the preferences read lands, the nav holds the places of Audience and Retention with no text, so in Everything every link lands where its place was (stillstats#107)', async () => {
-    const api = installFakeApi(everythingSaved)
+    const api = installFakeApiYearReportOff(everythingSaved)
     const preferences = api.hold('GET /api/me/preferences')
     const { container } = await render()
     const rowsIn = () =>
@@ -7364,7 +7377,7 @@ describe('the sidebar and the Menu in Revenue only (stillstats#101)', () => {
   test("below 48rem, the Menu panel's nav holds the same items, and no Audience or Retention", async () => {
     setViewport({ width: 375, height: 812 })
     try {
-      installFakeApi(revenueOnlySaved)
+      installFakeApiYearReportOff(revenueOnlySaved)
       const { container } = await render()
 
       expect(linkTextsIn(menuNavIn(await openMenuPanel(container)))).toEqual(revenueOnlyNav)
@@ -7379,7 +7392,7 @@ describe('the sidebar and the Menu in Revenue only (stillstats#101)', () => {
   ])(
     '%s still opens from its address, with neither link in the nav',
     async ([, address, heading]) => {
-      installFakeApi(revenueOnlySaved)
+      installFakeApiYearReportOff(revenueOnlySaved)
       const { container } = await render(address)
 
       expect(topHeadingIn(container)).toBe(heading)
@@ -7388,7 +7401,7 @@ describe('the sidebar and the Menu in Revenue only (stillstats#101)', () => {
   )
 
   test('Everything applied from the layout dialog brings Audience and Retention back, with no reload', async () => {
-    installFakeApi(revenueOnlySaved)
+    installFakeApiYearReportOff(revenueOnlySaved)
     const { container } = await render()
     expect(linkTextsIn(sidebarNavIn(container))).toEqual(revenueOnlyNav)
 
@@ -7431,7 +7444,7 @@ describe('the current layout', () => {
     )
 
   test('a layout of the engaged views and revenue cards, with Audience on and Retention off, shows their columns on the list and Audience alone in the nav', async () => {
-    const api = installFakeApi({
+    const api = installFakeApiYearReportOff({
       layout: {
         version: 1,
         cards: [
@@ -7505,7 +7518,7 @@ describe('the current layout', () => {
   )
 
   test('"Reset preferences" from Revenue only saves the Everything layout and brings Audience and Retention back', async () => {
-    const api = installFakeApi(revenueOnlySaved)
+    const api = installFakeApiYearReportOff(revenueOnlySaved)
     const { container } = await render('settings')
     expect(linkTextsIn(sidebarNavIn(container))).not.toContain(audienceLinkText)
 
@@ -10635,7 +10648,7 @@ function topHeadingIn(container: HTMLElement): string | null {
 // one with a screen, and 2026.11.2 one with none.
 describe('the "What\'s new" screen (creator-analytics#577)', () => {
   test("from 48rem, the sidebar's link after Audience and Retention opens it, keeping the query", async () => {
-    installFakeApi()
+    installFakeApiYearReportOff()
     const shown = await render('?window=last90')
     const { container } = shown
 
@@ -10663,7 +10676,7 @@ describe('the "What\'s new" screen (creator-analytics#577)', () => {
   test("below 48rem, the header's Menu holds it after Audience and Retention, and it opens the screen (creator-analytics#891)", async () => {
     setViewport({ width: 375, height: 812 })
     try {
-      installFakeApi()
+      installFakeApiYearReportOff()
       const shown = await render()
       const nav = menuNavIn(await openMenuPanel(shown.container))
 

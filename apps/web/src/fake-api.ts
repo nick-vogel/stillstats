@@ -50,6 +50,11 @@ import {
   videoFormatFilters,
   videoWindows,
   windowsAfterPublish,
+  type YearReportAnswer,
+  type YearTotals,
+  yearDaysOf,
+  yearsOf,
+  yearsOnViewOf,
 } from '@creator-analytics/api-types'
 import { suiteFlags } from '@creator-analytics/api-types/testing'
 import { act, createElement, StrictMode } from 'react'
@@ -71,6 +76,7 @@ import './SponsorReport.tsx'
 import './Upgrade.tsx'
 import './VideoDetail.tsx'
 import './WhatsNew.tsx'
+import './YearReport.tsx'
 import { readClientSettings } from './client-settings.ts'
 import { boundsOf } from './custom-range.ts'
 import { compareToEarlierRangeOf } from './preferences.ts'
@@ -283,6 +289,54 @@ function audienceOf(
     creationDay,
     fromCache,
   }
+}
+
+/**
+ * The Year report of the query's year, or of the newest year without one, by the API's own rules for
+ * its days and years. Each year answers `yearTotals`' own, or with none, zeros.
+ */
+function yearReportOf(
+  { creationDay, lastProcessedDay, yearTotals, fromCache }: FakeApi,
+  query: URLSearchParams,
+): YearReportAnswer {
+  const bounds = { creationDay, lastProcessedDay }
+  const years = yearsOf(bounds)
+  const selected = years.find((year) => String(year) === query.get('year')) ?? years[0] ?? 0
+  const totalsOf = (year: number) => yearTotals[year] ?? noYearTotals
+  const totals = totalsOf(selected)
+  return {
+    ...freshness,
+    ...bounds,
+    fromCache,
+    years,
+    selected: {
+      ...yearDaysOf(selected, selected, bounds),
+      totals: totals === 'refused' ? noYearTotals : totals,
+    },
+    earlier: yearsOnViewOf(selected, bounds)
+      .filter((year) => year !== selected)
+      .map((year) => {
+        const each = totalsOf(year)
+        const days = yearDaysOf(year, selected, bounds)
+        return each === 'refused'
+          ? { ...days, refusal: 'google_failed' as const }
+          : { ...days, totals: each }
+      }),
+  }
+}
+
+const noYearTotals: YearTotals = {
+  views: 0,
+  engagedViews: 0,
+  estimatedMinutesWatched: 0,
+  averageViewDuration: 0,
+  averageViewPercentage: 0,
+  likes: 0,
+  comments: 0,
+  shares: 0,
+  subscribersGained: 0,
+  subscribersLost: 0,
+  revenue: { refusal: 'consent_missing' },
 }
 
 function videoListOf(
@@ -514,6 +568,11 @@ export interface FakeApi {
   creationDay: string | null
   /** The channel's last processed day, which every answer carries: `fakeBounds`' unless set. */
   lastProcessedDay: string
+  /**
+   * The totals the Year report answers for each year, or `refused` for one Google failed: none
+   * unless set, when a year answers zeros and no revenue consent.
+   */
+  yearTotals: Record<number, YearTotals | 'refused'>
   /** The days the channel summary answers in every window: none unless set, so no chart draws. */
   summaryDays: ChannelSummaryAnswer['daily']
   /**
@@ -1066,6 +1125,7 @@ function answerOf(api: FakeApi, { method, path, query, body }: FakeRequest): Ans
   const channelPath = `/api/channels/${fakeChannel.id}`
   if (route === `GET ${channelPath}/summary`) return ok(summaryOf(api, query))
   if (route === `GET ${channelPath}/audience`) return ok(audienceOf(api, query))
+  if (route === `GET ${channelPath}/year-report`) return ok(yearReportOf(api, query))
   if (route === `GET ${channelPath}/retention-curves`) return retentionCurvesOf(api, query)
   if (
     route === `GET ${channelPath}/videos` &&
@@ -1322,6 +1382,7 @@ export function installFakeApi(preferences: Preferences = {}): FakeApi {
     summaryAverageViewPercentage: { all: 42.5 },
     creationDay: freshness.creationDay,
     lastProcessedDay: freshness.lastProcessedDay,
+    yearTotals: {},
     summaryDays: [],
     summaryUploads: [],
     listRevenue: { refusal: 'consent_missing' },
