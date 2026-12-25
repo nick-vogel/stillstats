@@ -677,6 +677,7 @@ describe('pnpm check:private', () => {
         lowPort,
         `web-${lowPort}`,
         `up\\n${lowPort}`,
+        `section ${tailnetAddress}.443`,
         // A version of five numbers reads as an address and its port, unless a `v` stands in front.
         `version ${[11, 2, 3, 4, 5].join('.')}`,
       ])
@@ -695,6 +696,10 @@ describe('pnpm check:private', () => {
         (host) => `mailto:a@example.com?body=On%20${encodeURIComponent(host)}`,
         (host) => `?host=${host.replaceAll('.', '%2E').replaceAll(':', '%3a')}`,
         (host) => `?text=${encodeURIComponent(`up\\n${host}`)}`,
+        // A quotation mark, a no-break space or a full-width colon, each more than one encoded byte.
+        (host) => `https://example.com/search?q=${encodeURIComponent(`“${host}”`)}`,
+        (host) => link(`example.com/?q=\u00a0${host}`),
+        (host) => `?body=Host%EF%BC%9A${encodeURIComponent(host)}`,
         (host) => `"\\u001b[32m${host}\\u001b[0m"`,
         (host) => `"\\033[1;31m${host}"`,
       ]
@@ -712,23 +717,32 @@ describe('pnpm check:private', () => {
 
     it('fails a file whose name holds an address, and names the file without the address', async () => {
       const first = await scratch()
+      const holdsIPv4 = 'holds an IP address outside the documentation ranges'
       for (const [address, holds] of [
-        [`${tailnetAddress}.443`, 'holds an IP address outside the documentation ranges'],
+        [`${tailnetAddress}.443`, holdsIPv4],
+        // A version mark where the name stands alone, and a host name after the folder's slash.
+        [`v2.${tailnetAddress}`, holdsIPv4],
+        // Names that git writes in quotes in a diff, with an escape for a byte that is not ASCII or a tab.
+        [`サーバー${tailnetAddress}`, holdsIPv4],
+        [`a\t2-${tailnetAddress}`, holdsIPv4],
         [encodeURIComponent(tailnetIPv6), 'holds an IPv6 address outside 2001:db8::/32'],
       ]) {
         const before = git('rev-parse', 'HEAD')
-        await mkdir(join(dir, 'hosts'), { recursive: true })
-        const file = `hosts/${address}.md`
-        const sha = (await commit(file, `On ${address}, at Example Fellowship.\n`)).slice(0, 7)
+        await mkdir(join(dir, '機器'), { recursive: true })
+        const file = `機器/${address}.md`
+        const sha = (await commit(file, `On ${tailnetAddress}, at Example Fellowship.\n`)).slice(
+          0,
+          7,
+        )
         expect(check([]).stderr.split('\n')).toEqual([
-          `check:private: path hosts/(address) ${holds}`,
-          expect.stringMatching(/^check:private: hosts\/\(address\):1 holds the term on line 3 /),
-          `check:private: hosts/(address):1 ${holds}`,
+          `check:private: path 機器/(address) ${holds}`,
+          expect.stringMatching(/^check:private: 機器\/\(address\):1 holds the term on line 3 /),
+          `check:private: 機器/(address):1 ${holdsIPv4}`,
         ])
         expect(check(['--range', `${before}..HEAD`]).stderr.split('\n')).toEqual([
-          `check:private: commit ${sha}, path hosts/(address) ${holds}`,
-          expect.stringMatching(/, hosts\/\(address\) holds the term on line 3 /),
-          `check:private: commit ${sha}, hosts/(address) ${holds}`,
+          `check:private: commit ${sha}, path 機器/(address) ${holds}`,
+          expect.stringMatching(/, 機器\/\(address\) holds the term on line 3 /),
+          `check:private: commit ${sha}, 機器/(address) ${holdsIPv4}`,
         ])
         git('rm', '-q', file)
         git('commit', '-q', '-m', 'Remove it')

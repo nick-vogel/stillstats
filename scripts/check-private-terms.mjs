@@ -156,14 +156,14 @@ const stringEscape =
 /** What an address check reads in place of an escape: a number after it may still be the end of a name (`\\t2.<ip>`). */
 const escaped = '\0'
 /**
- * The text with its percent-encoded ASCII characters read, as a URL in another URL's query holds them
- * (`http%3A%2F%2F<ip>%3A8080`), up to three times over.
+ * The text with its percent-encoded characters read, as a URL in another URL's query holds them
+ * (`http%3A%2F%2F<ip>%3A8080`), up to three times over. A character that is not ASCII is more than one encoded byte.
  */
 const percentDecoded = (text) => {
   let decoded = text
   for (let pass = 0; pass < 3 && decoded.includes('%'); pass++)
-    decoded = decoded.replace(/%([0-7][0-9A-Fa-f])/g, (_, code) =>
-      String.fromCharCode(Number.parseInt(code, 16)),
+    decoded = decoded.replace(/(?:%[0-9A-Fa-f]{2})+/g, (bytes) =>
+      Buffer.from(bytes.replaceAll('%', ''), 'hex').toString('utf8'),
     )
   return decoded
 }
@@ -201,7 +201,7 @@ const sampleVersions = new Set(['1.2.3.4.5', '10.0.0.1.2'])
 const holdsNoPort = (row, named, lead) =>
   Number(row[4]) > 65_535 ||
   sampleVersions.has(row.join('.')) ||
-  /\b[Ss]ection $/.test(lead) ||
+  (/\b[Ss]ection $/.test(lead) && row.every((label) => label.length <= 2)) ||
   (named && isSample(row.slice(1)))
 const dottedQuads = function* (text) {
   for (const { 0: run, index } of text.matchAll(dottedRun)) {
@@ -328,14 +328,31 @@ const outsideDocumentationPrefix = (text) =>
   [...new Set([text, percentDecoded(text)])].some((each) =>
     readsOtherIPv6(each.replace(stringEscape, ' ')),
   )
-/** A path as a finding names it, with each part that holds an address left out. */
-const shown = (path) =>
-  path
+const holdsAddress = (text) => outsideDocumentationRanges(text) || outsideDocumentationPrefix(text)
+/**
+ * A path as a finding names it, with each part that holds an address left out. A part is read with the slash before it,
+ * as in the path, since `v2.<ip>` is a version where it stands alone and a host name after a slash.
+ */
+const shown = (path) => {
+  const name = path
     .split('/')
-    .map((part) =>
-      outsideDocumentationRanges(part) || outsideDocumentationPrefix(part) ? '(address)' : part,
-    )
+    .map((part, index) => (holdsAddress(index === 0 ? part : `/${part}`) ? '(address)' : part))
     .join('/')
+  return holdsAddress(name) ? '(address)' : name
+}
+/** The path in a diff's `+++` line, which git puts in quotes with its escapes where it holds a tab, a quote or the like. */
+const diffPath = (line) => {
+  const quoted = line.match(/^\+\+\+ "(.*)"$/)
+  const name =
+    quoted === null
+      ? line.slice('+++ '.length)
+      : quoted[1].replace(/\\([0-7]{3}|.)/g, (_, code) =>
+          code.length === 3
+            ? String.fromCharCode(Number.parseInt(code, 8))
+            : ({ a: '\x07', b: '\b', f: '\f', n: '\n', r: '\r', t: '\t', v: '\v' }[code] ?? code),
+        )
+  return name.replace(/^b\//, '')
+}
 
 /** Labels joined by single dots, such as a domain: `<team>.cloudflareaccess.com` and the bare domain hold no team. */
 const dottedLabels = /[a-z0-9-]+(?:\.[a-z0-9-]+)*/gi
@@ -574,6 +591,8 @@ export function runCheck({
       for (const line of git(
         '-c',
         'diff.suppressBlankEmpty=false',
+        '-c',
+        'core.quotePath=false',
         ...(outside.length > 0
           ? ['diff', ...whole, ...compared]
           : ['show', '--root', '--format=', ...whole, sha]),
@@ -601,8 +620,7 @@ export function runCheck({
         } else if (/^@{2,} /.test(line)) {
           inHunk = true
           columns = line.indexOf(' ') - 1
-        } else if (!inHunk && line.startsWith('+++ '))
-          file = shown(line.replace(/^\+\+\+ (b\/)?/, ''))
+        } else if (!inHunk && line.startsWith('+++ ')) file = shown(diffPath(line))
       }
       scanAdded()
     }
