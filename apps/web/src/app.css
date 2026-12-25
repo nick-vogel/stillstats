@@ -798,11 +798,13 @@
   color: var(--ink-soft);
 }
 
-/* The heading a screen focuses when it opens, and the video list's table a pager link focuses,, the
+/* The heading a screen focuses when it opens, the video list's table a pager link focuses, or the
    refusal message in its place when that page's read is refused, and the chooser of a block removal
-   as it opens (tabIndex -1, outside the tab order), show no ring: focus goes there so a screen reader starts at the new screen or page, and
-   no key put it there. */
+   as it opens and its section's heading as it closes (tabIndex -1, outside the tab order), show no
+   ring: focus goes there so a screen reader starts at the new screen, page or part of one, and no
+   key put it there. */
 .settings h1:focus,
+.settings h2:focus,
 .video-detail-head h1:focus,
 .consent h2:focus,
 .video-list-scroll table:focus,

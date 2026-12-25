@@ -155,16 +155,16 @@ export function Settings({
   const heading = useRef<HTMLHeadingElement>(null)
   const { saved, save } = usePreferences()
   // The chooser of a block removal answered by its cancel or its confirm, whose buttons leave the
-  // page with it, so focus goes to the button that takes its place, "Remove a block" or "Keep the
-  // block" (stillstats#73). They never show together. It waits for the change, which disables
-  // "Keep the block" until it lands, and leaves focus the creator moved meanwhile where it is.
+  // page with it, so focus goes to the Pro section's heading once it closes (stillstats#73), unless
+  // the creator moved it meanwhile. Not to "Keep the block" or "Remove a block": either acts at
+  // once, so an Enter still held from the answer would undo it.
   const chooserAnswered = useRef(false)
-  const blockButton = useRef<HTMLButtonElement>(null)
+  const proSection = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
-    if (!chooserAnswered.current || blockChanging) return
+    if (!chooserAnswered.current || removal) return
     chooserAnswered.current = false
-    if (document.activeElement === document.body) blockButton.current?.focus()
-  })
+    if (document.activeElement === document.body) proSection.current?.focus()
+  }, [removal])
   // Named in the browser's language.
   const currencyOptions = useMemo(() => currencyOptionsOf(), [])
   const totalBlocks = pro ? totalBlocksOf(pro) : 0
@@ -263,7 +263,9 @@ export function Settings({
       </section>
       {pro && (
         <section className="settings-section">
-          <h2>{proHeading}</h2>
+          <h2 ref={proSection} tabIndex={-1}>
+            {proHeading}
+          </h2>
           {totalBlocks > 0 && <p>{proSlotsTextOf(pro.slotsInUse, totalBlocks)}</p>}
           {pro.grants.map((grant, place) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: a grant carries no ID here, and the list changes only as a whole, with a new answer.
@@ -273,7 +275,7 @@ export function Settings({
             <>
               <p>{pendingRemovalTextOf(pro.removal, totalBlocks)}</p>
               <div className="app-actions">
-                <QuietButton ref={blockButton} onClick={onKeepBlock} disabled={blockChanging}>
+                <QuietButton onClick={onKeepBlock} disabled={blockChanging}>
                   {keepBlockText}
                 </QuietButton>
               </div>
@@ -303,9 +305,7 @@ export function Settings({
                 </button>
               )}
               {pro.canRemoveBlock && removal === null && (
-                <QuietButton ref={blockButton} onClick={onRemoveBlock}>
-                  {removeBlockText}
-                </QuietButton>
+                <QuietButton onClick={onRemoveBlock}>{removeBlockText}</QuietButton>
               )}
               {pro.canManage && (
                 <button className="button" type="button" onClick={onManage}>

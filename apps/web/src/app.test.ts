@@ -12758,7 +12758,7 @@ describe('"Remove a block" in the Pro section (stillstats#23)', () => {
     expect(focused?.firstElementChild).toBe(name)
   })
 
-  test('a keyboard press on "Cancel" closes the chooser and puts focus back on "Remove a block"', async () => {
+  test('a keyboard press on "Cancel" closes the chooser and puts focus on the heading of the Pro section, where a repeated key press does nothing', async () => {
     owner()
     const { container } = await render('settings')
     await click(buttonNamed(container, removeBlockText))
@@ -12766,10 +12766,13 @@ describe('"Remove a block" in the Pro section (stillstats#23)', () => {
     await pressByKey(container, cancelRemovalText)
 
     expect(chooserIn(container)).toEqual([])
-    expect(document.activeElement).toBe(buttonNamed(container, removeBlockText))
+    expect(document.activeElement?.tagName).toBe('H2')
+    expect(document.activeElement?.parentElement).toBe(
+      buttonNamed(container, removeBlockText).closest('section'),
+    )
   })
 
-  test('a keyboard press on "Remove the block" puts focus on "Keep the block" once the removal lands', async () => {
+  test('a keyboard press on "Remove the block" puts focus on the heading of the Pro section once the removal lands, not on "Keep the block", which a held Enter would press', async () => {
     const api = owner()
     const { container } = await render('settings')
     await click(buttonNamed(container, removeBlockText))
@@ -12780,7 +12783,10 @@ describe('"Remove a block" in the Pro section (stillstats#23)', () => {
     await settle()
 
     expect(chooserIn(container)).toEqual([])
-    expect(document.activeElement).toBe(buttonNamed(container, keepBlockText))
+    expect(document.activeElement?.tagName).toBe('H2')
+    expect(document.activeElement?.parentElement).toBe(
+      buttonNamed(container, keepBlockText).closest('section'),
+    )
   })
 
   test('focus moved while the preview is read stays where the creator put it as the chooser opens', async () => {
