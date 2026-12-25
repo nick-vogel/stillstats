@@ -33,6 +33,7 @@ Local runs used Node 26.3.0, while the repository pins 24.
 
 - The sidebar column's minimum height rises to fit a new row, and the column never scrolls: stillstats#100 and stillstats#128 did the same (`apps/web/src/sidebar-column.ts`).
 - A "once for a channel" event keeps the channel's ID in a ref: `apps/web/src/Upgrade.tsx`, `viewedFor`.
+- **The two copies of the sidebar's threshold.** `sidebarColumnQuery` and the `@media` rule in `app.css` move together by hand, and the comment on the query says so. The test that held them equal went in `b930b7ff` (stillstats#421), whose rule is that no test asserts stylesheet property values, so it is not written again. Precedent: `.claude/rules/testing.md`, rule 2.
 
 ## Confirmed Issues
 
@@ -230,3 +231,20 @@ None.
 ## Verdict
 
 **Not ready to open the PR yet.** Fix findings 1 and 2 first. Findings 3, 4 and 5 are a few lines each and worth taking in the same pass. Follow-up ticket: the sidebar's two-channel free setup, which needed more height than it gets before this branch too.
+
+## Remediation (2026-12-24)
+
+| Finding       | Commit                                                                                                                   | Proof                                                                                                                                                                                                                                                                                | Comments added                 | Verify verdict      |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------ | ------------------- |
+| 1 (MEDIUM)    | `9fe499f4` stillstats#677 pre-PR review 1 finding 1: The sidebar's last row fell below the shortest window that shows it | red to green: the walk's step "state: sidebar column at its minimum height" with the flag on, run alone against the 44rem build (`{"bottom":729.15625,"height":704}`) and the 46rem build, and the 735px test in `app.test.ts`. The whole `pnpm test:browser` then passed, 317 steps | 0 new, 3 corrected             | fixed               |
+| 1, follow-up  | `e3153df0` stillstats#677 pre-PR review 1 finding 1: The walk's minimum height step did not check its Year report row    | the step run alone passes with the flag on, and fails with it off: `No link named "Year report" on screen`. The whole walk was not run again for this line                                                                                                                           | 0                              | proved by execution |
+| 2 (MEDIUM)    | `77f393ba` stillstats#677 pre-PR review 1 finding 2: Rules of the Year report page and its read had no test              | each rule broken on its own in the product code, 14 changes over the 11 rows, and each turned a test red. `pnpm exec vitest run apps/web/src/year-report-page.test.ts apps/api/src/year-report.test.ts` passes, 16 and 19 tests, with the two new ones in `app.test.ts`              | 3, two of them the patch's own | proved by execution |
+| 3, 4, 5 (LOW) | not worked                                                                                                               | in the end report                                                                                                                                                                                                                                                                    | none                           | deferred            |
+
+After the last code commit: types, lint and `pnpm check:private` with its range pass, the full suite passes (320 files, 8,181 tests, and 1 expected failure), and `pnpm test:tooling` passes (271 tests). They ran before `e3153df0`, which touches the walk alone.
+
+Finding 1's brief says `apps/web/test/web.test.ts` holds the CSS query equal to the constant. No test does since `b930b7ff`. The two were compared by hand, at 46rem in the source and in the built stylesheet.
+
+### Rework briefs
+
+- `e3153df0`: the step must fail when the row it was written to measure is absent. It keeps every other check and the stub's reset. Proof: the step passes with the flag on, and fails with `setFlags` taken out.

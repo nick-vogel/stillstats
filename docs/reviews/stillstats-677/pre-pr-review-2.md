@@ -133,3 +133,20 @@ function yearOfText(text: string | null): number | undefined {
 ## Verdict
 
 One MEDIUM break and one LOW break. Finding 1 is a merge blocker: the heading must name the year that was picked in every browser language. Finding 2 is a follow-up, and its one-line fix can ride along.
+
+## Remediation (2026-12-24)
+
+| Finding    | Commit                                                                                                  | Proof                                                                                                                                                                                                                                                                                                   | Comments added     | Verify verdict |
+| ---------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ | -------------- |
+| 1 (MEDIUM) | `d6ea0905` stillstats#677 pre-PR review 2 finding 1: The heading named another year than the one picked | red to green: `pnpm exec vitest run --config docs/reviews/stillstats-677/repro/vitest.config.ts --root . heading-calendar`, and `th-TH` and `fa-IR` in `year-report.test.ts` and `earlier-words.test.ts`. The `card-change`, `year-report-page`, `route`, `app`, `chart-pairing` and `cards` tests pass | 0 new, 1 corrected | fixed          |
+| 2 (LOW)    | not worked                                                                                              | in the end report                                                                                                                                                                                                                                                                                       | none               | deferred       |
+
+The date text before and after the fix was compared in Node over 304 locale tags and 4,864 texts. Only locales whose own calendar is not Gregorian changed: Persian, Thai, Pashto, Luri, Mazanderani, Uzbek in Afghanistan, Central Kurdish in Iran, and tags that name a calendar.
+
+### Known regressions, deferred
+
+- In those languages a chart's legend names the earlier period by the Gregorian calendar, and its hover card names a month, a quarter or a day with no match by the reader's own. Introduced by `d6ea0905`, verdict "the chart legend and its hover card now name the same period by different calendars" (LOW), found by reading the code and not rendered. Not fixed, because the brief leaves the copies of `dateTextOf` in `chart-pairing.ts` and `chart-grouping.ts` outside this ticket.
+
+## Approach decisions
+
+- **The calendar of a period's name.** A period matched by the Gregorian calendar is named from it, through `calendar: 'gregory'` in `dateTextOf` (`card-change.ts`), in the reader's language and digits. Full dates (`longDateOf`, `longRangeOf`) keep the reader's own calendar. No precedent in the repo: no other formatter names a calendar.
