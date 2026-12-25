@@ -1,7 +1,8 @@
 // Limits: startup config validation runs in-process through `readApiBootConfig` and
 // `readApiRuntimeConfig`, plus thin child-process smoke tests of `server.ts` verifying entry
 // wiring and GlitchTip reporting before `DATABASE_URL`. The image's smoke run in CI covers a running API against Postgres.
-import { execFile } from 'node:child_process'
+import { type ChildProcess, execFile } from 'node:child_process'
+import { once } from 'node:events'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { fixtureContentRoot } from '@creator-analytics/releases/testing'
@@ -11,13 +12,28 @@ import { readApiBootConfig, readApiRuntimeConfig, requiredEnv } from './server-c
 
 const entry = fileURLToPath(new URL('./server.ts', import.meta.url))
 
-/** Starts the API's entry script with `env` and nothing else but PATH, and waits for its exit. */
-async function startWith(env: Record<string, string>): Promise<{ code: number; stderr: string }> {
+/** The server `startWith` started last. */
+let server: ChildProcess | undefined
+
+/**
+ * Starts the API's entry script with `env` and nothing else but PATH, and waits for its exit.
+ * `signal` is the test's own, which Vitest aborts when the test times out or the run is cancelled:
+ * the server is killed then, since nothing would wait for its exit any more.
+ */
+async function startWith(
+  signal: AbortSignal,
+  env: Record<string, string>,
+): Promise<{ code: number; stderr: string }> {
+  signal.throwIfAborted()
   try {
-    await promisify(execFile)(process.execPath, [entry], {
+    const exit = promisify(execFile)(process.execPath, [entry], {
       env: { PATH: process.env.PATH ?? '', ...env },
-      timeout: 30_000,
     })
+    const { child } = exit
+    server = child
+    // execFile's own `signal` option stops the child with SIGTERM, which a server can outlive.
+    signal.addEventListener('abort', () => child.kill('SIGKILL'))
+    await exit
     return { code: 0, stderr: '' }
   } catch (error) {
     const { code, stderr } = error as { code: number; stderr: string }
@@ -126,11 +142,13 @@ describe('the API at start', () => {
     ).toThrow('DATABASE_URL is not set')
   })
 
-  test('entry process reports an error with its environment and version as the release', async () => {
+  test('entry process reports an error with its environment and version as the release', async ({
+    signal,
+  }) => {
     const glitchTip = await startFakeGlitchTip()
     onTestFinished(() => glitchTip.close())
 
-    const { code } = await startWith({
+    const { code } = await startWith(signal, {
       STILLSTATS_ENVIRONMENT: 'staging',
       RELEASE_CONTENT_ROOT: fixtureContentRoot,
       ...stagingAccess,
@@ -146,11 +164,13 @@ describe('the API at start', () => {
     })
   })
 
-  test('entry process reports a post-init runtime config error to GlitchTip', async () => {
+  test('entry process reports a post-init runtime config error to GlitchTip', async ({
+    signal,
+  }) => {
     const glitchTip = await startFakeGlitchTip()
     onTestFinished(() => glitchTip.close())
 
-    const { code } = await startWith({
+    const { code } = await startWith(signal, {
       STILLSTATS_ENVIRONMENT: 'production',
       RELEASE_CONTENT_ROOT: fixtureContentRoot,
       STRIPE_SECRET_KEY: 'sk_test_only_key_missing_prices',
@@ -165,6 +185,27 @@ describe('the API at start', () => {
     expect({ environment: event?.environment, release: event?.release }).toEqual({
       environment: 'production',
       release: '2026.11.9.1',
+    })
+  })
+})
+
+// Vitest cannot cancel a test body that times out. The first test stands in for a start-up test on
+// a machine too busy to finish it, and the second reads what became of its server.
+describe('a start-up test that times out', () => {
+  test.fails('ends before its server does', { timeout: 10 }, async ({ signal }) => {
+    await startWith(signal, {
+      STILLSTATS_ENVIRONMENT: 'production',
+      RELEASE_CONTENT_ROOT: fixtureContentRoot,
+    })
+  })
+
+  test('leaves no server process behind', async () => {
+    if (!server) throw new Error('The test before this one started no server')
+    if (server.exitCode === null && server.signalCode === null) await once(server, 'exit')
+    // Left alone, the server ends on its own with an exit code, as it has no database URL.
+    expect({ code: server.exitCode, signal: server.signalCode }).toEqual({
+      code: null,
+      signal: 'SIGKILL',
     })
   })
 })
