@@ -198,3 +198,15 @@ The rules that can go red: a tick joins at the end, `yearImageOf` keeps the give
 ## Verdict
 
 **Not ready as it stands, by one small fix to the tests.** Fix issue 1 (MEDIUM) before the PR opens; it changes no product code. Issue 3 can go in the same round. Issue 2 is older than the branch and ships as a follow-up ticket. Item A is a check on staging and does not hold the PR.
+
+## Remediation (2026-12-25)
+
+| Finding    | Commit | Proof | Comments added | Verify verdict |
+| ---------- | ------ | ----- | -------------- | -------------- |
+| 1 (MEDIUM) | `1e886e96` stillstats#695 pre-PR review 1 finding 1: A walk check and two spoken-text rules had no test that could fail | `pnpm exec vitest run apps/web/src/year-image-panel.test.ts` passes (30 tests). "each move is heard once" fails with `mostImageMetrics` in place of `order.length`, and again without `aria-atomic`. With the 900px box, the walk's step read 0 at 390px with the old check and reads 510 with the new one. `pnpm test:browser` passes | 0. The one-line JSDoc of `heard()` now says that it hears the regions that are read whole | proved by execution |
+| 2 (LOW)    | not worked | outside this pass by its brief | none | open, for a follow-up ticket |
+| 3 (LOW)    | not worked | outside this pass by its brief | none | open |
+
+**The 900px box fails the step at 390px without the new check too.** The finger presses miss their buttons on the wider page, and the step reports that. The old check still never said that the page scrolls sideways.
+
+**Checks on the fix:** the full suite in three shards (8,505 passed, 2 expected fails), `pnpm test:tooling` (271), `pnpm test:evals` (133), `pnpm typecheck`, `pnpm lint` and all 328 steps of the walk pass.
