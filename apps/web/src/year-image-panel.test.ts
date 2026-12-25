@@ -182,6 +182,42 @@ function message(): string | null | undefined {
   return openPanel().querySelector('[role="status"]')?.textContent
 }
 
+/** The order list's places from the top, a free one its number alone. */
+function places(): (string | null)[] {
+  return [...openPanel().querySelectorAll('.year-image-order li')].map((each) => each.textContent)
+}
+
+/** The buttons of the order list by their spoken names, with those that do nothing in brackets. */
+function movers(): string[] {
+  return [...openPanel().querySelectorAll('.year-image-order button')].map((each) => {
+    const name = each.getAttribute('aria-label') ?? ''
+    return each.getAttribute('aria-disabled') === 'true' ? `(${name})` : name
+  })
+}
+
+/** Presses a button of the order list as a click does, which gives it the focus first. */
+async function move(name: string): Promise<HTMLButtonElement> {
+  const button = named<HTMLButtonElement>('button', name, openPanel())
+  button.focus()
+  await click(button)
+  await settle()
+  return button
+}
+
+/** What the panel's live regions that are read whole say from now on, a line for each change. */
+function heard(): string[] {
+  const lines: string[] = []
+  const regions = openPanel().querySelectorAll('[aria-live][aria-atomic="true"], [role="status"]')
+  for (const region of regions) {
+    const watch = new MutationObserver(() => {
+      if (region.textContent) lines.push(region.textContent)
+    })
+    watch.observe(region, { characterData: true, childList: true, subtree: true })
+    unmounts.unshift(() => watch.disconnect())
+  }
+  return lines
+}
+
 function buttons(): (string | null)[] {
   return [...openPanel().querySelectorAll('.year-image-footer button')].map(
     (each) => each.textContent,
@@ -234,7 +270,7 @@ function downloads(): { name: string; text: string }[] {
 }
 
 describe('what the panel opens with (stillstats#688)', () => {
-  const defaults = ['Estimated revenue', 'Engaged views']
+  const defaults = ['Engaged views', 'Estimated revenue']
   test.for([
     { channel: 'with revenue', ticked: defaults, offered: 11 },
     {
@@ -260,10 +296,10 @@ describe('what the panel opens with (stillstats#688)', () => {
     if (choice) api.yearReportChoices = { [fakeChannel.id]: choice }
     await render()
     await open()
-    expect(namesOf(boxes().filter(({ checked }) => checked))).toEqual(ticked)
+    // The checklist keeps the page's order, in which revenue is the first.
+    expect(namesOf(boxes().filter(({ checked }) => checked))).toEqual([...ticked].reverse())
     expect(boxes()).toHaveLength(offered)
-    // Revenue is last in the picture, whatever its place in the list.
-    expect(shown()).toBe(`chat 2026: ${[...ticked].reverse().join(', ')}`)
+    expect(shown()).toBe(`chat 2026: ${ticked.join(', ')}`)
     expect(openPanel().querySelector('img')?.alt).toMatch(
       /^Nick Vogel, 2026 through .*28.*\. Engaged views 12,000\. Down 20\.0%, 3,000 fewer than 2025 through /,
     )
@@ -309,8 +345,134 @@ describe('what the panel opens with (stillstats#688)', () => {
   })
 })
 
+describe("the order of the picture's metrics (stillstats#695)", () => {
+  test('a ticked metric takes the first free place, and those after one that leaves move up', async () => {
+    const api = apiWithYears()
+    await render()
+    await open()
+    const [checklist, requests] = [namesOf(boxes()), api.requests.length]
+    expect(places()).toEqual(['1Engaged views', '2Estimated revenue', '3'])
+    await toggle('Likes')
+    expect(places()).toEqual(['1Engaged views', '2Estimated revenue', '3Likes'])
+    expect(shown()).toBe('chat 2026: Engaged views, Estimated revenue, Likes')
+    await toggle('Engaged views')
+    expect(places()).toEqual(['1Estimated revenue', '2Likes', '3'])
+    await toggle('Engaged views')
+    expect(places()).toEqual(['1Estimated revenue', '2Likes', '3Engaged views'])
+    expect(shown()).toBe('chat 2026: Estimated revenue, Likes, Engaged views')
+    expect(namesOf(boxes())).toEqual(checklist)
+    expect(api.requests).toHaveLength(requests)
+    expect(events()).toEqual([opened])
+  })
+
+  test('a press moves its metric one place, in the list, the picture and its description', async () => {
+    apiWithYears()
+    await render()
+    await open()
+    await toggle('Watch hours')
+    expect(movers()).toEqual([
+      '(Move Engaged views up)',
+      'Move Engaged views down',
+      'Move Estimated revenue up',
+      'Move Estimated revenue down',
+      'Move Watch hours up',
+      '(Move Watch hours down)',
+    ])
+    await move('Move Estimated revenue up')
+    expect(places()).toEqual(['1Estimated revenue', '2Engaged views', '3Watch hours'])
+    expect(shown()).toBe('chat 2026: Estimated revenue, Engaged views, Watch hours')
+    expect(openPanel().querySelector('img')?.alt).toMatch(
+      /28.*\. Estimated revenue \$1,080\.00\..* Engaged views 12,000\..* Watch hours /,
+    )
+    await chooseSize('Story')
+    await move('Move Engaged views down')
+    expect(shown()).toBe('story 2026: Estimated revenue, Watch hours, Engaged views')
+    expect(movers()[0]).toBe('(Move Estimated revenue up)')
+    expect(movers().at(-1)).toBe('(Move Engaged views down)')
+    expect(events()).toEqual([opened])
+  })
+
+  test('one metric alone has its place and no button to move it', async () => {
+    apiWithYears()
+    await render()
+    await open()
+    await toggle('Estimated revenue')
+    expect(places()).toEqual(['1Engaged views', '2', '3'])
+    expect(movers()).toEqual([])
+  })
+
+  test('the pressed button keeps the focus and never leaves the page, at the ends of the list too', async () => {
+    apiWithYears()
+    await render()
+    await open()
+    await toggle('Likes')
+    const list = openPanel().querySelector('.year-image-order ol') as HTMLElement
+    const moves = ['Engaged views down', 'Engaged views down', 'Engaged views up', 'Likes up']
+    for (const name of [...moves, 'Estimated revenue down', 'Estimated revenue up']) {
+      const button = named<HTMLButtonElement>('button', `Move ${name}`, openPanel())
+      const taken: Node[] = []
+      const watch = new MutationObserver((records) => {
+        for (const { removedNodes } of records) taken.push(...removedNodes)
+      })
+      watch.observe(list, { childList: true })
+      const before = places()
+      await move(`Move ${name}`)
+      watch.disconnect()
+      expect({ name, moved: places().join() !== before.join() }).toEqual({ name, moved: true })
+      expect(taken.some((each) => each.contains(button))).toBe(false)
+      expect(document.activeElement).toBe(button)
+    }
+  })
+
+  test('a press on a faded button moves nothing, draws nothing, says nothing and keeps the focus', async () => {
+    clipboard()
+    apiWithYears()
+    await render()
+    await open()
+    await press('Copy image')
+    const [before, drawings, lines] = [
+      places(),
+      vi.mocked(drawYearImage).mock.calls.length,
+      heard(),
+    ]
+    for (const name of ['Move Engaged views up', 'Move Estimated revenue down']) {
+      const button = await move(name)
+      expect(button.disabled).toBe(false)
+      expect(document.activeElement).toBe(button)
+    }
+    expect(places()).toEqual(before)
+    expect(vi.mocked(drawYearImage).mock.calls).toHaveLength(drawings)
+    expect(lines).toEqual([])
+    expect(message()).toBe('Image copied. Paste it into your chat.')
+  })
+
+  test('each move is heard once, with the new place, one back and forth and one after a tick too', async () => {
+    apiWithYears()
+    await render()
+    await open()
+    const lines = heard()
+    const hears = async (name: string, line: string) => {
+      await move(name)
+      expect(lines.splice(0)).toEqual([line])
+    }
+    await hears('Move Estimated revenue up', 'Estimated revenue, 1 of 2')
+    await hears('Move Estimated revenue down', 'Estimated revenue, 2 of 2')
+    await toggle('Likes')
+    await hears('Move Estimated revenue up', 'Estimated revenue, 1 of 3')
+    await hears('Move Estimated revenue down', 'Estimated revenue, 2 of 3')
+    await hears('Move Estimated revenue up', 'Estimated revenue, 1 of 3')
+    await hears('Move Estimated revenue down', 'Estimated revenue, 2 of 3')
+    // A tick is no move, so it is not heard, and the same place after it is news again.
+    await toggle('Engaged views')
+    await toggle('Engaged views')
+    expect(places()).toEqual(['1Estimated revenue', '2Likes', '3Engaged views'])
+    expect(lines).toEqual([])
+    await hears('Move Estimated revenue down', 'Estimated revenue, 2 of 3')
+  })
+})
+
 describe('the way out on a computer (stillstats#688)', () => {
-  test('a copy says so until a metric or the size changes', async () => {
+  test('a copy says so until a metric, their order or the size changes', async () => {
     const copied = clipboard()
     apiWithYears()
     await render()
@@ -325,14 +487,20 @@ describe('the way out on a computer (stillstats#688)', () => {
     await chooseSize('Story')
     expect(message()).toBe('')
     await press('Copy image')
+    expect(message()).toBe('Image copied. Paste it into your chat.')
+    await move('Move Likes up')
+    expect(message()).toBe('')
+    await press('Copy image')
     expect(copied).toEqual([
       'chat 2026: Engaged views, Estimated revenue',
-      'chat 2026: Engaged views, Likes, Estimated revenue',
+      'chat 2026: Engaged views, Estimated revenue, Likes',
+      'story 2026: Engaged views, Estimated revenue, Likes',
       'story 2026: Engaged views, Likes, Estimated revenue',
     ])
     expect(events().slice(1)).toEqual([
       { name: 'year_report_image_copied', size: 'chat', metrics: 2 },
       { name: 'year_report_image_copied', size: 'chat', metrics: 3 },
+      { name: 'year_report_image_copied', size: 'story', metrics: 3 },
       { name: 'year_report_image_copied', size: 'story', metrics: 3 },
     ])
   })
@@ -350,7 +518,7 @@ describe('the way out on a computer (stillstats#688)', () => {
     expect(message()).toBe('')
     await drawings[0]?.land()
     await settle()
-    expect(copied).toEqual(['chat 2026: Engaged views, Likes, Estimated revenue'])
+    expect(copied).toEqual(['chat 2026: Engaged views, Estimated revenue, Likes'])
     expect(shown()).toBe(copied[0])
     expect(message()).toBe('Image copied. Paste it into your chat.')
   })
@@ -367,7 +535,7 @@ describe('the way out on a computer (stillstats#688)', () => {
     await drawings[1]?.land()
     await drawings[0]?.land()
     await settle()
-    expect(shown()).toBe('story 2026: Engaged views, Likes, Estimated revenue')
+    expect(shown()).toBe('story 2026: Engaged views, Estimated revenue, Likes')
     expect(message()).toBe('')
   })
 

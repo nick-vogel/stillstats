@@ -224,7 +224,7 @@ One channel's page for a year it has, and the read behind it: each metric's tota
 _Avoid_: Year in review, annual report
 
 **Year image**:
-A picture of one **Year report** that a creator copies, saves or shares, with one to three of its metrics in a size for a chat or a story. Its totals, changes and bars are the report's own, in the page's order but with revenue last. A metric with a year below zero, as net subscribers can have, takes a number line in place of its bars, each year a dot on one scale, and average view percentage takes circles filled to their share of 100%; the page keeps its bars for both. Each earlier year carries its own number, rounded to a whole one from 1,000 up, unless no size that reads fits a bar's, and then no bar has one. The browser draws it from the answer on the page, and nothing of it is sent or stored.
+A picture of one **Year report** that a creator copies, saves or shares, with one to three of its metrics in a size for a chat or a story. Its totals, changes and bars are the report's own, in the order the creator gives them, and the first is the large one. A metric with a year below zero, as net subscribers can have, takes a number line in place of its bars, each year a dot on one scale, and average view percentage takes circles filled to their share of 100%; the page keeps its bars for both. Each earlier year carries its own number, rounded to a whole one from 1,000 up, unless no size that reads fits a bar's, and then no bar has one. The browser draws it from the answer on the page, and nothing of it is sent or stored.
 _Avoid_: Share card, export
 
 **Visibility**:

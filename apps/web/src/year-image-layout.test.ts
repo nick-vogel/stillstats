@@ -159,7 +159,10 @@ const ruler: Ruler = {
 }
 
 const sizes: YearImageSize[] = ['chat', 'story']
-/** One, two and three metrics, with revenue the last of the two larger sets. */
+/**
+ * One, two and three metrics, in orders a creator can give them (stillstats#695): revenue, a number
+ * line and circles each stand first, between two others and last.
+ */
 const picks: YearReportMetric[][] = [
   ['engagedViews'],
   ['estimatedRevenue'],
@@ -175,6 +178,11 @@ const picks: YearReportMetric[][] = [
   ['engagedViews', 'averageViewPercentage'],
   ['engagedViews', 'averageViewDuration', 'averageViewPercentage'],
   ['averageViewPercentage', 'likes', 'shares'],
+  ['estimatedRevenue', 'engagedViews'],
+  ['estimatedRevenue', 'netSubscribers', 'averageViewPercentage'],
+  ['estimatedRevenue', 'averageViewPercentage', 'netSubscribers'],
+  ['netSubscribers', 'estimatedRevenue', 'engagedViews'],
+  ['averageViewPercentage', 'estimatedRevenue', 'estimatedMinutesWatched'],
 ]
 
 const longName = 'A Long Sample Channel Name About Small Wooden Boats and Slow Repairs'
@@ -592,6 +600,9 @@ describe("a picture's bars and totals (stillstats#688)", () => {
     for (const name of Object.keys(reports)) {
       for (const metrics of picks.filter(({ length }) => length > 1)) {
         const { image, layout } = layoutOf(name, metrics, size)
+        // The first of the picks, revenue too, by its name in a picture of its own.
+        const alone = layoutOf(name, metrics.slice(0, 1), size).image
+        expect(image.metrics[0]?.label).toBe(alone.metrics[0]?.label)
         const sizeOf = (total: string) =>
           Math.max(
             ...textsIn(layout)
@@ -691,8 +702,10 @@ describe('a metric with a year below zero draws a number line in place of its ba
         const { image, layout } = layoutOf(name, metrics, size)
         const onLines = image.metrics.filter(({ chart }) => chart.kind === 'line')
         const lines = numberLinesIn(layout)
-        // A story of two has one number line above the other, both from the same left edge.
-        const stacked = size === 'story' && onLines.length === 2 && metrics.length === 2
+        // A story has its second metric under its first, both from the same left edge.
+        const [top, under] = image.metrics
+        const stacked =
+          size === 'story' && top?.chart.kind === 'line' && under?.chart.kind === 'line'
         expect(lines).toHaveLength(stacked ? 1 : onLines.length)
         const bars = image.metrics.filter(({ chart }) => chart.kind === 'bars')
         expect(boxesIn(layout, 'solid')).toHaveLength(bars.length)
