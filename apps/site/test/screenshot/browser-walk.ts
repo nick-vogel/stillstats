@@ -14216,6 +14216,53 @@ try {
           return small
         })()`) as Promise<unknown[]>
 
+      // stillstats#622: the header is the same on every screen with the phone controls bar, so its
+      // controls take the same touch, at least 44px each way, on all three.
+      await walk(
+        "state: on a phone the header's targets are 44px and the same size on Channel, Audience and one video (stillstats#622)",
+        () =>
+          withFlags(chartFirstFlags, async () => {
+            const problems: string[] = []
+            try {
+              for (const [label, metrics] of phoneSizes) {
+                await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: true })
+                let onChannel = ''
+                for (const [screen, path] of [
+                  ['Channel', '/app/?window=last28'],
+                  ['Audience', '/app/audience?window=last28'],
+                  ['One video', `/app/videos/${encodeURIComponent(newestVideo.id)}?window=last28`],
+                ] as const) {
+                  await goTo({ path, page: false })
+                  await waitFor(
+                    `document.querySelector('.controls-bar-phone') !== null`,
+                    `${screen} at ${label}: no phone controls bar`,
+                  )
+                  const targets = (await evaluate(
+                    `[...document.querySelectorAll('.app-header > :is(a, button)')].map((target) => {
+                      const { width, height } = target.getBoundingClientRect()
+                      return [width, height]
+                    })`,
+                  )) as [number, number][]
+                  const sizes = JSON.stringify(targets)
+                  if (screen === 'Channel') onChannel = sizes
+                  if (
+                    targets.length !== 3 ||
+                    sizes !== onChannel ||
+                    targets.some(([width, height]) => width < 44 || height < 44)
+                  ) {
+                    problems.push(
+                      `${screen} at ${label}: the header's targets are ${sizes}, and ${onChannel} on Channel`,
+                    )
+                  }
+                }
+              }
+            } finally {
+              await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+            }
+            if (problems.length > 0) throw new Error(problems.join('; '))
+          }),
+      )
+
       await walk(
         "state: on a phone the charted figure's plot starts on the first screen, under the Chart options button (stillstats#572)",
         () =>

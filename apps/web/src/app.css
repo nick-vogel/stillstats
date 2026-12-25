@@ -1145,22 +1145,22 @@
   margin-top: 0.5rem;
 }
 
-/* On the channel screen with phone controls (stillstats issue 583), keep the header
+/* On every screen with the phone controls bar (stillstats issues 583 and 622), keep the header
    targets a finger wide even when the wordmark, Menu and avatar just fit on one row. */
-.app:has(.controls-bar-phone + .channel-content) .app-header {
+.app:has(.controls-bar-phone) .app-header {
   column-gap: 1rem;
 }
 
-.app:has(.controls-bar-phone + .channel-content) .app-header > :is(.wordmark, .header-menu-button) {
+.app:has(.controls-bar-phone) .app-header > :is(.wordmark, .header-menu-button) {
   min-height: 2.75rem;
 }
 
-.app:has(.controls-bar-phone + .channel-content) .app-header .wordmark {
+.app:has(.controls-bar-phone) .app-header .wordmark {
   display: grid;
   align-items: center;
 }
 
-.app:has(.controls-bar-phone + .channel-content) .app-header > .avatar {
+.app:has(.controls-bar-phone) .app-header > .avatar {
   width: 2.75rem;
   height: 2.75rem;
 }
