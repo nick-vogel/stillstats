@@ -251,3 +251,21 @@ PR #684 is open already.
 - Before the merge: finding 1.
 - Before the production flip: finding 2, with Nick's approval, recorded on #681.
 - Fix here or as follow-ups: findings 3 to 6.
+
+## Remediation, 2026-12-24
+
+| Finding      | Commit                                                                                                                    | Proof                                                                                                                                                                                                                                                             | Comments added | Verify verdict                                                                  |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ------------------------------------------------------------------------------- |
+| 1 (MEDIUM)   | `5a4a0985` stillstats#678 pre-PR review 1 finding 1: two refused-first-write tests stayed green with the write check open | red to green: `bash docs/reviews/stillstats-678/repro/open-write-check.sh web` and `worker` (each exit 1 before, exit 0 after); the unmutated file passes 13 of 13; `pnpm test` in two shards passes 319 files, 8116 tests, 1 expected fail; types and lint clean | 0              | proved by execution                                                             |
+| 2 (MEDIUM)   | not worked                                                                                                                | `gh issue view 681` still has no line on the privacy policy                                                                                                                                                                                                       |                | waiting on Nick: the criterion on #681 and the policy wording need his approval |
+| 3 to 6 (LOW) | not worked                                                                                                                |                                                                                                                                                                                                                                                                   |                | deferred: LOW, in the end report                                                |
+
+Local runs used Node 26.3.0, while `package.json` asks for Node 24. Finding 1 follows the first line of Approach decisions as written, and this round adds no decision.
+
+### Known regressions, deferred
+
+None.
+
+### Rework briefs
+
+None.
