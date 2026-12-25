@@ -2159,6 +2159,11 @@
   max-width: 100%;
 }
 
+/* At 320 pixels wide the longest choice, "Subscribers gained, highest first", fits whole. */
+.video-list-sort select {
+  padding-inline-start: 0.5rem;
+}
+
 .video-list-phone-notes {
   position: relative;
   z-index: 0;
@@ -2233,11 +2238,19 @@
 
 /* The collapsed summary is one link through .video-list-phone-title::after, with the disclosure
    button raised above it (card-is-one-link.md); expanded details stay outside so tapping them does
-   not navigate away. */
+   not navigate away. The summary covers the row's own padding, so a tap at the row's edge opens the
+   video too: above it always, and below it only while no details follow. */
 .video-list-phone-summary {
   position: relative;
   display: grid;
   gap: 0.25rem;
+  margin-block-start: -0.75rem;
+  padding-block-start: 0.75rem;
+}
+
+.video-list-phone-summary:last-child {
+  margin-block-end: -0.75rem;
+  padding-block-end: 0.75rem;
 }
 
 .video-list-phone-top {

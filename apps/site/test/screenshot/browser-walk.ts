@@ -11184,15 +11184,44 @@ try {
                   const bRect = button?.getBoundingClientRect()
                   const figHit = fRect ? document.elementFromPoint(fRect.left + fRect.width / 2, fRect.top + fRect.height / 2) : null
                   const btnHit = bRect ? document.elementFromPoint(bRect.left + bRect.width / 2, bRect.top + bRect.height / 2) : null
+                  const rowRect = row.getBoundingClientRect()
+                  const edgeHits = [rowRect.top + 4, rowRect.bottom - 4].map(
+                    (y) => document.elementFromPoint(rowRect.left + rowRect.width / 2, y)?.closest('a') === title,
+                  )
                   return {
+                    edgesHitTitleLink: edgeHits.every(Boolean),
                     figureHitsTitleLink: figHit === title || Boolean(figHit?.closest('a') === title),
                     disclosureHitsButton: btnHit === button || Boolean(btnHit?.closest('button') === button),
                   }
-                })()`)) as { figureHitsTitleLink: boolean; disclosureHitsButton: boolean } | null
-                if (!hitCheck?.figureHitsTitleLink || !hitCheck?.disclosureHitsButton) {
+                })()`)) as {
+                  edgesHitTitleLink: boolean
+                  figureHitsTitleLink: boolean
+                  disclosureHitsButton: boolean
+                } | null
+                if (
+                  !hitCheck?.edgesHitTitleLink ||
+                  !hitCheck.figureHitsTitleLink ||
+                  !hitCheck.disclosureHitsButton
+                ) {
                   problems.push(
                     `${where} stretched-link hit test failed: ${JSON.stringify(hitCheck)}`,
                   )
+                }
+
+                // Every choice of the closed Sort by control fits whole, with no ellipsis.
+                const cutChoices = (await evaluate(`(() => {
+                  const select = ${sortByExpr}
+                  const style = getComputedStyle(select)
+                  const room = select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+                  const context = document.createElement('canvas').getContext('2d')
+                  context.font = style.font
+                  context.letterSpacing = style.letterSpacing
+                  return [...select.options]
+                    .map(({ text }) => ({ text, width: context.measureText(text).width, room }))
+                    .filter(({ width }) => width > room)
+                })()`)) as unknown[]
+                if (cutChoices.length > 0) {
+                  problems.push(`${where} Sort by cuts choices: ${JSON.stringify(cutChoices)}`)
                 }
 
                 await evaluate(`(() => {
@@ -11282,6 +11311,7 @@ try {
             if (
               !wideAfterResize.search.includes('sort=-engagedViews') ||
               !wideAfterResize.search.includes('page=2') ||
+              !wideAfterResize.search.includes('pageSize=10') ||
               !wideAfterResize.search.includes('format=video')
             ) {
               problems.push(`Resize to 720x450 lost route parameters: ${wideAfterResize.search}`)
@@ -11301,6 +11331,7 @@ try {
             if (
               !narrowAfterResize.search.includes('sort=-engagedViews') ||
               !narrowAfterResize.search.includes('page=2') ||
+              !narrowAfterResize.search.includes('pageSize=10') ||
               !narrowAfterResize.search.includes('format=video')
             ) {
               problems.push(

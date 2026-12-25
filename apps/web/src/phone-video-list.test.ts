@@ -127,6 +127,18 @@ async function waitForPhoneList(list: HTMLElement): Promise<void> {
   )
 }
 
+function firstDisclosureIn(list: HTMLElement): {
+  firstRow: HTMLLIElement
+  disclosure: HTMLButtonElement
+} {
+  const firstRow = list.querySelector<HTMLLIElement>('.video-list-phone-row')
+  const disclosure = firstRow?.querySelector<HTMLButtonElement>(
+    'button.video-list-phone-disclosure',
+  )
+  if (!firstRow || !disclosure) throw new Error('Expected phone row and disclosure')
+  return { firstRow, disclosure }
+}
+
 async function chooseSelect(select: HTMLSelectElement, value: string): Promise<void> {
   await act(async () => {
     select.value = value
@@ -291,20 +303,14 @@ describe('phone video list rows behind release_phone_controls (stillstats#573)',
     expect(disclosure.getAttribute('aria-controls')).toBeNull()
   })
 
-  test('a row disclosure expands and collapses the remaining figures without sending analytics events', async () => {
+  test('a row disclosure expands and collapses the remaining figures', async () => {
     readerLocale('en-GB')
     setViewport({ width: 375, height: 812 })
     phoneApi(true)
     rendered = await renderApp('?window=last28&sort=-engagedViews')
     const list = videoListSection()
     await waitForPhoneList(list)
-    vi.mocked(track).mockClear()
-
-    const firstRow = list.querySelector<HTMLLIElement>('.video-list-phone-row')
-    const disclosure = firstRow?.querySelector<HTMLButtonElement>(
-      'button.video-list-phone-disclosure',
-    )
-    if (!firstRow || !disclosure) throw new Error('Expected phone row and disclosure')
+    const { firstRow, disclosure } = firstDisclosureIn(list)
 
     expect(disclosure.getAttribute('aria-expanded')).toBe('false')
     expect(firstRow.querySelector('.video-list-phone-details')).toBeNull()
@@ -317,6 +323,22 @@ describe('phone video list rows behind release_phone_controls (stillstats#573)',
 
     await click(disclosure)
     expect(disclosure.getAttribute('aria-expanded')).toBe('false')
+    expect(firstRow.querySelector('.video-list-phone-details')).toBeNull()
+  })
+
+  test('expanding and collapsing a row sends no analytics event', async () => {
+    readerLocale('en-GB')
+    setViewport({ width: 375, height: 812 })
+    phoneApi(true)
+    rendered = await renderApp('?window=last28&sort=-engagedViews')
+    const list = videoListSection()
+    await waitForPhoneList(list)
+    const { firstRow, disclosure } = firstDisclosureIn(list)
+    vi.mocked(track).mockClear()
+
+    await click(disclosure)
+    expect(firstRow.querySelector('.video-list-phone-details')).not.toBeNull()
+    await click(disclosure)
     expect(firstRow.querySelector('.video-list-phone-details')).toBeNull()
     expect(track).not.toHaveBeenCalled()
   })
