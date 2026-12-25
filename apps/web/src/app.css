@@ -4906,6 +4906,32 @@
   color: var(--ink-soft);
 }
 
+/* The year and, at the row's end, what the page can do with it, or under it where the row is too
+   narrow for both (stillstats issue 680). */
+.year-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.year-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.year-actions .button {
+  padding: 0.5rem 1rem;
+  font-size: 0.9375rem;
+}
+
+/* The lines the printed page alone shows (the print block at the end of this file). */
+.year-print-only {
+  display: none;
+}
+
 /* The day a running year stops on, at half the year's size, and never broken over two lines. */
 .year-through {
   color: var(--ink-soft);
@@ -5133,8 +5159,9 @@
 
 /* The places the page holds while the report is read: the select and the Metrics button, each under
    its label, on a phone's bar the line on how current the numbers are below them, the two lines of
-   the head, the second wrapping below 34rem, and each card with its label, number, change and a row
-   for each year on view, five of them before the channel's days say how many. */
+   the head, "Save as PDF" on the first and the second wrapping below 34rem, and each card with its
+   label, number, change and a row for each year on view, five of them before the channel's days say
+   how many. */
 .placeholder-year-field {
   width: 9rem;
   height: calc(0.875rem * 1.6 + 0.35rem + 2.4rem + 2px);
@@ -5152,8 +5179,15 @@
 }
 
 .placeholder-year-heading {
-  width: min(18rem, 100%);
-  height: calc(clamp(2.25rem, 6vw, 3.5rem) * 1.05);
+  --size: clamp(2.25rem, 6vw, 3.5rem);
+  width: min(var(--size) * 5.6, 100%);
+  height: calc(var(--size) * 1.05);
+}
+
+.placeholder-year-action {
+  width: 7.5rem;
+  height: calc(0.9375rem + 1rem + 2px);
+  border-radius: 999px;
 }
 
 .placeholder-year-compared {
@@ -6066,6 +6100,124 @@
 
   .sponsor-report-table {
     break-inside: avoid;
+  }
+}
+
+/* The Year report's printed page (stillstats issue 680), one sheet of A4 or Letter at any number of
+   metrics: on white with no shell space, the lines the page adds, and the cards two to a row, or
+   from six on three to a row at a smaller size. Every rule is scoped to the page, so no other
+   print changes. */
+@media print {
+  :root:has(.year-report) {
+    font-size: 14px;
+  }
+
+  :root:has(.year-cards > :nth-child(6)) {
+    font-size: 12px;
+  }
+
+  /* Four rows of cards, each with a line of days, would leave a long channel name no room on Letter. */
+  :root:has(.year-cards > :nth-child(10)):has(.year-days) {
+    font-size: 11px;
+  }
+
+  /* At the window's height, the body runs onto a blank second sheet in Firefox. */
+  body:has(.year-report) {
+    min-height: 0;
+    background: none;
+  }
+
+  .app:has(.year-report) {
+    --gutter: 0rem;
+    padding-block: 0;
+  }
+
+  /* An open checklist or note is portaled to the body, outside the page. */
+  body:has(.year-report) > [data-base-ui-portal],
+  .year-report > .controls-bar,
+  .year-report .year-actions,
+  .year-report .card-info,
+  .year-report .card-message .button {
+    display: none;
+  }
+
+  /* No longer the container the screen's column rules read, so the paper's size picks none of them. */
+  .signed-in-screen:has(> .year-report) {
+    container: none;
+  }
+
+  /* The last pixel keeps the cards' right border inside the sheet. */
+  .year-report {
+    gap: 1rem;
+    padding-inline-end: 1px;
+  }
+
+  .year-head {
+    gap: 0.375rem;
+  }
+
+  .year-head h1 {
+    font-size: 2.75rem;
+  }
+
+  .year-print-only {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.5rem;
+    overflow-wrap: anywhere;
+  }
+
+  .year-head .year-print-only {
+    max-width: none;
+  }
+
+  .year-print-only .note {
+    padding: 0;
+    background: none;
+    color: var(--ink-soft);
+  }
+
+  .year-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+
+  .year-cards:not(:has(> :nth-child(6))) > :first-child:nth-last-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .year-cards:has(> :nth-child(6)) {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .year-cards:has(> :nth-child(6)) > * {
+    grid-column: span 2;
+  }
+
+  .year-cards:has(> :nth-child(6)) > :first-child:nth-last-child(3n + 2),
+  .year-cards:has(> :nth-child(6)) > :first-child:nth-last-child(3n + 2) + *,
+  .year-cards:has(> :nth-child(6)) > :first-child:nth-last-child(3n + 1),
+  .year-cards:has(> :nth-child(6)) > :first-child:nth-last-child(3n + 1) + *,
+  .year-cards:has(> :nth-child(6)) > :first-child:nth-last-child(3n + 1) + * + *,
+  .year-cards:has(> :nth-child(6)) > :first-child:nth-last-child(3n + 1) + * + * + * {
+    grid-column: span 3;
+  }
+
+  .year-cards > .card {
+    break-inside: avoid;
+    padding: 0.75rem 1rem;
+  }
+
+  /* Paper has no wider window to read a long change in, so it wraps rather than being cut. */
+  .year-cards .card-change {
+    overflow: visible;
+    white-space: normal;
+  }
+
+  /* A browser leaves backgrounds off paper unless asked, and the bars' fill tells the selected year
+     from the others. */
+  .year-bar {
+    print-color-adjust: exact;
   }
 }
 

@@ -51,6 +51,10 @@ export const yearReportText = {
   done: 'Done',
   /** The spoken name of the Views card's info button, and of the note it opens. */
   aboutViews: 'About these views',
+  /** The sponsor report's own name for the button that opens the print dialog. */
+  savePdf: 'Save as PDF',
+  /** Where the metrics come from, on the printed page alone. */
+  source: 'Metrics from YouTube, through Stillstats.',
 }
 
 /**
@@ -88,6 +92,11 @@ export function yearChangedEvent(year: number, bounds: RangeBounds): ProductEven
 /** A tick or an untick in the checklist: the metric's name and whether it is on, and no figure. */
 export function metricToggledEvent(metric: YearReportMetric, on: boolean): ProductEvent {
   return { name: 'year_report_metric_toggled', metric, on }
+}
+
+/** A press of "Save as PDF": how many metrics the page shows, and none of their names or figures. */
+export function yearSavedEvent({ length }: readonly YearReportMetric[]): ProductEvent {
+  return { name: 'year_report_saved', metrics: length }
 }
 
 /**

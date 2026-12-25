@@ -1,4 +1,6 @@
 import {
+  channelNameOf,
+  type ListedChannel,
   type RangeBounds,
   type YearReportAnswer,
   yearDaysOf,
@@ -16,6 +18,8 @@ import { boundsOf } from './custom-range.ts'
 import { ListSelect } from './ListSelect.tsx'
 import { loadingText } from './loading.ts'
 import { LoadingStatus, Placeholder } from './Placeholder.tsx'
+import { dataThroughOf } from './processing.ts'
+import { QuietButton } from './QuietButton.tsx'
 import { refusalMessageOf } from './refusals.ts'
 import { type Navigate, type Route, routeToYearReport } from './route.ts'
 import { usePhoneLayout } from './wide-viewport.ts'
@@ -30,6 +34,7 @@ import {
   yearOnViewOf,
   yearReportOpenedEvent,
   yearReportText,
+  yearSavedEvent,
 } from './year-report.ts'
 import { useYearReportChoice } from './year-report-choice.ts'
 
@@ -50,13 +55,21 @@ const defaultCardCount = 3
  * report and the choice are both read. The answer holds every metric's totals, so a change of
  * metrics reads nothing. A refused selected year, or a refused read of the choice, shows why in
  * place of the cards, with the select kept to leave it by. The address keeps the year. It hands the
- * answer's bounds to `onBounds`, as the channel's other screens do. It sends `year_report_opened`
- * once a visit, `year_report_year_changed` for each pick, and `year_report_metric_toggled` for each
- * tick and untick.
+ * answer's bounds to `onBounds`, as the channel's other screens do.
+ *
+ * "Save as PDF" beside the heading opens the browser's print dialog (stillstats#680). It shows with
+ * the cards alone, as there is nothing to print before them, and holds its place while they are read.
+ * The print stylesheet (app.css) hides the shell, the controls bar and every button, and shows the
+ * lines of `year-print-only`: the channel's name, the last day of the year's data and where the
+ * metrics come from.
+ *
+ * It sends `year_report_opened` once a visit, `year_report_year_changed` for each pick,
+ * `year_report_metric_toggled` for each tick and untick, and `year_report_saved` for each press of
+ * "Save as PDF".
  */
 export function YearReport({
   name,
-  channelId,
+  channel,
   route,
   navigate,
   bounds,
@@ -69,7 +82,8 @@ export function YearReport({
    * text here would move the sidebar and its icons into the shared chunk of the first load.
    */
   name: string
-  channelId: string | null
+  /** The channel on view, or null while it is read. */
+  channel: ListedChannel | null
   route: Route
   navigate: Navigate
   bounds: RangeBounds | null
@@ -78,6 +92,7 @@ export function YearReport({
   phoneControls: boolean
   onGiveRevenueConsent: () => void
 }) {
+  const channelId = channel?.id ?? null
   const asked = route.year
   const read = `${channelId} ${asked}`
   const [view, setView] = useState<YearReportView | null>(null)
@@ -167,15 +182,34 @@ export function YearReport({
       )}
       {head ? (
         <div className="year-head">
-          <h1>
-            {head.year}
-            {head.through !== null && (
-              <>
-                {' '}
-                <span className="year-through">{head.through}</span>
-              </>
+          {channel && <p className="year-print-only">{channelNameOf(channel)}</p>}
+          <div className="year-title">
+            <h1>
+              {head.year}
+              {head.through !== null && (
+                <>
+                  {' '}
+                  <span className="year-through">{head.through}</span>
+                </>
+              )}
+            </h1>
+            {refusal === null && (
+              <div className="year-actions">
+                {report && chosen ? (
+                  <QuietButton
+                    onClick={() => {
+                      track(yearSavedEvent(chosen))
+                      window.print()
+                    }}
+                  >
+                    {yearReportText.savePdf}
+                  </QuietButton>
+                ) : (
+                  <Placeholder shape="year-action" />
+                )}
+              </div>
             )}
-          </h1>
+          </div>
           {refusal === null && <p>{head.compared}</p>}
         </div>
       ) : (
@@ -183,7 +217,10 @@ export function YearReport({
       )}
       {!head && loading && (
         <div className="year-head">
-          <Placeholder shape="year-heading" />
+          <div className="year-title">
+            <Placeholder shape="year-heading" />
+            <Placeholder shape="year-action" />
+          </div>
           <Placeholder shape="year-compared" />
         </div>
       )}
@@ -221,6 +258,12 @@ export function YearReport({
             </MetricCard>
           ))}
         </dl>
+      )}
+      {report && (
+        <div className="year-print-only">
+          <p className="note">{dataThroughOf(report.selected.to)}</p>
+          <p className="note">{yearReportText.source}</p>
+        </div>
       )}
     </section>
   )

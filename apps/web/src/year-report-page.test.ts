@@ -2,8 +2,9 @@
 // Limits: these tests render App in happy-dom against the fake API (`fake-api.ts`), which answers
 // the Year report by the shared rules for its years and days, so none sees YouTube's own totals:
 // apps/api/src/year-report.test.ts holds those reads against the fake Google. happy-dom lays
-// nothing out, so they read each bar's place as the page sets it and not as Chrome draws it. The
-// browser walk (`pnpm test:browser`) measures the page at 1280, 728 and 390 pixels, and Nick listens
+// nothing out, so they read each bar's place as the page sets it and not as Chrome draws it, and it
+// prints nothing, so `window.print` is stubbed and none sees the printed page. The browser walk
+// (`pnpm test:browser`) measures the page at 1280, 728 and 390 pixels and prints it, and Nick listens
 // to it with VoiceOver on staging before the flag's flip (stillstats#675).
 
 import type {
@@ -368,7 +369,9 @@ describe('with release_year_report on (stillstats#677)', () => {
     const { container } = await render('year-report')
     const head = container.querySelector('.year-head')
     expect(head?.querySelector('h1')?.textContent).toBe('2026 through Dec 28')
-    expect(head?.querySelector('p')?.textContent).toContain('2025 through Dec 28')
+    expect(head?.querySelector('p:not(.year-print-only)')?.textContent).toContain(
+      '2025 through Dec 28',
+    )
     const days = container
       .querySelectorAll('.year-cards > .card')[1]
       ?.querySelectorAll('.year-days')
@@ -396,7 +399,7 @@ describe('with release_year_report on (stillstats#677)', () => {
       'YouTube did not answer. Try again in a few minutes.',
     )
     expect(cardsIn(container)).toEqual([])
-    expect(container.querySelector('.year-head p')).toBeNull()
+    expect(container.querySelector('.year-head p:not(.year-print-only)')).toBeNull()
     await pick(container, 2026)
     expect(container.querySelector('.year-report [role="alert"]')).toBeNull()
     expect(cardsIn(container)).toEqual(cardsOf2026)
@@ -909,6 +912,93 @@ describe("the Views card's info button (stillstats#679)", () => {
     await pick(container, 2024)
     expect(labelsIn(container)).toEqual(['Views'])
     expect(infoButtons(container)).toEqual([])
+  })
+})
+
+/** The "Save as PDF" button, or null while the page shows none. */
+function savePdfButton(container: HTMLElement): HTMLButtonElement | null {
+  return (
+    [...container.querySelectorAll<HTMLButtonElement>('.year-actions button')].find(
+      ({ textContent }) => textContent === 'Save as PDF',
+    ) ?? null
+  )
+}
+
+/** The lines the page adds on paper alone, in their order. */
+function printedLinesIn(container: HTMLElement) {
+  return [...container.querySelectorAll('p.year-print-only, .year-print-only p')].map(
+    ({ textContent }) => textContent,
+  )
+}
+
+describe('Save as PDF (stillstats#680)', () => {
+  // happy-dom has no print dialog, and no window.print.
+  const print = vi.fn()
+
+  beforeEach(() => {
+    print.mockClear()
+    vi.stubGlobal('print', print)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  test('sends how many metrics the page shows and nothing else, then opens the print dialog once', async () => {
+    apiWithFlag(true)
+    const { container } = await render('year-report')
+    await openChecklist(container)
+    await toggle('Likes')
+    await press('Escape')
+    vi.mocked(track).mockClear()
+    await act(async () => savePdfButton(container)?.click())
+    expect(vi.mocked(track).mock.calls).toEqual([[{ name: 'year_report_saved', metrics: 4 }]])
+    expect(print).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(track).mock.invocationCallOrder[0]).toBeLessThan(
+      print.mock.invocationCallOrder[0] ?? 0,
+    )
+  })
+
+  test('is gone while a year is read, and back once its cards land', async () => {
+    const api = apiWithFlag(true)
+    const { container } = await render('year-report')
+    expect(savePdfButton(container)).not.toBeNull()
+    const { release } = api.hold(reportRoute)
+    await pick(container, 2025)
+    expect(savePdfButton(container)).toBeNull()
+    release()
+    await settle()
+    expect(cardsIn(container)).toEqual(cardsOf2025)
+    expect(savePdfButton(container)).not.toBeNull()
+  })
+
+  test('is gone from a refused year, and back on the next one that lands', async () => {
+    const api = apiWithFlag(true)
+    // A stored choice outlasts the refusal, where the defaults go with the report they hang on.
+    api.yearReportChoices = { [fakeChannel.id]: ['views'] }
+    const { container } = await render('year-report')
+    api.failNext(reportRoute, { status: 502, body: { refusal: 'google_failed' } })
+    await pick(container, 2025)
+    expect(container.querySelector('.year-report [role="alert"]')).not.toBeNull()
+    expect(savePdfButton(container)).toBeNull()
+    await pick(container, 2026)
+    expect(savePdfButton(container)).not.toBeNull()
+  })
+
+  test.each([
+    { year: 2026, why: 'a running year stops at the last processed day', through: '2026-12-28' },
+    { year: 2025, why: 'a past year is whole', through: '2025-12-31' },
+  ])('the page printed names the channel and the last day of its data: $why', async (each) => {
+    const api = apiWithFlag(true)
+    api.channels = [{ ...fakeChannel, title: 'Sample channel', handle: '@sample' }]
+    const { container } = await render(`year-report?year=${each.year}`)
+    const day = new Date(`${each.through}T00:00:00Z`)
+    const through = day.toLocaleDateString(undefined, { dateStyle: 'long', timeZone: 'UTC' })
+    expect(printedLinesIn(container)).toEqual([
+      'Sample channel (@sample)',
+      `Data through ${through}`,
+      'Metrics from YouTube, through Stillstats.',
+    ])
   })
 })
 

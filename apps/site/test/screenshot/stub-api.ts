@@ -507,14 +507,52 @@ function summaryOf(
 }
 
 /**
+ * The sample channel's name as it takes the most room on a printed Year report (stillstats#680): a
+ * title of 100 characters and a handle of 30.
+ */
+const longName = {
+  title: 'Fennmoor Kitchen and Its Many Friends: '.repeat(3).slice(0, 100),
+  handle: `@${'fennmoorkitchen'.repeat(2).slice(0, 29)}`,
+}
+
+/**
+ * A year of a report that fills a sheet, `back` years before the selected one: a share of the selected
+ * year's own totals, revenue in a currency with long amounts, and more subscribers lost than gained
+ * three years back.
+ */
+function fullSheetYearOf(selected: YearTotals, back: number): YearTotals {
+  const share = 1 - back * 0.2
+  const of = (count: number) => Math.round(count * share)
+  return {
+    views: of(selected.views),
+    engagedViews: of(selected.engagedViews),
+    estimatedMinutesWatched: of(selected.estimatedMinutesWatched),
+    averageViewDuration: of(selected.averageViewDuration),
+    averageViewPercentage: selected.averageViewPercentage * share,
+    likes: of(selected.likes),
+    comments: of(selected.comments),
+    shares: of(selected.shares),
+    subscribersGained: of(selected.subscribersGained),
+    subscribersLost: back === 3 ? selected.subscribersGained : of(selected.subscribersLost),
+    revenue: { estimatedRevenue: of(128_500_320), currency: 'IDR' },
+  }
+}
+
+/**
  * The sample channel's Year report (stillstats#677), by the API's own rules for its years and days.
  * Its likes, comments and shares are sample shares of its engaged views, as no sample day counts any.
+ * With `fullSince`, the report fills a sheet: five years of a channel that started on that day.
  */
-function yearReportOf(query: URLSearchParams, revenueConsented: boolean): YearReportAnswer {
-  const years = yearsOf(rangeBounds)
+function yearReportOf(
+  query: URLSearchParams,
+  revenueConsented: boolean,
+  fullSince: string | null,
+): YearReportAnswer {
+  const bounds = { ...rangeBounds, creationDay: fullSince ?? creationDay }
+  const years = yearsOf(bounds)
   const asked = Number(query.get('year'))
   const selected = years.find((year) => year === asked) ?? years[0] ?? asked
-  const daysIn = (year: number) => yearDaysOf(year, selected, rangeBounds)
+  const daysIn = (year: number) => yearDaysOf(year, selected, bounds)
   const totalsOver = (days: YearDays): YearTotals => {
     const figures = figuresOver(days, 'all')
     return {
@@ -533,14 +571,18 @@ function yearReportOf(query: URLSearchParams, revenueConsented: boolean): YearRe
         : { refusal: 'consent_missing' },
     }
   }
+  const totalsOf = (year: number) =>
+    fullSince
+      ? fullSheetYearOf(totalsOver(daysIn(selected)), selected - year)
+      : totalsOver(daysIn(year))
   return {
-    ...rangeBounds,
+    ...bounds,
     ...freshness,
     years,
-    selected: { ...daysIn(selected), totals: totalsOver(daysIn(selected)) },
-    earlier: yearsOnViewOf(selected, rangeBounds)
+    selected: { ...daysIn(selected), totals: totalsOf(selected) },
+    earlier: yearsOnViewOf(selected, bounds)
       .filter((year) => year !== selected)
-      .map((year) => ({ ...daysIn(year), totals: totalsOver(daysIn(year)) })),
+      .map((year) => ({ ...daysIn(year), totals: totalsOf(year) })),
   }
 }
 
@@ -1225,6 +1267,12 @@ export interface StubApi {
    * null none, as it starts, when the page shows its defaults (stillstats#679).
    */
   setYearReportChoice(metrics: YearReportMetric[] | null): void
+  /**
+   * Answers the sample channel from now on as one that started on `since`, no later than 2022, and
+   * takes the most room on a printed Year report (stillstats#680): five years, long amounts and a
+   * long name. Only its name and its report change. With null it answers as it starts.
+   */
+  setFullYearReport(since: string | null): void
   close(): Promise<void>
 }
 
@@ -1310,6 +1358,7 @@ export async function startStubApi(
   let sessionReads = 0
   let revenueConsented = true
   let yearReportChoice: YearReportMetric[] | null = null
+  let fullYearReportSince: string | null = null
   const unanswered: string[] = []
   const channelPath = `/api/channels/${sampleChannel.id}`
 
@@ -1343,9 +1392,11 @@ export async function startStubApi(
         : sendJson(response, 401, { error: 'unauthenticated' })
     }
     if (route === 'GET /api/channels') {
-      const first = revenueConsented
-        ? sampleChannel
-        : { ...sampleChannel, revenueConsentedAt: null }
+      const first = {
+        ...sampleChannel,
+        ...(revenueConsented ? {} : { revenueConsentedAt: null }),
+        ...(fullYearReportSince ? longName : {}),
+      }
       const channels = secondChannelListed ? [first, sampleSecondChannel] : [first]
       return sendJson(response, 200, { channels } satisfies ChannelsAnswer)
     }
@@ -1470,7 +1521,11 @@ export async function startStubApi(
       return answer ? sendJson(response, 200, answer) : missing()
     }
     if (route === `GET ${channelPath}/year-report`) {
-      return sendJson(response, 200, yearReportOf(url.searchParams, revenueConsented))
+      return sendJson(
+        response,
+        200,
+        yearReportOf(url.searchParams, revenueConsented, fullYearReportSince),
+      )
     }
     if (route === `GET ${channelPath}/year-report-metrics`) {
       return sendJson(response, 200, {
@@ -1536,6 +1591,9 @@ export async function startStubApi(
     },
     setYearReportChoice: (metrics) => {
       yearReportChoice = metrics
+    },
+    setFullYearReport: (since) => {
+      fullYearReportSince = since
     },
     close: () => new Promise((resolve) => server.close(() => resolve())),
   }

@@ -173,7 +173,10 @@
 // marked by its fill and its weight; the same with 1, 2, 4, 5, 7 and 11 metrics stored, one card
 // alone at 1280px taking half the row; when the Metrics checklist, or the note behind the Views card's info
 // button, does not open, stay in the window and close by the keyboard with focus back on its
-// button, or that note opens under the pointer alone (stillstats#679); and with the flag off, when
+// button, or that note opens under the pointer alone (stillstats#679); when "Save as PDF" does not
+// open the print dialog by the mouse and the keyboard, or the page does not print on one sheet of A4
+// and of Letter, light, with its own lines, no control and the selected year apart in grey, at five
+// years and 1, 3, 5, 6, 9 and 11 metrics (stillstats#680); and with the flag off, when
 // the page's address does not open the video list (stillstats#677). It fails when Last 28 days under
 // Week draws the engaged views line's segment into the partial last week solid (stillstats#249), or,
 // on any plot, an upload marker or upload line off the point of a week that holds an upload
@@ -445,6 +448,11 @@ const shortNarrow = { width: 667, height: 320, deviceScaleFactor: 1.5 }
 const narrow = { width: 375, height: 812, deviceScaleFactor: 2 }
 /** A desktop window `width` wide, at a scale of 1 to keep the screenshots' memory down. */
 const wideAt = (width: number) => ({ width, height: 900, deviceScaleFactor: 1 })
+/** The two papers a page prints on, in inches, as DevTools takes them. */
+const papers = {
+  A4: { paperWidth: 8.27, paperHeight: 11.69 },
+  Letter: { paperWidth: 8.5, paperHeight: 11 },
+}
 const repositoryRoot = fileURLToPath(new URL('../../../../', import.meta.url))
 const webAssets = fileURLToPath(new URL('../../../web/dist/assets/', import.meta.url))
 /** The web app's fixture notes and highlights, so "What's new" shows highlights to walk. */
@@ -8322,6 +8330,112 @@ try {
         }
       }),
   )
+
+  // stillstats#680: at 1280px and on a phone, a real press on "Save as PDF", then Enter and Space on it
+  // with focus, each open the print dialog once. Headless Chrome shows no dialog, so the step counts
+  // the page's calls to `window.print`.
+  await walk(
+    'state: Save as PDF opens the print dialog by mouse and keyboard (stillstats#680)',
+    () =>
+      withFlags({ release_year_report: true, release_phone_controls: true }, async () => {
+        for (const width of [1280, 390]) {
+          await send('Emulation.setDeviceMetricsOverride', {
+            width,
+            height: 844,
+            deviceScaleFactor: 1,
+            mobile: false,
+          })
+          await goTo({ path: '/app/year-report', page: false })
+          await evaluate('window.prints = 0; window.print = () => { window.prints += 1 }')
+          const printed = async (times: number, how: string) => {
+            const prints = await evaluate('window.prints')
+            if (prints !== times) {
+              throw new Error(`At ${width}px ${how} left ${String(prints)} prints, not ${times}`)
+            }
+          }
+          const button = await control('button', 'Save as PDF')
+          const { x, y } = await centreOf(button)
+          await pressAt(x, y)
+          await printed(1, 'a press')
+          await on(button, 'function () { this.focus() }')
+          await pressKey('Enter', 13, { text: '\r' })
+          await printed(2, 'Enter')
+          await pressKey(' ', 32, { code: 'Space', text: ' ' })
+          await printed(3, 'Space')
+        }
+      }),
+  )
+
+  // stillstats#680: the page of a channel that takes the most room, with five years, a long name and a
+  // long currency, printed with 1, 3, 5, 6, 9 and 11 metrics: from the light theme beside the open sidebar
+  // with the checklist open, and from the dark one beside the collapsed sidebar and on a phone, where
+  // the channel started partway through the first of the five years. Each is scrolled to its end. Each
+  // prints on one sheet of A4 and of Letter, with the same ink whether or not the browser prints
+  // backgrounds, so the bars never need them. At the width of A4 less its
+  // margins, the cards keep the rules of the screen: full rows, and each bar its year's share.
+  await walk('state: the Year report prints on one sheet (stillstats#680)', () =>
+    withFlags({ release_year_report: true, release_phone_controls: true }, async () => {
+      const problems: string[] = []
+      try {
+        for (const { from, scheme, width, since } of [
+          { from: 'the open sidebar', scheme: 'light', width: 1280, since: '2019-03-08' },
+          { from: 'the collapsed sidebar', scheme: 'dark', width: 1280, since: '2022-05-12' },
+          { from: 'a phone', scheme: 'dark', width: 390, since: '2022-05-12' },
+        ]) {
+          stub.setFullYearReport(since)
+          const features = [{ name: 'prefers-color-scheme', value: scheme }]
+          for (const cards of [1, 3, 5, 6, 9, 11]) {
+            stub.setYearReportChoice(yearReportMetrics.slice(0, cards))
+            await send('Emulation.setEmulatedMedia', { media: '', features })
+            await send('Emulation.setDeviceMetricsOverride', {
+              width,
+              height: 844,
+              deviceScaleFactor: 1,
+              mobile: false,
+            })
+            await goTo({ path: '/app/year-report', page: false })
+            if (from === 'the collapsed sidebar' && cards === 1) {
+              await click(await control('button', 'Collapse sidebar'))
+            }
+            if (from === 'the open sidebar') {
+              await click(await control('button', `Metrics, ${cards} of 11`))
+              await waitFor(`!!document.querySelector('[role="dialog"]')`, 'No checklist opened')
+            }
+            await evaluate('window.scrollTo(0, document.documentElement.scrollHeight)')
+            const where = `From ${from} in ${scheme} mode with ${cards} metrics`
+            for (const [paper, size] of Object.entries(papers)) {
+              const plain = await printed(size, false)
+              const withBackgrounds = await printed(size, true)
+              if (plain.sheets !== 1) {
+                problems.push(`${where}, ${paper} takes ${plain.sheets} sheets`)
+              }
+              if (plain.ink !== withBackgrounds.ink) {
+                problems.push(`${where}, ${paper} needs the browser to print backgrounds`)
+              }
+            }
+            await send('Emulation.setEmulatedMedia', { media: 'print', features })
+            await send('Emulation.setDeviceMetricsOverride', {
+              width: 680,
+              height: 1009,
+              deviceScaleFactor: 1,
+              mobile: false,
+            })
+            await delay(100)
+            await yearReportChecked({ selected: '2026', years: 5, cards }, where, problems)
+            await yearSheetChecked(where, problems)
+          }
+        }
+      } finally {
+        stub.setFullYearReport(null)
+        stub.setYearReportChoice(null)
+        await send('Emulation.setEmulatedMedia', { media: '' })
+        await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+        const expand = await control('button', 'Expand sidebar').catch(() => null)
+        if (expand) await click(expand)
+      }
+      if (problems.length > 0) throw new Error(problems.join('; '))
+    }),
+  )
   await send('Emulation.setEmulatedMedia', {
     features: [{ name: 'prefers-color-scheme', value: walkModes[0].colorScheme }],
   })
@@ -8332,6 +8446,87 @@ try {
       'The Year report did not open the video list with its flag off',
     )
   })
+
+  /**
+   * The page printed on `paper`: how many sheets it takes, and its `ink`, every stream of the PDF,
+   * which holds no date and no ID. The margins are the stylesheet's own.
+   */
+  async function printed(
+    paper: { paperWidth: number; paperHeight: number },
+    printBackground: boolean,
+  ): Promise<{ sheets: number; ink: string }> {
+    const { data } = await send('Page.printToPDF', { ...paper, printBackground })
+    const pdf = Buffer.from(String(data), 'base64').toString('latin1')
+    return {
+      sheets: pdf.match(/\/Type\s*\/Page\b/g)?.length ?? 0,
+      ink: (pdf.match(/stream\r?\n[\s\S]*?endstream/g) ?? []).join(''),
+    }
+  }
+
+  /**
+   * Adds to `problems` what is wrong with the Year report under the print stylesheet: a line of the
+   * page missing, the channel's name cut, a control on the sheet, a colour of the dark theme, or a
+   * selected year whose bar is not far darker than the others' once printed in grey.
+   */
+  async function yearSheetChecked(where: string, problems: string[]): Promise<void> {
+    const read = (await evaluate(`(() => {
+      const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+      // A colour's grey as a printer with no colours mixes it, 0 for black and 255 for white.
+      const greyOf = (colour) => {
+        for (const fill of ['white', colour]) {
+          canvas.fillStyle = fill
+          canvas.fillRect(0, 0, 1, 1)
+        }
+        const [red, green, blue] = canvas.getImageData(0, 0, 1, 1).data
+        return 0.299 * red + 0.587 * green + 0.114 * blue
+      }
+      const fillsOf = (selector) =>
+        [...document.querySelectorAll(selector)].map((element) => greyOf(getComputedStyle(element).backgroundColor))
+      return {
+        text: document.body.innerText,
+        lastDay: new Date('${lastProcessedDay}').toLocaleDateString(undefined, { dateStyle: 'long', timeZone: 'UTC' }),
+        controls: [...document.querySelectorAll('button, select, input, a, nav, header, [role="dialog"]')]
+          .filter((control) => control.checkVisibility())
+          .map((control) => control.getAttribute('aria-label') ?? control.textContent),
+        cut: [...document.querySelectorAll('.year-head > .year-print-only')]
+          .filter((line) => line.scrollWidth > line.clientWidth)
+          .map((line) => line.textContent),
+        sheet: Math.min(...fillsOf('html, body, .app, .year-report, .year-cards > .card')),
+        ink: greyOf(getComputedStyle(document.querySelector('.year-head h1')).color),
+        selected: Math.max(...fillsOf('.year-selected .year-bar')),
+        others: Math.min(...fillsOf('tr:not(.year-selected) .year-bar')),
+      }
+    })()`)) as {
+      text: string
+      lastDay: string
+      controls: string[]
+      cut: string[]
+      sheet: number
+      ink: number
+      selected: number
+      others: number
+    }
+    for (const line of [
+      'Fennmoor Kitchen and Its Many Friends',
+      '2026 through',
+      'Compared to 2025 through',
+      `Data through ${read.lastDay}`,
+      'Metrics from YouTube, through Stillstats.',
+    ]) {
+      if (!read.text.includes(line)) problems.push(`${where}, the sheet does not say "${line}"`)
+    }
+    if (read.controls.length > 0) {
+      problems.push(`${where}, the sheet holds ${read.controls.join(', ')}`)
+    }
+    if (read.cut.length > 0) problems.push(`${where}, the sheet cuts ${read.cut.join(', ')}`)
+    if (read.sheet < 240) problems.push(`${where}, the sheet is not white, ${read.sheet}`)
+    if (read.ink > 80) problems.push(`${where}, the year prints in a light grey, ${read.ink}`)
+    if (read.others - read.selected < 100) {
+      problems.push(
+        `${where}, in grey the selected year's bar is ${read.selected} beside ${read.others}`,
+      )
+    }
+  }
 
   /**
    * Adds to `problems` what is wrong with the Year report on view, which should show `cards` cards,
