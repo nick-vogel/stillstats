@@ -11184,15 +11184,44 @@ try {
                   const bRect = button?.getBoundingClientRect()
                   const figHit = fRect ? document.elementFromPoint(fRect.left + fRect.width / 2, fRect.top + fRect.height / 2) : null
                   const btnHit = bRect ? document.elementFromPoint(bRect.left + bRect.width / 2, bRect.top + bRect.height / 2) : null
+                  const rowRect = row.getBoundingClientRect()
+                  const edgeHits = [rowRect.top + 4, rowRect.bottom - 4].map(
+                    (y) => document.elementFromPoint(rowRect.left + rowRect.width / 2, y)?.closest('a') === title,
+                  )
                   return {
+                    edgesHitTitleLink: edgeHits.every(Boolean),
                     figureHitsTitleLink: figHit === title || Boolean(figHit?.closest('a') === title),
                     disclosureHitsButton: btnHit === button || Boolean(btnHit?.closest('button') === button),
                   }
-                })()`)) as { figureHitsTitleLink: boolean; disclosureHitsButton: boolean } | null
-                if (!hitCheck?.figureHitsTitleLink || !hitCheck?.disclosureHitsButton) {
+                })()`)) as {
+                  edgesHitTitleLink: boolean
+                  figureHitsTitleLink: boolean
+                  disclosureHitsButton: boolean
+                } | null
+                if (
+                  !hitCheck?.edgesHitTitleLink ||
+                  !hitCheck.figureHitsTitleLink ||
+                  !hitCheck.disclosureHitsButton
+                ) {
                   problems.push(
                     `${where} stretched-link hit test failed: ${JSON.stringify(hitCheck)}`,
                   )
+                }
+
+                // Every choice of the closed Sort by control fits whole, with no ellipsis.
+                const cutChoices = (await evaluate(`(() => {
+                  const select = ${sortByExpr}
+                  const style = getComputedStyle(select)
+                  const room = select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+                  const context = document.createElement('canvas').getContext('2d')
+                  context.font = style.font
+                  context.letterSpacing = style.letterSpacing
+                  return [...select.options]
+                    .map(({ text }) => ({ text, width: context.measureText(text).width, room }))
+                    .filter(({ width }) => width > room)
+                })()`)) as unknown[]
+                if (cutChoices.length > 0) {
+                  problems.push(`${where} Sort by cuts choices: ${JSON.stringify(cutChoices)}`)
                 }
 
                 await evaluate(`(() => {
@@ -11282,6 +11311,7 @@ try {
             if (
               !wideAfterResize.search.includes('sort=-engagedViews') ||
               !wideAfterResize.search.includes('page=2') ||
+              !wideAfterResize.search.includes('pageSize=10') ||
               !wideAfterResize.search.includes('format=video')
             ) {
               problems.push(`Resize to 720x450 lost route parameters: ${wideAfterResize.search}`)
@@ -11301,6 +11331,7 @@ try {
             if (
               !narrowAfterResize.search.includes('sort=-engagedViews') ||
               !narrowAfterResize.search.includes('page=2') ||
+              !narrowAfterResize.search.includes('pageSize=10') ||
               !narrowAfterResize.search.includes('format=video')
             ) {
               problems.push(
@@ -14184,6 +14215,197 @@ try {
           }
           return small
         })()`) as Promise<unknown[]>
+
+      // stillstats#625: the "What's new" notice sits above the controls bar on a first visit after a
+      // release with highlights. At 360x640 the first plot still starts on the first screen under it,
+      // the notice's link and close button take a touch across 44px, and one press closes it. At
+      // 320x568 the first plot starts 22px above the fold with no notice at all, so only the
+      // notice's targets and its close are checked there.
+      await walk(
+        'state: on a phone the "What\'s new" notice leaves the plot on the first screen, with 44px targets (stillstats#625)',
+        () =>
+          withFlags(chartFirstFlags, () =>
+            withNoChartChoice(async () => {
+              const problems: string[] = []
+              const saved = (await preferencesCall('GET')) as object
+              const notice = `document.querySelector('section[aria-label=${JSON.stringify(bannerLabel)}]')`
+              try {
+                for (const [label, metrics] of phoneSizes) {
+                  await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: true })
+                  // No saved marker, as on a first visit after a release with highlights.
+                  await preferencesCall('DELETE')
+                  await goTo({ path: '/app/?window=last28', page: false })
+                  await landed()
+                  await waitFor(`${notice} !== null`, `At ${label}: no notice`)
+                  await delay(settleMs)
+                  const read = (await evaluate(`(() => {
+                    scrollTo(0, 0)
+                    const grid = [...document.querySelectorAll('.summary-grid')].find((each) => !each.closest('.placeholders'))
+                    return {
+                      plotTop: grid.querySelector('[data-card-type="charts"] .metric-chart .chart').getBoundingClientRect().top,
+                      overflow: document.documentElement.scrollWidth > innerWidth + 1,
+                      missed: [...${notice}.querySelectorAll('a, button')].filter((target) => {
+                        const { left, top, width, height } = target.getBoundingClientRect()
+                        return [-21, 21].some((x) => [-21, 21].some((y) =>
+                          !target.contains(document.elementFromPoint(left + width / 2 + x, top + height / 2 + y))))
+                      }).map((target) => target.getAttribute('aria-label') ?? target.textContent),
+                    }
+                  })()`)) as { plotTop: number; overflow: boolean; missed: string[] }
+                  if (label !== '320x568' && read.plotTop >= metrics.height) {
+                    problems.push(
+                      `At ${label} the plot starts at ${Math.round(read.plotTop)} of ${metrics.height}px under the notice`,
+                    )
+                  }
+                  if (read.overflow) problems.push(`At ${label} the page scrolls sideways`)
+                  if (read.missed.length > 0) {
+                    problems.push(`At ${label} under 44px: ${JSON.stringify(read.missed)}`)
+                  }
+                  const { x, y } = await centreOf(await control('button', bannerCloseLabel))
+                  await pressAt(x, y)
+                  await waitFor(`${notice} === null`, `At ${label}: one press left the notice`, 30)
+                }
+              } finally {
+                await preferencesCall('DELETE')
+                if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+              }
+              if (problems.length > 0) throw new Error(problems.join('; '))
+            }),
+          ),
+      )
+
+      // stillstats#687: with the reads that bring the bounds held through the Fetch domain, the
+      // video's own or every read of the channel screen, a screen loaded straight from its address
+      // holds the places of "Data through" and of the Change switch's dates, so the bar keeps its
+      // height, and what is under it its top, once they land. A range that ends before the last
+      // processed day holds no row for the line and lands none.
+      await walk(
+        'state: on a phone the bar holds its height as the bounds land on a video and the channel screen (stillstats#687)',
+        () =>
+          withFlags(chartFirstFlags, async () => {
+            const problems: string[] = []
+            const video = `/app/videos/${encodeURIComponent(newestVideo.id)}`
+            const read = () =>
+              evaluate(`(() => {
+                const bar = document.querySelector('.controls-bar')
+                const under = bar?.nextElementSibling
+                return bar && under && {
+                  bar: bar.getBoundingClientRect().height,
+                  under: under.getBoundingClientRect().top + scrollY,
+                  cards: (document.querySelector('.video-detail .cards')?.getBoundingClientRect().top ?? 0) + scrollY,
+                  line: document.querySelector('.processed-line') !== null,
+                }
+              })()`) as Promise<{
+                bar: number
+                under: number
+                cards: number
+                line: boolean
+              } | null>
+            for (const [width, metrics] of phoneSizes) {
+              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: true })
+              for (const [screen, path, line] of [
+                ['a video', video, true],
+                [
+                  'a video over 2025',
+                  `${video}?window=custom&from=2025-01-01&to=2025-12-31`,
+                  false,
+                ],
+                ['the channel screen', '/app/', true],
+                ['the channel screen over 12 months', '/app/?window=last12months', true],
+                [
+                  'the channel screen over 2025',
+                  '/app/?window=custom&from=2025-01-01&to=2025-12-31',
+                  false,
+                ],
+              ] as const) {
+                const where = `At ${width} on ${screen}`
+                heldSummaryReads.length = 0
+                await send('Fetch.enable', {
+                  patterns: [
+                    {
+                      urlPattern: path.startsWith(video)
+                        ? `*/api/channels/*/videos/${encodeURIComponent(newestVideo.id)}*`
+                        : '*/api/channels/*',
+                    },
+                  ],
+                })
+                try {
+                  await send('Page.navigate', { url: `${stub.origin}${path}` })
+                  await waitFor(
+                    `document.querySelector('.controls-bar-phone') !== null && document.querySelector('[aria-busy="true"]') !== null`,
+                    `${where}: no bar while the reads are held`,
+                  )
+                  await awaitHeldSummaryRead(`${where}: no read was held`)
+                  await evaluate('document.fonts.ready.then(() => true)')
+                  await delay(settleMs)
+                  const held = await read()
+                  await send('Fetch.disable')
+                  await ready()
+                  await delay(settleMs)
+                  const landed = await read()
+                  if (!held || !landed || held.line || landed.line !== line) {
+                    problems.push(`${where}: ${JSON.stringify({ held, landed })}`)
+                    continue
+                  }
+                  for (const key of ['bar', 'under', 'cards'] as const) {
+                    if (Math.abs(held[key] - landed[key]) > 0.5) {
+                      problems.push(`${where}: ${key} went from ${held[key]} to ${landed[key]}px`)
+                    }
+                  }
+                } finally {
+                  await send('Fetch.disable')
+                }
+              }
+            }
+            if (problems.length > 0) throw new Error(problems.join('; '))
+          }),
+      )
+
+      // stillstats#622: the header is the same on every screen with the phone controls bar, so its
+      // controls take the same touch, at least 44px each way, on all three.
+      await walk(
+        "state: on a phone the header's targets are 44px and the same size on Channel, Audience and one video (stillstats#622)",
+        () =>
+          withFlags(chartFirstFlags, async () => {
+            const problems: string[] = []
+            try {
+              for (const [label, metrics] of phoneSizes) {
+                await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: true })
+                let onChannel = ''
+                for (const [screen, path] of [
+                  ['Channel', '/app/?window=last28'],
+                  ['Audience', '/app/audience?window=last28'],
+                  ['One video', `/app/videos/${encodeURIComponent(newestVideo.id)}?window=last28`],
+                ] as const) {
+                  await goTo({ path, page: false })
+                  await waitFor(
+                    `document.querySelector('.controls-bar-phone') !== null`,
+                    `${screen} at ${label}: no phone controls bar`,
+                  )
+                  const targets = (await evaluate(
+                    `[...document.querySelectorAll('.app-header > :is(a, button)')].map((target) => {
+                      const { width, height } = target.getBoundingClientRect()
+                      return [width, height]
+                    })`,
+                  )) as [number, number][]
+                  const sizes = JSON.stringify(targets)
+                  if (screen === 'Channel') onChannel = sizes
+                  if (
+                    targets.length !== 3 ||
+                    sizes !== onChannel ||
+                    targets.some(([width, height]) => width < 44 || height < 44)
+                  ) {
+                    problems.push(
+                      `${screen} at ${label}: the header's targets are ${sizes}, and ${onChannel} on Channel`,
+                    )
+                  }
+                }
+              }
+            } finally {
+              await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+            }
+            if (problems.length > 0) throw new Error(problems.join('; '))
+          }),
+      )
 
       await walk(
         "state: on a phone the charted figure's plot starts on the first screen, under the Chart options button (stillstats#572)",

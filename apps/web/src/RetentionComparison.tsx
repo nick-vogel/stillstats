@@ -387,7 +387,10 @@ export function RetentionComparison({
         ) : (
           <>
             {shown.lines.length === 0 ? (
-              <EmptyChart text={shown.legend.length === 0 ? comparisonText.empty : null} />
+              // A pick whose curve is still read is counted as picked, so only no pick asks for one.
+              <EmptyChart
+                text={picks.length === 0 && shown.legend.length === 0 ? comparisonText.empty : null}
+              />
             ) : (
               <ComparisonChart view={shown} />
             )}

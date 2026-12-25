@@ -804,6 +804,8 @@ export function App({
   // screen, or of a video's detail screen (stillstats#398). They are the channel's own, so another
   // channel's are dropped.
   const [channelBounds, takeListBounds] = useChannelBounds(shownChannelId)
+  // Whether the channel screen's bounds can still land: not once the list's read was refused.
+  const boundsReading = summaryPlaceList.kind !== 'none'
   const address = addressOf(route)
   const failedSaveOnView = failedSaveOn(failedSave, address)
   // The route on view when a save fails, which can come after the screen it was made on.
@@ -1921,8 +1923,13 @@ export function App({
                             metrics={metrics}
                             processedLine
                             phoneControls={phoneControls}
+                            reading={boundsReading}
                           >
-                            <ChangeSwitch route={route} bounds={channelBounds} />
+                            <ChangeSwitch
+                              route={route}
+                              bounds={channelBounds}
+                              reading={boundsReading}
+                            />
                           </ControlsBar>
                           <div className="channel-content">
                             {editDraft && (
