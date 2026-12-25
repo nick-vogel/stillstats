@@ -5075,8 +5075,8 @@
   min-width: 0;
 }
 
-/* The chat's picture at the size Discord's web app gives it, and a story's as tall as the panel's
-   choices. The hairline shows where the picture ends on the panel's like ground. */
+/* The chat's picture at the size Discord's web app gives it, and a story's near as tall as the
+   panel's choices. The hairline shows where the picture ends on the panel's like ground. */
 .year-image-frame {
   border-radius: 0.5rem;
   outline: 1px solid var(--line);
@@ -5123,12 +5123,91 @@
   border: 0;
 }
 
-.year-image-choices legend {
+.year-image-choices legend,
+.year-image-order > p:first-child {
   margin-bottom: 0.35rem;
   padding: 0;
   color: var(--ink-soft);
   font-size: 0.875rem;
   line-height: 1.45;
+}
+
+/* The picked metrics in the picture's order (stillstats issue 695). Every place is as tall free as
+   with a name on two lines and its buttons, and its line lies outside that height, so the checklist
+   under it never moves. */
+.year-image-order {
+  position: relative;
+}
+
+.year-image-order ol {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  list-style: none;
+}
+
+.year-image-order li {
+  display: flex;
+  align-items: center;
+  box-sizing: content-box;
+  min-height: 2.25rem;
+  padding-inline: 0.75rem 0.25rem;
+  font-size: 0.9375rem;
+  line-height: 1.1;
+}
+
+.year-image-order li + li {
+  border-top: 1px solid var(--line);
+}
+
+.year-image-place {
+  flex: none;
+  width: 1.35rem;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.year-image-placed {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.year-image-order button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.5rem;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.year-image-order button:hover:not([aria-disabled]) {
+  background: var(--bg-glow);
+}
+
+.year-image-order button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.year-image-order button[aria-disabled] {
+  color: var(--ink-soft);
+  cursor: default;
+}
+
+.year-image-order button[aria-disabled] svg {
+  opacity: 0.4;
+}
+
+.year-image-order svg {
+  width: 1.1rem;
+  height: 1.1rem;
 }
 
 .year-image-choices .year-image-quiet {
@@ -5187,6 +5266,13 @@
   font-size: 1rem;
 }
 
+/* Beside the picture in a narrower window, the longest names take two lines. */
+@media not all and (min-width: 62rem) {
+  .year-image-order li {
+    min-height: 2.5rem;
+  }
+}
+
 /* Below 40rem the panel is a sheet from the bottom of the screen, as the options sheet is, and the
    picture stays in view over the choices under it. */
 @media not all and (min-width: 40rem) {
@@ -5233,9 +5319,15 @@
     padding-block: 0.8rem;
   }
 
-  .year-image-choices label {
+  .year-image-choices label,
+  .year-image-order li {
     min-height: 2.75rem;
     font-size: 1rem;
+  }
+
+  .year-image-order button {
+    width: 2.75rem;
+    height: 2.75rem;
   }
 
   .year-image-footer {
