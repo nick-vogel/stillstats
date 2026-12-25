@@ -15,9 +15,9 @@
   "dependencies": {
     "@creator-analytics/reporter": "workspace:*",
     "drizzle-orm": "^0.45.4",
-    "kysely": "0.29.9",
+    "kysely": "0.29.10",
     "pg": "^8.23.1",
-    "pg-boss": "^12.40.0"
+    "pg-boss": "^12.43.0"
   },
   "devDependencies": {
     "@types/pg": "^8.23.1",
