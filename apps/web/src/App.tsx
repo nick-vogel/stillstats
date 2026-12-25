@@ -1894,8 +1894,7 @@ export function App({
                       <Suspense fallback={null}>
                         <YearReport
                           name={yearReportLinkText}
-                          channel={channelOnView}
-                          channelId={shownChannelId}
+                          channel={channelOnView || null}
                           route={route}
                           navigate={navigate}
                           bounds={channelBounds}

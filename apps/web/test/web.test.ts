@@ -247,6 +247,55 @@ describe('the web app in the visual system', () => {
   )
 
   testWithoutDatabase(
+    "the Year report's printed page drops its controls and its buttons and adds its own lines, and its bars print with background graphics off (stillstats#680)",
+    async () => {
+      const css = await builtCss()
+      // The page's own classes, as YearReport.tsx renders them: happy-dom lays nothing out, so the
+      // browser walk prints the page itself.
+      const readIn = (mediaType: 'screen' | 'print') => {
+        const window = new Window({ width: 1280, height: 800, settings: { device: { mediaType } } })
+        onTestFinished(() => window.happyDOM.close())
+        const { document } = window
+        const style = document.createElement('style')
+        style.textContent = css
+        document.head.append(style)
+        document.body.innerHTML = `<div class="app"><section class="year-report">
+          <div class="controls-bar"></div>
+          <div class="year-head">
+            <p class="year-print-only"></p>
+            <div class="year-title"><div class="year-actions"><button class="button"></button></div></div>
+          </div>
+          <dl class="year-cards"><div class="card">
+            <dt><button class="card-info"></button></dt>
+            <dd class="year-bars"><div class="year-bar"></div></dd>
+          </div></dl>
+          <div class="year-print-only"><p class="note"></p></div>
+        </section></div>`
+        const displayOf = (selector: string) =>
+          [...document.querySelectorAll(selector)].map(
+            (element) => window.getComputedStyle(element).display,
+          )
+        const bar = document.querySelector('.year-bar')
+        if (!bar) throw new Error('no bar')
+        return {
+          controls: displayOf('.controls-bar, .year-actions, .card-info'),
+          lines: displayOf('.year-print-only'),
+          bar: window.getComputedStyle(bar).getPropertyValue('print-color-adjust'),
+        }
+      }
+
+      const screen = readIn('screen')
+      const print = readIn('print')
+
+      expect(screen.controls).not.toContain('none')
+      expect(screen.lines).toEqual(['none', 'none'])
+      expect(print.controls).toEqual(['none', 'none', 'none'])
+      expect(print.lines).not.toContain('none')
+      expect(print.bar).toBe('exact')
+    },
+  )
+
+  testWithoutDatabase(
     "the stylesheet the web app builds holds Tailwind's theme and utilities, and no Preflight rule (creator-analytics#362)",
     async () => {
       const css = await builtCss()
