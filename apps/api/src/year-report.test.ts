@@ -209,6 +209,23 @@ describe('seam 1: the year report (stillstats#677)', () => {
     ])
   })
 
+  test('a new year starts by the Pacific day, not the UTC one', async ({ web, clock }) => {
+    // 23:30 on 4 January in Pacific Time, whose latest settled day is 31 December. By the UTC day it
+    // is 1 January.
+    clock.set(new Date('2027-01-05T07:30:00Z'))
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api)
+    api.google.setLastProcessedDay('2026-12-20')
+
+    const { body } = await readReport(browser, channelId)
+
+    expect([body.years[0], body.lastProcessedDay, body.selected.to]).toEqual([
+      2026,
+      '2026-12-31',
+      '2026-12-31',
+    ])
+  })
+
   test('five uncached years cost ten Analytics queries, two a year, and none again while cached', async ({
     web,
     clock,
@@ -248,6 +265,9 @@ describe('seam 1: the year report (stillstats#677)', () => {
 
     await readReport(browser, channelId)
     const beforeSevenHours = yearQueriesOf(api).length
+    clock.set(new Date(noonToday.getTime() + 5 * hourMs))
+    await readReport(browser, channelId)
+    expect(yearQueriesOf(api)).toHaveLength(beforeSevenHours)
     clock.set(new Date(noonToday.getTime() + 7 * hourMs))
     await readReport(browser, channelId)
     expect(readsOf(api).length - beforeSevenHours).toBe(2)
@@ -389,6 +409,24 @@ describe('seam 1: refusals of the year report (stillstats#677)', () => {
     expect(readsAs(body)).toEqual([
       [2026, 2_600_000, 2026],
       ...[2025, 2024, 2023, 2022].map((year) => [year, 'quota_reserved']),
+    ])
+  })
+
+  test('with quota left for the earlier totals but not their revenue, every earlier year keeps its totals', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await earningCreator(api)
+    // One for the last processed day, two for the selected year and four for the earlier totals.
+    await leaveAnalyticsQueries(web, 7)
+
+    const { body } = await readReport(browser, channelId)
+
+    expect(readsAs(body)).toEqual([
+      [2026, 2_600_000, 2026],
+      ...[2025, 2024, 2023, 2022].map((year) => [year, (year - 2000) * 100_000, 'quota_reserved']),
     ])
   })
 

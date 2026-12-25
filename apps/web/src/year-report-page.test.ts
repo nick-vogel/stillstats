@@ -18,6 +18,7 @@ import {
   renderApp,
   settle,
 } from './fake-api.ts'
+import { loadingText } from './loading.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
@@ -296,6 +297,67 @@ describe('with release_year_report on (stillstats#677)', () => {
     expect(container.querySelector('.signed-in-view')?.hasAttribute('hidden')).toBe(true)
   })
 
+  test('an older pick that lands last never replaces the newer one', async () => {
+    const api = apiWithFlag(true)
+    const { container } = await render('year-report?year=2024')
+    const { release } = api.hold(reportRoute, { answerAt: 'request' })
+    await pick(container, 2025)
+    await pick(container, 2026)
+    release()
+    await settle()
+    expect(cardsIn(container)).toEqual(cardsOf2026)
+  })
+
+  test("each year's bar starts at zero and is as long as its share of the largest", async () => {
+    apiWithFlag(true)
+    const { container } = await render('year-report')
+    const card = container.querySelectorAll('.year-cards > .card')[1]
+    const bars = [...(card?.querySelectorAll<HTMLElement>('.year-bar') ?? [])]
+    expect(bars.map(({ style }) => [style.insetInlineStart, style.width])).toEqual([
+      ['0%', '100%'],
+      ['0%', '80%'],
+      ['0%', '20%'],
+      ['0%', '10%'],
+    ])
+    expect(card?.querySelector('.year-zero')).toBeNull()
+  })
+
+  test('a year below zero marks where zero lies on its card alone', async () => {
+    const api = apiWithFlag(true)
+    api.yearTotals[2025] = totals(4000, 800, dollars(-1250))
+    const { container } = await render('year-report')
+    const zeros = [...container.querySelectorAll('.year-cards > .card')].map((card) =>
+      [...card.querySelectorAll<HTMLElement>('.year-zero')].map(
+        ({ style }) => style.insetInlineStart,
+      ),
+    )
+    expect(zeros).toEqual([['50%', '50%', '50%', '50%'], [], []])
+  })
+
+  test('on sight, the heading says where a running year stops, the line under it what it is set against, and a part year its days', async () => {
+    apiWithFlag(true)
+    const { container } = await render('year-report')
+    const head = container.querySelector('.year-head')
+    expect(head?.querySelector('h1')?.textContent).toBe('2026 through Dec 28')
+    expect(head?.querySelector('p')?.textContent).toContain('2025 through Dec 28')
+    const days = container
+      .querySelectorAll('.year-cards > .card')[1]
+      ?.querySelectorAll('.year-days')
+    expect([...(days ?? [])].map(({ textContent }) => textContent)).toEqual(['231 of 362 days'])
+  })
+
+  test('while the report is read a screen reader hears that it loads', async () => {
+    const api = apiWithFlag(true)
+    const { container } = await render('year-report')
+    const { release } = api.hold(reportRoute)
+    await pick(container, 2025)
+    const status = container.querySelector('.year-report [role="status"]')
+    expect(status?.textContent).toBe(loadingText.channel)
+    release()
+    await settle()
+    expect(status?.textContent).not.toBe(loadingText.channel)
+  })
+
   test('a refused year refuses the page, and the select stays to leave it by', async () => {
     const api = apiWithFlag(true)
     const { container } = await render('year-report')
@@ -305,6 +367,7 @@ describe('with release_year_report on (stillstats#677)', () => {
       'YouTube did not answer. Try again in a few minutes.',
     )
     expect(cardsIn(container)).toEqual([])
+    expect(container.querySelector('.year-head p')).toBeNull()
     await pick(container, 2026)
     expect(container.querySelector('.year-report [role="alert"]')).toBeNull()
     expect(cardsIn(container)).toEqual(cardsOf2026)
@@ -314,7 +377,9 @@ describe('with release_year_report on (stillstats#677)', () => {
 describe('with release_year_report off (stillstats#677)', () => {
   test('the sidebar has no item, and the address opens the video list and says so', async () => {
     const api = apiWithFlag(false)
+    const entries = window.history.length
     const { container, address } = await render('year-report?year=2025&sort=-views')
+    expect(window.history.length).toBe(entries)
     expect(address()).toBe('?sort=-views')
     expect(container.querySelector('.video-list')?.textContent).toContain('A video')
     expect(navTexts(container)).toContain('Videos')

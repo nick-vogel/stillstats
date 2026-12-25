@@ -192,6 +192,7 @@ import {
   sidebarLabel,
   videosLinkText,
   whatsNewLinkText,
+  yearReportLinkText,
 } from './sidebar.ts'
 import {
   addBlockQuestionOf,
@@ -566,16 +567,21 @@ async function failedOnSettings() {
   return { api, ...shown }
 }
 
+/** Sets `release_year_report`, whatever the suite's flags say. */
+function setYearReportFlag(api: FakeApi, on: boolean): void {
+  api.clientSettings = {
+    ...api.clientSettings,
+    flags: { ...api.clientSettings.flags, release_year_report: on },
+  }
+}
+
 /**
  * The fake API with `release_year_report` off, whatever the suite's flags say, for a test that lists
  * every item of the nav. year-report-page.test.ts and sidebar.test.ts hold the nav with it on.
  */
 function installFakeApiYearReportOff(...saved: Parameters<typeof installFakeApi>) {
   const api = installFakeApi(...saved)
-  api.clientSettings = {
-    ...api.clientSettings,
-    flags: { ...api.clientSettings.flags, release_year_report: false },
-  }
+  setYearReportFlag(api, false)
   return api
 }
 
@@ -7099,6 +7105,15 @@ describe("the header's Menu below 48rem (creator-analytics#891)", () => {
     expect(buttonLabelled(panel, hideSupportLabel).textContent).toBe(hideSupportText)
   })
 
+  test('with release_year_report on, its nav holds the Year report right after Retention (stillstats#677)', async () => {
+    setYearReportFlag(installFakeApi(), true)
+    const { container } = await render()
+    const links = [...menuNavIn(await openMenuPanel(container)).querySelectorAll('a')]
+    const texts = links.map(({ textContent }) => textContent)
+
+    expect(texts[texts.indexOf(retentionLinkText) + 1]).toBe(yearReportLinkText)
+  })
+
   test('its "Thumbnail preview" item opens the tool page in a new tab, named so, with the external link icon after its own', async () => {
     installFakeApi()
     const { container } = await render()
@@ -8259,6 +8274,29 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
     await click(linkNamed(container, 'A video'))
 
     expect(address()).toBe('videos/video-1')
+    expect(editBarOrNullIn(container)).toBeNull()
+    expect(savesOf(api)).toEqual([
+      {
+        layout: {
+          ...everythingSaved.layout,
+          cards: everythingSaved.layout?.cards.filter(({ type }) => type !== 'watchTime'),
+        },
+        view: 'everything',
+      },
+    ])
+  })
+
+  test('opening the Year report during edit mode ends it and saves the draft too (stillstats#677)', async () => {
+    const api = installFakeApi(everythingSaved)
+    setYearReportFlag(api, true)
+    api.summaryDays = fakeDays
+    const { container, address } = await render()
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Watch hours'))
+
+    await click(linkNamed(container, yearReportLinkText))
+
+    expect(address()).toBe('year-report')
     expect(editBarOrNullIn(container)).toBeNull()
     expect(savesOf(api)).toEqual([
       {
