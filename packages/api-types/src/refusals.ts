@@ -60,6 +60,7 @@ export type ErrorCode =
   | 'invalid_removal'
   | 'invalid_figure'
   | 'revenue_figure'
+  | 'invalid_metric'
   | 'invalid_grant'
   | 'unknown_email'
   | 'window_open'
