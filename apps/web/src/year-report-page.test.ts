@@ -802,6 +802,44 @@ describe('the Metrics checklist by keyboard (stillstats#679)', () => {
     expect(checklist()).toBeNull()
     expect(document.activeElement).toBe(metricsButton(container))
   })
+
+  const cross = async (...sizes: { width: number; height: number }[]) => {
+    for (const size of sizes) await act(async () => viewport(size))
+    await settle()
+  }
+  // happy-dom reports a media query's change only from the second size on, hence the 1441px step.
+  const zoomIn = () => cross({ width: 1441, height: 900 }, { width: 720, height: 450 })
+
+  test('the closed field keeps focus when the screen crosses the size that swaps panel and sheet', async () => {
+    viewport({ width: 1440, height: 900 })
+    apiWithFlag(true)
+    const { container } = await render('year-report')
+    await act(async () => metricsButton(container).focus())
+    await zoomIn()
+    expect(document.activeElement).toBe(metricsButton(container))
+    await cross({ width: 1440, height: 900 })
+    expect(document.activeElement).toBe(metricsButton(container))
+  })
+
+  test('the crossing leaves focus on another control where it is', async () => {
+    viewport({ width: 1440, height: 900 })
+    apiWithFlag(true)
+    const { container } = await render('year-report')
+    await act(async () => yearSelect(container).focus())
+    await zoomIn()
+    expect(document.activeElement).toBe(yearSelect(container))
+  })
+
+  test('a checklist the crossing closes gives focus back to the button', async () => {
+    viewport({ width: 1440, height: 900 })
+    apiWithFlag(true)
+    const { container } = await render('year-report')
+    await openChecklist(container)
+    expect(document.activeElement).toBe(boxNamed('Estimated revenue'))
+    await zoomIn()
+    expect(checklist()).toBeNull()
+    expect(document.activeElement).toBe(metricsButton(container))
+  })
 })
 
 describe("the Views card's info button (stillstats#679)", () => {

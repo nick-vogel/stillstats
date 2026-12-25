@@ -1,5 +1,5 @@
 import type { YearReportMetric } from '@creator-analytics/api-types'
-import { useId } from 'react'
+import { useId, useLayoutEffect, useRef } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { track } from './analytics.ts'
 import { OptionsSheet } from './OptionsSheet.tsx'
@@ -40,6 +40,19 @@ export function YearMetrics({
   const open = panel.open || sheet.open
   const count = metricCountOf(chosen)
 
+  const field = useRef<HTMLDivElement>(null)
+  const wasWide = useRef(wide)
+  const refocusTrigger = useRef(false)
+  if (wasWide.current !== wide && (open || field.current?.contains(document.activeElement))) {
+    refocusTrigger.current = true
+  }
+  useLayoutEffect(() => {
+    wasWide.current = wide
+    if (!refocusTrigger.current) return
+    refocusTrigger.current = false
+    field.current?.querySelector<HTMLButtonElement>('[data-slot="year-metrics-trigger"]')?.focus()
+  }, [wide])
+
   const trigger = {
     id: triggerId,
     'data-slot': 'year-metrics-trigger',
@@ -60,7 +73,12 @@ export function YearMetrics({
 
   return (
     <>
-      <PickerField label={yearReportText.metrics} triggerId={triggerId} className="year-field">
+      <PickerField
+        ref={field}
+        label={yearReportText.metrics}
+        triggerId={triggerId}
+        className="year-field"
+      >
         {wide ? (
           <Popover open={panel.open} onOpenChange={panel.setOpen}>
             <PopoverTrigger {...trigger} />
