@@ -237,6 +237,13 @@ function boxesIn({ marks }: YearImageLayout, kind: BoxMark['kind']): BoxMark[] {
   return marks.filter((mark) => mark.kind !== 'text').filter((mark) => mark.kind === kind)
 }
 
+/** The selected year's total as a reader sees it. */
+function totalIn(layout: YearImageLayout, total: string): TextMark {
+  const mark = textsIn(layout).find(({ text, style }) => text === total && style.face === 'display')
+  if (!mark) throw new Error(`No total ${total}`)
+  return mark
+}
+
 /** The space a text takes, with its descenders. */
 function spaceOf({ text, x, y, style }: TextMark): Box {
   const top = y - ruler.riseOf(style)
@@ -441,6 +448,43 @@ describe("a picture's bars and totals (stillstats#688)", () => {
         expect(first).toBeGreaterThanOrEqual(Math.max(...others))
       }
     }
+  })
+
+  test('no total is smaller than the small print when net subscribers fall on both sides of zero', () => {
+    const layout = chatOfThree(
+      [
+        totals(1, {
+          engagedViews: 12_345_670,
+          subscribersGained: 0,
+          subscribersLost: 12_000,
+          revenue: dollars(43_215.5),
+        }),
+        totals(1, {
+          engagedViews: 9_876_540,
+          subscribersGained: 13_000,
+          subscribersLost: 0,
+          revenue: dollars(37_902),
+        }),
+      ],
+      ['engagedViews', 'netSubscribers', 'estimatedRevenue'],
+    )
+    // The small print is 9 units tall. The total of net subscribers sets revenue's size too.
+    const shown = ['12,345,670', '−12,000', '$43,215.50']
+    for (const total of shown) expect(totalIn(layout, total).style.size).toBeGreaterThan(9)
+    expect(clashesIn(layout, shown)).toEqual([])
+  })
+
+  test('a total of figures all below zero ends at the line at zero, however long it is', () => {
+    const layout = chatOfThree(
+      [
+        totals(1, { subscribersGained: 0, subscribersLost: 1_234_567 }),
+        totals(1, { subscribersGained: 0, subscribersLost: 1_034_567 }),
+      ],
+      ['engagedViews', 'netSubscribers', 'averageViewDuration'],
+    )
+    const { x, style, text } = totalIn(layout, '−1,234,567')
+    const [zero] = boxesIn(layout, 'zero')
+    expect((zero?.x ?? 0) - (x + ruler.widthOf(text, style))).toBeCloseTo(10.5)
   })
 
   test('a story that needs less height sits in the middle of what it may use', () => {

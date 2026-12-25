@@ -266,16 +266,33 @@ function barOf({ x, width }: Column, { bar }: YearRow): { from: number; to: numb
   return { from, to: from + Math.max(1, (bar.width * width) / 100) }
 }
 
-/** Which side of zero a column's total stands on, the wider one, and how wide it may run there. */
-function totalSideOf({ x, width, zero }: Column, { inset }: BlockSpec) {
+/**
+ * The smallest a total goes beside zero before it runs across it: near the size of the year on the
+ * same row (`BlockSpec.year`), which a total should not read smaller than.
+ */
+const besideLeast = 24
+
+/**
+ * Where a column's total starts, which way it runs from there, and how wide it may run. It stands on
+ * the wider side of zero. With years on both sides, one that would be smaller there than
+ * `besideLeast` runs across zero instead, from the column's left edge.
+ */
+function totalSideOf(ruler: Ruler, column: Column, { inset }: BlockSpec) {
+  const { x, width, zero, metric } = column
   const [left, right] = [zero - x, x + width - zero]
-  return { toRight: right >= width / 2, room: (right >= width / 2 ? right : left) - inset * 1.9 }
+  const toRight = right >= width / 2
+  const room = (toRight ? right : left) - inset * 1.9
+  const bothSides = metric.zero !== null && metric.zero < 100
+  if (!bothSides || room / unitWidthOf(ruler, column) >= besideLeast) {
+    return { from: zero, toRight, across: false, room }
+  }
+  return { from: x, toRight: true, across: true, room: width - inset * 1.9 }
 }
 
 /** The largest each column's total can be over a bar `height` tall. */
 function largestTotalsOf(ruler: Ruler, columns: Column[], spec: BlockSpec, height: number) {
   return columns.map((column) => {
-    const room = totalSideOf(column, spec).room / unitWidthOf(ruler, column)
+    const room = totalSideOf(ruler, column, spec).room / unitWidthOf(ruler, column)
     return Math.max(0, Math.min(spec.totalMost, height * 0.98, room))
   })
 }
@@ -303,7 +320,8 @@ function totalSizesOf(
     const row = column.metric.rows[0]
     const bar = row ? barOf(column, row) : null
     if (!bar) return size
-    const { toRight } = totalSideOf(column, spec)
+    const { toRight, across } = totalSideOf(ruler, column, spec)
+    if (across) return size
     const length = toRight ? bar.to - column.zero : column.zero - bar.from
     const share = (length - spec.inset * 1.9) / (unitWidthOf(ruler, column) * size)
     return share < 1 && share > 0.88 ? size * share : size
@@ -326,8 +344,8 @@ function totalMarksOf(
   height: number,
 ): Mark[] {
   const text = column.metric.total
-  const { toRight } = totalSideOf(column, spec)
-  const x = column.zero + (toRight ? spec.inset : -spec.inset - ruler.widthOf(text, style))
+  const { from, toRight } = totalSideOf(ruler, column, spec)
+  const x = from + (toRight ? spec.inset : -spec.inset - ruler.widthOf(text, style))
   const y = top + (height + ruler.riseOf(style)) / 2
   const total: TextMark = { kind: 'text', text, x, y, style, ink: 'ink' }
   const row = column.metric.rows[0]
