@@ -18,6 +18,7 @@ export function YearImageButton({
   report,
   channel,
   shown,
+  adsAndPremiumOnly,
 }: {
   /** The report on the page, or null while it is read. */
   report: YearReportAnswer | null
@@ -25,6 +26,8 @@ export function YearImageButton({
   channel: string
   /** The metrics the page shows. */
   shown: readonly YearReportMetric[]
+  /** Whether RPM counts ads and YouTube Premium alone, as the page's own does. */
+  adsAndPremiumOnly: boolean
 }) {
   const [openedOn, setOpenedOn] = useState<YearReportAnswer | null>(null)
   const button = useRef<HTMLButtonElement>(null)
@@ -58,6 +61,7 @@ export function YearImageButton({
               report={openedOn}
               channel={channel}
               shown={shown}
+              adsAndPremiumOnly={adsAndPremiumOnly}
             />
           </Suspense>
         </ChunkErrorBoundary>

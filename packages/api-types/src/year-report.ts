@@ -1,4 +1,4 @@
-import type { EarlierRefusal, EarlierRevenue } from './channel-summary.ts'
+import type { EarlierRefusal, EarlierRevenue, RevenueAmounts } from './channel-summary.ts'
 import { daysFrom } from './days.ts'
 import { awaitsFirstDay, type EarlierRange } from './earlier-range.ts'
 import type { Freshness } from './freshness.ts'
@@ -106,11 +106,15 @@ export function yearBeforeOf(
 export type YearReadRefusal = Exclude<EarlierRefusal, 'too_new'>
 
 /**
- * A year's revenue in the creator's saved currency, YouTube's own total, or why it has none, the
- * summary's `RevenueRefusal` among the reasons. A read that failed on Stillstats' own side refuses
- * its whole year (`YearReadRefusal`), never the revenue alone.
+ * A year's revenue in the creator's saved currency, YouTube's own total with its ad and YouTube
+ * Premium parts, or why it has none, the summary's `RevenueRefusal` among the reasons. The parts are
+ * what an RPM counts with the RPM switch on (`rpmRevenueOf`), and optional so an answer from before
+ * them, as from the previous API image during a deploy, still reads (stillstats#698). A read that
+ * failed on Stillstats' own side refuses its whole year (`YearReadRefusal`), never the revenue alone.
  */
-export type YearRevenue = EarlierRevenue | { refusal: Exclude<YearReadRefusal, 'read_failed'> }
+export type YearRevenue =
+  | (EarlierRevenue & Partial<RevenueAmounts>)
+  | { refusal: Exclude<YearReadRefusal, 'read_failed'> }
 
 /**
  * A year's totals over its days, each YouTube's own for the whole channel, never a sum of days and

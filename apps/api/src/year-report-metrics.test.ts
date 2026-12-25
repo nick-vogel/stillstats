@@ -38,6 +38,7 @@ const everyMetricInOrder = [
   'estimatedRevenue',
   'engagedViews',
   'estimatedMinutesWatched',
+  'rpm',
   'views',
   'netSubscribers',
   'averageViewDuration',
@@ -121,7 +122,7 @@ describe("seam 1: the Year report's metric choice, stored for the channel", () =
     expect(readAgain).toEqual({ status: 200, body: { metrics: ['shares'] } })
   })
 
-  test('a choice of all eleven metrics is stored, so the database holds the same set as the API', async ({
+  test('a choice of all twelve metrics is stored, so the database holds the same set as the API', async ({
     web,
   }) => {
     const api = await startApi(web)

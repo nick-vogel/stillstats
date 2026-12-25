@@ -3,11 +3,12 @@ import { check, text, timestamp } from 'drizzle-orm/pg-core'
 import { channelOwned } from './channel-owned.ts'
 
 // The set is written out here because this package does not depend on the API types. The API's
-// test of a choice of all eleven metrics keeps the two in step.
+// test of a choice of all twelve metrics keeps the two in step.
 const yearReportMetrics = [
   'estimatedRevenue',
   'engagedViews',
   'estimatedMinutesWatched',
+  'rpm',
   'views',
   'netSubscribers',
   'averageViewDuration',

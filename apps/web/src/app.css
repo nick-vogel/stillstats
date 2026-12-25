@@ -5075,8 +5075,9 @@
   min-width: 0;
 }
 
-/* The chat's picture at the size Discord's web app gives it, and a story's near as tall as the
-   panel's choices. The hairline shows where the picture ends on the panel's like ground. */
+/* The chat's picture at the size Discord's web app gives it, and a story's at a height of its own,
+   shorter than the panel's choices. The hairline shows where the picture ends on the panel's like
+   ground. */
 .year-image-frame {
   border-radius: 0.5rem;
   outline: 1px solid var(--line);

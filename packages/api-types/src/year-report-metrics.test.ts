@@ -5,6 +5,7 @@ const everyMetricInOrder = [
   'estimatedRevenue',
   'engagedViews',
   'estimatedMinutesWatched',
+  'rpm',
   'views',
   'netSubscribers',
   'averageViewDuration',
@@ -22,7 +23,7 @@ describe("the Year report's stored metric choice, from the PUT's body", () => {
     ).toEqual(['estimatedRevenue', 'views', 'likes'])
   })
 
-  test('all eleven metrics are a choice, in the fixed order whatever order they were sent in', () => {
+  test('all twelve metrics are a choice, in the fixed order whatever order they were sent in', () => {
     expect(yearReportChoiceOf({ metrics: [...everyMetricInOrder].reverse() })).toEqual(
       everyMetricInOrder,
     )
@@ -32,6 +33,7 @@ describe("the Year report's stored metric choice, from the PUT's body", () => {
     ['an empty list', { metrics: [] }],
     ['an unknown name', { metrics: ['views', 'impressions'] }],
     ['a name in the wrong case', { metrics: ['Views'] }],
+    ['RPM by its label', { metrics: ['RPM'] }],
     ['a metric that is not a string', { metrics: ['views', 7] }],
     ['a null metric', { metrics: ['views', null] }],
     ['metrics that are not a list', { metrics: 'views' }],

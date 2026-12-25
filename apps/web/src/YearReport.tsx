@@ -19,6 +19,7 @@ import { boundsOf } from './custom-range.ts'
 import { ListSelect } from './ListSelect.tsx'
 import { loadingText } from './loading.ts'
 import { LoadingStatus, Placeholder } from './Placeholder.tsx'
+import { rpmAdsAndPremiumOnlyOf, usePreferences } from './preferences.ts'
 import { dataThroughOf } from './processing.ts'
 import { QuietButton } from './QuietButton.tsx'
 import { refusalMessageOf } from './refusals.ts'
@@ -55,9 +56,10 @@ const defaultCardCount = 3
  * before and a bar for each of up to five years. The heading, the line under it and the select
  * follow the pick at once, from the channel's bounds, and the cards all land together, once the
  * report and the choice are both read. The answer holds every metric's totals, so a change of
- * metrics reads nothing. A refused selected year, or a refused read of the choice, shows why in
- * place of the cards, with the select kept to leave it by. The address keeps the year. It hands the
- * answer's bounds to `onBounds`, as the channel's other screens do.
+ * metrics reads nothing. The RPM card and the picture's RPM follow the RPM switch on Settings, the
+ * reader's own (stillstats#698). A refused selected year, or a refused read of the choice, shows why
+ * in place of the cards, with the select kept to leave it by. The address keeps the year. It hands
+ * the answer's bounds to `onBounds`, as the channel's other screens do.
  *
  * The actions beside the heading start with the **Year image**'s, "Share image" (stillstats#688).
  * "Save as PDF" after it opens the browser's print dialog (stillstats#680). That
@@ -111,6 +113,8 @@ export function YearReport({
   const refusal = landed?.kind === 'refused' ? landed.message : choice.refusal
   const report = refusal === null && landed?.kind === 'report' && chosen ? landed.answer : null
   const loading = refusal === null && report === null
+  // App hands the page its channel once the preferences are read, so no RPM shows with the wrong one.
+  const adsAndPremiumOnly = rpmAdsAndPremiumOnlyOf(usePreferences().saved)
   const phoneBar = usePhoneLayout(phoneControls)
   const processed = useRef<HTMLDivElement>(null)
 
@@ -204,6 +208,7 @@ export function YearReport({
                     report={report}
                     channel={channelTitleOf(channel)}
                     shown={chosen ?? []}
+                    adsAndPremiumOnly={adsAndPremiumOnly}
                   />
                 )}
                 {report && chosen ? (
@@ -257,7 +262,7 @@ export function YearReport({
       )}
       {report && chosen && (
         <dl className="year-cards">
-          {yearCardsOf(report, chosen).map((card) => (
+          {yearCardsOf(report, chosen, undefined, { adsAndPremiumOnly }).map((card) => (
             <MetricCard
               key={card.card.label}
               card={card.card}

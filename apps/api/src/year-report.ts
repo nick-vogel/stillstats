@@ -29,11 +29,12 @@ function dateRangeOf({ from, to }: YearDays) {
   return { startDate: from, endDate: to }
 }
 
-/** A year's revenue as the answer carries it: its estimated revenue, or its read's own refusal. */
+/**
+ * A year's revenue as the answer carries it: its estimated revenue with the ad and YouTube Premium
+ * parts the same query answers, or its read's own refusal.
+ */
 function yearRevenueOf(revenue: ReadResult<Revenue>, currency: RevenueCurrency): YearRevenue {
-  return revenue.ok
-    ? { estimatedRevenue: revenue.value.estimatedRevenue, currency }
-    : { refusal: revenue.refusal }
+  return revenue.ok ? { ...revenue.value, currency } : { refusal: revenue.refusal }
 }
 
 /** An earlier year as the answer carries it: a refused totals read refuses that year alone. */
