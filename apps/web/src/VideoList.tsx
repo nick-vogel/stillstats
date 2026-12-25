@@ -850,6 +850,8 @@ export function VideoListRows({
         target.closest('button.sortable-heading') !== null)
     const onFocusIn = (event: FocusEvent) => {
       sortControlFocused.current = isSortControl(event.target)
+      // The creator moved on while the phone rows were still loading, so they take no focus back.
+      if (!sortControlFocused.current) restoreSortFocus.current = false
     }
     const onFocusOut = (event: FocusEvent) => {
       if (event.relatedTarget !== null) {
@@ -876,6 +878,7 @@ export function VideoListRows({
   useLayoutEffect(() => {
     if (wasPhoneRows.current === phoneRows) return
     wasPhoneRows.current = phoneRows
+    restoreSortFocus.current = false
     if (!sortControlFocused.current) return
     if (phoneRows) {
       if (sortSelect.current) {

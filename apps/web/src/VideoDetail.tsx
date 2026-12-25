@@ -869,6 +869,7 @@ export function VideoDetail({
         ref={bar}
         processedLine
         phoneControls={phoneControls}
+        reading={reading}
         publishDay={publishDay}
       />
       <RouteLink route={routeToList(route)} navigate={navigate}>

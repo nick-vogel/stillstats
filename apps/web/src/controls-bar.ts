@@ -1,6 +1,8 @@
 import {
+  addDays,
   type CustomRange,
   daysProcessedSince,
+  pacificDayOf,
   type RangeBounds,
   type VideoFormatFilter,
   type VideoWindow,
@@ -93,6 +95,17 @@ export function rangeReachesLastProcessedDay(
   if (window === 'custom') return range.to >= lastProcessedDay
   if (window === 'lifetime' || isCalendarWindow(window) || publishDay === undefined) return true
   return daysProcessedSince(publishDay, lastProcessedDay) <= videoWindowDays[window]
+}
+
+/**
+ * Whether the bar expects the line on how current the numbers are before it has the bounds
+ * (stillstats#687): whether the range reaches the day three back, as Google's numbers take two to
+ * three days. On a video's screen a window after publish waits for the publish day, since an older
+ * video lands without the line.
+ */
+export function processedLineExpectedOf(route: Route, publishDay?: string | null): boolean {
+  if (route.video && isWindowAfterPublish(route.window) && publishDay === undefined) return false
+  return rangeReachesLastProcessedDay(route, addDays(pacificDayOf(new Date()), -3), publishDay)
 }
 
 /**
