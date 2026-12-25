@@ -11,8 +11,9 @@
 //   comment on the next line, so a hard wrap does not hide a name.
 // - The checks that need no list, which run everywhere: a home folder path, in its macOS, Linux and Windows forms
 //   and inside a file:// URI (`~/` and the made-up `/Users/someone` pass), an IPv4 address outside the RFC 5737
-//   documentation ranges and loopback, a Cloudflare Access team domain other than example.cloudflareaccess.com,
-//   and, for a range, a commit author or committer address that is not a GitHub noreply address.
+//   documentation ranges and loopback, an IPv6 address outside 2001:db8::/32 (RFC 3849) that can name a machine, a
+//   Cloudflare Access team domain other than example.cloudflareaccess.com, and, for a range, a commit author or
+//   committer address that is not a GitHub noreply address.
 //
 // A finding names where it is and which check found it, never the matched text: CI logs are public.
 //
@@ -25,6 +26,7 @@
 // imports nothing local: the maintainer's pre-push hook copies it alone out of the pushed commit and runs it.
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { isIPv6 } from 'node:net'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -215,6 +217,63 @@ const outsideDocumentationRanges = (text) => {
   return false
 }
 
+/** A run of hex digits and colons, with the dotted quad that may end an IPv6 address, as in `::ffff:127.0.0.1`. */
+const colonRun = /[0-9A-Fa-f:]{2,}(?:(?:\.\d{1,3}){3}(?![\p{L}\p{N}]|\.\d))?/gu
+const joinsWord = /[\p{L}\p{N}]/u
+/** A string escape, such as `\n`, whose letter is no part of the text after it. */
+const stringEscape = /\\(?:x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|[abefnrtv0])/g
+/** A run without its last part, or its first: a port, a key (`ip6:<address>`), or the start of a word. */
+const withoutTail = (run) => run.slice(0, run.lastIndexOf(':') + 1).replace(/(?<!:):$/, '')
+const withoutHead = (run) => run.replace(/^[^:]*/, '').replace(/^:(?!:)/, '')
+/** A run before its last `::`, or after its first, where that `::` may end a word or a workflow command. */
+const beforeScope = (run) => run.slice(0, Math.max(0, run.lastIndexOf('::')))
+const afterScope = (run) => run.slice(run.indexOf('::') + 2)
+/**
+ * The IPv6 addresses a run can be read as. A run that stands alone and is an address is only that. Any other is read
+ * with and without what each end may hold: a port, a key, a word, or the `::` of `::add-mask::<address>`. Such a reading
+ * that joins a word, or that a cut leaves with `::` at an end, is an address only with a single colon in it, so a scope,
+ * a CSS pseudo-element or a workflow command (`std::fs`, `a::before`, `::add-mask::`, `::error line=1::`) is none.
+ */
+const ipv6Readings = (run, before, after) => {
+  if (!run.includes('::') && run.split(':').length < 8) return []
+  const joinedHead = joinsWord.test(before)
+  const joinedTail =
+    joinsWord.test(after[0] ?? '') ||
+    (run.startsWith('::') && /^-\p{L}/u.test(after)) ||
+    (before === '=' && /^\d+::$/.test(run))
+  if (!joinedHead && !joinedTail && isIPv6(run)) return [run]
+  const readings = []
+  for (const head of [run, withoutHead(run), afterScope(run)])
+    for (const reading of [head, withoutTail(head), beforeScope(head)]) {
+      const partOfWord =
+        (joinedHead && head === run) || (joinedTail && reading === head) || /^::|::$/.test(reading)
+      if (isIPv6(reading) && (!partOfWord || /[^:]:[^:]/.test(reading))) readings.push(reading)
+    }
+  return readings
+}
+/** How a URL gives every address in 2001:db8::/32. */
+const documentation = '2001:db8:'
+/**
+ * Whether an address, in the form a URL gives it, names no machine: the unspecified address, loopback, on its own or as
+ * a mapped IPv4 address, the bare start of a mapped address, and `fe80::1`, which every Mac gives its loopback interface.
+ */
+const namesNoMachine = (address) =>
+  ['::', '::1', '::ffff', 'fe80::1'].includes(address) ||
+  (address.startsWith('::ffff:') && /^7f[0-9a-f]{2}:[0-9a-f]+$/.test(address.slice(7)))
+const outsideDocumentationPrefix = (text) => {
+  if (!/::|(?::[0-9A-Fa-f]+){7}/.test(text)) return false
+  const plain = text.replace(stringEscape, ' ')
+  for (const { 0: run, index } of plain.matchAll(colonRun)) {
+    const end = index + run.length
+    const addresses = ipv6Readings(run, plain[index - 1] ?? '', plain.slice(end, end + 2)).map(
+      (reading) => new URL(`http://[${reading}]`).hostname.slice(1, -1),
+    )
+    if (addresses.some((each) => each.startsWith(documentation))) continue
+    if (!addresses.every(namesNoMachine)) return true
+  }
+  return false
+}
+
 /** Labels joined by single dots, such as a domain: `<team>.cloudflareaccess.com` and the bare domain hold no team. */
 const dottedLabels = /[a-z0-9-]+(?:\.[a-z0-9-]+)*/gi
 const otherAccessTeam = (text) => {
@@ -243,6 +302,10 @@ const listFree = [
   {
     holds: 'an IP address outside the documentation ranges',
     test: (_, masked) => outsideDocumentationRanges(masked),
+  },
+  {
+    holds: 'an IPv6 address outside 2001:db8::/32',
+    test: (text) => outsideDocumentationPrefix(text),
   },
   {
     holds: 'a Cloudflare Access team domain other than example.cloudflareaccess.com',
@@ -378,7 +441,11 @@ export function runCheck({
   } else if (cli.mode === 'range') {
     const inRange = new Set(commits.map(({ sha }) => sha))
     for (const { sha, parents } of commits) {
-      const outside = parents.flatMap((parent, index) => (inRange.has(parent) ? [] : [index]))
+      // A merge is read against its parents outside the range, whose lines are already in the history the range starts
+      // from. Read against every parent, its diff would leave out a file it takes whole from one of them, and with it a
+      // line that the branch keeps and the parent outside the range has removed.
+      const outside = parents.length > 1 ? parents.filter((parent) => !inRange.has(parent)) : []
+      const compared = outside.length === 1 ? [outside[0], sha] : ['--cc', sha, ...outside]
       const short = sha.slice(0, 7)
       scan(`commit ${short}'s message`, git('show', '-s', '--format=%B', sha))
       scan(
@@ -394,16 +461,10 @@ export function runCheck({
       ])
         if (!noreplyAddress.test(address))
           found.push(`commit ${short}'s ${role} address is not a GitHub noreply address`)
-      for (const path of git(
-        'diff-tree',
-        '--no-commit-id',
-        '--name-only',
-        '--diff-filter=AMCR',
-        '-r',
-        '-z',
-        '--root',
-        '-c',
-        sha,
+      const names = ['--name-only', '--diff-filter=AMCR', '-z']
+      for (const path of (outside.length > 0
+        ? git('diff', ...names, ...compared)
+        : git('diff-tree', '--no-commit-id', ...names, '-r', '--root', '-c', sha)
       )
         .split('\0')
         .filter(Boolean)) {
@@ -411,32 +472,31 @@ export function runCheck({
       }
       // The diff carries each changed file whole, its unchanged lines as context, so the SVG mask sees a `<path` that the
       // commit leaves as it is above the path data it changes, and a term whose one part the commit adds beside parts it
-      // leaves as they are is found whole. A merge's combined diff gives each line one prefix column per parent: a `-` in
-      // a column is that parent's line the merge drops, and a `+` is a line that parent lacks. The parents that count
-      // are those outside the range, since a line on such a parent is already in the history the range starts from;
-      // with every parent inside the range, whose own commits are read, every parent counts. An added line is one every
-      // parent that counts lacks, and only added lines are read by the checks that need no list. A term is the commit's
-      // when no parent that counts holds it as it stands: one of its lines is new to that parent, or that parent has a
-      // line between two of its lines that the commit drops, which can join a term's parts with nothing added.
+      // leaves as they are is found whole. The diff gives each line one prefix column per parent it reads: a `-` in a
+      // column is that parent's line the commit drops, and a `+` is a line that parent lacks. A merge's parents are those
+      // outside the range, or every one where all are inside it, whose own commits are read. An added line is one every
+      // parent lacks, and only added lines are read by the checks that need no list. A term is the commit's when no parent
+      // holds it as it stands: one of its lines is new to that parent, or that parent has a line between two of its lines
+      // that the commit drops, which can join a term's parts with nothing added.
       let file = ''
       let inHunk = false
       let columns = 1
-      let counted = [0]
       let lines = []
       let marks = []
       let dropped = []
       const scanAdded = () => {
-        const added = (index) => counted.every((column) => marks[index].lacks[column])
-        // A file that no parent that counts sees a change in holds nothing of the commit's.
+        const parentColumns = Array.from({ length: columns }, (_, column) => column)
+        const added = (index) => parentColumns.every((column) => marks[index].lacks[column])
+        // A file that a parent sees no change in holds nothing of the commit's.
         if (
-          counted.every((column) =>
+          parentColumns.every((column) =>
             marks.some((mark) => mark.lacks[column] || mark.dropped[column]),
           )
         )
           scanLines(() => `commit ${short}, ${file}`, lines, {
             read: added,
             counts: (from, to) =>
-              counted.every((column) => {
+              parentColumns.every((column) => {
                 for (let index = from; index <= to; index++)
                   if (marks[index].lacks[column] || (index > from && marks[index].dropped[column]))
                     return true
@@ -447,16 +507,13 @@ export function runCheck({
         marks = []
         dropped = []
       }
+      const whole = ['--unified=100000000', '--no-color', '--no-ext-diff']
       for (const line of git(
         '-c',
         'diff.suppressBlankEmpty=false',
-        'show',
-        '--root',
-        '--format=',
-        '--unified=100000000',
-        '--no-color',
-        '--no-ext-diff',
-        sha,
+        ...(outside.length > 0
+          ? ['diff', ...whole, ...compared]
+          : ['show', '--root', '--format=', ...whole, sha]),
       ).split('\n')) {
         if (inHunk && /^[ +-]|^$/.test(line)) {
           const prefix = line.slice(0, columns)
@@ -481,10 +538,6 @@ export function runCheck({
         } else if (/^@{2,} /.test(line)) {
           inHunk = true
           columns = line.indexOf(' ') - 1
-          counted =
-            columns > 1 && outside.length > 0
-              ? outside
-              : Array.from({ length: columns }, (_, column) => column)
         } else if (!inHunk && line.startsWith('+++ ')) file = line.replace(/^\+\+\+ (b\/)?/, '')
       }
       scanAdded()
