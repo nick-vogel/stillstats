@@ -7,24 +7,143 @@ import { describe, expect, test } from 'vitest'
 import { type YearImageSize, yearImageOf } from './year-image.ts'
 import { answer, dollars, running, totals, whole, type Year } from './year-image-fixture.ts'
 import { pixelsPerUnit, type YearImageLayout, yearImageLayoutOf } from './year-image-layout.ts'
-import type { Box, BoxMark, Ruler, TextMark } from './year-image-text.ts'
+import type { Box, BoxMark, Ruler, TextMark, TextStyle } from './year-image-text.ts'
 
-// Limits: the ruler below gives every digit of a font one width and every other letter another, near
-// what each font's own run, so only the browser walk shows the real fonts' widths
-// (apps/site/test/screenshot/browser-walk.ts).
+// Limits: the ruler below adds up each letter's own width and leaves out kerning, so a text here can
+// run a percent or so wider or narrower than Chrome draws it. No step of the browser walk checks how
+// text fits (apps/site/test/screenshot/browser-walk.ts), so only a look at a picture shows the last
+// of it.
 
-const widths = {
-  display: { digit: 0.62, letter: 0.5 },
-  body: { digit: 0.52, letter: 0.47 },
-  mono: { digit: 0.6, letter: 0.6 },
+/**
+ * Each letter's advance at a size of 1, measured from the app's own fonts in Chrome on 2026-12-25.
+ * Every figure of the mono font is 0.6 wide.
+ */
+const advances: Record<'display' | 'body', [number, string][]> = {
+  display: [
+    [0.191, ' '],
+    [0.22, '.,:'],
+    [0.244, 'ijl'],
+    [0.252, 'I'],
+    [0.33, '()-'],
+    [0.339, '1'],
+    [0.363, 'f'],
+    [0.404, 't'],
+    [0.418, '+'],
+    [0.425, '/'],
+    [0.439, '−'],
+    [0.472, 'r'],
+    [0.485, 's'],
+    [0.5, 'z'],
+    [0.506, '–'],
+    [0.515, '7'],
+    [0.518, 'ac'],
+    [0.53, 'g'],
+    [0.535, 'ev'],
+    [0.542, 'x'],
+    [0.546, 'y'],
+    [0.548, 'L'],
+    [0.551, 'o'],
+    [0.555, 'hnu'],
+    [0.558, 'k'],
+    [0.56, 'F'],
+    [0.561, 'd'],
+    [0.565, 'bpq'],
+    [0.571, 'T'],
+    [0.58, 'E'],
+    [0.587, 'JZ'],
+    [0.609, '8'],
+    [0.615, '2'],
+    [0.621, '36'],
+    [0.624, '9'],
+    [0.626, 'P'],
+    [0.628, '5'],
+    [0.629, 'S4'],
+    [0.646, 'B$'],
+    [0.647, '…'],
+    [0.655, 'R'],
+    [0.656, 'K'],
+    [0.66, 'U'],
+    [0.664, 'Y'],
+    [0.669, 'V'],
+    [0.67, 'X'],
+    [0.675, '0€'],
+    [0.68, 'HN'],
+    [0.682, 'D'],
+    [0.692, 'C'],
+    [0.696, 'A'],
+    [0.72, 'G'],
+    [0.744, 'OQ'],
+    [0.783, 'w'],
+    [0.83, 'M'],
+    [0.841, 'm'],
+    [0.85, '%'],
+    [0.974, 'W'],
+  ],
+  body: [
+    [0.196, ' '],
+    [0.236, 'ijl.,:'],
+    [0.258, 'I'],
+    [0.286, 'f'],
+    [0.316, 't'],
+    [0.333, '()'],
+    [0.35, '/'],
+    [0.383, 'r'],
+    [0.396, '-'],
+    [0.5, '–'],
+    [0.508, 'z'],
+    [0.523, 's'],
+    [0.531, 'v'],
+    [0.534, 'x'],
+    [0.539, 'k'],
+    [0.54, 'Jy'],
+    [0.544, 'L'],
+    [0.554, 'c'],
+    [0.572, 'u'],
+    [0.576, 'Faeo0123456789$€+−'],
+    [0.578, 'hn'],
+    [0.581, 'bd'],
+    [0.582, 'gpq'],
+    [0.584, 'E'],
+    [0.61, 'P'],
+    [0.611, 'S'],
+    [0.618, 'Z'],
+    [0.619, 'Y'],
+    [0.623, 'T'],
+    [0.63, 'R'],
+    [0.635, 'B'],
+    [0.638, 'K'],
+    [0.655, 'X'],
+    [0.685, 'U'],
+    [0.686, 'C'],
+    [0.688, 'AV'],
+    [0.7, 'HN'],
+    [0.701, 'D'],
+    [0.706, 'G'],
+    [0.742, '…'],
+    [0.751, 'OQ'],
+    [0.796, '%'],
+    [0.83, 'w'],
+    [0.872, 'M'],
+    [0.873, 'm'],
+    [1.052, 'W'],
+  ],
+}
+
+const advanceOfLetter = Object.fromEntries(
+  Object.entries(advances).map(([face, rows]) => [
+    face,
+    new Map(rows.flatMap(([advance, letters]) => [...letters].map((each) => [each, advance]))),
+  ]),
+)
+
+function advanceOf(face: TextStyle['face'], letter: string): number {
+  return advanceOfLetter[face]?.get(letter) ?? 0.6
 }
 
 const ruler: Ruler = {
   widthOf: (text, { face, size, track }) =>
-    [...text].reduce((sum, letter) => {
-      return sum + widths[face][/\d/.test(letter) ? 'digit' : 'letter'] * size + track
-    }, 0),
-  riseOf: ({ size }) => size * 0.72,
+    [...text].reduce((sum, letter) => sum + advanceOf(face, letter) * size + track, 0),
+  riseOf: ({ size }) => size * 0.68,
 }
 
 const sizes: YearImageSize[] = ['chat', 'story']
@@ -97,6 +216,16 @@ function layoutOf(name: string, metrics: YearReportMetric[], size: YearImageSize
   const answered = answer({ ...day, creationDay: from }, 2026, years)
   const image = yearImageOf(answered, channel, metrics, 'en-US')
   return { image, layout: yearImageLayoutOf(image, size, ruler) }
+}
+
+/** A chat's picture of three metrics, the narrowest its columns get. */
+function chatOfThree(
+  years: [YearTotals, ...Year[]],
+  metrics: YearReportMetric[],
+  { locale = 'en-US', from = '2019-03-01' } = {},
+): YearImageLayout {
+  const report = answer({ ...running, creationDay: from }, 2026, years)
+  return yearImageLayoutOf(yearImageOf(report, 'Sample channel', metrics, locale), 'chat', ruler)
 }
 
 /** The texts a reader sees, a total once though it is drawn again over its bar. */
@@ -189,6 +318,23 @@ describe('no text of a picture overlaps or is cut (stillstats#688)', () => {
         }
       }
     }
+  })
+
+  test.for([
+    { locale: 'en-US', views: 18_000_000, before: 14_000_000, revenue: 62_345.67, last: 48_210.4 },
+    { locale: 'en-GB', views: 1_900_000, before: 1_500_000, revenue: 6_789.1, last: 5_321.4 },
+    { locale: 'fr-FR', views: 190_000, before: 150_000, revenue: 678.9, last: 532.1 },
+  ])('a metric between two long changes keeps its whole name: $locale', (row) => {
+    const layout = chatOfThree(
+      [
+        totals(1, { engagedViews: row.views, revenue: dollars(row.revenue) }),
+        totals(1, { engagedViews: row.before, revenue: dollars(row.last) }),
+      ],
+      ['engagedViews', 'averageViewDuration', 'estimatedRevenue'],
+      row,
+    )
+    const written = textsIn(layout).map(({ text }) => text)
+    expect(written.join(' ')).toContain('Average view duration')
   })
 
   test('a year with part of its days says how many beside a bar of any length', () => {

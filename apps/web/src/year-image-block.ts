@@ -168,8 +168,12 @@ function columnsOf(ruler: Ruler, x: number, width: number, content: BlockContent
   const needs = notes.map((note) =>
     note ? ruler.widthOf(note.text, note.styleOf(note.size)) + 1 : 0,
   )
+  const kept = metrics.map(({ label }, index) => {
+    const style = bodyStyle(spec.label[index === 0 ? 0 : 1])
+    return Math.max(needs[index] ?? 0, widthOnTwoLinesOf(ruler, label, style))
+  })
   const room = width - spec.yearColumn - spec.gap * (metrics.length - 1)
-  const widths = columnWidthsOf(room, spec, needs)
+  const widths = columnWidthsOf(room, spec, kept)
 
   const noteOf = (index: number, width: number): Lines | null => {
     const note = notes[index]
@@ -204,9 +208,19 @@ function columnsOf(ruler: Ruler, x: number, width: number, content: BlockContent
   })
 }
 
+/** The least width that holds a text on one or two lines, its words whole. */
+function widthOnTwoLinesOf(ruler: Ruler, text: string, style: TextStyle): number {
+  const words = text.split(' ')
+  const breaks = words.map((_, index) => {
+    const lines = [words.slice(0, index).join(' '), words.slice(index).join(' ')]
+    return Math.max(...lines.map((line) => ruler.widthOf(line, style)))
+  })
+  return Math.min(...breaks) + 1
+}
+
 /**
  * The width of each column. Each starts from its weight, then one whose change would not fit on one
- * line takes the width it needs from those with some to spare.
+ * line, or whose label would not on two, takes the width it needs from those with some to spare.
  */
 function columnWidthsOf(room: number, spec: BlockSpec, needs: number[]): number[] {
   const { weights, firstLeast } = spec
