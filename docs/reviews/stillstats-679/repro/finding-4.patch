@@ -1,0 +1,70 @@
+diff --git a/apps/web/src/year-report-choice.ts b/apps/web/src/year-report-choice.ts
+index 66329a5c..c34ea9be 100644
+--- a/apps/web/src/year-report-choice.ts
++++ b/apps/web/src/year-report-choice.ts
+@@ -4,7 +4,7 @@ import type {
+   YearReportMetric,
+   YearReportMetricsAnswer,
+ } from '@creator-analytics/api-types'
+-import { useEffect, useState } from 'react'
++import { useEffect, useRef, useState } from 'react'
+ import { latestOnly, readAnswer } from './api.ts'
+ import { failedSaveNotice, settledOf, writeQueue } from './preferences.ts'
+ import { type RefusalTexts, refusalMessageOf } from './refusals.ts'
+@@ -40,6 +40,8 @@ export interface YearReportChoice {
+  */
+ const saves = new Map<string, ReturnType<typeof writeQueue>>()
+ 
++const unseenFailures = new Map<string, string>()
++
+ function savesOf(channelId: string): ReturnType<typeof writeQueue> {
+   const queue = saves.get(channelId) ?? writeQueue()
+   saves.set(channelId, queue)
+@@ -84,6 +86,14 @@ export function useYearReportChoice(channelId: string | null, read: string): Yea
+   const choice = channelId === null ? undefined : choices[channelId]
+   const known = choice !== undefined
+ 
++  const onScreen = useRef(false)
++  useEffect(() => {
++    onScreen.current = true
++    return () => {
++      onScreen.current = false
++    }
++  }, [])
++
+   useEffect(() => {
+     if (channelId === null || known) return
+     return latestOnly(
+@@ -96,7 +106,9 @@ export function useYearReportChoice(channelId: string | null, read: string): Yea
+           return
+         }
+         const stored = body.metrics
+-        setChoices((all) => ({ ...all, [channelId]: { stored, picked: null, failure: null } }))
++        const failure = unseenFailures.get(channelId) ?? null
++        unseenFailures.delete(channelId)
++        setChoices((all) => ({ ...all, [channelId]: { stored, picked: null, failure } }))
+       },
+       (message) => setRefused({ read, message }),
+     )
+@@ -112,14 +124,18 @@ export function useYearReportChoice(channelId: string | null, read: string): Yea
+   function choose(metrics: YearReportMetric[]) {
+     if (channelId === null) return
+     change(channelId, ({ stored }) => ({ stored, picked: metrics, failure: null }))
+-    void savesOf(channelId)(() => saveChoice(channelId, metrics)).then((failure) =>
++    void savesOf(channelId)(() => saveChoice(channelId, metrics)).then((failure) => {
++      if (!onScreen.current) {
++        if (failure === null) unseenFailures.delete(channelId)
++        else unseenFailures.set(channelId, failure)
++      }
+       change(channelId, (current) => {
+         const stored = failure === null ? metrics : current.stored
+         // A newer choice is on screen, and its own save says how it went.
+         if (current.picked !== metrics) return { ...current, stored }
+         return { stored, picked: null, failure }
+-      }),
+-    )
++      })
++    })
+   }
+ 
+   return {
