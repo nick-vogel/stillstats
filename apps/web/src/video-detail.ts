@@ -27,6 +27,7 @@ import type { ViewsTotal } from './numbers-table.ts'
 import { partialLabelOf } from './processing.ts'
 import { isRangeRefusal, type RefusedRangeView, refusalMessageOf } from './refusals.ts'
 import { revenueText } from './revenue.ts'
+import { isWindowAfterPublish } from './route.ts'
 import type { SincePublishKnown } from './since-publish.ts'
 import { averageViewedColumn, subscribersGainedColumn } from './video-list.ts'
 
@@ -203,9 +204,9 @@ export function headlineOf(
 
 /**
  * How many cards the detail's placeholder holds places for: those `detailCardsOf` gives for what the
- * page expects of the answer. Revenue, a refusal included, where the window holds a day of the
- * video's (`daysExpectedIn`), and the history where the page expects the channel's stored one
- * (`historyExpected`, stillstats#366) and the window holds such a day, as the history shows only
+ * page expects of the answer. Revenue, a refusal included, where the page expects the answer to carry
+ * it (`revenueCarriedIn`), and the history where the page expects the channel's stored one
+ * (`historyExpected`, stillstats#366) and the window holds a day of the video's, as the history shows only
  * beside a traffic source (`historyShownOf`, stillstats#158). A video awaiting processing has its own
  * placeholder.
  */
@@ -215,8 +216,10 @@ export function detailCardCountOf(
   metrics: MetricSet,
   historyExpected = false,
 ): number {
-  const days = daysExpectedIn(known, choice)
-  return detailCardsOf(metrics, { revenue: days, history: historyExpected && days }).length
+  return detailCardsOf(metrics, {
+    revenue: revenueCarriedIn(known, choice),
+    history: historyExpected && daysExpectedIn(known, choice),
+  }).length
 }
 
 /**
@@ -231,22 +234,30 @@ export function detailCurrencyNoteExpectedOf(
   metrics: MetricSet,
   revenueExpected: boolean,
 ): boolean {
-  return metrics.has('revenue') && revenueExpected && daysExpectedIn(known, choice)
+  return metrics.has('revenue') && revenueExpected && revenueCarriedIn(known, choice)
+}
+
+/**
+ * Whether the page expects the answer to carry the video's revenue, or why it carries none: the API
+ * reads it only for a video with a publish day, in a window that holds a day of the video's
+ * (`needWindowRevenue` in apps/api/src/video-detail.ts).
+ */
+function revenueCarriedIn(known: SincePublishKnown | undefined, choice: WindowChoice): boolean {
+  return known?.publishedAt !== null && daysExpectedIn(known, choice)
 }
 
 /**
  * Whether the window holds a day of the video's, as far as the page knows the video, one it knows
- * nothing of included. The API carries revenue only then (`needWindowRevenue` in
- * apps/api/src/video-detail.ts), and a window without such a day has no traffic source: a video with
- * no publish day has none in any window, and one Google has processed lacks one only in a custom
- * range that ends before its publish day.
+ * nothing of included; a window without such a day has no traffic source. A video with no publish
+ * day, such as a draft, has days in every window but one after publish, and one Google has processed
+ * lacks them only in a custom range that ends before its publish day.
  */
 function daysExpectedIn(
   known: SincePublishKnown | undefined,
   { window, range }: WindowChoice,
 ): boolean {
   if (known === undefined) return true
-  if (known.publishedAt === null) return false
+  if (known.publishedAt === null) return !isWindowAfterPublish(window)
   return window !== 'custom' || range.to >= pacificDayOf(known.publishedAt)
 }
 

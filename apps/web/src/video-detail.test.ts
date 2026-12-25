@@ -429,6 +429,16 @@ describe("the cards the detail's placeholder holds", () => {
     expect(detailCardCountOf(known, before, everyMetric, true)).toBe(2)
   })
 
+  test("are four for a video with no publish day where the channel's history is expected, in every window but one after publish: its days count, though its revenue does not (stillstats#158)", () => {
+    const noPublishDay = { publishedAt: null, lastProcessedDay: '2026-10-03' }
+    const range = { from: '2026-08-01', to: '2026-09-09' }
+
+    expect(detailCardCountOf(noPublishDay, { window: 'last28' }, everyMetric, true)).toBe(4)
+    expect(detailCardCountOf(noPublishDay, { window: 'lifetime' }, everyMetric, true)).toBe(4)
+    expect(detailCardCountOf(noPublishDay, { window: 'custom', range }, everyMetric, true)).toBe(4)
+    expect(detailCardCountOf(noPublishDay, { window: 'first7' }, everyMetric, true)).toBe(2)
+  })
+
   test("the currency note's place is held where the page expects the video's revenue alone (stillstats#366)", () => {
     const last28 = { window: 'last28' } as const
     const noPublishDay = { publishedAt: null, lastProcessedDay: '2026-10-03' }
