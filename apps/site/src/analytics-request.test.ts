@@ -53,11 +53,18 @@ async function loadAnalytics() {
   return import('./analytics.ts')
 }
 
+// The SDK never takes its listeners off the window, and sends a page view 50 ms after each address
+// change it hears. The window outlives a test here, so each test's cleanup takes them off, before
+// its own address change.
+const listenerAdds = vi.spyOn(window, 'addEventListener')
+
 beforeEach(() => {
+  listenerAdds.mockClear()
   vi.stubEnv('VITE_OPENPANEL_API_URL', apiUrl)
 })
 
 afterEach(() => {
+  for (const [type, listener] of listenerAdds.mock.calls) window.removeEventListener(type, listener)
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
   document.head.replaceChildren()
@@ -128,5 +135,24 @@ describe("the requests the site's OpenPanel client sends", () => {
       ['thumbnail_title_entered', false],
       ['screen_view', false],
     ])
+  })
+})
+
+describe('the page view the SDK sends after an address change', () => {
+  test('goes to the test that loaded the client', async () => {
+    window.history.replaceState(null, '', '/tools/thumbnail-preview')
+    const bodies = stubFetch()
+    await loadAnalytics()
+    await settle()
+    expect(bodies.map(({ payload }) => payload.name)).toEqual(['screen_view'])
+  })
+
+  test('never reaches the test after it, which changes the address too', async () => {
+    const bodies = stubFetch()
+    window.history.replaceState(null, '', '/pricing')
+    window.dispatchEvent(new Event('popstate'))
+    // Past the 50 ms the SDK waits. A slow machine keeps the order: the SDK's timer is due first.
+    await new Promise((resolve) => setTimeout(resolve, 90))
+    expect(bodies).toEqual([])
   })
 })
