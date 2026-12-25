@@ -29,6 +29,12 @@ function saveChoice(scope: Scoped<ScopeKind>, channelId: string, metrics: Metric
     .onConflictDoUpdate({ target: yearReportMetricChoices.channelId, set: values })
 }
 
+function insertChoice(scope: Scoped<ScopeKind>, channelId: string, metrics: Metrics) {
+  return scope.sql
+    .insert(yearReportMetricChoices)
+    .values({ channelId, metrics, updatedAt: scope.now })
+}
+
 /**
  * The error `write` failed with, or undefined when it succeeded. A refused statement aborts its
  * transaction, so the attempt runs in a savepoint of its own.
@@ -109,7 +115,9 @@ describe('the year_report_metrics table, as app_web', () => {
     expect(await web.asUser(owner, readChoices)).toEqual([choice])
 
     await web.asUser(owner, (scope) => scope.sql.delete(yearReportMetricChoices))
-    expect(await web.asUser(outsider, save)).toMatchObject(policyRefusal)
+    const storeFirst = (scope: Scoped<ScopeKind>) =>
+      refusalOf(scope, (tx) => insertChoice(tx, channelId, ['views']))
+    expect(await web.asUser(outsider, storeFirst)).toMatchObject(policyRefusal)
 
     expect(await web.asUser(owner, readChoices)).toEqual([])
     expect(await web.asUser(outsider, readChoices)).toEqual([otherChoice])
@@ -159,7 +167,7 @@ describe('the year_report_metrics table, as app_web', () => {
   }) => {
     const { channelId, choice, otherChoice } = await seedTwoChoices(web, worker)
     const store = (scope: Scoped<ScopeKind>) =>
-      refusalOf(scope, (tx) => saveChoice(tx, channelId, ['views']))
+      refusalOf(scope, (tx) => insertChoice(tx, channelId, ['views']))
 
     expect(await web.asAnonymous(readChoices)).toEqual([])
     expect(await worker.asSystem(readChoices)).toEqual([])
