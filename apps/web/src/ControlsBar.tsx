@@ -218,7 +218,10 @@ export function ControlsBar({
   const refocusProcessed = useRef(false)
   if (wasPhoneBar.current !== phoneBar) {
     const active = document.activeElement
-    if (active !== null && (processed.current?.contains(active) ?? false)) {
+    // The open toggletip holds the focus, and is portaled outside the line, which remounts here.
+    const popupId = processed.current?.querySelector('button')?.getAttribute('aria-controls')
+    const popup = popupId ? document.getElementById(popupId) : null
+    if (active !== null && (processed.current?.contains(active) || popup?.contains(active))) {
       refocusProcessed.current = true
     }
   }

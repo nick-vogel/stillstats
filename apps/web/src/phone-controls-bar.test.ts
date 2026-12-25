@@ -303,6 +303,41 @@ describe('the phone controls bar behind release_phone_controls (stillstats#570)'
     expect(document.activeElement).toBe(infoButton())
   })
 
+  test('focus in the open Data through toggletip goes to its info button when the window crosses 40rem in either direction', async () => {
+    readerLocale('en-GB')
+    setViewport({ width: 720, height: 450 })
+    phoneApi(true)
+    rendered = await renderApp('?window=last28')
+
+    const infoButton = () =>
+      controlsBar().querySelector<HTMLButtonElement>('.processed-line button')
+    const openToggletip = async () => {
+      await act(async () => infoButton()?.click())
+      await settle()
+      expect(document.activeElement?.closest('[role="dialog"]')).not.toBeNull()
+    }
+
+    // A wide resize first, as in the tests above.
+    await act(async () => {
+      setViewport({ width: 721, height: 450 })
+    })
+    await openToggletip()
+    await act(async () => {
+      setViewport({ width: 375, height: 812 })
+    })
+    await settle()
+    expect(controlsBar().classList.contains(phoneControlsBarClass)).toBe(true)
+    expect.soft(document.activeElement).toBe(infoButton())
+
+    await openToggletip()
+    await act(async () => {
+      setViewport({ width: 720, height: 450 })
+    })
+    await settle()
+    expect(controlsBar().classList.contains(phoneControlsBarClass)).toBe(false)
+    expect.soft(document.activeElement).toBe(infoButton())
+  })
+
   test('popup collision padding ignores the bar when it scrolls away on a phone', () => {
     const bar = document.createElement('div')
     bar.className = 'controls-bar'
