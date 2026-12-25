@@ -23,6 +23,7 @@ describe("the suite's flags", () => {
     expect(suiteFlags(undefined)).toEqual({
       release_phone_controls: false,
       release_phone_retention: false,
+      release_year_report: false,
     })
   })
 

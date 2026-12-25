@@ -71,7 +71,7 @@ describe('a feature behind a flag', () => {
     expect((await renderFeature()).textContent).toBe('')
   })
 
-  test.for(['release_phone_controls', 'release_phone_retention'] as const)(
+  test.for(['release_phone_controls', 'release_phone_retention', 'release_year_report'] as const)(
     'reads %s by its name alone, as the fake API carries it',
     async (name) => {
       const api = installFakeApi()
