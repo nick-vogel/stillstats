@@ -3,7 +3,6 @@ import {
   ArrowLeftIcon,
   CalendarRangeIcon,
   CheckIcon,
-  ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   ListVideoIcon,
@@ -54,6 +53,7 @@ import {
 } from './date-range-picker.ts'
 import { FocusDayOnShow, LazyCustomRangeCalendar } from './LazyCustomRangeCalendar.tsx'
 import { everyMetric, type MetricSet } from './metric-set.ts'
+import { PickerField, pickerTriggerClassOf } from './PickerField.tsx'
 import { dataThroughOf } from './processing.ts'
 import { isWindowAfterPublish, type Route } from './route.ts'
 import { usePickerPanel } from './wide-viewport.ts'
@@ -571,29 +571,19 @@ export function DateRangePicker({
     id: triggerId,
     'data-slot': 'date-range-trigger',
     'aria-label': field.name,
-    className: cn(
-      'w-full min-w-0 cursor-pointer rounded-field! border border-input [background:transparent] py-[0.6rem] ps-[0.8rem] pe-[2.25rem] text-start font-sans text-base/[1.2] font-normal text-foreground [&:hover]:border-primary',
-      open && 'border-primary',
-    ),
+    className: pickerTriggerClassOf(open),
     children: <span className="block">{field.text}</span>,
   }
 
   const fieldWrap = (button: ReactNode) => (
-    <div
+    <PickerField
       ref={fieldRef}
-      className="date-picker-field min-w-0 flex-[1_1_12rem] grid gap-[0.35rem] text-[0.875rem] text-muted-foreground"
+      label={dateRangeLabel}
+      triggerId={triggerId}
+      className="date-picker-field min-w-0 flex-[1_1_12rem]"
     >
-      <label htmlFor={triggerId} className="cursor-pointer">
-        {dateRangeLabel}
-      </label>
-      <span className="relative grid min-w-0">
-        {button}
-        <ChevronDownIcon
-          className="pointer-events-none absolute inset-e-[0.8rem] top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-          aria-hidden="true"
-        />
-      </span>
-    </div>
+      {button}
+    </PickerField>
   )
 
   if (panel) {

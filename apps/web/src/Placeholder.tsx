@@ -71,6 +71,7 @@ export type PlaceholderShape =
   | 'button'
   | 'options-button'
   | 'year-field'
+  | 'year-processed'
   | 'year-heading'
   | 'year-compared'
   | 'year-card'

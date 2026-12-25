@@ -51,8 +51,10 @@ import {
   videoWindows,
   windowsAfterPublish,
   type YearReportAnswer,
+  type YearReportMetric,
   type YearTotals,
   yearDaysOf,
+  yearReportChoiceOf,
   yearsOf,
   yearsOnViewOf,
 } from '@creator-analytics/api-types'
@@ -325,6 +327,33 @@ function yearReportOf(
   }
 }
 
+/**
+ * The Year report routes' answer, or undefined for any other route: the report, alike for each of
+ * `channels`, and the channel's own stored metrics, which a PUT replaces by the API's own rule.
+ */
+function yearReportAnswerOf(
+  api: FakeApi,
+  { method, path, query, body }: FakeRequest,
+): Answer | undefined {
+  const [, channelId = '', screen] =
+    /^\/api\/channels\/([^/]+)\/(year-report|year-report-metrics)$/.exec(path) ?? []
+  if (screen === undefined) return undefined
+  if (!api.channels.some(({ id }) => id === channelId)) {
+    return { status: 404, body: { refusal: 'not_connected' } }
+  }
+  if (method === 'GET' && screen === 'year-report') {
+    return { status: 200, body: yearReportOf(api, query) }
+  }
+  if (method === 'GET') {
+    return { status: 200, body: { metrics: api.yearReportChoices[channelId] ?? null } }
+  }
+  if (method !== 'PUT' || screen === 'year-report') return undefined
+  const metrics = yearReportChoiceOf(body)
+  if (!metrics) return { status: 400, body: { error: 'invalid_metric' } }
+  api.yearReportChoices[channelId] = metrics
+  return { status: 200, body: { metrics } }
+}
+
 const noYearTotals: YearTotals = {
   views: 0,
   engagedViews: 0,
@@ -573,6 +602,11 @@ export interface FakeApi {
    * unless set, when a year answers zeros and no revenue consent.
    */
   yearTotals: Record<number, YearTotals | 'refused'>
+  /**
+   * Each channel's stored Year report metrics, by channel id, which a PUT of the choice sets: none
+   * unless set, when the read answers `metrics: null`, as the API does.
+   */
+  yearReportChoices: Record<string, YearReportMetric[]>
   /** The days the channel summary answers in every window: none unless set, so no chart draws. */
   summaryDays: ChannelSummaryAnswer['daily']
   /**
@@ -1122,10 +1156,11 @@ function answerOf(api: FakeApi, { method, path, query, body }: FakeRequest): Ans
     }
     return ok({ revokedAtGoogle: true })
   }
+  const yearReport = yearReportAnswerOf(api, { method, path, query, body })
+  if (yearReport) return yearReport
   const channelPath = `/api/channels/${fakeChannel.id}`
   if (route === `GET ${channelPath}/summary`) return ok(summaryOf(api, query))
   if (route === `GET ${channelPath}/audience`) return ok(audienceOf(api, query))
-  if (route === `GET ${channelPath}/year-report`) return ok(yearReportOf(api, query))
   if (route === `GET ${channelPath}/retention-curves`) return retentionCurvesOf(api, query)
   if (
     route === `GET ${channelPath}/videos` &&
@@ -1383,6 +1418,7 @@ export function installFakeApi(preferences: Preferences = {}): FakeApi {
     creationDay: freshness.creationDay,
     lastProcessedDay: freshness.lastProcessedDay,
     yearTotals: {},
+    yearReportChoices: {},
     summaryDays: [],
     summaryUploads: [],
     listRevenue: { refusal: 'consent_missing' },

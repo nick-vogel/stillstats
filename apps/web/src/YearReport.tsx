@@ -19,8 +19,10 @@ import { LoadingStatus, Placeholder } from './Placeholder.tsx'
 import { refusalMessageOf } from './refusals.ts'
 import { type Navigate, type Route, routeToYearReport } from './route.ts'
 import { usePhoneLayout } from './wide-viewport.ts'
+import { YearMetrics } from './YearMetrics.tsx'
 import {
   barsNameOf,
+  defaultMetricsOf,
   type YearCard,
   yearCardsOf,
   yearChangedEvent,
@@ -29,24 +31,28 @@ import {
   yearReportOpenedEvent,
   yearReportText,
 } from './year-report.ts'
+import { useYearReportChoice } from './year-report-choice.ts'
 
 /** What a read of the report gave, for the channel and the address's year it was sent for. */
-type YearReportView = { read: string } & (
+type YearReportView = { read: string; channelId: string } & (
   | { kind: 'report'; answer: YearReportAnswer }
   | { kind: 'refused'; message: string }
 )
 
-/** How many cards the page shows, whose places it holds while the report is read. */
-const cardCount = 3
+/** How many cards' places the page holds before it knows the channel's metrics: the defaults'. */
+const defaultCardCount = 3
 
 /**
  * The **Year report** (stillstats#677): one year of the channel, picked in the Year select, as a card
- * for each metric with its total, its **Change** from the year before and a bar for each of up to
- * five years. The heading, the line under it and the select follow the pick at once, from the
- * channel's bounds, and the cards all land together with the one answer. A refused selected year
- * shows why in place of the cards, with the select kept to leave it by. The address keeps the year.
- * It hands the answer's bounds to `onBounds`, as the channel's other screens do. It sends
- * `year_report_opened` once a visit, and `year_report_year_changed` for each pick.
+ * for each metric the channel chose (stillstats#679) with its total, its **Change** from the year
+ * before and a bar for each of up to five years. The heading, the line under it and the select
+ * follow the pick at once, from the channel's bounds, and the cards all land together, once the
+ * report and the choice are both read. The answer holds every metric's totals, so a change of
+ * metrics reads nothing. A refused selected year, or a refused read of the choice, shows why in
+ * place of the cards, with the select kept to leave it by. The address keeps the year. It hands the
+ * answer's bounds to `onBounds`, as the channel's other screens do. It sends `year_report_opened`
+ * once a visit, `year_report_year_changed` for each pick, and `year_report_metric_toggled` for each
+ * tick and untick.
  */
 export function YearReport({
   name,
@@ -77,6 +83,15 @@ export function YearReport({
   const [view, setView] = useState<YearReportView | null>(null)
   // A view of another year or channel is out of date from the first render that asks for this one.
   const landed = view?.read === read ? view : null
+  const choice = useYearReportChoice(channelId, read)
+  // With no stored choice the defaults hang on whether the channel has revenue, which the channel's
+  // last report says, so the Metrics field stays while another of its years is read.
+  const answered = view?.kind === 'report' && view.channelId === channelId ? view.answer : null
+  const defaults = choice.known && answered ? defaultMetricsOf(answered) : null
+  const chosen = choice.metrics ?? defaults
+  const refusal = landed?.kind === 'refused' ? landed.message : choice.refusal
+  const report = refusal === null && landed?.kind === 'report' && chosen ? landed.answer : null
+  const loading = refusal === null && report === null
   const phoneBar = usePhoneLayout(phoneControls)
   const processed = useRef<HTMLDivElement>(null)
 
@@ -99,13 +114,14 @@ export function YearReport({
       readAnswer<YearReportAnswer>(`/api/channels/${channelId}/year-report${query}`),
       (body) => {
         if ('refusal' in body || 'error' in body) {
-          setView({ read, kind: 'refused', message: refusalMessageOf(body, 'the year report') })
+          const message = refusalMessageOf(body, 'the year report')
+          setView({ read, channelId, kind: 'refused', message })
           return
         }
         onBounds(boundsOf(body))
-        setView({ read, kind: 'report', answer: body })
+        setView({ read, channelId, kind: 'report', answer: body })
       },
-      (message) => setView({ read, kind: 'refused', message }),
+      (message) => setView({ read, channelId, kind: 'refused', message }),
     )
   }, [channelId, asked, read, onBounds])
 
@@ -129,15 +145,23 @@ export function YearReport({
             options={yearsOf(known).map((each) => ({ value: String(each), label: String(each) }))}
             onChange={(picked) => pick(Number(picked), known)}
           />
+          {refusal === null &&
+            (chosen ? (
+              <YearMetrics chosen={chosen} failure={choice.failure} onChoose={choice.choose} />
+            ) : (
+              <Placeholder shape="year-field" />
+            ))}
           {/* A past year has every day it will ever have. */}
           {known.lastProcessedDay.startsWith(String(year)) && (
             <ProcessedLine lastProcessedDay={known.lastProcessedDay} line={processed} ownLine />
           )}
         </div>
       ) : (
-        landed === null && (
+        loading && (
           <div className={cn('controls-bar', phoneBar && phoneControlsBarClass)}>
             <Placeholder shape="year-field" />
+            <Placeholder shape="year-field" />
+            {phoneBar && <Placeholder shape="year-processed" />}
           </div>
         )
       )}
@@ -152,12 +176,12 @@ export function YearReport({
               </>
             )}
           </h1>
-          {landed?.kind !== 'refused' && <p>{head.compared}</p>}
+          {refusal === null && <p>{head.compared}</p>}
         </div>
       ) : (
         <h1 className="visually-hidden">{name}</h1>
       )}
-      {!head && landed === null && (
+      {!head && loading && (
         <div className="year-head">
           <Placeholder shape="year-heading" />
           <Placeholder shape="year-compared" />
@@ -165,23 +189,28 @@ export function YearReport({
       )}
       <LoadingStatus
         text={
-          landed === null
+          loading
             ? loadingText.channel
-            : landed.kind === 'report' && yearChanged && head
+            : report && yearChanged && head
               ? `${head.name}. ${head.compared}`
               : null
         }
       />
-      {landed === null ? (
-        <YearCardsPlaceholder year={year} bounds={known} />
-      ) : landed.kind === 'refused' ? (
-        <p role="alert">{landed.message}</p>
-      ) : (
+      {refusal !== null && <p role="alert">{refusal}</p>}
+      {loading && (
+        <YearCardsPlaceholder
+          count={chosen?.length ?? defaultCardCount}
+          year={year}
+          bounds={known}
+        />
+      )}
+      {report && chosen && (
         <dl className="year-cards">
-          {yearCardsOf(landed.answer).map((card) => (
+          {yearCardsOf(report, chosen).map((card) => (
             <MetricCard
               key={card.card.label}
               card={card.card}
+              note={card.note}
               onGiveRevenueConsent={onGiveRevenueConsent}
             >
               {card.rows.length > 0 && (
@@ -198,13 +227,16 @@ export function YearReport({
 }
 
 /**
- * The places of the cards while the report is read: each as tall as a card with a bar for each year
- * on view and a line of days under the one the channel started partway through, once the bounds say.
+ * The places of `count` cards while the report is read: each as tall as a card with a bar for each
+ * year on view and a line of days under the one the channel started partway through, once the bounds
+ * say.
  */
 function YearCardsPlaceholder({
+  count,
   year,
   bounds,
 }: {
+  count: number
   year: number | null
   bounds: RangeBounds | null
 }) {
@@ -216,7 +248,7 @@ function YearCardsPlaceholder({
   const place = days.length > 0 ? { '--years': days.length, '--partial-years': partial } : {}
   return (
     <div className="year-cards" aria-busy="true">
-      {Array.from({ length: cardCount }, (_, index) => (
+      {Array.from({ length: count }, (_, index) => (
         <Placeholder
           // biome-ignore lint/suspicious/noArrayIndexKey: the places are alike and never reorder.
           key={index}
