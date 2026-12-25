@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -566,6 +566,49 @@ describe('pnpm check:private', () => {
       expect(found.join('\n')).not.toContain('jordan')
     })
 
+    it('fails a home folder right after a string escape, never printing it, and passes the allowed forms there', () => {
+      const paths = (user) => [
+        `/Users/${user}/x`,
+        `/home/${user}`,
+        `file://localhost/Users/${user}/x`,
+        ['C:', 'Users', user, 'x'].join('\\'),
+        ['C:', 'Users', user, 'x'].join('\\\\'),
+      ]
+      // The second name starts with a letter that a Windows path's backslash makes look like an escape.
+      for (const before of ['\\n', '\\t', '\\r\\n', '\\\\n', '\\x0a', '\\u000a', '\\u001b[32m']) {
+        for (const path of [...paths('jordan'), ...paths('taylor')])
+          expect([before, path, scanText('it', `up${before}${path}${before}`)]).toEqual([
+            before,
+            path,
+            ['it holds a home folder path'],
+          ])
+        for (const path of [...paths('someone'), '~/x', 'https://example.com/home/feed'])
+          expect([before, path, scanText('it', `up${before}${path}${before}`)]).toEqual([
+            before,
+            path,
+            [],
+          ])
+      }
+      // A one-letter account name after a Windows backslash is no escape.
+      expect(scanText('it', ['C:', 'Users', 'n/x'].join('\\'))).toEqual([
+        'it holds a home folder path',
+      ])
+    })
+
+    it('fails a file whose name holds a home folder path, and does not print the name', async () => {
+      const first = await scratch()
+      const file = ['C:', 'Users', 'jordan.md'].join('\\')
+      const sha = (await commit(file, 'At Example Fellowship.\n')).slice(0, 7)
+      const [path, line] = check([]).stderr.split('\n')
+      expect(path).toBe('check:private: path (home folder path) holds a home folder path')
+      expect(line).toContain('check:private: (home folder path):1 holds the term on line 3')
+      const range = check(['--range', `${first}..HEAD`]).stderr.split('\n')
+      expect(range[0]).toBe(
+        `check:private: commit ${sha}, path (home folder path) holds a home folder path`,
+      )
+      expect(range[1]).toContain(`commit ${sha}, (home folder path) holds the term on line 3`)
+    })
+
     it('passes the made-up someone in Windows and lowercase paths and a URL path after a host, and fails another user in a file URI', async () => {
       const first = await scratch()
       const named = ['file://localhost', 'Users', 'jordan', 'page.html'].join('/')
@@ -599,6 +642,10 @@ describe('pnpm check:private', () => {
           'Version 1.2.3.4.5 and 1.2.3, and 300.1.1.1.',
           'The preview on https://192.0.2.10.nip.io, and build v10.0.0.1.',
           'Versions v10.0.0.1.2, v1.10.0.0.1, V1.2.3.4, v1.10.0.0.1-beta and 10.0.0.1.2.',
+          'Versions v11.2.3.4.5, V3.3.11.2.1 and 11.2.3.4.5.6, and RFC 5321, section 4.5.3.1.3.',
+          'tcp4  0  0  127.0.0.1.52311  192.0.2.10.443  ESTABLISHED, and 11.2.3.4.65536.',
+          'On worker-2.192.0.2.10, web.2.198.51.100.7, app_1.127.0.0.1, stage-2.192.0.2.10.1-a.nip.io and worker-2.192.0.2.10.443.',
+          'The share \\\\v2.192.0.2.10\\sets, and "\\n2.192.0.2.10".',
           '',
         ].join('\n'),
       )
@@ -656,6 +703,100 @@ describe('pnpm check:private', () => {
       }
       // A backslash of a path before an address that starts with 0: no escape, and the 0 is the address's own.
       expect(scanText('it', ['share\\0', '8', '8', '4'].join('.'))).toEqual(finding)
+    })
+
+    it('fails an IPv4 address with its port after a dot, as macOS netstat prints it, beside a name or an escape too', () => {
+      const lowPort = [100, 127, 5, 6, 22].join('.')
+      for (const text of [
+        `tcp4  0  0  192.0.2.10.52311  ${tailnetAddress}.443  ESTABLISHED`,
+        `IP ${tailnetAddress}.51234 > 192.0.2.10.8000: UDP, length 24`,
+        `${tailnetAddress}.22`,
+        `${tailnetAddress}.65535`,
+        `worker-2.${tailnetAddress}.443`,
+        `web.2.${tailnetAddress}`,
+        `https://node1.${tailnetAddress}.443`,
+        `up\\n${tailnetAddress}.22`,
+        // The last four numbers of these read as loopback, and the first four are the address.
+        lowPort,
+        `web-${lowPort}`,
+        `up\\n${lowPort}`,
+        `section ${tailnetAddress}.443`,
+        // A version of five numbers reads as an address and its port, unless a `v` stands in front.
+        `version ${[11, 2, 3, 4, 5].join('.')}`,
+      ])
+        expect([text, scanText('it', text)]).toEqual([
+          text,
+          ['it holds an IP address outside the documentation ranges'],
+        ])
+    })
+
+    it('fails an address in a percent-encoded URL, encoded twice too, or beside a colour code, and passes a sample address there', () => {
+      const link = (host) =>
+        `https://example.com/?next=${encodeURIComponent(`http://${host}:8080/`)}`
+      const forms = [
+        link,
+        (host) => link(link(host)),
+        (host) => `mailto:a@example.com?body=On%20${encodeURIComponent(host)}`,
+        (host) => `?host=${host.replaceAll('.', '%2E').replaceAll(':', '%3a')}`,
+        (host) => `?text=${encodeURIComponent(`up\\n${host}`)}`,
+        // A quotation mark, a no-break space or a full-width colon, each more than one encoded byte.
+        (host) => `https://example.com/search?q=${encodeURIComponent(`“${host}”`)}`,
+        (host) => link(`example.com/?q=\u00a0${host}`),
+        (host) => `?body=Host%EF%BC%9A${encodeURIComponent(host)}`,
+        (host) => `"\\u001b[32m${host}\\u001b[0m"`,
+        (host) => `"\\033[1;31m${host}"`,
+      ]
+      for (const form of forms) {
+        for (const [host, holds] of [
+          [tailnetAddress, 'it holds an IP address outside the documentation ranges'],
+          [tailnetIPv6, 'it holds an IPv6 address outside 2001:db8::/32'],
+          [`[${tailnetIPv6}]`, 'it holds an IPv6 address outside 2001:db8::/32'],
+        ])
+          expect([form(host), scanText('it', form(host))]).toEqual([form(host), [holds]])
+        for (const host of ['192.0.2.10', '127.0.0.1', '2001:db8::7', '[::1]'])
+          expect([form(host), scanText('it', form(host))]).toEqual([form(host), []])
+      }
+    })
+
+    it('fails a file whose name holds an address, and names the file without the address', async () => {
+      const first = await scratch()
+      const names = [
+        `${tailnetAddress}.443`,
+        encodeURIComponent(tailnetIPv6),
+        // A version mark where the name stands alone, and a host name after the folder's slash.
+        `v2.${tailnetAddress}`,
+        // Names that git writes in quotes in a diff, with an escape for a byte that is not ASCII or a tab.
+        `サーバー${tailnetAddress}`,
+        `a\t2-${tailnetAddress}`,
+      ]
+      await mkdir(join(dir, '機器'))
+      for (const name of names)
+        await writeFile(
+          join(dir, '機器', `${name}.md`),
+          `On ${tailnetAddress}, at Example Fellowship.\n`,
+        )
+      git('add', '機器')
+      git('commit', '-q', '-m', 'Add the hosts')
+      const sha = git('rev-parse', '--short=7', 'HEAD')
+
+      const holdsIPv4 = 'holds an IP address outside the documentation ranges'
+      const holdsTerm = `holds the term on line 3 of ${join(dir, 'terms.txt')}`
+      const findings = (path, line) =>
+        [
+          `${path} holds an IPv6 address outside 2001:db8::/32`,
+          ...Array(4).fill(`${path} ${holdsIPv4}`),
+          ...names.flatMap(() => [`${line} ${holdsTerm}`, `${line} ${holdsIPv4}`]),
+        ]
+          .map((each) => `check:private: ${each}`)
+          .sort()
+      expect(check([]).stderr.split('\n').sort()).toEqual(
+        findings('path 機器/(address)', '機器/(address):1'),
+      )
+      expect(
+        check(['--range', `${first}..HEAD`])
+          .stderr.split('\n')
+          .sort(),
+      ).toEqual(findings(`commit ${sha}, path 機器/(address)`, `commit ${sha}, 機器/(address)`))
     })
 
     it('passes 2001:db8::/32 and the IPv6 addresses that name no machine, and fails another IPv6 address in every mode, never printing it', async () => {

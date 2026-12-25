@@ -11,11 +11,12 @@
 //   comment on the next line, so a hard wrap does not hide a name.
 // - The checks that need no list, which run everywhere: a home folder path, in its macOS, Linux and Windows forms
 //   and inside a file:// URI (`~/` and the made-up `/Users/someone` pass), an IPv4 address outside the RFC 5737
-//   documentation ranges and loopback, an IPv6 address outside 2001:db8::/32 (RFC 3849) that can name a machine, a
+//   documentation ranges and loopback, with its port after a dot too, as macOS netstat prints it, an IPv6 address outside 2001:db8::/32 (RFC 3849) that can name a machine, a
 //   Cloudflare Access team domain other than example.cloudflareaccess.com, and, for a range, a commit author or
 //   committer address that is not a GitHub noreply address.
 //
-// A finding names where it is and which check found it, never the matched text: CI logs are public.
+// A finding names where it is and which check found it, never the matched text: CI logs are public. A file name that
+// holds an address or a home folder path shows `(address)` or `(home folder path)` in its place.
 //
 //   node scripts/check-private-terms.mjs                 every tracked text file of the working tree
 //   node scripts/check-private-terms.mjs --range A..B    each line the commits in A..B add, their messages, and their
@@ -147,9 +148,43 @@ const homeFolder =
   /(?:(?:(?<![\w.-])|(?<=\b[Ff][Ii][Ll][Ee]:\/\/[A-Za-z0-9.-]*))\/(?:[Uu][Ss][Ee][Rr][Ss]|home)\/|(?<![A-Za-z0-9_])[A-Za-z]:\\{1,2}[Uu][Ss][Ee][Rr][Ss]\\{1,2})(?!someone(?![A-Za-z0-9_-]|\.[A-Za-z0-9_-]))\.*[A-Za-z0-9_-][A-Za-z0-9._-]*(?:[/\\]|(?![A-Za-z0-9._-]))/
 
 /**
- * A dotted quad is exactly four numbers in a row within a run of dotted labels, so a fifth number on either side makes
- * it a longer dotted number, and a label holding a letter is a name beside it, as in `node1.<ip>.nip.io` or `<ip>.3s`.
- * A number at the end of a row that `-`, `_` or a letter joins to a name may be part of that name instead
+ * A string escape, such as `\n`, or a colour code after a written escape character, whose letters are no part of the
+ * text after it.
+ */
+const stringEscape =
+  /\\(?:(?:x1[Bb]|u001[Bb]|033|e)\[[0-9;]*m|x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|[abefnrtv0])/g
+/** An escape that a path or a `file://` URI starts right after. A Windows path's own backslashes are left (`\\bob`). */
+const escapeBeforePath = new RegExp(`${stringEscape.source}(?=/|[A-Za-z]+:)`, 'g')
+/** Whether a text holds a home folder, as it stands or right after an escape, whose letter would join it to a word. */
+const holdsHomeFolder = (text) =>
+  homeFolder.test(text) || homeFolder.test(text.replace(escapeBeforePath, ' '))
+/** What an address check reads in place of an escape: a number after it may still be the end of a name (`\\t2.<ip>`). */
+const escaped = '\0'
+/**
+ * The text with its percent-encoded characters read, as a URL in another URL's query holds them
+ * (`http%3A%2F%2F<ip>%3A8080`), up to three times over. A character that is not ASCII is more than one encoded byte.
+ */
+const percentDecoded = (text) => {
+  let decoded = text
+  for (let pass = 0; pass < 3 && decoded.includes('%'); pass++)
+    decoded = decoded.replace(/(?:%[0-9A-Fa-f]{2})+/g, (bytes) =>
+      Buffer.from(bytes.replaceAll('%', ''), 'hex').toString('utf8'),
+    )
+  return decoded
+}
+/**
+ * The ways an address check reads a text: as it stands and percent-decoded, each with its string escapes and without
+ * them. The `n` of a `\n` would make the first number after it a name, and in `share\0.<rest>` the 0 is the address's own.
+ */
+const readingsOf = (text) =>
+  new Set(
+    [text, percentDecoded(text)].flatMap((each) => [each, each.replace(stringEscape, escaped)]),
+  )
+
+/**
+ * A dotted quad is four numbers in a row within a run of dotted labels, or five where the last can be a port, as macOS
+ * prints an address in `netstat` (`<ip>.443`), so a version of five numbers needs a `v` in front. A longer row is no
+ * address, and a label holding a letter is a name beside it, as in `node1.<ip>.nip.io` or `<ip>.3s`. A number at the end of a row that `-`, `_` or a letter joins to a name may be part of that name instead
  * (`worker-2.<ip>`, `<ip>.1-a.nip.io`), so the row is read both with and without it. A run's first label `v1` is a
  * version mark whose number counts as one of the row's (`v1.10.0.0.1`), unless something that joins a host name or a
  * path comes before it. One straight after a browser's product token in a user agent, such as `Chrome/`, is a version,
@@ -160,6 +195,19 @@ const versionMark = /^[vV]\d+$/
 const joinsName = /[-_\p{L}\p{N}]/u
 const joinsHost = /[-_/@\\\p{L}\p{N}]/u
 const browserToken = /\b(?:Chrome|Chromium|CriOS|Edg|HeadlessChrome|OPR)\/$/
+const isQuad = (labels) =>
+  labels.length === 4 && labels.every((label) => label.length <= 3 && Number(label) <= 255)
+/** Made-up versions in texts on `main`. A new one gets a `v` in front, not a place here. */
+const sampleVersions = new Set(['1.2.3.4.5', '10.0.0.1.2'])
+/**
+ * Whether five numbers in a row are no address and its port: the last is no port, they are the number of a section, as
+ * in an RFC, or they follow a name whose own number is the first of them and the last four are a sample address.
+ */
+const holdsNoPort = (row, named, lead) =>
+  Number(row[4]) > 65_535 ||
+  sampleVersions.has(row.join('.')) ||
+  (/\b[Ss]ection $/.test(lead) && row.every((label) => label.length <= 2)) ||
+  (named && isSample(row.slice(1)))
 const dottedQuads = function* (text) {
   for (const { 0: run, index } of text.matchAll(dottedRun)) {
     const labels = run.split('.')
@@ -172,17 +220,21 @@ const dottedQuads = function* (text) {
         continue
       }
       if (from < 0) continue
-      const heads = from === 0 && joinsName.test(before) ? [0, 1] : [from]
+      const joined = from === 0 && joinsName.test(before)
+      const named = joined || from > 0 || before === escaped
+      const heads = joined ? [0, 1] : [from]
       const tails =
         at === labels.length && joinsName.test(text[index + run.length] ?? '') ? [at, at - 1] : [at]
       for (const head of heads) {
         for (const tail of tails) {
-          const quad = labels.slice(head, tail)
+          const row = labels.slice(head, tail)
+          const quad = row.slice(0, 4)
+          const lead = head === 0 ? text.slice(Math.max(0, index - 20), index) : ''
           if (
-            quad.length === 4 &&
+            isQuad(quad) &&
+            (row.length === 4 || (row.length === 5 && !holdsNoPort(row, named, lead))) &&
             !(head === 0 && marked) &&
-            quad.every((label) => label.length <= 3) &&
-            !(head === 0 && browserToken.test(text.slice(Math.max(0, index - 20), index)))
+            !browserToken.test(lead)
           ) {
             yield quad.map(Number)
           }
@@ -210,19 +262,19 @@ const allowedAddress = ([a, b, c, d]) =>
   (a === 203 && b === 0 && c === 113) ||
   a === 127 ||
   (a === 0 && b === 0 && c === 0 && d === 0)
-/** A string escape, such as `\n`, whose letter is no part of the text after it. */
-const stringEscape = /\\(?:x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|[abefnrtv0])/g
 /**
- * The text is read as it stands and again with its string escapes dropped, since the `n` of a `\n` would make the first
- * number after it a name. Each reading finds what the other cannot: in `share\0.<rest>` the 0 is the address's own.
+ * Whether four labels are an address that stands in for a real one. Of loopback only 127.0.0.x is, since the first four
+ * numbers of `<n>.127.<n>.<n>.<port>` can be a tailnet address.
  */
-const outsideDocumentationRanges = (text) =>
-  [...new Set([text, text.replace(stringEscape, ' ')])].some((reading) => {
-    for (const octets of dottedQuads(reading)) {
-      if (octets.every((octet) => octet <= 255) && !allowedAddress(octets)) return true
-    }
-    return false
-  })
+const isSample = (labels) =>
+  isQuad(labels) &&
+  allowedAddress(labels.map(Number)) &&
+  (Number(labels[0]) !== 127 || (Number(labels[1]) === 0 && Number(labels[2]) === 0))
+const outsideDocumentationRanges = (text) => {
+  for (const reading of readingsOf(text))
+    for (const octets of dottedQuads(reading)) if (!allowedAddress(octets)) return true
+  return false
+}
 
 /** A run of hex digits and colons, with the dotted quad that may end an IPv6 address, as in `::ffff:127.0.0.1`. */
 const colonRun = /[0-9A-Fa-f:]{2,}(?:(?:\.\d{1,3}){3}(?![\p{L}\p{N}]|\.\d))?/gu
@@ -265,9 +317,8 @@ const documentation = '2001:db8:'
 const namesNoMachine = (address) =>
   ['::', '::1', '::ffff', 'fe80::1'].includes(address) ||
   (address.startsWith('::ffff:') && /^7f[0-9a-f]{2}:[0-9a-f]+$/.test(address.slice(7)))
-const outsideDocumentationPrefix = (text) => {
-  if (!/::|(?::[0-9A-Fa-f]+){7}/.test(text)) return false
-  const plain = text.replace(stringEscape, ' ')
+const readsOtherIPv6 = (plain) => {
+  if (!/::|(?::[0-9A-Fa-f]+){7}/.test(plain)) return false
   for (const { 0: run, index } of plain.matchAll(colonRun)) {
     const end = index + run.length
     const addresses = ipv6Readings(run, plain[index - 1] ?? '', plain.slice(end, end + 2)).map(
@@ -277,6 +328,37 @@ const outsideDocumentationPrefix = (text) => {
     if (!addresses.every(namesNoMachine)) return true
   }
   return false
+}
+const outsideDocumentationPrefix = (text) =>
+  [...new Set([text, percentDecoded(text)])].some((each) =>
+    readsOtherIPv6(each.replace(stringEscape, ' ')),
+  )
+const holdsAddress = (text) => outsideDocumentationRanges(text) || outsideDocumentationPrefix(text)
+/**
+ * A path as a finding names it: none of one that holds a home folder, and any other without each part that holds an
+ * address. A part is read with the slash before it, as in the path, since `v2.<ip>` is a version where it stands alone
+ * and a host name after a slash.
+ */
+const shown = (path) => {
+  if (holdsHomeFolder(path)) return '(home folder path)'
+  const name = path
+    .split('/')
+    .map((part, index) => (holdsAddress(index === 0 ? part : `/${part}`) ? '(address)' : part))
+    .join('/')
+  return holdsAddress(name) ? '(address)' : name
+}
+/** The path in a diff's `+++` line, which git puts in quotes with its escapes where it holds a tab, a quote or the like. */
+const diffPath = (line) => {
+  const quoted = line.match(/^\+\+\+ "(.*)"$/)
+  const name =
+    quoted === null
+      ? line.slice('+++ '.length)
+      : quoted[1].replace(/\\([0-7]{3}|.)/g, (_, code) =>
+          code.length === 3
+            ? String.fromCharCode(Number.parseInt(code, 8))
+            : ({ a: '\x07', b: '\b', f: '\f', n: '\n', r: '\r', t: '\t', v: '\v' }[code] ?? code),
+        )
+  return name.replace(/^b\//, '')
 }
 
 /** Labels joined by single dots, such as a domain: `<team>.cloudflareaccess.com` and the bare domain hold no team. */
@@ -303,7 +385,7 @@ export const noreplyAddress =
  * reads the text with its SVG path data masked; the others read the text as it is.
  */
 const listFree = [
-  { holds: 'a home folder path', test: (text) => homeFolder.test(text) },
+  { holds: 'a home folder path', test: holdsHomeFolder },
   {
     holds: 'an IP address outside the documentation ranges',
     test: (_, masked) => outsideDocumentationRanges(masked),
@@ -473,7 +555,7 @@ export function runCheck({
       )
         .split('\0')
         .filter(Boolean)) {
-        scan(`commit ${short}, path ${path}`, path)
+        scan(`commit ${short}, path ${shown(path)}`, path)
       }
       // The diff carries each changed file whole, its unchanged lines as context, so the SVG mask sees a `<path` that the
       // commit leaves as it is above the path data it changes, and a term whose one part the commit adds beside parts it
@@ -516,6 +598,8 @@ export function runCheck({
       for (const line of git(
         '-c',
         'diff.suppressBlankEmpty=false',
+        '-c',
+        'core.quotePath=false',
         ...(outside.length > 0
           ? ['diff', ...whole, ...compared]
           : ['show', '--root', '--format=', ...whole, sha]),
@@ -543,12 +627,13 @@ export function runCheck({
         } else if (/^@{2,} /.test(line)) {
           inHunk = true
           columns = line.indexOf(' ') - 1
-        } else if (!inHunk && line.startsWith('+++ ')) file = line.replace(/^\+\+\+ (b\/)?/, '')
+        } else if (!inHunk && line.startsWith('+++ ')) file = shown(diffPath(line))
       }
       scanAdded()
     }
   } else {
-    for (const file of git('ls-files', '-z').split('\0').filter(Boolean)) scan(`path ${file}`, file)
+    for (const file of git('ls-files', '-z').split('\0').filter(Boolean))
+      scan(`path ${shown(file)}`, file)
     for (const file of git(
       'grep',
       '-I',
@@ -562,8 +647,9 @@ export function runCheck({
     )
       .split('\0')
       .filter(Boolean)) {
+      const name = shown(file)
       scanLines(
-        (index) => `${file}:${index + 1}`,
+        (index) => `${name}:${index + 1}`,
         readFileSync(join(cwd, file), 'utf8').split('\n'),
       )
     }
