@@ -4558,7 +4558,7 @@
   max-width: 100%;
 }
 
-@media (min-width: 48rem) and (min-height: 44rem) {
+@media (min-width: 48rem) and (min-height: 46rem) {
   /* The screen starts right of the sidebar, open or collapsed, and fills the window beside it with
      the gutter, up to the screen stop; past a 2560px window the extra width falls to its right
      (creator-analytics issue 477). Its top space is the site header's, as the sidebar's
@@ -4875,6 +4875,191 @@
 .consent {
   display: grid;
   gap: 1.25rem;
+}
+
+/* The Year report (stillstats issue 677): the bar with the Year select, the year as the page's
+   heading over the line that says what it is set against, and a card for each metric. */
+.year-report {
+  display: grid;
+  gap: 1.5rem;
+  min-width: 0;
+}
+
+.year-field {
+  width: 9rem;
+}
+
+.controls-bar-phone .year-field {
+  flex: 1 1 0;
+  gap: 0;
+  width: auto;
+}
+
+.year-head {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.year-head p {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+/* The day a running year stops on, at half the year's size, and never broken over two lines. */
+.year-through {
+  color: var(--ink-soft);
+  font-size: 0.5em;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+/* The three cards fill every row: one column on a phone, then the first over the other two, then
+   three abreast. */
+.year-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  margin: 0;
+}
+
+@container signed-in-screen (min-width: 40rem) {
+  .year-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .year-cards > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@container signed-in-screen (min-width: 56rem) {
+  .year-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .year-cards > :first-child {
+    grid-column: auto;
+  }
+}
+
+/* A card's years, one row each: the year, its bar on the card's one scale, and its exact total. */
+.card .year-bars {
+  margin-top: 0.5rem;
+  font: 400 0.9375rem / 1.5rem var(--font-body);
+}
+
+.year-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.year-table :is(th, td) {
+  padding: 0;
+  font-weight: 400;
+  text-align: start;
+  vertical-align: top;
+}
+
+.year-table tbody th {
+  width: 1px;
+  padding-inline-end: 0.75rem;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.year-table .year-value {
+  width: 1px;
+  padding-inline-start: 0.75rem;
+  color: var(--ink-soft);
+  font: 400 0.875rem / 1.5rem var(--font-mono);
+  text-align: end;
+  white-space: nowrap;
+}
+
+.year-plot {
+  position: relative;
+  height: 1.5rem;
+}
+
+/* An outlined bar for each year and a solid one for the selected year, the pair the app's switch
+   uses for off and on, so the selected year reads without its colour. */
+.year-bar {
+  position: absolute;
+  top: 0.375rem;
+  height: 0.75rem;
+  min-width: 2px;
+  border: 1px solid var(--accent);
+  background: var(--line);
+}
+
+.year-selected .year-bar {
+  background: var(--accent);
+}
+
+.year-table .year-selected :is(th, .year-value) {
+  color: var(--ink);
+}
+
+.year-table .year-selected th {
+  font-weight: 600;
+}
+
+.year-table .year-selected .year-value {
+  font-weight: 500;
+}
+
+/* Zero on a scale a year fell below. */
+.year-zero {
+  position: absolute;
+  inset-block: 0;
+  border-inline-start: 1px solid var(--ink-soft);
+}
+
+/* The days of the year a channel started partway through, under its bar. */
+.year-days {
+  display: block;
+  margin-top: -0.25rem;
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+
+/* The places the page holds while the report is read: the select under its label, with the phone
+   bar's line on how current the numbers are, the two lines of the head, the second wrapping below
+   34rem, and each card with its label, number, change and a row for each year on view, five of them
+   before the channel's days say how many. */
+.placeholder-year-field {
+  width: 9rem;
+  height: calc(0.875rem * 1.6 + 0.35rem + 2.4rem + 2px);
+}
+
+.controls-bar-phone .placeholder-year-field {
+  width: 100%;
+  height: calc(0.875rem * 1.6 + 2.75rem + 0.25rem + 2.75rem);
+}
+
+.placeholder-year-heading {
+  width: min(18rem, 100%);
+  height: calc(clamp(2.25rem, 6vw, 3.5rem) * 1.05);
+}
+
+.placeholder-year-compared {
+  --lines: 2;
+  width: min(33rem, 100%);
+  height: calc(var(--lines) * 1rem * 1.7);
+}
+
+@container signed-in-screen (min-width: 34rem) {
+  .placeholder-year-compared {
+    --lines: 1;
+  }
+}
+
+.placeholder-year-card {
+  --head: calc(2rem + 2px + 0.875rem * 1.6 + 0.25rem + 1.75rem * 1.2 + 0.25rem + 0.9375rem * 1.4);
+  height: calc(var(--head) + 0.75rem + var(--years, 5) * 1.5rem + var(--partial-years, 0) * 1rem);
+  border-radius: 1rem;
 }
 
 /* A video's sponsor report (creator-analytics issue 956): the actions, then the channel, the video's

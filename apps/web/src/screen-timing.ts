@@ -32,6 +32,7 @@ export type ScreenChange =
 export function budgetScreenOf(route: Route): BudgetScreen | null {
   if (
     route.settings ||
+    route.yearReport ||
     route.whatsNew ||
     route.upgrade ||
     route.feedback ||

@@ -110,6 +110,15 @@ describe('the route after a switch of channel', () => {
   })
 })
 
+describe('the route after a switch of channel on the Year report (stillstats#677)', () => {
+  test("opens the new channel's Year report on the same year", () => {
+    const route = { page: 3, window: 'last28', sort: 'views', format: 'all' } as const
+    expect(
+      routeToChannel({ ...route, channel: 'c-1', yearReport: true, year: 2024 }, 'c-2'),
+    ).toStrictEqual({ ...route, page: 1, channel: 'c-2', yearReport: true, year: 2024 })
+  })
+})
+
 describe("a channel's name on its screen and on Settings", () => {
   test('is its title alone', () => {
     expect(channelTitleOf(listedChannel({ title: 'Nick Vogel', handle: '@nick_vogel' }))).toBe(

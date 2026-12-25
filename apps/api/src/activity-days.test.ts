@@ -59,12 +59,13 @@ function readActivityDays(worker: WorkerDatabase) {
   )
 }
 
-/** The four routes that read a channel's numbers. */
+/** The routes that read a channel's numbers. */
 const channelReads = [
   ['the video list', (channelId: string) => `/api/channels/${channelId}/videos`],
   ['a video detail', (channelId: string) => `/api/channels/${channelId}/videos/${upload.videoId}`],
   ['the channel summary', (channelId: string) => `/api/channels/${channelId}/summary`],
   ['the audience', (channelId: string) => `/api/channels/${channelId}/audience`],
+  ['the year report', (channelId: string) => `/api/channels/${channelId}/year-report`],
 ] as const
 
 describe('seam 1: a signed-in read of a channel records an activity day', () => {

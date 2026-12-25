@@ -36,6 +36,7 @@ import {
   routeToSettings,
   routeToVideo,
   routeToWhatsNew,
+  routeToYearReport,
 } from './route.ts'
 import {
   averageViewedNoteOf,
@@ -1607,6 +1608,14 @@ describe('the route after a failed save lost column switches', () => {
   test('"What\'s new" stays, as no list is on view to sort (creator-analytics#577)', () => {
     const onWhatsNew = routeToWhatsNew(listRouteOf('?sort=-estimatedMinutesWatched&page=2'))
     expect(routeAfterLostSwitches(onWhatsNew, { watchTimeColumn: true })).toBe(onWhatsNew)
+  })
+
+  test('the Year report stays, as no list is on view to sort (stillstats#677)', () => {
+    const onYearReport = routeToYearReport(
+      listRouteOf('?sort=-estimatedMinutesWatched&page=2'),
+      2025,
+    )
+    expect(routeAfterLostSwitches(onYearReport, { watchTimeColumn: true })).toBe(onYearReport)
   })
 
   test.each([

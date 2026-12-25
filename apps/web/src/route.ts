@@ -34,8 +34,8 @@ import { changeStarted } from './screen-timing.ts'
 
 /**
  * Where the creator is in the web app: the video list, a video's detail screen, Settings, the
- * Audience screen, the "What's new" screen or the feedback form, with the list's page, window, sort and format, and the charts' mode, the chart
- * card, the list's page size and its visibility when the address names them.
+ * Audience screen, the Year report, the "What's new" screen or the feedback form, with the list's
+ * page, window, sort and format, and the charts' mode, the chart card, the list's page size and its visibility when the address names them.
  * The path carries the screen and the query string the rest, so each screen has a URL. The detail
  * screen, Settings, the Audience screen and "What's new" keep the list's page and controls, so a link back
  * returns to the same view of the list. A custom range's days go under the query keys `from` and `to` after `window`. Only
@@ -116,6 +116,14 @@ interface RouteControls {
    * and any past the limit are dropped. Absent: none picked.
    */
   curves?: string[]
+  /** The Year report is open, in the path (stillstats#677). Never with a video. */
+  yearReport?: true
+  /**
+   * On the Year report only, the year picked, under the query key `year`: four digits. Absent: the
+   * year the report opens on. A year that is not four digits is dropped, and one the channel does
+   * not have opens that same year, as the API answers it.
+   */
+  year?: number
   /** The "What's new" screen is open, in the path. Never with a video. */
   whatsNew?: true
   /** The upgrade screen is open, in the path. Never with a video. */
@@ -291,8 +299,8 @@ function videoOf(path: string): Pick<Route, 'video' | 'sponsorReport'> | null {
 
 /**
  * Reads the route from a path under the web app's base and a query string. A path that names
- * neither Settings, the Audience screen, the retention comparison, "What's new", the feedback
- * form, the admin feedback screen, its Grants tab nor a video, or names a video in a malformed escape, is the list. The old profile path opens Settings too (creator-analytics#589),
+ * neither Settings, the Audience screen, the retention comparison, the Year report, "What's new", the
+ * feedback form, the admin feedback screen, its Grants tab nor a video, or names a video in a malformed escape, is the list. The old profile path opens Settings too (creator-analytics#589),
  * since Stripe's Payment Link still returns to /app/profile: `readAddress` then writes back the
  * settings path with the route's query, replacing the entry, as it does for any address that
  * differs from the route's.
@@ -308,6 +316,7 @@ export function routeOf(path: string, search: string): Route {
   const list = query.has(listWindowKeys.window) ? windowChoiceOf(query, listWindowKeys) : null
   if (path === 'audience') return audienceRouteOf(route, list)
   if (path === 'retention') return retentionRouteOf(route, curvesOfText(query.get('curves')), list)
+  if (path === 'year-report') return routeToYearReport(route, yearOfText(query.get('year')))
   if (path === 'feedback') {
     const screen = new URLSearchParams(search).get('screen')
     return { ...route, feedback: oneOf(feedbackScreens, screen, 'video_list') }
@@ -346,6 +355,7 @@ export function searchOf(route: Route): string {
       query.set(listWindowKeys.to, route.listWindow.range.to)
     }
   }
+  if (route.yearReport && route.year) query.set('year', String(route.year))
   if (route.feedback && route.feedback !== 'video_list') query.set('screen', route.feedback)
   // Written by hand, so the ids' commas stay commas: an id holds only letters, digits, - and _.
   const curves = route.retention && route.curves?.length ? `curves=${route.curves.join(',')}` : ''
@@ -365,6 +375,11 @@ export function searchOf(route: Route): string {
 function curvesOfText(text: string | null): string[] {
   const ids = (text ?? '').split(',').filter((id) => /^[A-Za-z0-9_-]+$/.test(id))
   return [...new Set(ids)].slice(0, maxComparedCurves)
+}
+
+/** A year as the address writes it: four digits, else none. */
+function yearOfText(text: string | null): number | undefined {
+  return text !== null && /^\d{4}$/.test(text) ? Number(text) : undefined
 }
 
 export type ListControl =
@@ -562,6 +577,7 @@ function pathOf(
   if (route.settings) return 'settings'
   if (route.audience) return 'audience'
   if (route.retention) return 'retention'
+  if (route.yearReport) return 'year-report'
   if (route.whatsNew) return 'whats-new'
   if (route.upgrade) return 'upgrade'
   if (route.feedback) return 'feedback'
@@ -596,9 +612,8 @@ export function routeToSponsorReport(route: Route, video: string): Route {
 }
 
 /**
- * The list a detail screen, Settings, the Audience screen, "What's new", the feedback form, the
- * admin feedback screen or its Grants tab was opened from, on
- * the same channel, window, sort, format, page, chart mode, chart card, chart grouping, page size
+ * The list a detail screen, Settings, the Audience screen, the Year report, "What's new", the
+ * feedback form, the admin feedback screen or its Grants tab was opened from, on the same channel, window, sort, format, page, chart mode, chart card, chart grouping, page size
  * and visibility.
  * The list's own window, kept by the Audience screen or the retention comparison when the screen's
  * is another (`listWindow`), comes back, and a sort it cannot sort by is newest first.
@@ -610,6 +625,8 @@ export function routeToList({
   audience: _audience,
   retention: _retention,
   curves: _curves,
+  yearReport: _yearReport,
+  year: _year,
   whatsNew: _whatsNew,
   upgrade: _upgrade,
   feedback: _feedback,
@@ -672,6 +689,11 @@ export function routeToRetention(route: Route): Route {
 export function routeWithCurves(route: Route, curves: readonly string[]): Route {
   const { curves: _curves, ...rest } = route
   return curves.length > 0 ? { ...rest, curves: [...curves] } : rest
+}
+
+/** The Year report of `year`, or with none of the year it opens on, keeping the list's route. */
+export function routeToYearReport(route: Route, year?: number): Route {
+  return { ...routeToList(route), yearReport: true, ...(year ? { year } : {}) }
 }
 
 /** Settings, keeping the list's route, so the wordmark returns to the same view of the list. */

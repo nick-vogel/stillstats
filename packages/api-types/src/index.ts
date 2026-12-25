@@ -283,6 +283,21 @@ export {
   type WindowChoice,
 } from './videos.ts'
 export {
+  type EarlierYear,
+  maxYearsOnView,
+  openingYearOf,
+  type YearDays,
+  type YearReadRefusal,
+  type YearReportAnswer,
+  type YearReportQuery,
+  type YearRevenue,
+  type YearTotals,
+  yearBeforeOf,
+  yearDaysOf,
+  yearsOf,
+  yearsOnViewOf,
+} from './year-report.ts'
+export {
   type YearReportMetric,
   type YearReportMetricsAnswer,
   type YearReportMetricsSavedAnswer,

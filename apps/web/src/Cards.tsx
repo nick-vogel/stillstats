@@ -1,5 +1,5 @@
 import { ExternalLink } from 'lucide-react'
-import type { CSSProperties } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { track } from './analytics.ts'
 import { changeTextAt } from './card-change.ts'
 import type { ToggletipNote } from './card-notes.ts'
@@ -28,7 +28,8 @@ type ConsentProps = { onGiveRevenueConsent: () => void } | { onGiveRevenueConsen
  * The card is marked when either of its charts shows. With a `note` (stillstats#255), its head ends
  * in the note's info button, which opens the note as a toggletip; without one it has none. Its `dt`
  * and `dd` sit in a `div`, so it goes inside a `dl`: `Cards`' row, or the channel summary grid's
- * card (stillstats#127).
+ * card (stillstats#127). `children`, more `dd`s, end the card, as the Year report's bars do
+ * (stillstats#677).
  */
 export function MetricCard({
   card: { label, text, change, detail, ratio, message, consentButton, chart, detailChart },
@@ -36,12 +37,14 @@ export function MetricCard({
   note,
   columns,
   onGiveRevenueConsent,
+  children,
 }: {
   card: Card
   choice?: ChartCardChoice | undefined
   note?: ToggletipNote | null | undefined
   /** The card's width in the summary's grid, in columns; none outside it. */
   columns?: number | undefined
+  children?: ReactNode
 } & ConsentProps) {
   const chooses = chart && choice?.charts.includes(chart) ? chart : undefined
   const chosen = chooses !== undefined && choice?.shown.includes(chooses) === true
@@ -124,6 +127,7 @@ export function MetricCard({
           <QuietButton onClick={onGiveRevenueConsent}>{consentButton}</QuietButton>
         </dd>
       )}
+      {children}
     </div>
   )
 }

@@ -5,6 +5,7 @@
 
 import type { ListedChannel } from '@creator-analytics/api-types'
 import {
+  ChartBar,
   ChartSpline,
   ImageIcon,
   ListVideo,
@@ -33,6 +34,7 @@ import {
   toolLinkOf,
   videosLinkText,
   whatsNewLinkText,
+  yearReportLinkText,
 } from './sidebar.ts'
 
 /** Each link as its text, icon, address and whether it is the current one, with the switches given. */
@@ -271,6 +273,51 @@ describe("the sidebar's links with one screen switched on", () => {
         ({ text }) => text,
       ),
     ).toEqual([videosLinkText, retentionLinkText, whatsNewLinkText])
+  })
+})
+
+describe('the sidebar\'s "Year report" item (stillstats#677)', () => {
+  /** Each link's text and whether it is current, with the Year report offered. */
+  const linksWithReport = (path: string, switches: ScreenSwitches | null) =>
+    sidebarLinksOf(routeOf(path, ''), switches, true).map(({ text, current }) => [text, current])
+
+  test('follows Retention, with its icon and the query kept, and is current on its page alone', () => {
+    expect(linksWithReport('', bothScreens)).toEqual([
+      [videosLinkText, true],
+      [audienceLinkText, false],
+      [retentionLinkText, false],
+      [yearReportLinkText, false],
+      [whatsNewLinkText, false],
+    ])
+    expect(linksWithReport('year-report', bothScreens)).toEqual([
+      [videosLinkText, false],
+      [audienceLinkText, false],
+      [retentionLinkText, false],
+      [yearReportLinkText, true],
+      [whatsNewLinkText, false],
+    ])
+    const item = sidebarLinksOf(routeOf('', '?window=last90'), bothScreens, true)[3]
+    expect(item && [item.icon, addressOf(item.route)]).toEqual([
+      ChartBar,
+      'year-report?window=last90',
+    ])
+  })
+
+  test('shows in a layout with neither Audience nor Retention, and before the layout is known', () => {
+    expect(linksWithReport('', screenSwitchesOf(revenueOnlySaved)).map(([text]) => text)).toEqual([
+      videosLinkText,
+      yearReportLinkText,
+      whatsNewLinkText,
+    ])
+    expect(
+      sidebarLinksOf(routeOf('', ''), null, true).map(({ text, held }) => [text, held]),
+    ).toEqual([
+      [videosLinkText, undefined],
+      [audienceLinkText, true],
+      [retentionLinkText, true],
+      [yearReportLinkText, undefined],
+      [whatsNewLinkText, undefined],
+    ])
   })
 })
 

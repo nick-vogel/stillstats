@@ -70,6 +70,10 @@ export type PlaceholderShape =
   | 'channel'
   | 'button'
   | 'options-button'
+  | 'year-field'
+  | 'year-heading'
+  | 'year-compared'
+  | 'year-card'
 
 /**
  * A still block where an answer will show, so the page does not jump when it arrives. It never

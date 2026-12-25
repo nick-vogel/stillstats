@@ -56,7 +56,7 @@ export default defineConfig({
               // sheet out of the initial shared chunk even when the list uses the sheet too.
               test: (id) =>
                 (id.includes('/apps/web/src/') || id.includes('/packages/')) &&
-                !/(MetricCharts|LaunchChart|CursorPlot|metric-plot|launch-plot|plot-definition|retention-plot|CustomRangeCalendar|AudienceRetention|UploadMarkers|ChartModes|ChartSlider|ChartToggles|OptionsSheetButton|OptionsSheet|chart-options|NumbersTable|VideoDetail|Audience|RetentionComparison|Settings|SponsorReport|Upgrade|Feedback|AdminFeedback|AdminGrants|WhatsNew)\./.test(
+                !/(MetricCharts|LaunchChart|CursorPlot|metric-plot|launch-plot|plot-definition|retention-plot|CustomRangeCalendar|AudienceRetention|UploadMarkers|ChartModes|ChartSlider|ChartToggles|OptionsSheetButton|OptionsSheet|chart-options|NumbersTable|VideoDetail|Audience|RetentionComparison|Settings|SponsorReport|Upgrade|Feedback|AdminFeedback|AdminGrants|WhatsNew|YearReport)\./.test(
                   id,
                 ),
               minShareCount: 2,

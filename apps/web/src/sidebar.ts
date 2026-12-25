@@ -4,6 +4,7 @@ import {
   type ViewPreference,
 } from '@creator-analytics/api-types'
 import {
+  ChartBar,
   ChartSpline,
   ImageIcon,
   ListVideo,
@@ -25,6 +26,7 @@ import {
   routeToList,
   routeToRetention,
   routeToWhatsNew,
+  routeToYearReport,
 } from './route.ts'
 import { uploadLinkOf } from './studio-links.ts'
 
@@ -40,6 +42,9 @@ export const retentionLinkText = 'Retention'
 // The ticket and its epic write it so, creator-analytics#577; Nick approves it word for word at
 // that ticket's review. Change it only with Nick.
 export const whatsNewLinkText = "What's new"
+
+// Approved word for word in stillstats#675 on 2026-12-24. Change it only with Nick.
+export const yearReportLinkText = 'Year report'
 
 // Approved word for word in creator-analytics#732. Change it only with Nick.
 export const thumbnailPreviewLinkText = 'Thumbnail preview'
@@ -79,9 +84,14 @@ export interface SidebarLink {
  * only with its switch on (`switches`, stillstats#125; both off in Revenue only, stillstats#101),
  * though both screens still open from their addresses. With null switches, while the layout is not
  * known, each holds its place with no text, so the nav never offers a link the layout then takes away
- * and the links under them keep their places in Everything (stillstats#107).
+ * and the links under them keep their places in Everything (stillstats#107). "Year report" follows
+ * Retention in every layout, while `release_year_report` is on (`yearReportOn`, stillstats#677).
  */
-export function sidebarLinksOf(route: Route, switches: ScreenSwitches | null): SidebarLink[] {
+export function sidebarLinksOf(
+  route: Route,
+  switches: ScreenSwitches | null,
+  yearReportOn = false,
+): SidebarLink[] {
   const videos: SidebarLink = {
     text: videosLinkText,
     icon: ListVideo,
@@ -90,6 +100,7 @@ export function sidebarLinksOf(route: Route, switches: ScreenSwitches | null): S
       !route.settings &&
       !route.audience &&
       !route.retention &&
+      !route.yearReport &&
       !route.whatsNew &&
       !route.upgrade &&
       !route.feedback &&
@@ -108,6 +119,12 @@ export function sidebarLinksOf(route: Route, switches: ScreenSwitches | null): S
     route: routeToRetention(route),
     current: route.retention === true,
   }
+  const yearReport: SidebarLink = {
+    text: yearReportLinkText,
+    icon: ChartBar,
+    route: routeToYearReport(route),
+    current: route.yearReport === true,
+  }
   const whatsNew: SidebarLink = {
     text: whatsNewLinkText,
     icon: Newspaper,
@@ -118,6 +135,7 @@ export function sidebarLinksOf(route: Route, switches: ScreenSwitches | null): S
     videos,
     ...(switches === null ? [{ ...audience, held: true }] : switches.audience ? [audience] : []),
     ...(switches === null ? [{ ...retention, held: true }] : switches.retention ? [retention] : []),
+    ...(yearReportOn ? [yearReport] : []),
     whatsNew,
   ]
 }

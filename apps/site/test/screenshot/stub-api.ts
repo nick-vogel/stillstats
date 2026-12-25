@@ -66,6 +66,12 @@ import {
   videoWindowDays,
   type WindowAfterPublish,
   windowsAfterPublish,
+  type YearDays,
+  type YearReportAnswer,
+  type YearTotals,
+  yearDaysOf,
+  yearsOf,
+  yearsOnViewOf,
 } from '@creator-analytics/api-types'
 import {
   cents,
@@ -494,6 +500,44 @@ function summaryOf(
       : undefined
   if (earlier) answer.earlier = earlier
   return history ? withHistory(answer, videos) : answer
+}
+
+/**
+ * The sample channel's Year report (stillstats#677), by the API's own rules for its years and days.
+ * The sample channel counts no likes, comments or shares, which the page does not show yet.
+ */
+function yearReportOf(query: URLSearchParams, revenueConsented: boolean): YearReportAnswer {
+  const years = yearsOf(rangeBounds)
+  const asked = Number(query.get('year'))
+  const selected = years.find((year) => year === asked) ?? years[0] ?? asked
+  const daysIn = (year: number) => yearDaysOf(year, selected, rangeBounds)
+  const totalsOver = (days: YearDays): YearTotals => {
+    const figures = figuresOver(days, 'all')
+    return {
+      views: figures.views,
+      engagedViews: figures.engagedViews,
+      estimatedMinutesWatched: figures.estimatedMinutesWatched,
+      averageViewDuration: figures.averageViewDuration,
+      averageViewPercentage: figures.averageViewPercentage,
+      likes: 0,
+      comments: 0,
+      shares: 0,
+      subscribersGained: figures.subscribersGained,
+      subscribersLost: daysOf(days).reduce((all, day) => all + subscribersLostOn(day), 0),
+      revenue: revenueConsented
+        ? { estimatedRevenue: figures.estimatedRevenue, currency: 'USD' }
+        : { refusal: 'consent_missing' },
+    }
+  }
+  return {
+    ...rangeBounds,
+    ...freshness,
+    years,
+    selected: { ...daysIn(selected), totals: totalsOver(daysIn(selected)) },
+    earlier: yearsOnViewOf(selected, rangeBounds)
+      .filter((year) => year !== selected)
+      .map((year) => ({ ...daysIn(year), totals: totalsOver(daysIn(year)) })),
+  }
 }
 
 function thumbnailPathOf(video: SampleVideo): string {
@@ -1414,6 +1458,9 @@ export async function startStubApi(
       if (!history) return sendJson(response, 403, { error: 'sort_without_history' })
       const answer = retentionCurvesOf(url.searchParams)
       return answer ? sendJson(response, 200, answer) : missing()
+    }
+    if (route === `GET ${channelPath}/year-report`) {
+      return sendJson(response, 200, yearReportOf(url.searchParams, revenueConsented))
     }
     if (route === `GET ${channelPath}/audience`) {
       const answer = audienceOf(url.searchParams)

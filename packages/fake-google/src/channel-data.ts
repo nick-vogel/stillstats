@@ -129,6 +129,12 @@ export interface ChannelNumbers {
   averageViewDuration?: number
   /** Default 0. A percent, as Google reports it: 22.5 is 22.5%, and it can pass 100. */
   averageViewPercentage?: number
+  /** Default 0. */
+  likes?: number
+  /** Default 0. */
+  comments?: number
+  /** Default 0. */
+  shares?: number
 }
 
 /**

@@ -166,9 +166,14 @@
 // (stillstats#123). The summary is the layout's cards on its 12-column grid (stillstats#127), the
 // widths read against the grid, and in both layouts it fails on a card out of the layout's order,
 // and at 375px on a grid child not as wide as the grid, not at its left, or not below the one
-// before it. Between the two layouts, it fails when Last 28 days under Week draws the engaged
-// views line's segment into the partial last week solid (stillstats#249), or, on any plot, an upload marker or upload line off the
-// point of a week that holds an upload (stillstats#280). Then, in
+// before it. Between the two layouts, with release_year_report on, it opens the Year report at 1280,
+// 728 and 390px in light and dark mode and picks 2025 there, and fails when the page scrolls
+// sideways, a row of cards does not fill the grid, a bar is not its year's share of the largest from
+// zero, or the selected year is not marked by its fill and its weight; and with the flag off, when
+// the page's address does not open the video list (stillstats#677). It fails when Last 28 days under
+// Week draws the engaged views line's segment into the partial last week solid (stillstats#249), or,
+// on any plot, an upload marker or upload line off the point of a week that holds an upload
+// (stillstats#280). Then, in
 // Everything in light mode on the paid sample channel: at
 // 1440px and 375px, the summary's read held, it fails when a card's left edge, top or height, or the
 // charts' top, in the placeholder is not the landed card's (stillstats#257,
@@ -2924,8 +2929,8 @@ try {
     },
   )
 
-  // creator-analytics#531, #582, #799, stillstats#100, stillstats#128, stillstats#210: with the second channel,
-  // "Layout", "Thumbnail preview", "Get more views", "Send feedback" and the support item listed, at 1280px and the column's minimum height
+  // creator-analytics#531, #582, #799, stillstats#100, stillstats#128, stillstats#210, stillstats#677: with the second channel,
+  // "Year report", "Layout", "Thumbnail preview", "Get more views", "Send feedback" and the support item listed, at 1280px and the column's minimum height
   // (`sidebarColumnQuery`), the collapse button's bottom sits inside the window; one pixel
   // shorter, the header shows with its Menu and the account menu, the links are off view until
   // the Menu opens, and no collapse button (creator-analytics#891).
@@ -2937,11 +2942,13 @@ try {
     )) as number
     const height = Math.round(Number(minimum) * rem)
     stub.listSecondChannel(true)
+    stub.setFlags({ release_year_report: true })
     try {
       await send('Emulation.setDeviceMetricsOverride', { ...viewport, height, mobile: false })
       await send('Page.navigate', { url: `${stub.origin}/app/` })
       await ready()
       await control('combobox', sampleChannelIcon)
+      await control('link', 'Year report')
       await control('link', thumbnailPreviewItem)
       await control('link', getMoreViewsItem)
       await control('button', 'Layout')
@@ -2995,6 +3002,7 @@ try {
       }
     } finally {
       stub.listSecondChannel(false)
+      stub.setFlags({})
       await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
       await send('Page.navigate', { url: `${stub.origin}/app/` })
       await ready()
@@ -8139,6 +8147,147 @@ try {
       await send('Fetch.disable')
       await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
       await goTo({ path: '/app/', page: false })
+    }
+  }
+
+  // stillstats#677: with release_year_report on, the sample channel's Year report at 1280, 728 and
+  // 390px in light and dark mode, on its running year and then on 2025, picked in the Year select:
+  // the page never scrolls sideways, every row of cards fills the grid, each bar starts at the
+  // plot's edge and is as long as its year's share of the largest total, and the selected year's bar
+  // is filled and its year heavier where the others are outlined and light. With the flag off, the
+  // page's address opens the video list.
+  await walk('state: the Year report at three widths in light and dark mode (stillstats#677)', () =>
+    withFlags({ release_year_report: true, release_phone_controls: true }, async () => {
+      const problems: string[] = []
+      for (const scheme of ['light', 'dark'] as const) {
+        await send('Emulation.setEmulatedMedia', {
+          features: [{ name: 'prefers-color-scheme', value: scheme }],
+        })
+        for (const width of [1280, 728, 390]) {
+          await send('Emulation.setDeviceMetricsOverride', {
+            width,
+            height: 844,
+            deviceScaleFactor: 1,
+            mobile: false,
+          })
+          await goTo({ path: '/app/year-report', page: false })
+          await yearReportChecked('2026', 3, `At ${width}px in ${scheme} mode`, problems)
+          await pick(await control('combobox', 'Year'), '2025')
+          await waitFor(
+            "document.querySelector('main h1')?.textContent === '2025'",
+            'The Year report did not move to 2025',
+          )
+          await ready()
+          await yearReportChecked('2025', 2, `At ${width}px in ${scheme} mode`, problems)
+        }
+      }
+      // Chrome puts a space before the visually hidden words, which it lays out as their own box.
+      await control('rowheader', '2025 , selected year')
+      if (problems.length > 0) throw new Error(problems.join('; '))
+    }),
+  )
+  await send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-color-scheme', value: walkModes[0].colorScheme }],
+  })
+  await walk('state: with the flag off the Year report opens the video list', async () => {
+    await goTo({ path: '/app/year-report?year=2025', page: false })
+    await waitFor(
+      "location.pathname === '/app/' && !location.search && !!document.querySelector('.video-list table')",
+      'The Year report did not open the video list with its flag off',
+    )
+  })
+
+  /** Adds to `problems` what is wrong with the Year report on view, `years` rows on each card. */
+  async function yearReportChecked(
+    selected: string,
+    years: number,
+    where: string,
+    problems: string[],
+  ): Promise<void> {
+    const read = (await evaluate(`(() => {
+      const grid = document.querySelector('.year-cards').getBoundingClientRect()
+      const cards = [...document.querySelectorAll('.year-cards > .card')]
+      const numberOf = (text) => Number(text.replace(/[^0-9.]/g, ''))
+      return {
+        overflow: document.documentElement.scrollWidth - innerWidth,
+        grid: { left: grid.left, right: grid.right },
+        cards: cards.map((card) => {
+          const box = card.getBoundingClientRect()
+          return {
+            label: card.querySelector('dt').textContent,
+            left: box.left,
+            right: box.right,
+            top: box.top,
+            overflow: card.scrollWidth - card.clientWidth,
+            rows: [...card.querySelectorAll('tbody tr')].map((row) => {
+              const plot = row.querySelector('.year-plot').getBoundingClientRect()
+              const bar = row.querySelector('.year-bar')
+              const drawn = bar?.getBoundingClientRect()
+              const year = row.querySelector('th')
+              return {
+                year: year.firstChild.textContent,
+                value: numberOf(row.lastChild.textContent),
+                plot: plot.width,
+                start: drawn ? drawn.left - plot.left : null,
+                width: drawn ? drawn.width : null,
+                filled: bar ? getComputedStyle(bar).backgroundColor === getComputedStyle(bar).borderTopColor : null,
+                weight: Number(getComputedStyle(year).fontWeight),
+              }
+            }),
+          }
+        }),
+      }
+    })()`)) as {
+      overflow: number
+      grid: { left: number; right: number }
+      cards: {
+        label: string
+        left: number
+        right: number
+        top: number
+        overflow: number
+        rows: {
+          year: string
+          value: number
+          plot: number
+          start: number | null
+          width: number | null
+          filled: boolean | null
+          weight: number
+        }[]
+      }[]
+    }
+    const say = (problem: string) => problems.push(`${where} on ${selected}, ${problem}`)
+    if (read.overflow > 0) say(`the page runs ${read.overflow}px past the window`)
+    if (read.cards.length !== 3) say(`the page shows ${read.cards.length} cards`)
+    for (const top of new Set(read.cards.map((card) => card.top))) {
+      const row = read.cards.filter((card) => card.top === top)
+      const left = Math.min(...row.map((card) => card.left))
+      const right = Math.max(...row.map((card) => card.right))
+      if (Math.abs(left - read.grid.left) > 0.5 || Math.abs(right - read.grid.right) > 0.5) {
+        say(`the row of ${row.map(({ label }) => label).join(' and ')} does not fill the grid`)
+      }
+    }
+    for (const { label, overflow, rows } of read.cards) {
+      if (overflow > 0) say(`${label} runs ${overflow}px past its card`)
+      if (rows.length !== years) say(`${label} has ${rows.length} years, not ${years}`)
+      const largest = Math.max(...rows.map(({ value }) => value))
+      for (const { year, value, plot, start, width, filled, weight } of rows) {
+        if (start === null || width === null) {
+          say(`${label} draws no bar for ${year}`)
+          continue
+        }
+        // A bar is never thinner than 2px, so a small year still shows.
+        const share = Math.max(2, (value / largest) * plot)
+        if (Math.abs(start) > 0.5 || Math.abs(width - share) > 1) {
+          say(`${label}'s ${year} bar runs ${width}px from ${start}px, not ${share}px from 0`)
+        }
+        if (filled !== (year === selected) || weight > 400 !== (year === selected)) {
+          say(
+            `${label}'s ${year} is not marked as ${year === selected ? 'selected' : 'the others are'}`,
+          )
+        }
+      }
     }
   }
 

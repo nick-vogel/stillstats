@@ -134,6 +134,13 @@ export type ProductEvent =
   | { name: 'upgrade_prompt_dismissed' }
   /** A pick change on the retention page drew 2 or more stored curves: how many it drew. */
   | { name: 'retention_curves_compared'; count: number }
+  /** The Year report opened, once a visit (stillstats#677): no channel, user or figure. */
+  | { name: 'year_report_opened' }
+  /**
+   * A year picked on the Year report (stillstats#677): how many years before the channel's newest
+   * it is, and no channel, user or figure.
+   */
+  | { name: 'year_report_year_changed'; yearsBack: number }
   /** The sponsor report's "Save as PDF" button: the count of figures it shows, and no video id. */
   | { name: 'sponsor_export_downloaded'; figures: number }
   /** A budget screen's LCP or INP, in whole ms, the screen named by its route template. */

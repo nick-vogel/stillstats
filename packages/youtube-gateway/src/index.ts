@@ -33,6 +33,7 @@ export {
 } from './reads/video-metrics.ts'
 export type { RevenueByVideo, VideoRevenueRequest } from './reads/video-revenue.ts'
 export type { VideoSponsorFigures } from './reads/video-sponsor-figures.ts'
+export type { YearFigures } from './reads/year-totals.ts'
 export type { ReachReport } from './reporting-job.ts'
 export type { UserDailyLimits } from './user-quota.ts'
 export {

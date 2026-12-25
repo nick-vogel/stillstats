@@ -50,7 +50,7 @@ export function useChannelBounds(
  * whole line (`processedTextFitsIn`), the text is visually hidden, still read by a screen reader,
  * and the button stays, so the date range takes the room the text leaves.
  */
-function ProcessedLine({
+export function ProcessedLine({
   lastProcessedDay,
   ownLine = false,
   line,

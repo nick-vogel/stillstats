@@ -151,6 +151,7 @@ import {
   resetPreferencesWarning,
   unpickWarning,
 } from './settings.ts'
+import { yearReportLinkText } from './sidebar.ts'
 import {
   addBlockQuestionOf,
   blockAddDeclinedEvent,
@@ -218,6 +219,7 @@ const VideoDetail = lazy(() =>
   import('./VideoDetail.tsx').then((m) => ({ default: m.VideoDetail })),
 )
 const WhatsNew = lazy(() => import('./WhatsNew.tsx').then((m) => ({ default: m.WhatsNew })))
+const YearReport = lazy(() => import('./YearReport.tsx').then((m) => ({ default: m.YearReport })))
 
 type Session =
   | { state: 'loading' }
@@ -734,7 +736,17 @@ export function App({
   const phoneControls = flagOf(clientSettings, 'release_phone_controls')
   // Before useRoute, whose read of the address drops the parameter, so a reload thanks no one twice.
   const [supportThanks] = useState(() => supportThanksOf(window.location.search))
-  const [route, navigate] = useRoute()
+  // Whether the Year report shows (stillstats#677). Off, its address opens the video list.
+  const yearReport = flagOf(clientSettings, 'release_year_report')
+  const [addressRoute, navigate] = useRoute()
+  const hiddenYearReport = addressRoute.yearReport === true && !yearReport
+  const route = useMemo(
+    () => (hiddenYearReport ? routeToList(addressRoute) : addressRoute),
+    [addressRoute, hiddenYearReport],
+  )
+  useEffect(() => {
+    if (hiddenYearReport) navigate(route, { replace: true })
+  }, [hiddenYearReport, route, navigate])
   const selected = channels && selectedChannelOf(channels, route)
   // A channel screen waits for the preferences read too, so its chart never draws the default mode
   // and then jumps to the saved one, and the list never resets an address sort by the default
@@ -1552,6 +1564,7 @@ export function App({
     !route.video &&
     !route.retention &&
     !route.audience &&
+    !route.yearReport &&
     summaryShownFor(route.window)
   const editPossible = summaryOnView && editOffered
   const editEnds = editDraft !== null && !editPossible
@@ -1673,6 +1686,7 @@ export function App({
                   onHideUpgrade: hideUpgrade,
                   onWhatsNewOpened: () => track(whatsNewOpenedEvent),
                   switches: screenSwitches,
+                  yearReport,
                   studioLinkView,
                   onLayoutOpened: openLayoutDialog,
                 }
@@ -1733,6 +1747,7 @@ export function App({
                     theme={theme}
                     onThemeChange={changeTheme}
                     switches={screenSwitches}
+                    yearReport={yearReport}
                     studioLinkView={studioLinkView}
                     onLayoutOpened={openLayoutDialog}
                   />
@@ -1873,6 +1888,19 @@ export function App({
                           bounds={channelBounds}
                           onBounds={takeListBounds}
                           phoneControls={phoneControls}
+                        />
+                      </Suspense>
+                    ) : screenShown && route.yearReport ? (
+                      <Suspense fallback={null}>
+                        <YearReport
+                          name={yearReportLinkText}
+                          channelId={shownChannelId}
+                          route={route}
+                          navigate={navigate}
+                          bounds={channelBounds}
+                          onBounds={takeListBounds}
+                          phoneControls={phoneControls}
+                          onGiveRevenueConsent={giveShownChannelRevenueConsent}
                         />
                       </Suspense>
                     ) : (

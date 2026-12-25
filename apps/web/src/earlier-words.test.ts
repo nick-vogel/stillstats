@@ -144,4 +144,19 @@ describe('the cards and the legend name the earlier period the same way (stillst
       legend,
     ])
   })
+
+  test.for([
+    ['th-TH', '2024', 'ตุลาคม 2026', '2025 through 12 ธ.ค.', 'พฤศจิกายน’s first 12 days'],
+    ['fa-IR', '۲۰۲۴', 'اکتبر ۲۰۲۶', '۲۰۲۵ through ۱۲ دسامبر', 'نوامبر’s first ۱۲ days'],
+  ] as const)(
+    'in %s, whose own calendar has other years or months, the name keeps the Gregorian period',
+    ([locale, ...names]) => {
+      expect([
+        earlierLineNameOf(earlierOf('2024-01-01', '2024-12-31', { by: 'year' }), locale),
+        earlierLineNameOf(earlierOf('2026-10-01', '2026-10-31', { by: 'month' }), locale),
+        earlierLineNameOf(earlierOf('2025-01-01', '2025-12-12', { by: 'yearToDate' }), locale),
+        earlierLineNameOf(earlierOf('2026-11-01', '2026-11-12', { by: 'monthStart' }), locale),
+      ]).toEqual(names)
+    },
+  )
 })

@@ -1002,11 +1002,18 @@ export function listReadOf(
  * The route a failed save of `lost` leaves the list on: the route the list reads once the column
  * switches the save turned on go back off (`listRouteFor`), so the address the save's revert leaves
  * on view is the one the list settles on, and the failed save's notice, which shows on that
- * address, stays. A video, Settings, the Audience screen, "What's new" or the upgrade screen stays,
- * as no list is on view to rewrite its address.
+ * address, stays. A video, Settings, the Audience screen, the Year report, "What's new" or the
+ * upgrade screen stays, as no list is on view to rewrite its address.
  */
 export function routeAfterLostSwitches(route: Route, lost: Preferences): Route {
-  if (route.video || route.settings || route.audience || route.whatsNew || route.upgrade) {
+  if (
+    route.video ||
+    route.settings ||
+    route.audience ||
+    route.yearReport ||
+    route.whatsNew ||
+    route.upgrade
+  ) {
     return route
   }
   return listRouteFor(

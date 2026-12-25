@@ -13,7 +13,7 @@ import { rowsOf } from './rows.ts'
 /**
  * The metric lists the fake answers: the channel's watch time is asked for or left out, and the
  * channel summary's totals add subscribers gained, average view duration and average view
- * percentage (stillstats#634).
+ * percentage (stillstats#634). A year report asks for all ten of its figures (stillstats#677).
  */
 const totalsMetrics: Record<string, (keyof ChannelNumbers)[]> = {
   'engagedViews,views': ['engagedViews', 'views'],
@@ -30,6 +30,19 @@ const totalsMetrics: Record<string, (keyof ChannelNumbers)[]> = {
       'subscribersGained',
       'averageViewDuration',
       'averageViewPercentage',
+    ],
+  'views,engagedViews,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,likes,comments,shares,subscribersGained,subscribersLost':
+    [
+      'views',
+      'engagedViews',
+      'estimatedMinutesWatched',
+      'averageViewDuration',
+      'averageViewPercentage',
+      'likes',
+      'comments',
+      'shares',
+      'subscribersGained',
+      'subscribersLost',
     ],
 }
 
