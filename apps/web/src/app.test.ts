@@ -1197,6 +1197,61 @@ describe('the RPM column of the video list', () => {
   })
 })
 
+/** The names of the switches in the video list's "Columns" group. */
+function columnSwitchesIn(container: HTMLElement): (string | null)[] {
+  return [...container.querySelectorAll('.column-switches label')].map((each) => each.textContent)
+}
+
+describe('the column switches in a layout with two of their cards and no engaged views card (stillstats#157)', () => {
+  const { from: _from, ...revenueOnly } = appliedCopyOf('revenue_only')
+  const viewsAndWatchHours: Preferences = {
+    layout: {
+      ...revenueOnly,
+      cards: [
+        { type: 'views', width: 6 },
+        { type: 'watchTime', width: 6 },
+      ],
+    },
+  }
+  const wideOnly = ':not(.video-list-narrow-only)'
+  /** The headings a wide screen shows, without their sort marks. */
+  const wideHeadingsIn = (container: HTMLElement) =>
+    [...container.querySelectorAll(`.video-list thead th${wideOnly}`)].map(({ textContent }) =>
+      (textContent ?? '').replace(/[↑↓]/g, ''),
+    )
+
+  test('each is on until it is pressed, and a press saves it and takes its column away, down to Video and Published', async () => {
+    const api = installFakeApi(viewsAndWatchHours)
+    const { container } = await render()
+
+    expect(columnSwitchesIn(container)).toEqual(['Views', 'Watch hours'])
+    expect(wideHeadingsIn(container)).toEqual(['Video', 'Published', 'Views', 'Watch hours'])
+
+    await click(switchNamed(container, 'Watch hours'))
+    expect(wideHeadingsIn(container)).toEqual(['Video', 'Published', 'Views'])
+
+    await click(switchNamed(container, 'Views'))
+    expect(wideHeadingsIn(container)).toEqual(['Video', 'Published'])
+    expect(columnSwitchesIn(container)).toEqual(['Views', 'Watch hours'])
+    expect(api.preferences).toMatchObject({ viewsColumn: false, watchTimeColumn: false })
+  })
+
+  test('with both off, the row of a video awaiting processing has as many cells as the headings at either width, its text under the views a narrow screen shows', async () => {
+    const api = installFakeApi({
+      ...viewsAndWatchHours,
+      viewsColumn: false,
+      watchTimeColumn: false,
+    })
+    api.videos = [{ ...fakeVideo, awaitingProcessing: true }]
+    const { container } = await render()
+    const cells = [...container.querySelectorAll('.video-list-rows tbody tr > *')]
+
+    expect(cells.filter((cell) => cell.matches(wideOnly))).toHaveLength(2)
+    expect(cells).toHaveLength(3)
+    expect(cells[2]?.textContent).toContain('YouTube has not processed this video yet')
+  })
+})
+
 describe('the video list in Revenue only (stillstats#103)', () => {
   /**
    * The fake API for a paid channel with revenue consent, its list answering $6 of revenue and the

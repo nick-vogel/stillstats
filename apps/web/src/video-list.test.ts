@@ -2607,19 +2607,33 @@ describe('the list with a mixed metric set (stillstats#125)', () => {
     expect(optionalColumnsOf(false, engagedAndRevenue)).toEqual([])
   })
 
-  test('without engaged views, each column in the set shows switched on whatever is saved, Revenue with consent, and no switch is offered', () => {
-    const saved = { watchTimeColumn: false, revenueColumn: false } as const
-    const switches = listSwitchesOf(saved, true, watchAndRevenue)
+  test('without engaged views, a set of two or more columns offers their switches, each on until it is saved off, Revenue with consent (stillstats#157)', () => {
+    const switches = listSwitchesOf({}, true, watchAndRevenue)
 
     expect(switches).toEqual({ views: false, watchTime: true, revenue: true })
-    expect(listSwitchesOf(saved, false, watchAndRevenue).revenue).toBe(false)
-    expect(optionalColumnsOf(true, watchAndRevenue)).toEqual([])
+    expect(listSwitchesOf({ watchTimeColumn: false }, true, watchAndRevenue)).toEqual({
+      views: false,
+      watchTime: false,
+      revenue: true,
+    })
+    expect(optionalColumnsOf(true, watchAndRevenue)).toEqual(['watchTime', 'revenue'])
     expect(
       labelsOf(listColumnsShownOf(switches, { metrics: watchAndRevenue, window: 'last28' })),
     ).toEqual(['Published', 'Watch hours', 'Revenue'])
     expect(detailColumnsShownOf({ metrics: watchAndRevenue }).map(({ label }) => label)).toEqual([
       'Published',
     ])
+  })
+
+  test('without engaged views, a set left with one column, as watch hours and revenue without consent, keeps it on whatever is saved and offers no switch', () => {
+    const saved = { watchTimeColumn: false, revenueColumn: false } as const
+
+    expect(listSwitchesOf(saved, false, watchAndRevenue)).toEqual({
+      views: false,
+      watchTime: true,
+      revenue: false,
+    })
+    expect(optionalColumnsOf(false, watchAndRevenue)).toEqual([])
   })
 
   test('an impressions sort runs newest first from the first page, an engaged views sort stays, and the history filters leave the route', () => {
