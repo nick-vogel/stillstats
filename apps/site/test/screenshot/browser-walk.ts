@@ -16682,9 +16682,10 @@ try {
   // end above it, whichever they are, so the reading holds in any order: 1.5rem for the charts and
   // the numbers table, which start a section, and 1rem for every other child. At 1440px the
   // children of one grid row share a top, so a card beside a section's start starts 1.5rem down
-  // with it, and two children side by side are 1rem apart. Without revenue consent, the charts and
-  // the numbers table between the revenue card and "Get more views" draw nothing, and leave no blank
-  // row between those two (stillstats#163).
+  // with it, and two children side by side are 1rem apart. "Get more views" is as tall beside the
+  // charts as on a row of its own (stillstats#164). Without revenue consent, the charts and the
+  // numbers table between the revenue card and "Get more views" draw nothing, and leave no blank row
+  // between those two (stillstats#163).
   {
     type GridChildBox = {
       type: string | null
@@ -16804,6 +16805,8 @@ try {
           if (problems.length > 0) throw new Error(`In ${name}: ${problems.join('; ')}`)
         }
         try {
+          // "Get more views" on a row of its own, in the first layout.
+          let ownHeight: number | null = null
           for (const [name, layout] of [
             ['Everything', null],
             ['the numbers table before the charts', everythingSwapped],
@@ -16811,6 +16814,15 @@ try {
           ] as const) {
             if (layout) await preferencesCall('PUT', { layout })
             await settledGaps(name)
+            const height = (await evaluate(
+              `document.querySelector('.summary-grid .short-card').getBoundingClientRect().height`,
+            )) as number
+            ownHeight ??= height
+            if (Math.abs(height - ownHeight) > 0.5) {
+              throw new Error(
+                `In ${name} "Get more views" is ${px(height)} tall, not ${px(ownHeight)} as on its own row`,
+              )
+            }
           }
           stub.setRevenueConsented(false)
           await preferencesCall('PUT', { layout: revenueThenGetMoreViews })
