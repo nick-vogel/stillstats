@@ -1376,7 +1376,10 @@ async function serveSite(path: string, response: ServerResponse, missing: () => 
  */
 export async function startStubApi(
   port = 0,
-  { history: paidAtStart = false }: { history?: boolean } = {},
+  {
+    history: paidAtStart = false,
+    whatsNewMarker,
+  }: { history?: boolean; whatsNewMarker?: string } = {},
 ): Promise<StubApi> {
   let history = paidAtStart
   let flags: Record<string, boolean> = {}
@@ -1385,7 +1388,10 @@ export async function startStubApi(
   let paidTierOffered = false
   // A creator who used Stillstats before layouts, as the reset answers, so no walk state lands on the
   // first-run choice (stillstats#132), which shows only for a user whose preferences hold no layout.
-  let preferences: Preferences = { layout: appliedCopyOf('everything') }
+  let preferences: Preferences = {
+    layout: appliedCopyOf('everything'),
+    ...(whatsNewMarker === undefined ? {} : { whatsNewMarker }),
+  }
   let savedLayouts: SavedLayout[] = [sampleSavedLayout]
   let feedbackMessages = sampleFeedbackMessages()
   let secondChannelListed = false
