@@ -16,6 +16,7 @@ import {
   chartModesShownOf,
   chartsExpectedOf,
   chartsHeldOf,
+  lastTotalledOf,
   metricChartsText,
 } from './metric-charts.ts'
 import { numbersTableRowsOf, tableExpectedIn, windowDaysOf } from './numbers-table.ts'
@@ -186,7 +187,8 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * It holds the modes' place, and the running total note's in that mode, only where "Show numbers
  * as" lands (stillstats#391): where a chart held draws differently in Running total mode
  * (`chartModesShownOf`). Without the modes and with Day alone expected, it holds no toolbar place
- * at all.
+ * at all. The note's place is under the last chart held that draws a running total, above any chart
+ * after it that keeps its own line, as the note lands (`lastTotalledOf`, stillstats#368).
  * With `grouped`, the numbers table's place is as many
  * rows tall as the grouping in force is expected to give the window (`numbersTableRowsOf`,
  * stillstats#336), over the window `bounds` start and end when an answer has told them, as the
@@ -289,14 +291,10 @@ export function MetricChartsPlaceholder({
   // The Chart options button's place on a phone (stillstats#572): as tall as the landed button,
   // whose text never wraps, so the heading's row holds still whatever the button names.
   const buttonPlace = <Placeholder shape="options-button" />
-  // The running total note lands only beside the modes, as the charts draw daily without them.
-  const totalNoteHeld = mode === 'aggregate' && modesHeld
   // A part holds a place only where the page expects it to draw, as the landed charts draw it
   // (stillstats#333).
   const chartsHeld = part !== 'table' && expected.length > 0
   const tableHeld = part !== 'charts' && tableExpectedIn(metrics, revenueExpected, historyExpected)
-  // Any first chart can carry the upload row under its axis, including Revenue (stillstats#334).
-  const markersShown = uploadMarkers && chartsHeld && held.length > 0
   if (!chartsHeld && !tableHeld) return null
   return (
     <div className="video-detail-section metric-charts">
@@ -335,13 +333,16 @@ export function MetricChartsPlaceholder({
                 <Placeholder shape="chart" />
               </div>
               <Placeholder shape="axis" />
-              {markersShown && index === 0 && held.length > 1 && (
+              {/* Any first chart can carry the upload row under its axis, including Revenue
+                  (stillstats#334), and the last chart carries it always. */}
+              {uploadMarkers && (index === 0 || index === held.length - 1) && (
                 <Placeholder shape="upload-markers" />
+              )}
+              {mode === 'aggregate' && card === lastTotalledOf(held) && (
+                <Placeholder shape="total-note" />
               )}
             </Fragment>
           ))}
-          {markersShown && <Placeholder shape="upload-markers" />}
-          {totalNoteHeld && <Placeholder shape="total-note" />}
         </>
       )}
       {tableHeld && (

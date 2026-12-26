@@ -8,6 +8,7 @@
 import { readFileSync } from 'node:fs'
 import {
   appliedCopyOf,
+  type ChartCard,
   type ListedChannel,
   type Preferences,
   type VideoRow,
@@ -714,6 +715,29 @@ describe('the charts placeholder\'s "Show numbers as" place (stillstats#391)', (
       segments: ['Day', 'Week'],
     })
     expect(placesOf(sums)).toContain('total-note')
+  })
+
+  // stillstats#368: a place held under the last chart instead moves every chart after the note when the numbers land.
+  test("holds the running total note's place under the last chart that draws a running total, above the rates after it, as it lands", () => {
+    const chart = ['heading', 'chart', 'axis']
+    const placesWith = (chartChoice: ChartCard[]) =>
+      placesOf(groupingOn(last28, { chartChoice, chartMode: 'aggregate' }))
+
+    expect(placesWith(['watchTime', 'rpm', 'ctr'])).toEqual([
+      ...chart,
+      'upload-markers',
+      'total-note',
+      ...chart,
+      ...chart,
+      'upload-markers',
+    ])
+    expect(placesWith(['views', 'watchTime'])).toEqual([
+      ...chart,
+      'upload-markers',
+      ...chart,
+      'upload-markers',
+      'total-note',
+    ])
   })
 
   test('with no grouping beside it, holds no toolbar place at all, for a rate alone or the saved empty set', () => {
