@@ -6,7 +6,7 @@ import { followPlayer, type PlayheadFollower, type PlayheadStore } from './playh
 import { Thumbnail } from './Thumbnail.tsx'
 import { playerThumbnailSizes } from './thumbnail.ts'
 import { watchOnYouTubeText, youtubeWatchUrlOf } from './video-detail.ts'
-import { playerFrameTitleOf, playerMoveText } from './video-player.ts'
+import { type PlayerFailure, playerFrameTitleOf, playerMoveText } from './video-player.ts'
 import { createVideoPlayer, type VideoPlayer as Player } from './youtube-player.ts'
 
 /** The video the player shows. */
@@ -29,19 +29,24 @@ export interface PlayerVideo {
 /**
  * What the retention plots move the video player by, for the video on the screen: a pick seeks the
  * player, which before it is ready holds the seek until it is (`youtube-player.ts`), and sends
- * `video_player_seeked` unless `sendsEvents` is false. It holds the last player error with the
- * video it came from, which a step to another video leaves behind. In memory only.
+ * `video_player_seeked` unless `sendsEvents` is false. It holds the last player error, or that
+ * YouTube's script did not load, with the video it came from, which a step to another video leaves
+ * behind, so that video tries again. A player error belongs to its video and is still there on the
+ * way back. A failed load belongs to the moment, so the step forgets it, and the way back tries
+ * again too. In memory only.
  */
 export function useVideoPlayerMoves(videoId: string, sendsEvents: boolean) {
   const player = useRef<Player | null>(null)
-  const [error, setError] = useState<{ videoId: string; code: number } | null>(null)
+  const [error, setError] = useState<{ videoId: string; code: PlayerFailure } | null>(null)
+  if (error?.code === 'script' && error.videoId !== videoId) setError(null)
   const playerError = error?.videoId === videoId ? error.code : null
   const move: MovePlayer = (seconds, plot, input) => {
     player.current?.seekTo(seconds)
     if (sendsEvents) track({ name: 'video_player_seeked', plot, input })
     return playerMoveText.movedTo(seconds)
   }
-  const fail = (failedVideoId: string, code: number) => setError({ videoId: failedVideoId, code })
+  const fail = (failedVideoId: string, code: PlayerFailure) =>
+    setError({ videoId: failedVideoId, code })
   return { player, move, playerError, fail }
 }
 
@@ -50,7 +55,7 @@ export function useVideoPlayerMoves(videoId: string, sendsEvents: boolean) {
  * and not playing, with the thumbnail drawn over its frame in the same box until the player is
  * ready. A new video cues at 0:00 in the same player, and the player goes with the box. The player
  * drives the playhead on the retention plots (`playhead.ts`): a cue of another video hides it until
- * that video plays, and the destroy hides it. The box is one element throughout, so a step between
+ * that video plays, a seek while it is paused moves it (stillstats#717), and the destroy hides it. The box is one element throughout, so a step between
  * a Short and a video reshapes it with no remount of the frame, and once the player is ready the
  * frame is its only child: nothing is drawn over it. Each ready sends `video_player_loaded` for a
  * video known not to be made for kids. A video that cannot play (`cannotPlayLineOf`) shows the
@@ -71,8 +76,8 @@ export function VideoPlayer({
   player: RefObject<Player | null>
   /** The line in place of the player for a video that cannot play, or null for one that can. */
   cannotPlay: string | null
-  /** A player error, with the video the player showed. */
-  onError: (videoId: string, code: number) => void
+  /** A player error, or its script's failed load, with the video the player showed. */
+  onError: (videoId: string, code: PlayerFailure) => void
 }) {
   const frame = useRef<HTMLDivElement>(null)
   const follower = useRef<PlayheadFollower | null>(null)
@@ -102,9 +107,16 @@ export function VideoPlayer({
         },
         onStateChange: following.onStateChange,
         onError: (code) => latest.current.onError(cued.current ?? id, code),
+        onLoadError: () => latest.current.onError(cued.current ?? id, 'script'),
       },
     })
-    player.current = created
+    player.current = {
+      ...created,
+      seekTo(seconds) {
+        created.seekTo(seconds)
+        following.onSeek(seconds)
+      },
+    }
     follower.current = following
     cued.current = id
     setLive(true)

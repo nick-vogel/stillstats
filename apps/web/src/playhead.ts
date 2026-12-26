@@ -1,8 +1,9 @@
 // The playhead on the audience retention plots: the time the video player is at, while it plays.
 // Google's IFrame Player API gives no time update event, so the follower reads the time from the
 // player boundary on an interval while the player plays, and once on each later state change, so a
-// paused or ended video holds its line where playback stopped. It talks to the boundary only
-// (`youtube-player.ts`, ADR 0019), never to YouTube.
+// paused or ended video holds its line where playback stopped. A seek on a stopped player may bring
+// no state change, so the line then goes to the time the seek asked for (stillstats#717). It talks
+// to the boundary only (`youtube-player.ts`, ADR 0019), never to YouTube.
 import type { PlayerState } from './youtube-player.ts'
 
 /** How often the follower reads the time while the player plays, in milliseconds. */
@@ -38,6 +39,8 @@ export function createPlayheadStore(): PlayheadStore {
 /** What the video player tells the playhead: each state change, a cue of another video, its end. */
 export interface PlayheadFollower {
   onStateChange(state: PlayerState): void
+  /** A seek to a time, in seconds, asked of the player. */
+  onSeek(seconds: number): void
   /** A cue of another video: no playhead until it plays. */
   reset(): void
   /** The player's destroy: no more reads, and no playhead. */
@@ -47,7 +50,10 @@ export interface PlayheadFollower {
 /**
  * Follows one player into a store, reading its time with `currentTime`, the boundary's read.
  * Nothing shows before the player first plays; playing reads the time now and on the interval, and
- * any other state after that reads it once and stops the interval.
+ * any other state after that reads it once and stops the interval. A seek while no interval reads
+ * shows the time it asked for and reads nothing, as YouTube's `getCurrentTime` answers the time the
+ * player's frame last posted, which right after a seek is the old one (www-widgetapi.js, read
+ * 2026-12-26).
  */
 export function followPlayer(currentTime: () => number, store: PlayheadStore): PlayheadFollower {
   let played = false
@@ -68,6 +74,9 @@ export function followPlayer(currentTime: () => number, store: PlayheadStore): P
       if (!played) return
       read()
       clear()
+    },
+    onSeek(seconds) {
+      if (played && interval === undefined) store.set(seconds)
     },
     reset() {
       clear()
