@@ -24,6 +24,7 @@ import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
 import {
   appliedOf,
   type BarMove,
+  type BarStep,
   customApplyOf,
   dateRangeLabel,
   dayPickedOf,
@@ -64,6 +65,25 @@ function selectedButtonIn(popup: HTMLElement | null): HTMLButtonElement | null {
 
 function firstListButtonIn(popup: HTMLElement | null): HTMLButtonElement | null {
   return popup?.querySelector<HTMLButtonElement>('[data-slot="picker-list"] button') ?? null
+}
+
+/**
+ * Keeps the second press of a double press off the page (stillstats#598). A choice, Apply and Close
+ * take the picker away at once, so that press lands on what was under it, such as a video's link.
+ * A key's click has no `detail` and always goes through.
+ */
+function ignoreSecondPress() {
+  const until = performance.now() + 400
+  window.addEventListener(
+    'click',
+    (event) => {
+      if (event.detail && event.timeStamp < until) {
+        event.preventDefault()
+        event.stopPropagation()
+      }
+    },
+    { capture: true, once: true },
+  )
 }
 
 function ChoiceRow({
@@ -361,19 +381,21 @@ export function DateRangePicker({
     closePicker()
   }
 
-  function chooseWindow(window: VideoWindow) {
-    const step = windowPickedOf(route, window, bounds)
+  function closeWith({ draft, move }: BarStep) {
+    ignoreSecondPress()
     setOpenForView(null)
-    setDraft(step.draft)
-    onMove(step.move)
+    setDraft(draft)
+    onMove(move)
+  }
+
+  function chooseWindow(window: VideoWindow) {
+    closeWith(windowPickedOf(route, window, bounds))
   }
 
   function choosePeriod(range: CustomRange) {
     const applied = customApplyOf(route, range.from, range.to, bounds)
     if (applied && 'error' in applied) return
-    setOpenForView(null)
-    setDraft(untouchedRangeDraft)
-    onMove(applied)
+    closeWith({ draft: untouchedRangeDraft, move: applied })
   }
 
   function openCustomView() {
@@ -399,9 +421,7 @@ export function DateRangePicker({
       setDraft(step.draft)
       return
     }
-    setOpenForView(null)
-    setDraft(step.draft)
-    onMove(step.move)
+    closeWith(step)
   }
 
   const heading =
@@ -438,7 +458,10 @@ export function DateRangePicker({
             type="button"
             className="date-picker-icon-button date-picker-close"
             aria-label={pickerText.closeName}
-            onClick={closePicker}
+            onClick={() => {
+              ignoreSecondPress()
+              closePicker()
+            }}
           >
             <XIcon className="size-4" aria-hidden="true" />
           </button>

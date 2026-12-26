@@ -352,8 +352,8 @@
 // panel's last control, leaves it open, or the phone sheet lets focus out (stillstats#498); and
 // when it does not open its sheet, with heading, Back, Close and choices in the sheet's height, at
 // 667x375, 812x375, 844x390 and 720x450, or its panel at 1440x900, 1280x720 and 1024x768
-// (stillstats#608); and when a press on the field's label opens the open panel again
-// (stillstats#598).
+// (stillstats#608); and when a press on the field's label opens the open panel again, or the second
+// press of a double press on a choice, Apply or Close reaches the page (stillstats#598).
 // At 1440x900 in light and dark mode, it fails when the Change
 // toggle, off or on, as Chrome paints it, has no edge pixel of its track at 3:1 against the bar
 // or none of its thumb at 3:1 against the track; and at 1440x900 and 375x812, when the toggle's
@@ -10809,6 +10809,58 @@ try {
       )
     }),
   )
+
+  // stillstats#598: the picker closes at once, so the second press of a double press on a choice or
+  // on Close lands on the page under it. Each case presses twice at one point, by mouse at 1440x900
+  // and by touch at 375x812 with the video list under the sheet. Fails when the address is not the
+  // one a single press leaves, or when the page takes the second press. The presses the page takes
+  // are counted by a listener of the walk's own on the page's root, so a press that lands on plain
+  // text counts too. A press half a second later reaches the page again.
+  for (const { name, size, mobile } of pickerSizes.filter(({ name }) =>
+    ['1440x900', '375x812'].includes(name),
+  )) {
+    await walk(`state: a double press in the picker is one press at ${name}`, () =>
+      withPicker(async () => {
+        await send('Emulation.setDeviceMetricsOverride', { ...size, mobile })
+        for (const [choice, search] of [
+          ['Last 90 days', '?window=last90'],
+          ['September 2026', '?window=custom&from=2026-09-01&to=2026-09-30'],
+          ['Close date range', ''],
+        ] as const) {
+          const where = `light mode at ${name}, a double press on ${choice}`
+          await goTo({ path: '/app/', page: false })
+          if (mobile) {
+            await evaluate(`document.querySelector('.video-list')?.scrollIntoView()`)
+          }
+          await openPickerByPress(where)
+          const named = await evaluate(`(() => {
+            const button = [...${pickerPanel}.querySelectorAll('button')].find((each) =>
+              (each.getAttribute('aria-label') ?? each.textContent).startsWith(${JSON.stringify(choice)}))
+            button?.scrollIntoView({ block: 'nearest' })
+            const box = button?.getBoundingClientRect()
+            window.pagePresses = 0
+            document.getElementById('root').addEventListener('click', () => window.pagePresses++)
+            return box ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : null
+          })()`)
+          if (!named) throw new Error(`In ${where} the picker has no such button`)
+          const point = named as { x: number; y: number }
+          await pressAt(point.x, point.y)
+          await pressAt(point.x, point.y)
+          await delay(600)
+          const after = (await evaluate(
+            `({ address: location.pathname + location.search, open: ${pickerPanel} !== null, presses: window.pagePresses })`,
+          )) as { address: string; open: boolean; presses: number }
+          if (after.address !== `/app/${search}` || after.open || after.presses > 0) {
+            throw new Error(`In ${where} the page is left at ${JSON.stringify(after)}`)
+          }
+          await pressAt(5, 5)
+          if ((await evaluate('window.pagePresses')) !== 1) {
+            throw new Error(`In ${where} the page does not take a later press`)
+          }
+        }
+      }),
+    )
+  }
 
   await walk('state: a second press on the date range field closes the panel', () =>
     withPicker(async () => {
