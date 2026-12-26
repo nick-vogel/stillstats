@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./avatar": "./src/avatar.ts",
+    "./fontshare": "./src/fontshare.ts",
     "./styles.css": "./src/styles.css",
     "./testing": "./test/testing.ts",
     "./vite": "./src/vite.ts"
