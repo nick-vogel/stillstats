@@ -171,7 +171,7 @@
 // (stillstats#123). The summary is the layout's cards on its 12-column grid (stillstats#127), the
 // widths read against the grid, and in both layouts it fails on a card out of the layout's order,
 // and at 375px on a grid child not as wide as the grid, not at its left, or not below the one
-// before it. Between the two layouts, with release_year_report on, it opens the Year report at 1280,
+// before it. Between the two layouts it opens the Year report at 1280,
 // 728 and 390px in light and dark mode and picks 2025 there, and fails when the page scrolls
 // sideways, a row of cards does not fill the grid, a bar is not its year's share of the card's
 // scale from zero, zero is not marked on a card with a year below it, or the selected year is not
@@ -189,8 +189,7 @@
 // said once, or moves a checkbox (stillstats#695); when "Save as PDF" does not
 // open the print dialog by the mouse and the keyboard, or the page does not print on one sheet of A4
 // and of Letter, light, with its own lines, no control and the selected year apart in grey, at five
-// years and 1, 3, 5, 6, 9, 11 and 12 metrics (stillstats#680); and with the flag off, when
-// the page's address does not open the video list (stillstats#677). It fails when Last 28 days under
+// years and 1, 3, 5, 6, 9, 11 and 12 metrics (stillstats#680). It fails when Last 28 days under
 // Week draws the engaged views line's segment into the partial last week solid (stillstats#249), or,
 // on any plot, an upload marker or upload line off the point of a week that holds an upload
 // (stillstats#280). Then, in
@@ -1728,6 +1727,69 @@ try {
   const landscapeOnlyWidths = LANDSCAPE_TILES.map(({ width }) => width).filter(
     (width) => !SHORTS_TILES.some((shorts) => shorts.width === width),
   )
+
+  /**
+   * Fails unless the Shorts reference's two crop bands darken the cover with `--yt-scrim` at 0.75
+   * opacity (effective 45% black) and draw a 1px dashed `--yt-overlay-fg` edge so both the wash
+   * and the dashed edge stay visible across light mode, dark mode and both focus stages
+   * (stillstats#727).
+   */
+  async function shortsCropBandsDarkenCover(where: string, context: string): Promise<void> {
+    const bands = (await evaluate(`(() => {
+      const read = (selector, edge) => {
+        const element = document.querySelector(selector)
+        if (!element) return null
+        const style = getComputedStyle(element)
+        return {
+          height: element.getBoundingClientRect().height,
+          background: style.backgroundColor,
+          opacity: style.opacity,
+          borderStyle: style[\`border\${edge}Style\`],
+          borderWidth: style[\`border\${edge}Width\`],
+          borderColor: style[\`border\${edge}Color\`],
+        }
+      }
+      return {
+        top: read('.t-cropband--top', 'Bottom'),
+        bottom: read('.t-cropband--btm', 'Top'),
+      }
+    })()`)) as Record<
+      'top' | 'bottom',
+      {
+        height: number
+        background: string
+        opacity: string
+        borderStyle: string
+        borderWidth: string
+        borderColor: string
+      } | null
+    >
+    for (const [side, band] of [
+      ['top', bands.top],
+      ['bottom', bands.bottom],
+    ] as const) {
+      if (!band || !(band.height > 0)) {
+        throw new Error(
+          `In ${where} (${context}), the ${side} Shorts crop band is missing or empty`,
+        )
+      }
+      if (band.background !== 'rgba(0, 0, 0, 0.6)' || Number(band.opacity) !== 0.75) {
+        throw new Error(
+          `In ${where} (${context}), the ${side} crop band paints ${band.background} at opacity ${band.opacity}, not rgba(0, 0, 0, 0.6) at 0.75`,
+        )
+      }
+      if (
+        band.borderStyle !== 'dashed' ||
+        band.borderWidth !== '1px' ||
+        band.borderColor !== 'rgb(255, 255, 255)'
+      ) {
+        throw new Error(
+          `In ${where} (${context}), the ${side} crop band edge is ${band.borderWidth} ${band.borderStyle} ${band.borderColor}, not 1px dashed rgb(255, 255, 255)`,
+        )
+      }
+    }
+  }
+
   // creator-analytics#795: in each mode the tool takes a press on "Shorts" before any image, then
   // the 1280 x 720 landscape fixture, which the press keeps in Shorts mode. Every Shorts tile
   // draws it, decoded from a blob: URL, at the size table's width and within the 1px the table
@@ -1779,6 +1841,28 @@ try {
             )
             if (shown) throw new Error(`In ${where}, Shorts mode still shows the ${width}px tile`)
           }
+          await shortsCropBandsDarkenCover(where, 'page')
+          await click(await control('button', 'Focus mode'))
+          await waitFor(
+            `document.querySelector('.t-toolroot.t-focus') !== null`,
+            `In ${where}, Focus mode did not open in Shorts mode`,
+            50,
+          )
+          const otherSurface = mode.colorScheme === 'light' ? 'dark' : 'light'
+          await shortsCropBandsDarkenCover(where, `${mode.colorScheme} focus stage`)
+          await click(await control('button', otherSurface === 'light' ? 'Light' : 'Dark'))
+          await waitFor(
+            `document.querySelector('.t-focus--${otherSurface}') !== null`,
+            `In ${where}, Focus mode did not switch to the ${otherSurface} stage in Shorts mode`,
+            50,
+          )
+          await shortsCropBandsDarkenCover(where, `${otherSurface} focus stage`)
+          await click(await control('button', 'Exit focus mode'))
+          await waitFor(
+            `document.querySelector('.t-focus') === null`,
+            `In ${where}, Exit focus mode did not close focus mode in Shorts mode`,
+            50,
+          )
           const notice = (await evaluate(`(() => {
           const notice = document.querySelector('[data-mismatch="A"]')
           return notice ? notice.textContent : null
@@ -2155,9 +2239,12 @@ try {
         light: root.classList.contains('t-focus--light'),
         dark: root.classList.contains('t-focus--dark'),
         background: getComputedStyle(root).backgroundColor,
+        top: box.top,
         left: box.left,
         width: box.width,
+        height: box.height,
         clientWidth: document.documentElement.clientWidth,
+        clientHeight: document.documentElement.clientHeight,
         scrollWidth: document.documentElement.scrollWidth,
         scrollY: window.scrollY,
         rootFocused: document.activeElement === root,
@@ -2167,9 +2254,12 @@ try {
       light: boolean
       dark: boolean
       background: string
+      top: number
       left: number
       width: number
+      height: number
       clientWidth: number
+      clientHeight: number
       scrollWidth: number
       scrollY: number
       rootFocused: boolean
@@ -2303,11 +2393,13 @@ try {
           await accentOnTheStage(where, surface)
           if (
             stage.scrollY !== 0 ||
+            Math.abs(stage.top) > 0.5 ||
             Math.abs(stage.left) > 0.5 ||
-            Math.abs(stage.width - stage.clientWidth) > 0.5
+            Math.abs(stage.width - stage.clientWidth) > 0.5 ||
+            stage.height < stage.clientHeight - 0.5
           ) {
             throw new Error(
-              `In ${where}, the stage opens ${stage.scrollY}px down, from ${stage.left}px and ${stage.width}px wide in ${stage.clientWidth}px`,
+              `In ${where}, the stage opens ${stage.scrollY}px down, at (${stage.left}px, ${stage.top}px) and ${stage.width}x${stage.height}px in ${stage.clientWidth}x${stage.clientHeight}px`,
             )
           }
           if (stage.scrollWidth > stage.clientWidth) {
@@ -2377,6 +2469,141 @@ try {
     },
   )
 
+  // stillstats#728: the tool renders in the browser only, and `#thumbnail-tool:empty` holds its
+  // place before scripts run so the prose below does not jump down across phone, tablet and
+  // desktop widths, then drops away once React mounts so no gap remains.
+  await walk(
+    'state: the tool page keeps the tool place on first paint without moving the prose below',
+    async () => {
+      const widths = [320, 375, 390, 430, 768, 1024, 1280]
+      let holdToolScript = false
+      browser.listen(({ method, params, sessionId: eventSession }) => {
+        if (!holdToolScript || eventSession !== sessionId || method !== 'Fetch.requestPaused') {
+          return
+        }
+        const requestId = String(params.requestId)
+        void send('Fetch.fulfillRequest', {
+          requestId,
+          responseCode: 200,
+          responseHeaders: [
+            { name: 'content-type', value: 'application/javascript' },
+            { name: 'cache-control', value: 'no-store' },
+          ],
+          body: '',
+        })
+      })
+      try {
+        for (const width of widths) {
+          await send('Emulation.setEmulatedMedia', {
+            features: [{ name: 'prefers-color-scheme', value: 'light' }],
+          })
+          await send('Emulation.setDeviceMetricsOverride', {
+            width,
+            height: 1200,
+            deviceScaleFactor: 1,
+            mobile: false,
+          })
+
+          holdToolScript = true
+          await send('Fetch.enable', {
+            patterns: [{ urlPattern: '*/assets/thumbnail-preview-*.js' }],
+          })
+          await send('Page.navigate', { url: 'about:blank' })
+          await waitFor(
+            `location.href === 'about:blank'`,
+            `At ${width}px, about:blank did not load`,
+          )
+          await send('Page.navigate', { url: `${stub.origin}${toolPagePath}` })
+          await waitFor(
+            pageReadyCheck(toolPagePath),
+            `At ${width}px before the tool script ran, the tool page did not load`,
+          )
+          const before = (await evaluate(`(() => {
+            const mount = document.getElementById('thumbnail-tool')
+            const prose = document.querySelector('.tool-prose')
+            if (!mount || !prose) return null
+            return {
+              children: mount.children.length,
+              mountHeight: mount.getBoundingClientRect().height,
+              proseTop: prose.getBoundingClientRect().top + window.scrollY,
+            }
+          })()`)) as { children: number; mountHeight: number; proseTop: number } | null
+          if (!before) throw new Error(`At ${width}px, the tool mount or prose is missing`)
+          if (before.children !== 0) {
+            throw new Error(
+              `At ${width}px before the tool script ran, #thumbnail-tool already had ${before.children} children`,
+            )
+          }
+
+          holdToolScript = false
+          await send('Fetch.disable')
+          await send('Page.navigate', { url: 'about:blank' })
+          await waitFor(
+            `location.href === 'about:blank'`,
+            `At ${width}px, about:blank did not load`,
+          )
+          await send('Page.navigate', { url: `${stub.origin}${toolPagePath}` })
+          await waitFor(
+            pageReadyCheck(toolPagePath),
+            `At ${width}px with scripts enabled, the tool page did not load`,
+          )
+          await waitFor(
+            `document.querySelector('#thumbnail-tool [data-tool-ready="true"]') !== null`,
+            `At ${width}px, the thumbnail tool did not mount`,
+          )
+          await evaluate(
+            'document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))',
+          )
+          const after = (await evaluate(`(() => {
+            const mount = document.getElementById('thumbnail-tool')
+            const root = mount?.querySelector('.t-toolroot')
+            const prose = document.querySelector('.tool-prose')
+            if (!mount || !root || !prose) return null
+            const switzer = [...document.fonts].some(
+              (font) => font.family.replace(/^["']|["']$/g, '') === 'Switzer' && font.status === 'loaded',
+            )
+            return {
+              switzer,
+              mountHeight: mount.getBoundingClientRect().height,
+              rootHeight: root.getBoundingClientRect().height,
+              mountMinHeight: getComputedStyle(mount).minHeight,
+              proseTop: prose.getBoundingClientRect().top + window.scrollY,
+            }
+          })()`)) as {
+            switzer: boolean
+            mountHeight: number
+            rootHeight: number
+            mountMinHeight: string
+            proseTop: number
+          } | null
+          if (!after) throw new Error(`At ${width}px, the mounted tool or prose is missing`)
+          const shift = Math.abs(after.proseTop - before.proseTop)
+          console.log(
+            `stillstats#728 at ${width}px: prose top ${before.proseTop.toFixed(1)} -> ${after.proseTop.toFixed(1)} (shift ${shift.toFixed(1)}px, mount ${after.mountHeight.toFixed(1)}px, minHeight ${after.mountMinHeight})`,
+          )
+          const limit = after.switzer ? 2 : 48
+          if (shift > limit) {
+            throw new Error(
+              `At ${width}px, the prose below the tool moved ${shift.toFixed(1)}px on load (${before.proseTop.toFixed(1)}px -> ${after.proseTop.toFixed(1)}px), above ${limit}px`,
+            )
+          }
+          if (
+            after.mountMinHeight !== '0px' ||
+            Math.abs(after.mountHeight - after.rootHeight) > 1
+          ) {
+            throw new Error(
+              `At ${width}px, the mount left a gap after render: minHeight=${after.mountMinHeight}, mount=${after.mountHeight.toFixed(1)}px, tool=${after.rootHeight.toFixed(1)}px`,
+            )
+          }
+        }
+      } finally {
+        holdToolScript = false
+        await send('Fetch.disable').catch(() => {})
+        await lightAtDesktop()
+      }
+    },
+  )
+
   // Stripe's real return address after a Tip, the old profile path, which opens Settings in its
   // place (creator-analytics#589), with its thanks as well as its Support section.
   await visit('/app/profile?support=thanks')
@@ -2412,6 +2639,7 @@ try {
     'Videos',
     'Audience',
     'Retention',
+    'Year report',
     "What's new",
     'Thumbnail preview',
     'Get more views',
@@ -2651,7 +2879,8 @@ try {
       const tabbedTo = [
         { from: ['link', 'Videos'], to: ['link', 'Audience'], tooltip: 'Audience' },
         { from: ['link', 'Audience'], to: ['link', 'Retention'], tooltip: 'Retention' },
-        { from: ['link', 'Retention'], to: ['link', "What's new"], tooltip: "What's new" },
+        { from: ['link', 'Retention'], to: ['link', 'Year report'], tooltip: 'Year report' },
+        { from: ['link', 'Year report'], to: ['link', "What's new"], tooltip: "What's new" },
         {
           from: ['link', "What's new"],
           to: ['button', 'Layout'],
@@ -2974,7 +3203,6 @@ try {
     )) as number
     const height = Math.round(Number(minimum) * rem)
     stub.listSecondChannel(true)
-    stub.setFlags({ release_year_report: true })
     try {
       await send('Emulation.setDeviceMetricsOverride', { ...viewport, height, mobile: false })
       await send('Page.navigate', { url: `${stub.origin}/app/` })
@@ -3018,7 +3246,7 @@ try {
       if ((await on(menu, `function () { return !!this.closest('header') }`)) !== true) {
         throw new Error(`At ${height - 1}px tall the Menu button is not in the header`)
       }
-      for (const name of ['Videos', 'Audience', 'Retention', "What's new"]) {
+      for (const name of ['Videos', 'Audience', 'Retention', 'Year report', "What's new"]) {
         const link = await control('link', name).catch(() => null)
         if (link)
           throw new Error(`At ${height - 1}px tall "${name}" is on view with the Menu closed`)
@@ -3027,6 +3255,7 @@ try {
       await control('link', 'Videos')
       await control('link', 'Audience')
       await control('link', 'Retention')
+      await control('link', 'Year report')
       await control('link', "What's new")
       for (const name of ['Collapse sidebar', 'Expand sidebar']) {
         const toggle = await control('button', name).catch(() => null)
@@ -3034,7 +3263,6 @@ try {
       }
     } finally {
       stub.listSecondChannel(false)
-      stub.setFlags({})
       await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
       await send('Page.navigate', { url: `${stub.origin}/app/` })
       await ready()
@@ -3168,9 +3396,17 @@ try {
 
     await pressAt(x, y)
     await waitFor(menuOpen, 'The account menu did not open again', 30)
-    // The sidebar's empty middle, under its links, above its footer and left of the menu, holds
-    // nothing.
-    await pressAt(x, viewport.height / 2)
+    // The sidebar's empty middle, halfway between its last link and its footer's first item and left
+    // of the menu, holds nothing.
+    const linksEnd = (await on(
+      await control('link', getMoreViewsItem),
+      'function () { return this.getBoundingClientRect().bottom }',
+    )) as number
+    const footerStart = (await on(
+      await control('link', 'Send feedback'),
+      'function () { return this.getBoundingClientRect().top }',
+    )) as number
+    await pressAt(x, (linksEnd + footerStart) / 2)
     await waitFor(menuClosed, 'The account menu did not close on a press outside it', 30)
     if ((await on(avatar, 'function () { return document.activeElement === this }')) !== true) {
       throw new Error('Focus did not go back to the avatar after a press outside')
@@ -6798,6 +7034,7 @@ try {
         'Videos',
         'Audience',
         'Retention',
+        'Year report',
         "What's new",
         thumbnailPreviewItem,
         getMoreViewsItem,
@@ -8471,14 +8708,13 @@ try {
     }
   }
 
-  // stillstats#677: with release_year_report on, the sample channel's Year report at 1280, 728 and
-  // 390px in light and dark mode, on its running year and then on 2025, picked in the Year select:
-  // the page never scrolls sideways, every row of cards fills the grid, each bar starts at the
-  // plot's edge and is as long as its year's share of the largest total, and the selected year's bar
-  // is filled and its year heavier where the others are outlined and light. With the flag off, the
-  // page's address opens the video list.
+  // stillstats#677: the sample channel's Year report at 1280, 728 and 390px in light and dark mode,
+  // on its running year and then on 2025, picked in the Year select: the page never scrolls
+  // sideways, every row of cards fills the grid, each bar starts at the plot's edge and is as long
+  // as its year's share of the largest total, and the selected year's bar is filled and its year
+  // heavier where the others are outlined and light.
   await walk('state: the Year report at three widths in light and dark mode (stillstats#677)', () =>
-    withFlags({ release_year_report: true, release_phone_controls: true }, async () => {
+    withFlags({ release_phone_controls: true }, async () => {
       const problems: string[] = []
       for (const scheme of ['light', 'dark'] as const) {
         await send('Emulation.setEmulatedMedia', {
@@ -8513,7 +8749,7 @@ try {
   // above, the page holds its rules at the same three widths in both modes. One card alone at 1280px
   // takes half the row.
   await walk('state: the Year report with 1, 2, 4, 5, 7, 11 and 12 metrics (stillstats#679)', () =>
-    withFlags({ release_year_report: true, release_phone_controls: true }, async () => {
+    withFlags({ release_phone_controls: true }, async () => {
       const problems: string[] = []
       try {
         for (const cards of [1, 2, 4, 5, 7, 11, 12]) {
@@ -8554,7 +8790,7 @@ try {
   await walk(
     'state: the Metrics checklist and the note on views by keyboard (stillstats#679)',
     () =>
-      withFlags({ release_year_report: true, release_phone_controls: true }, async () => {
+      withFlags({ release_phone_controls: true }, async () => {
         const dialogBox = `(() => {
         const box = document.querySelector('[role="dialog"]')?.getBoundingClientRect()
         return box && { left: box.left, top: box.top, right: box.right, bottom: box.bottom }
@@ -8642,7 +8878,7 @@ try {
   // as they are once they land, so the cards under them stay put: as the page loads, then as 2025 is
   // picked, whose shorter heading leaves the two buttons room beside it at 390px.
   await walk('state: the Year report heading lands as tall as its place (stillstats#688)', () =>
-    withFlags({ release_year_report: true, release_phone_controls: true }, async () => {
+    withFlags({ release_phone_controls: true }, async () => {
       const headHeight = `document.querySelector('.year-head').getBoundingClientRect().height`
       const problems: string[] = []
       for (const width of [1280, 728, 390]) {
@@ -8701,7 +8937,7 @@ try {
   // it lands on is on view, under nothing. At 1280px a change to dark mode draws the picture on view
   // again. On paper neither the button nor the open panel shows.
   await walk('state: the Share image panel by keyboard at three widths (stillstats#688)', () =>
-    withFlags({ release_year_report: true, release_phone_controls: true }, async () => {
+    withFlags({ release_phone_controls: true }, async () => {
       const problems: string[] = []
       for (const scheme of ['light', 'dark'] as const) {
         const media = (type: string, value: 'light' | 'dark' = scheme) =>
@@ -8822,7 +9058,7 @@ try {
   // checkboxes stay where they are through a tick and every move. No name is cut or runs into its
   // buttons, nothing scrolls sideways, and in the phone's sheet each button is 44 by 44 pixels.
   await walk('state: the order of the Year image, by mouse, key and finger (stillstats#695)', () =>
-    withFlags({ release_year_report: true, release_phone_controls: true }, async () => {
+    withFlags({ release_phone_controls: true }, async () => {
       const problems: string[] = []
       const longest = 'Average view percentage'
       const state = `(() => {
@@ -8989,7 +9225,7 @@ try {
   await walk(
     'state: the copied and the saved Year image are the one on view (stillstats#688)',
     () =>
-      withFlags({ release_year_report: true, release_phone_controls: true }, async () => {
+      withFlags({ release_phone_controls: true }, async () => {
         const downloads = await mkdtemp(join(tmpdir(), 'browser-walk-downloads-'))
         const asked: string[] = []
         const heldFonts: string[] = []
@@ -9139,7 +9375,7 @@ try {
   await walk(
     'state: Save as PDF opens the print dialog by mouse and keyboard (stillstats#680)',
     () =>
-      withFlags({ release_year_report: true, release_phone_controls: true }, async () => {
+      withFlags({ release_phone_controls: true }, async () => {
         for (const width of [1280, 390]) {
           await send('Emulation.setDeviceMetricsOverride', {
             width,
@@ -9176,7 +9412,7 @@ try {
   // backgrounds, so the bars never need them. At the width of A4 less its
   // margins, the cards keep the rules of the screen: full rows, and each bar its year's share.
   await walk('state: the Year report prints on one sheet (stillstats#680)', () =>
-    withFlags({ release_year_report: true, release_phone_controls: true }, async () => {
+    withFlags({ release_phone_controls: true }, async () => {
       const problems: string[] = []
       try {
         for (const { from, scheme, width, since } of [
@@ -9240,13 +9476,6 @@ try {
   )
   await send('Emulation.setEmulatedMedia', {
     features: [{ name: 'prefers-color-scheme', value: walkModes[0].colorScheme }],
-  })
-  await walk('state: with the flag off the Year report opens the video list', async () => {
-    await goTo({ path: '/app/year-report?year=2025', page: false })
-    await waitFor(
-      "location.pathname === '/app/' && !location.search && !!document.querySelector('.video-list table')",
-      'The Year report did not open the video list with its flag off',
-    )
   })
 
   /**
@@ -17873,7 +18102,13 @@ try {
   // back to the ones read on entry after it, so the replay after it walks Everything. The strings
   // are restated from apps/web/src (layout-dialog.ts, sidebar.ts, cards.ts, VideoDetail.tsx), which
   // the walk's tsconfig does not compile.
-  const revenueOnlyNav = ['Videos', "What's new", 'Thumbnail preview', 'Get more views']
+  const revenueOnlyNav = [
+    'Videos',
+    'Year report',
+    "What's new",
+    'Thumbnail preview',
+    'Get more views',
+  ]
   const revenueOnlyDetail = `/app/videos/${encodeURIComponent(newestVideo.id)}`
   /**
    * What the screen at `path` shows in Revenue only that it should not, or lacks that it should,

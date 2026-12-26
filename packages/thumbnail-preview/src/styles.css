@@ -672,28 +672,29 @@
 }
 
 /* What the 2:3 grid takes off each end of the 9:16 frame. The height is inline, from
-   `SHORTS_CROP_BAND_FRACTION`, never here. Not a warning state: the crop is normal. The page's ink
-   at partial opacity darkens what is behind without hiding it in both modes, since the visual
-   system has no scrim token. The corners match `.t-card img`'s 2px, since the band sits on the
-   cover's corners. */
+   `SHORTS_CROP_BAND_FRACTION`, never here. Not a warning state: the crop is normal. Uses
+   `--yt-scrim` (`rgba(0, 0, 0, 0.6)`) at 0.75 opacity (45% black) and `--yt-overlay-fg` for the
+   dashed edge, so the band darkens the cover and its edge stays visible on both page themes and
+   both focus stages instead of inverting with `--ink` and `--bg`. The corners match `.t-card img`'s
+   2px, since the band sits on the cover's corners. */
 .t-cropband {
   position: absolute;
   right: 0;
   left: 0;
-  background: var(--ink);
-  opacity: 0.45;
+  background: var(--yt-scrim);
+  opacity: 0.75;
   pointer-events: none;
 }
 
 .t-cropband--top {
   top: 0;
-  border-bottom: 1px dashed var(--bg);
+  border-bottom: 1px dashed var(--yt-overlay-fg);
   border-radius: 2px 2px 0 0;
 }
 
 .t-cropband--btm {
   bottom: 0;
-  border-top: 1px dashed var(--bg);
+  border-top: 1px dashed var(--yt-overlay-fg);
   border-radius: 0 0 2px 2px;
 }
 

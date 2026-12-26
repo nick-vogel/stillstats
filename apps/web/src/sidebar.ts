@@ -85,13 +85,9 @@ export interface SidebarLink {
  * though both screens still open from their addresses. With null switches, while the layout is not
  * known, each holds its place with no text, so the nav never offers a link the layout then takes away
  * and the links under them keep their places in Everything (stillstats#107). "Year report" follows
- * Retention in every layout, while `release_year_report` is on (`yearReportOn`, stillstats#677).
+ * Retention in every layout (stillstats#677).
  */
-export function sidebarLinksOf(
-  route: Route,
-  switches: ScreenSwitches | null,
-  yearReportOn = false,
-): SidebarLink[] {
+export function sidebarLinksOf(route: Route, switches: ScreenSwitches | null): SidebarLink[] {
   const videos: SidebarLink = {
     text: videosLinkText,
     icon: ListVideo,
@@ -135,7 +131,7 @@ export function sidebarLinksOf(
     videos,
     ...(switches === null ? [{ ...audience, held: true }] : switches.audience ? [audience] : []),
     ...(switches === null ? [{ ...retention, held: true }] : switches.retention ? [retention] : []),
-    ...(yearReportOn ? [yearReport] : []),
+    yearReport,
     whatsNew,
   ]
 }

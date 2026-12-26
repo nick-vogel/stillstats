@@ -735,17 +735,7 @@ export function App({
   const phoneControls = flagOf(clientSettings, 'release_phone_controls')
   // Before useRoute, whose read of the address drops the parameter, so a reload thanks no one twice.
   const [supportThanks] = useState(() => supportThanksOf(window.location.search))
-  // Whether the Year report shows (stillstats#677). Off, its address opens the video list.
-  const yearReport = flagOf(clientSettings, 'release_year_report')
-  const [addressRoute, navigate] = useRoute()
-  const hiddenYearReport = addressRoute.yearReport === true && !yearReport
-  const route = useMemo(
-    () => (hiddenYearReport ? routeToList(addressRoute) : addressRoute),
-    [addressRoute, hiddenYearReport],
-  )
-  useEffect(() => {
-    if (hiddenYearReport) navigate(route, { replace: true })
-  }, [hiddenYearReport, route, navigate])
+  const [route, navigate] = useRoute()
   const selected = channels && selectedChannelOf(channels, route)
   // A channel screen waits for the preferences read too, so its chart never draws the default mode
   // and then jumps to the saved one, and the list never resets an address sort by the default
@@ -1689,7 +1679,6 @@ export function App({
                   onHideUpgrade: hideUpgrade,
                   onWhatsNewOpened: () => track(whatsNewOpenedEvent),
                   switches: screenSwitches,
-                  yearReport,
                   studioLinkView,
                   onLayoutOpened: openLayoutDialog,
                 }
@@ -1750,7 +1739,6 @@ export function App({
                     theme={theme}
                     onThemeChange={changeTheme}
                     switches={screenSwitches}
-                    yearReport={yearReport}
                     studioLinkView={studioLinkView}
                     onLayoutOpened={openLayoutDialog}
                   />

@@ -5,7 +5,7 @@
 // nothing out, so they read each bar's place as the page sets it and not as Chrome draws it, and it
 // prints nothing, so `window.print` is stubbed and none sees the printed page. The browser walk
 // (`pnpm test:browser`) measures the page at 1280, 728 and 390 pixels and prints it, and Nick listens
-// to it with VoiceOver on staging before the flag's flip (stillstats#675).
+// to it with VoiceOver on staging (stillstats#675).
 
 import type {
   ListedChannel,
@@ -81,16 +81,9 @@ function totals(engagedViews: number, hours: number, revenue: YearRevenue): Year
   }
 }
 
-/**
- * The fake API with `release_year_report` set, whatever the suite's flags say, and a channel started
- * on 12 May 2023, processed to 28 December 2026.
- */
-function apiWithFlag(on: boolean): FakeApi {
+/** The fake API with a channel started on 12 May 2023, processed to 28 December 2026. */
+function apiWithYears(): FakeApi {
   const api = installFakeApi()
-  api.clientSettings = {
-    ...api.clientSettings,
-    flags: { ...api.clientSettings.flags, release_year_report: on },
-  }
   api.creationDay = '2023-05-12'
   api.lastProcessedDay = '2026-12-28'
   api.yearTotals = {
@@ -198,9 +191,9 @@ const cardsOf2025 = [
   },
 ]
 
-describe('with release_year_report on (stillstats#677)', () => {
+describe('the Year report page (stillstats#677)', () => {
   test('the sidebar opens the page, which reads the report and the metrics alone and sends one event', async () => {
-    const api = apiWithFlag(true)
+    const api = apiWithYears()
     const { container, address } = await render('')
     const link = [...container.querySelectorAll<HTMLAnchorElement>('nav a')].find(
       ({ textContent }) => textContent?.trim() === 'Year report',
@@ -223,8 +216,27 @@ describe('with release_year_report on (stillstats#677)', () => {
     expect(reportEvents()).toEqual([{ name: 'year_report_opened' }])
   })
 
+  test("its address opens it, with the sidebar's item, when the client settings could not be read", async () => {
+    const api = apiWithYears()
+    api.failNext('GET /api/client-settings')
+    const entries = window.history.length
+    const { container, address } = await render('year-report?year=2025')
+    expect(window.history.length).toBe(entries)
+    expect(address()).toBe('year-report?year=2025')
+    expect(cardsIn(container)).toEqual(cardsOf2025)
+    expect(navTexts(container)).toContain('Year report')
+    // No other screen of the channel showed first, as none sent its reads.
+    const channelReads = api.requests.filter(({ path }) => path.startsWith('/api/channels/'))
+    expect(new Set(channelReads.map(({ path }) => path))).toEqual(
+      new Set([
+        `/api/channels/${fakeChannel.id}/year-report`,
+        `/api/channels/${fakeChannel.id}/year-report-metrics`,
+      ]),
+    )
+  })
+
   test('a pick changes the heading at once and every card together, once the year lands', async () => {
-    const api = apiWithFlag(true)
+    const api = apiWithYears()
     const { container } = await render('year-report')
     const { release } = api.hold(reportRoute)
     await pick(container, 2025)
@@ -237,7 +249,7 @@ describe('with release_year_report on (stillstats#677)', () => {
   })
 
   test('a pick keeps the focus on the select and sends how many years back, and nothing else', async () => {
-    apiWithFlag(true)
+    apiWithYears()
     const { container } = await render('year-report')
     const select = yearSelect(container)
     select.focus()
@@ -250,7 +262,7 @@ describe('with release_year_report on (stillstats#677)', () => {
   })
 
   test('the address keeps the year, for a reload and for Back', async () => {
-    apiWithFlag(true)
+    apiWithYears()
     const { container, address } = await render('year-report?year=2025')
     expect(cardsIn(container)).toEqual(cardsOf2025)
     await pick(container, 2026)
@@ -266,7 +278,7 @@ describe('with release_year_report on (stillstats#677)', () => {
   })
 
   test('a screen reader hears each year with its total, which is selected, and the days one covers', async () => {
-    apiWithFlag(true)
+    apiWithYears()
     const { container } = await render('year-report')
     const table = container.querySelectorAll('.year-cards table')[1]
     expect(table?.querySelector('caption')?.textContent).toBe('Engaged views by year')
@@ -281,7 +293,7 @@ describe('with release_year_report on (stillstats#677)', () => {
   })
 
   test('a year landing after a pick is announced, and the one the page opened on is not', async () => {
-    apiWithFlag(true)
+    apiWithYears()
     const { container } = await render('year-report')
     const status = container.querySelector('.year-report [role="status"]')
     expect(status?.textContent).toBe('')
@@ -290,7 +302,7 @@ describe('with release_year_report on (stillstats#677)', () => {
   })
 
   test('the line on how current the numbers are shows on the running year alone', async () => {
-    apiWithFlag(true)
+    apiWithYears()
     const { container } = await render('year-report')
     expect(container.querySelector('.processed-line')?.textContent).toContain('2026')
     await pick(container, 2025)
@@ -298,7 +310,7 @@ describe('with release_year_report on (stillstats#677)', () => {
   })
 
   test('a refused earlier year costs its rows and the change against it, and no card', async () => {
-    const api = apiWithFlag(true)
+    const api = apiWithYears()
     api.yearTotals[2025] = 'refused'
     const { container } = await render('year-report')
     expect(cardsIn(container)).toEqual(
@@ -311,7 +323,7 @@ describe('with release_year_report on (stillstats#677)', () => {
   })
 
   test('without revenue consent a chosen revenue card alone asks for it, and its button opens the consent', async () => {
-    const api = apiWithFlag(true)
+    const api = apiWithYears()
     refuseRevenue(api, 'consent_missing')
     api.yearReportChoices = {
       [fakeChannel.id]: ['estimatedRevenue', 'engagedViews', 'estimatedMinutesWatched'],
@@ -328,7 +340,7 @@ describe('with release_year_report on (stillstats#677)', () => {
   })
 
   test('an older pick that lands last never replaces the newer one', async () => {
-    const api = apiWithFlag(true)
+    const api = apiWithYears()
     const { container } = await render('year-report?year=2024')
     const { release } = api.hold(reportRoute, { answerAt: 'request' })
     await pick(container, 2025)
@@ -339,7 +351,7 @@ describe('with release_year_report on (stillstats#677)', () => {
   })
 
   test("each year's bar starts at zero and is as long as its share of the largest", async () => {
-    apiWithFlag(true)
+    apiWithYears()
     const { container } = await render('year-report')
     const card = container.querySelectorAll('.year-cards > .card')[1]
     const bars = [...(card?.querySelectorAll<HTMLElement>('.year-bar') ?? [])]
@@ -353,7 +365,7 @@ describe('with release_year_report on (stillstats#677)', () => {
   })
 
   test('a year below zero marks where zero lies on its card alone', async () => {
-    const api = apiWithFlag(true)
+    const api = apiWithYears()
     api.yearTotals[2025] = totals(4000, 800, dollars(-1250))
     const { container } = await render('year-report')
     const zeros = [...container.querySelectorAll('.year-cards > .card')].map((card) =>
@@ -365,7 +377,7 @@ describe('with release_year_report on (stillstats#677)', () => {
   })
 
   test('on sight, the heading says where a running year stops, the line under it what it is set against, and a part year its days', async () => {
-    apiWithFlag(true)
+    apiWithYears()
     const { container } = await render('year-report')
     const head = container.querySelector('.year-head')
     expect(head?.querySelector('h1')?.textContent).toBe('2026 through Dec 28')
@@ -379,7 +391,7 @@ describe('with release_year_report on (stillstats#677)', () => {
   })
 
   test('while the report is read a screen reader hears that it loads', async () => {
-    const api = apiWithFlag(true)
+    const api = apiWithYears()
     const { container } = await render('year-report')
     const { release } = api.hold(reportRoute)
     await pick(container, 2025)
@@ -391,7 +403,7 @@ describe('with release_year_report on (stillstats#677)', () => {
   })
 
   test('a refused year refuses the page, and the select stays to leave it by', async () => {
-    const api = apiWithFlag(true)
+    const api = apiWithYears()
     const { container } = await render('year-report')
     api.failNext(reportRoute, { status: 502, body: { refusal: 'google_failed' } })
     await pick(container, 2025)
@@ -503,7 +515,7 @@ describe('the metrics the page shows (stillstats#679)', () => {
   ])(
     'a channel $channel and no stored choice opens on its defaults, and stores nothing',
     async ({ refusal, labels }) => {
-      const api = apiWithFlag(true)
+      const api = apiWithYears()
       if (refusal) refuseRevenue(api, refusal)
       const { container } = await render('year-report')
       expect(labelsIn(container)).toEqual(labels)
@@ -514,7 +526,7 @@ describe('the metrics the page shows (stillstats#679)', () => {
   )
 
   test('a tick shows its card in its place at once, saves the choice and reads nothing', async () => {
-    const api = apiWithFlag(true)
+    const api = apiWithYears()
     const { container } = await render('year-report')
     await openChecklist(container)
     const before = api.requests.length
@@ -536,7 +548,7 @@ describe('the metrics the page shows (stillstats#679)', () => {
   })
 
   test('the choice lasts through a reload and a change of year', async () => {
-    apiWithFlag(true)
+    apiWithYears()
     const first = await render('year-report')
     await openChecklist(first.container)
     await toggle('Shares')
@@ -551,14 +563,14 @@ describe('the metrics the page shows (stillstats#679)', () => {
   })
 
   test('another member of the channel opens on the choice stored for it', async () => {
-    const api = apiWithFlag(true)
+    const api = apiWithYears()
     api.yearReportChoices = { [fakeChannel.id]: ['views', 'subscribersGained'] }
     const { container } = await render('year-report')
     expect(labelsIn(container)).toEqual(['Views', 'Subscribers gained'])
   })
 
   test('the last ticked box cannot be unticked, until another is', async () => {
-    const api = apiWithFlag(true)
+    const api = apiWithYears()
     api.yearReportChoices = { [fakeChannel.id]: ['views', 'likes'] }
     const { container } = await render('year-report')
     await openChecklist(container)
@@ -572,7 +584,7 @@ describe('the metrics the page shows (stillstats#679)', () => {
   })
 
   test('each tick and untick sends the metric and whether it is on, and nothing else', async () => {
-    apiWithFlag(true)
+    apiWithYears()
     const { container } = await render('year-report')
     await openChecklist(container)
     await toggle('Net subscribers')
@@ -585,7 +597,7 @@ describe('the metrics the page shows (stillstats#679)', () => {
   })
 
   test('a choice that could not be read shows why in place of the cards, and the next year reads it again', async () => {
-    const api = apiWithFlag(true)
+    const api = apiWithYears()
     api.channels = [fakeChannel, otherChannel]
     api.yearReportChoices = { [otherChannel.id]: ['views'] }
     // Switched to, not opened on, as StrictMode can send a screen's first reads twice.
@@ -614,7 +626,7 @@ describe('RPM on the page (stillstats#698)', () => {
 
   /** Two years whose revenue is part memberships and Supers, with RPM chosen on the channel. */
   function apiWithRpm(): FakeApi {
-    const api = apiWithFlag(true)
+    const api = apiWithYears()
     api.creationDay = '2025-01-01'
     api.yearTotals = {
       2026: totals(200_000, 1000, earned(1000, 700, 100)),
@@ -652,7 +664,7 @@ describe('RPM on the page (stillstats#698)', () => {
   }
 
   test('a tick shows its card after Watch hours, saves it by its name and sends its event', async () => {
-    const api = apiWithFlag(true)
+    const api = apiWithYears()
     const { container } = await render('year-report')
     await openChecklist(container)
     await toggle('Views')
@@ -716,7 +728,7 @@ describe('RPM on the page (stillstats#698)', () => {
 
 describe("a metric choice's save (stillstats#679)", () => {
   test('a failed save puts the choice back and says so in the open checklist, until the next change', async () => {
-    const api = apiWithFlag(true)
+    const api = apiWithYears()
     const { container } = await render('year-report')
     await openChecklist(container)
     api.failNext(saveChoiceRoute)
@@ -735,7 +747,7 @@ describe("a metric choice's save (stillstats#679)", () => {
   })
 
   test('a save that fails once the checklist is closed says so on the page', async () => {
-    const api = apiWithFlag(true)
+    const api = apiWithYears()
     const { container } = await render('year-report')
     await openChecklist(container)
     const { fail } = holdSave(api)
@@ -749,7 +761,7 @@ describe("a metric choice's save (stillstats#679)", () => {
   })
 
   test('two fast ticks are saved one after the other, and the last stays', async () => {
-    const api = apiWithFlag(true)
+    const api = apiWithYears()
     const { container } = await render('year-report')
     await openChecklist(container)
     const first = holdSave(api)
@@ -776,7 +788,7 @@ describe("a metric choice's save (stillstats#679)", () => {
   })
 
   test('a save that fails before a later one works leaves the later choice, and says nothing', async () => {
-    const api = apiWithFlag(true)
+    const api = apiWithYears()
     const { container } = await render('year-report')
     await openChecklist(container)
     const first = holdSave(api)
@@ -792,7 +804,7 @@ describe("a metric choice's save (stillstats#679)", () => {
   })
 
   test('a save that fails after an earlier one worked puts the earlier choice back', async () => {
-    const api = apiWithFlag(true)
+    const api = apiWithYears()
     const { container } = await render('year-report')
     await openChecklist(container)
     await toggle('Views')
@@ -808,7 +820,7 @@ describe("a metric choice's save (stillstats#679)", () => {
   ])(
     'of two fast ticks whose second save fails, the page keeps what the server took when the first $first',
     async ({ first, labels }) => {
-      const api = apiWithFlag(true)
+      const api = apiWithYears()
       const { container } = await render('year-report')
       await openChecklist(container)
       const earlier = holdSave(api)
@@ -826,7 +838,7 @@ describe("a metric choice's save (stillstats#679)", () => {
   )
 
   test('a save that lands after a change of year keeps the choice', async () => {
-    const api = apiWithFlag(true)
+    const api = apiWithYears()
     const { container } = await render('year-report')
     await openChecklist(container)
     const { release } = holdSave(api)
@@ -846,7 +858,7 @@ describe("a metric choice's save (stillstats#679)", () => {
   ])(
     'a save that $answer after a channel switch changes its own channel alone',
     async ({ answer, labels, failure }) => {
-      const api = apiWithFlag(true)
+      const api = apiWithYears()
       api.channels = [fakeChannel, otherChannel]
       api.yearReportChoices = { [otherChannel.id]: ['likes'] }
       const { container } = await render('year-report')
@@ -869,7 +881,7 @@ describe("a metric choice's save (stillstats#679)", () => {
   )
 
   test("one channel's defaults never stand for another's while its report is read", async () => {
-    const api = apiWithFlag(true)
+    const api = apiWithYears()
     api.channels = [fakeChannel, otherChannel]
     const withRevenue = structuredClone(api.yearTotals)
     refuseRevenue(api, 'consent_missing')
@@ -885,7 +897,7 @@ describe("a metric choice's save (stillstats#679)", () => {
   })
 
   test('the page opened again while a save is out waits for it', async () => {
-    const api = apiWithFlag(true)
+    const api = apiWithYears()
     const first = await render('year-report')
     await openChecklist(first.container)
     const { release } = holdSave(api)
@@ -918,7 +930,7 @@ describe('the Metrics checklist by keyboard (stillstats#679)', () => {
     'at $size.width by $size.height the $place opens on its first box, and Escape gives focus back to the button',
     async ({ place, size }) => {
       viewport(size)
-      apiWithFlag(true)
+      apiWithYears()
       const { container } = await render('year-report')
       const button = metricsButton(container)
       button.focus()
@@ -934,7 +946,7 @@ describe('the Metrics checklist by keyboard (stillstats#679)', () => {
 
   test("the sheet's Done closes it, with focus back on the button", async () => {
     viewport({ width: 390, height: 844 })
-    apiWithFlag(true)
+    apiWithYears()
     const { container } = await render('year-report')
     await openChecklist(container)
     const done = [...(checklist()?.querySelectorAll('button') ?? [])].find(
@@ -955,7 +967,7 @@ describe('the Metrics checklist by keyboard (stillstats#679)', () => {
 
   test('the closed field keeps focus when the screen crosses the size that swaps panel and sheet', async () => {
     viewport({ width: 1440, height: 900 })
-    apiWithFlag(true)
+    apiWithYears()
     const { container } = await render('year-report')
     await act(async () => metricsButton(container).focus())
     await zoomIn()
@@ -966,7 +978,7 @@ describe('the Metrics checklist by keyboard (stillstats#679)', () => {
 
   test('the crossing leaves focus on another control where it is', async () => {
     viewport({ width: 1440, height: 900 })
-    apiWithFlag(true)
+    apiWithYears()
     const { container } = await render('year-report')
     await act(async () => yearSelect(container).focus())
     await zoomIn()
@@ -975,7 +987,7 @@ describe('the Metrics checklist by keyboard (stillstats#679)', () => {
 
   test('a checklist the crossing closes gives focus back to the button', async () => {
     viewport({ width: 1440, height: 900 })
-    apiWithFlag(true)
+    apiWithYears()
     const { container } = await render('year-report')
     await openChecklist(container)
     expect(document.activeElement).toBe(boxNamed('Estimated revenue'))
@@ -991,7 +1003,7 @@ describe("the Views card's info button (stillstats#679)", () => {
   ]
 
   test('is on the Views card alone, opens its note on a press and never on a hover, and Escape closes it with focus back', async () => {
-    const api = apiWithFlag(true)
+    const api = apiWithYears()
     api.yearReportChoices = { [fakeChannel.id]: ['engagedViews', 'views', 'likes'] }
     const { container } = await render('year-report')
     const [button, ...others] = infoButtons(container)
@@ -1015,7 +1027,7 @@ describe("the Views card's info button (stillstats#679)", () => {
   })
 
   test('is gone from a year whose bars reach across neither date', async () => {
-    const api = apiWithFlag(true)
+    const api = apiWithYears()
     api.yearReportChoices = { [fakeChannel.id]: ['views'] }
     const { container } = await render('year-report')
     expect(infoButtons(container)).toHaveLength(1)
@@ -1055,7 +1067,7 @@ describe('Save as PDF (stillstats#680)', () => {
   })
 
   test('sends how many metrics the page shows and nothing else, then opens the print dialog once', async () => {
-    apiWithFlag(true)
+    apiWithYears()
     const { container } = await render('year-report')
     await openChecklist(container)
     await toggle('Likes')
@@ -1070,7 +1082,7 @@ describe('Save as PDF (stillstats#680)', () => {
   })
 
   test('is gone while a year is read, and back once its cards land', async () => {
-    const api = apiWithFlag(true)
+    const api = apiWithYears()
     const { container } = await render('year-report')
     expect(savePdfButton(container)).not.toBeNull()
     const { release } = api.hold(reportRoute)
@@ -1083,7 +1095,7 @@ describe('Save as PDF (stillstats#680)', () => {
   })
 
   test('is gone from a refused year, and back on the next one that lands', async () => {
-    const api = apiWithFlag(true)
+    const api = apiWithYears()
     // A stored choice outlasts the refusal, where the defaults go with the report they hang on.
     api.yearReportChoices = { [fakeChannel.id]: ['views'] }
     const { container } = await render('year-report')
@@ -1099,7 +1111,7 @@ describe('Save as PDF (stillstats#680)', () => {
     { year: 2026, why: 'a running year stops at the last processed day', through: '2026-12-28' },
     { year: 2025, why: 'a past year is whole', through: '2025-12-31' },
   ])('the page printed names the channel and the last day of its data: $why', async (each) => {
-    const api = apiWithFlag(true)
+    const api = apiWithYears()
     api.channels = [{ ...fakeChannel, title: 'Sample channel', handle: '@sample' }]
     const { container } = await render(`year-report?year=${each.year}`)
     const day = new Date(`${each.through}T00:00:00Z`)
@@ -1109,20 +1121,5 @@ describe('Save as PDF (stillstats#680)', () => {
       `Data through ${through}`,
       'Metrics from YouTube, through Stillstats.',
     ])
-  })
-})
-
-describe('with release_year_report off (stillstats#677)', () => {
-  test('the sidebar has no item, and the address opens the video list and says so', async () => {
-    const api = apiWithFlag(false)
-    const entries = window.history.length
-    const { container, address } = await render('year-report?year=2025&sort=-views')
-    expect(window.history.length).toBe(entries)
-    expect(address()).toBe('?sort=-views')
-    expect(container.querySelector('.video-list')?.textContent).toContain('A video')
-    expect(navTexts(container)).toContain('Videos')
-    expect(navTexts(container)).not.toContain('Year report')
-    expect(api.requests.filter(({ path }) => path.endsWith('/year-report'))).toEqual([])
-    expect(reportEvents()).toEqual([])
   })
 })

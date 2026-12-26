@@ -325,6 +325,75 @@ main.tool-page {
   color: var(--ink-soft);
 }
 
+/* Holds the tool's place on first paint before the client island mounts, so the prose below does
+   not jump down once scripts load (stillstats issue 728). Scoped to :empty so the reserved height drops
+   away as soon as React mounts inside `#thumbnail-tool`, leaving no gap once the tool is there and
+   never matching in focus mode. Breakpoints follow the tool's 780px column wrap and where its
+   drop-zone actions and toolbar fold onto fewer rows. */
+#thumbnail-tool:empty {
+  min-height: 1452px;
+}
+
+@media (width >= 383px) {
+  #thumbnail-tool:empty {
+    min-height: 1431px;
+  }
+}
+
+@media (width >= 387px) {
+  #thumbnail-tool:empty {
+    min-height: 1410px;
+  }
+}
+
+@media (width >= 396px) {
+  #thumbnail-tool:empty {
+    min-height: 1367px;
+  }
+}
+
+@media (width >= 427px) {
+  #thumbnail-tool:empty {
+    min-height: 1317px;
+  }
+}
+
+@media (width >= 520px) {
+  #thumbnail-tool:empty {
+    min-height: 1265px;
+  }
+}
+
+@media (width >= 714px) {
+  #thumbnail-tool:empty {
+    min-height: 1244px;
+  }
+}
+
+@media (width >= 730px) {
+  #thumbnail-tool:empty {
+    min-height: 1223px;
+  }
+}
+
+@media (width > 780px) {
+  #thumbnail-tool:empty {
+    min-height: 598px;
+  }
+}
+
+@media (width >= 823px) {
+  #thumbnail-tool:empty {
+    min-height: 554px;
+  }
+}
+
+@media (width >= 963px) {
+  #thumbnail-tool:empty {
+    min-height: 503px;
+  }
+}
+
 .tool-prose {
   margin-top: clamp(2.5rem, 6vw, 4rem);
 }
