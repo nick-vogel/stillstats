@@ -38,6 +38,7 @@ import {
   type HeadingOptions,
   impressionsHoverOf,
   isRateOfSumsChart,
+  lastTotalledOf,
   type MetricLines,
   metricChartsOf,
   metricChartsText,
@@ -763,6 +764,8 @@ export function MetricCharts({
       )}
     </>
   )
+  const totalNote = chartMode === 'aggregate' && <p className="note">{text.runningTotalNote}</p>
+  const lastTotalled = lastTotalledOf(plots.map(({ card }) => card))
   // Every chart turned off, while the days draw one (stillstats#291): the empty state.
   const empty = drawn.length > 0 && shown.length === 0
   const chartsPart = empty ? (
@@ -809,6 +812,7 @@ export function MetricCharts({
               mirror
             />
           )}
+          {plot.card === lastTotalled && index < plots.length - 1 && totalNote}
         </Fragment>
       ))}
       {shownUploads && (
@@ -819,7 +823,7 @@ export function MetricCharts({
           navigate={navigate}
         />
       )}
-      {chartMode === 'aggregate' && <p className="note">{text.runningTotalNote}</p>}
+      {plots.at(-1)?.card === lastTotalled && totalNote}
     </>
   )
   // Where a revenue heading holds the note on other sources (stillstats#383).

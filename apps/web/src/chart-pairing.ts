@@ -237,7 +237,10 @@ function earlierLabelOf(
 /**
  * A tick's name on the charts' x axis: under a calendar `match`, a week at the first day the range
  * holds of it, as its hover card's title, so the chosen range's first week and an extra earlier
- * week never both sit at the Monday they share; else `axisNameOf`'s.
+ * week never both sit at the Monday they share, while that day names a month or a quarter as its
+ * own first day does; else `axisNameOf`'s. Under a match the two sides' places share the axis, so a
+ * tick takes its year wherever it changes from the tick before it, though neither range runs across
+ * a year: 30 December 2024 after January 2025 (stillstats#605).
  */
 export function pairedAxisNameOf(
   period: Period,
@@ -245,11 +248,13 @@ export function pairedAxisNameOf(
   match: EarlierMatch | undefined,
   locale?: string,
 ): string {
-  if (match === undefined || period.grouping !== 'week') {
-    return axisNameOf(period, before, locale)
-  }
-  const heldStartOf = (item: Period): Period => ({ ...item, start: item.days[0] ?? item.start })
-  return axisNameOf(heldStartOf(period), before && heldStartOf(before), locale)
+  if (match === undefined) return axisNameOf(period, before, locale)
+  const placeOf = (item: Period): Period => ({
+    ...item,
+    start: item.days[0] ?? item.start,
+    acrossYears: true,
+  })
+  return axisNameOf(placeOf(period), before && placeOf(before), locale)
 }
 
 /**

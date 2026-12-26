@@ -4,10 +4,21 @@
 // values) say it. earlier-line.test.ts reads the same pairing through the rendered App's slider for
 // the shorter ranges, where a key walk to a point stays quick.
 
-import type { ChannelDay, ChartMode, EarlierMatch } from '@creator-analytics/api-types'
+import type {
+  ChannelDay,
+  ChartGrouping,
+  ChartMode,
+  EarlierMatch,
+} from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
 import { periodsOf } from './chart-grouping.ts'
-import { earlierPeriodsOf, pairedHoverOf, pairedPointsOf, pairedSlotsOf } from './chart-pairing.ts'
+import {
+  earlierPeriodsOf,
+  pairedAxisNameOf,
+  pairedHoverOf,
+  pairedPointsOf,
+  pairedSlotsOf,
+} from './chart-pairing.ts'
 import { announcementAfter, silence } from './chart-slider.ts'
 import { metricChartsOf } from './metric-charts.ts'
 import { daysOf } from './summary-charts-fixture.ts'
@@ -100,6 +111,41 @@ describe("each side's partial periods are its own (stillstats#534)", () => {
       [false, false],
       [false, true],
       [true, false],
+    ])
+  })
+})
+
+describe("the ticks' names where the two ranges lie in different years (stillstats#605)", () => {
+  /** Every place's tick, as if each one drew: its name after the tick before it. */
+  function ticksOf(
+    days: ChannelDay[],
+    earlier: ChannelDay[],
+    grouping: ChartGrouping,
+    match: EarlierMatch,
+  ): string[] {
+    const periods = periodsOf(days, grouping)
+    const earlierPeriods = earlierPeriodsOf(earlier, days, grouping, match)
+    const places = pairedSlotsOf(periods, earlierPeriods, match).flatMap(
+      ({ selected, earlier: before }) =>
+        (selected === null ? earlierPeriods[before ?? -1] : periods[selected]) ?? [],
+    )
+    return places.map((place, index) => pairedAxisNameOf(place, places[index - 1], match, 'en-US'))
+  }
+
+  test("January 2025 against December 2024 by week: the week only December has, after January's last, says its year", () => {
+    // January 2025 runs over five weeks from Wednesday 1, December 2024 over six from Sunday 1, the
+    // last of them Monday 30 and Tuesday 31.
+    expect(
+      ticksOf(daysOf('2025-01-01', 31), daysOf('2024-12-01', 31), 'week', { by: 'month' }),
+    ).toEqual(['Jan 1', 'Jan 6', 'Jan 13', 'Jan 20', 'Jan 27', 'Dec 30, 2024'])
+  })
+
+  test('2025 against 2024 by day: 29 February says its year, and so does the tick after it', () => {
+    expect(ticksOf(year2025, year2024, 'day', { by: 'year' }).slice(58, 62)).toEqual([
+      'Feb 28',
+      'Feb 29, 2024',
+      'Mar 1, 2025',
+      'Mar 2',
     ])
   })
 })

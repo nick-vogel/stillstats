@@ -23,6 +23,7 @@ import {
   type ChannelDayTotals,
   type ChannelTotals,
   type ChannelUploads,
+  type ContentTypeByVideo,
   type DateRange,
   type FilterContentType,
   type ReadRefusal,
@@ -101,6 +102,12 @@ const summaryEarlierReads = new Set([
   'earlierChannelDailySeries',
   'earlierChannelDailyRevenue',
 ] as const)
+
+/**
+ * What the batch of the earlier reads holds that the summary stands without: the earlier reads, and
+ * with a format chosen the whole channel's day by day series, which leads them (stillstats#418).
+ */
+const summaryOptionalReads = new Set([...summaryEarlierReads, 'channelDailySeries'] as const)
 
 /**
  * The channel's revenue part from the three revenue reads fetched together in Wave 2 (with
@@ -263,6 +270,9 @@ async function earlierDailyWithHistory(
  * is never among the first. Each upload's format is its lifetime one, read as the video list reads
  * it: the uploads read, then the content types of every upload over lifetime in the list's
  * batches (fetched concurrently in one batch), so the summary shares the list's cache entries.
+ * `everyFormatRequest`, given for a format's summary with no earlier range to read, is the whole
+ * channel's day by day series, read last in the same batch: a tight quota refuses it before any
+ * content type, and its refusal never refuses the uploads (stillstats#418).
  */
 async function uploadsPartOf(
   readMany: ReadChannelMany,
@@ -271,21 +281,34 @@ async function uploadsPartOf(
   today: string,
   processedThrough: string,
   { format, visibility }: { format: VideoFormatFilter; visibility: Visibility },
+  everyFormatRequest: DateRange | null,
 ): Promise<
-  | { ok: true; uploads: SummaryUpload[]; formatByVideo: Map<string, VideoFormat | null> }
+  | {
+      ok: true
+      uploads: SummaryUpload[]
+      formatByVideo: Map<string, VideoFormat | null>
+      everyFormat: ReadResult<ChannelDayTotals[]> | undefined
+    }
   | { ok: false; refusal: ReadRefusal }
 > {
   if (!channel.ok) return channel
   const { createdAt, uploads } = channel.value
   const lifetime = rangeOf('lifetime', today, createdAt, processedThrough)
   const batches = uploadBatchesOf(uploads)
-  const contentTypeReads = await readMany(
-    batches.map((videoIds) => ({
+  const reads = await readMany([
+    ...batches.map((videoIds) => ({
       name: 'videoContentTypes' as const,
       request: { ...lifetime, videoIds },
     })),
+    ...(everyFormatRequest
+      ? [{ name: 'channelDailySeries' as const, request: everyFormatRequest }]
+      : []),
+  ])
+  // The batch answers in its own order: the content types, then the series when it was asked for.
+  const contentTypes = mergeUploadBatches(
+    reads.slice(0, batches.length) as ReadResult<ContentTypeByVideo>[],
   )
-  const contentTypes = mergeUploadBatches(contentTypeReads)
+  const [everyFormat] = reads.slice(batches.length) as ReadResult<ChannelDayTotals[]>[]
   if (!contentTypes.ok) return contentTypes
   const formatByVideo = new Map(
     uploads.map(({ videoId }) => [videoId, formatOf(contentTypes.byVideo.get(videoId))]),
@@ -312,6 +335,7 @@ async function uploadsPartOf(
     ok: true,
     uploads: shown.toSorted(newestFirst).map(({ summaryUpload }) => summaryUpload),
     formatByVideo,
+    everyFormat,
   }
 }
 
@@ -372,43 +396,36 @@ export async function summariseChannel(
     ? { ...dateRangeOf(earlierDays), ...(creatorContentType ? { creatorContentType } : {}) }
     : null
 
-  // Wave 2: read totals, daily series, all three revenue reads, uploads and the series of every
-  // format in ONE batched cache check.
+  // Wave 2: read totals, daily series, all three revenue reads and uploads in ONE batched cache
+  // check.
   // `gateMiss: 'channelTotals'` guarantees a failing Analytics API stops before spending any Data
   // API quota on `uploads` or extra Analytics calls; once `channelTotals` answers, the rest run
-  // concurrently (and `uploads` joins any concurrent `/videos` load via singleflight). With no
-  // format chosen, the series of every format is the summary's own series, the same cache key,
-  // which the gateway reads once and answers to both places.
-  const [
-    totals,
-    series,
-    revenueTotals,
-    revenueDays,
-    revenueByFormat,
-    channelUploads,
-    everyFormatRead,
-  ] = await readMany(
-    [
-      { name: 'channelTotals', request },
-      { name: 'channelDailySeries', request },
-      { name: 'channelRevenue', request: inCurrency },
-      { name: 'channelDailyRevenue', request: inCurrency },
-      { name: 'channelRevenueByFormat', request: byFormatRequest },
-      { name: 'uploads', request: {} },
-      { name: 'channelDailySeries', request: range },
-    ] as const,
-    { gateMiss: 'channelTotals', probeMissGroup: summaryRevenueProbe },
-  )
+  // concurrently (and `uploads` joins any concurrent `/videos` load via singleflight).
+  const [totals, series, revenueTotals, revenueDays, revenueByFormat, channelUploads] =
+    await readMany(
+      [
+        { name: 'channelTotals', request },
+        { name: 'channelDailySeries', request },
+        { name: 'channelRevenue', request: inCurrency },
+        { name: 'channelDailyRevenue', request: inCurrency },
+        { name: 'channelRevenueByFormat', request: byFormatRequest },
+        { name: 'uploads', request: {} },
+      ] as const,
+      { gateMiss: 'channelTotals', probeMissGroup: summaryRevenueProbe },
+    )
   if (!totals.ok) return totals
   if (!series.ok) return series
-  // With a format chosen, the whole channel's subscribers gained and lost by day. A refusal of that
-  // read leaves the summary standing without them, as only the net subscribers chart reads them.
-  const everyFormatSeries = creatorContentType && everyFormatRead.ok ? everyFormatRead : undefined
   const revenue = revenuePartOf(revenueTotals, revenueDays, revenueByFormat, currency)
   if (!revenue.ok) return revenue
 
   const daily = everyDayOf(range, processedThrough, series.value, noChannelDay)
   const dailyDays = new Set(daily.map(({ day }) => day))
+  // With a format chosen, the whole channel's subscribers gained and lost by day. A refusal of that
+  // read leaves the summary standing without them, as only the net subscribers chart reads them, so
+  // it spends only the quota the summary's required reads leave, the uploads' content types among
+  // them (stillstats#418). It leads the earlier reads, in their wave. With no earlier range to read
+  // it comes last in the content types' batch, which is a wave of its own only when they are cached.
+  const everyFormatRequest = creatorContentType ? range : null
   const uploads = await uploadsPartOf(
     readMany,
     channelUploads,
@@ -419,11 +436,12 @@ export async function summariseChannel(
       format,
       visibility,
     },
+    earlierRequest ? null : everyFormatRequest,
   )
   if (!uploads.ok) return uploads
 
   // The earlier reads come after the uploads' content types, which spend the same Analytics quota,
-  // and are `optionalMisses` (`summaryEarlierReads`), so they spend only what the summary's own
+  // and are `optionalMisses` (`summaryOptionalReads`), so they spend only what the summary's own
   // reads leave: a tight quota refuses them and not the summary. The summary's own revenue reads
   // lead the batch, cache hits or cached refusals by now. With its revenue refused they are its
   // probe group, so their refusal answers the earlier revenue reads and a non-monetized channel
@@ -432,26 +450,39 @@ export async function summariseChannel(
   // batch itself, such as its cache lookup's, refuses the earlier part alone with `read_failed`
   // and goes to the reporter, as `earlierHistoryOrRefusal` does: the summary's own reads have all
   // answered by now, and the leads' answers are not used from this batch.
+  const revenueLeads = [
+    { name: 'channelRevenue', request: inCurrency },
+    { name: 'channelDailyRevenue', request: inCurrency },
+    { name: 'channelRevenueByFormat', request: byFormatRequest },
+  ] as const
+  const earlierOptions = {
+    optionalMisses: summaryOptionalReads,
+    ...('refusal' in revenue.revenue ? { probeMissGroup: summaryRevenueProbe } : {}),
+  }
   const earlierBatch = earlierRequest
-    ? await readMany(
-        [
-          { name: 'channelRevenue', request: inCurrency },
-          { name: 'channelDailyRevenue', request: inCurrency },
-          { name: 'channelRevenueByFormat', request: byFormatRequest },
-          ...earlierReadsOf(earlierRequest, currency),
-        ] as const,
-        {
-          optionalMisses: summaryEarlierReads,
-          ...('refusal' in revenue.revenue ? { probeMissGroup: summaryRevenueProbe } : {}),
-        },
+    ? await (everyFormatRequest
+        ? readMany(
+            [
+              ...revenueLeads,
+              { name: 'channelDailySeries', request: everyFormatRequest },
+              ...earlierReadsOf(earlierRequest, currency),
+            ] as const,
+            earlierOptions,
+          ).then(([, , , everyFormat, ...earlier]) => ({ everyFormat, earlier }))
+        : readMany(
+            [...revenueLeads, ...earlierReadsOf(earlierRequest, currency)] as const,
+            earlierOptions,
+          ).then(([, , , ...earlier]) => ({ everyFormat: undefined, earlier }))
       ).catch((error: unknown) => {
         reporter.report({ message: "The summary's earlier reads failed", error })
         return 'read_failed' as const
       })
     : undefined
   const earlierReadFailed = earlierBatch === 'read_failed'
-  const [, , , earlierTotals, earlierRevenue, earlierSeries, earlierDailyRevenue] =
-    earlierBatch && !earlierReadFailed ? earlierBatch : []
+  const [earlierTotals, earlierRevenue, earlierSeries, earlierDailyRevenue] =
+    earlierBatch && !earlierReadFailed ? earlierBatch.earlier : []
+  const everyFormatRead =
+    earlierBatch && !earlierReadFailed ? earlierBatch.everyFormat : uploads.everyFormat
 
   const withRevenue = 'days' in revenue ? withRevenueOf(daily, revenue.days) : daily
   const earlierPart =
@@ -519,8 +550,8 @@ export async function summariseChannel(
       ...totals.value,
       revenue: revenue.revenue,
       daily: history.daily,
-      ...(everyFormatSeries
-        ? { everyFormatSubscribers: everyFormatSubscribersOf(daily, everyFormatSeries.value) }
+      ...(everyFormatRead?.ok
+        ? { everyFormatSubscribers: everyFormatSubscribersOf(daily, everyFormatRead.value) }
         : {}),
       uploads: uploads.uploads,
       ...(history.history ? { history: history.history } : {}),

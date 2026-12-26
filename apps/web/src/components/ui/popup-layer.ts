@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { barScrollsAway } from '../../controls-bar.ts'
 
 /**
@@ -35,26 +34,32 @@ export function controlsBarBottom(): number {
   return bar && !barScrollsAway(bar) ? Math.max(0, bar.getBoundingClientRect().bottom) : 0
 }
 
-const layers: Record<PopupLayer, { className: string; padding: () => Padding }> = {
+/**
+ * Each layer's class and collision padding. The page layer's top padding is a getter, as Base UI's
+ * positioner reads each side again whenever it renders, which it does as the popup's place changes:
+ * a popup that is open while the bar grows to a second row, or sticks to the window's top, moves
+ * clear of the bar as it is then drawn (stillstats#485).
+ */
+const layers: Record<PopupLayer, { className: string; collisionPadding: Padding }> = {
   page: {
     className: 'isolate z-0',
-    padding: () => ({
-      top: controlsBarBottom() + edgePadding,
+    collisionPadding: {
+      get top() {
+        return controlsBarBottom() + edgePadding
+      },
       right: edgePadding,
       bottom: edgePadding,
       left: edgePadding,
-    }),
+    },
   },
-  top: { className: 'isolate z-2', padding: () => edgePadding },
+  top: { className: 'isolate z-2', collisionPadding: edgePadding },
 }
 
 /**
  * The positioner's class and collision padding for `layer`. The component that calls it renders
- * inside the Portal, which Base UI mounts only while the popup is open, so the bar is measured as
- * the popup opens, not on every render of a closed one. The bar stuck at the window's top reaches
- * least far, so a scroll after the popup opened leaves the padding at least as tall as the bar.
+ * inside the Portal, which Base UI mounts only while the popup is open, so the bar is never measured
+ * for a closed one.
  */
 export function usePopupLayer(layer: PopupLayer) {
-  const [collisionPadding] = useState(layers[layer].padding)
-  return { className: layers[layer].className, collisionPadding }
+  return layers[layer]
 }
