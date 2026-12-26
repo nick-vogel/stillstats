@@ -243,7 +243,11 @@ export function tableSortLabelOf(
  */
 export type ViewsTotal = Record<NumberColumn, number> &
   Partial<RevenueAmounts> &
-  Pick<ChannelDay, 'impressions' | 'ctr' | AverageColumn> & { currency?: RevenueCurrency }
+  Pick<ChannelDay, 'impressions' | 'ctr' | AverageColumn> & {
+    currency?: RevenueCurrency
+    /** The first day of the channel's stored history, even when it precedes the range. */
+    firstDay?: string
+  }
 
 /**
  * One row of the table, as the screen shows it: a text for each of the table's columns, and under a

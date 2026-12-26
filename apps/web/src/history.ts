@@ -112,15 +112,6 @@ export function historyNoteOf(daily: ChartDay[], history: ChannelHistory, locale
 }
 
 /**
- * Where the history start falls among the days: the index of the first day the history holds, when
- * the days start before it, or null when the history covers them or holds none of them.
- */
-export function historyStartIndexOf(days: ChartDay[]): number | null {
-  const index = days.findIndex((day) => impressionsOf(day) !== null)
-  return index > 0 ? index : null
-}
-
-/**
  * The note on the history in a history heading's toggletip of the video list (`storedHistoryNoteOf`,
  * stillstats#386), and in the video screen's traffic sources: the newest day it holds (ADR 0017), and the history start when some numbers
  * shown start before it (`startsBefore`), as their "N of M days" labels say.
