@@ -1728,6 +1728,69 @@ try {
   const landscapeOnlyWidths = LANDSCAPE_TILES.map(({ width }) => width).filter(
     (width) => !SHORTS_TILES.some((shorts) => shorts.width === width),
   )
+
+  /**
+   * Fails unless the Shorts reference's two crop bands darken the cover with `--yt-scrim` at 0.75
+   * opacity (effective 45% black) and draw a 1px dashed `--yt-overlay-fg` edge so both the wash
+   * and the dashed edge stay visible across light mode, dark mode and both focus stages
+   * (stillstats#727).
+   */
+  async function shortsCropBandsDarkenCover(where: string, context: string): Promise<void> {
+    const bands = (await evaluate(`(() => {
+      const read = (selector, edge) => {
+        const element = document.querySelector(selector)
+        if (!element) return null
+        const style = getComputedStyle(element)
+        return {
+          height: element.getBoundingClientRect().height,
+          background: style.backgroundColor,
+          opacity: style.opacity,
+          borderStyle: style[\`border\${edge}Style\`],
+          borderWidth: style[\`border\${edge}Width\`],
+          borderColor: style[\`border\${edge}Color\`],
+        }
+      }
+      return {
+        top: read('.t-cropband--top', 'Bottom'),
+        bottom: read('.t-cropband--btm', 'Top'),
+      }
+    })()`)) as Record<
+      'top' | 'bottom',
+      {
+        height: number
+        background: string
+        opacity: string
+        borderStyle: string
+        borderWidth: string
+        borderColor: string
+      } | null
+    >
+    for (const [side, band] of [
+      ['top', bands.top],
+      ['bottom', bands.bottom],
+    ] as const) {
+      if (!band || !(band.height > 0)) {
+        throw new Error(
+          `In ${where} (${context}), the ${side} Shorts crop band is missing or empty`,
+        )
+      }
+      if (band.background !== 'rgba(0, 0, 0, 0.6)' || Number(band.opacity) !== 0.75) {
+        throw new Error(
+          `In ${where} (${context}), the ${side} crop band paints ${band.background} at opacity ${band.opacity}, not rgba(0, 0, 0, 0.6) at 0.75`,
+        )
+      }
+      if (
+        band.borderStyle !== 'dashed' ||
+        band.borderWidth !== '1px' ||
+        band.borderColor !== 'rgb(255, 255, 255)'
+      ) {
+        throw new Error(
+          `In ${where} (${context}), the ${side} crop band edge is ${band.borderWidth} ${band.borderStyle} ${band.borderColor}, not 1px dashed rgb(255, 255, 255)`,
+        )
+      }
+    }
+  }
+
   // creator-analytics#795: in each mode the tool takes a press on "Shorts" before any image, then
   // the 1280 x 720 landscape fixture, which the press keeps in Shorts mode. Every Shorts tile
   // draws it, decoded from a blob: URL, at the size table's width and within the 1px the table
@@ -1779,6 +1842,28 @@ try {
             )
             if (shown) throw new Error(`In ${where}, Shorts mode still shows the ${width}px tile`)
           }
+          await shortsCropBandsDarkenCover(where, 'page')
+          await click(await control('button', 'Focus mode'))
+          await waitFor(
+            `document.querySelector('.t-toolroot.t-focus') !== null`,
+            `In ${where}, Focus mode did not open in Shorts mode`,
+            50,
+          )
+          const otherSurface = mode.colorScheme === 'light' ? 'dark' : 'light'
+          await shortsCropBandsDarkenCover(where, `${mode.colorScheme} focus stage`)
+          await click(await control('button', otherSurface === 'light' ? 'Light' : 'Dark'))
+          await waitFor(
+            `document.querySelector('.t-focus--${otherSurface}') !== null`,
+            `In ${where}, Focus mode did not switch to the ${otherSurface} stage in Shorts mode`,
+            50,
+          )
+          await shortsCropBandsDarkenCover(where, `${otherSurface} focus stage`)
+          await click(await control('button', 'Exit focus mode'))
+          await waitFor(
+            `document.querySelector('.t-focus') === null`,
+            `In ${where}, Exit focus mode did not close focus mode in Shorts mode`,
+            50,
+          )
           const notice = (await evaluate(`(() => {
           const notice = document.querySelector('[data-mismatch="A"]')
           return notice ? notice.textContent : null
@@ -2155,9 +2240,12 @@ try {
         light: root.classList.contains('t-focus--light'),
         dark: root.classList.contains('t-focus--dark'),
         background: getComputedStyle(root).backgroundColor,
+        top: box.top,
         left: box.left,
         width: box.width,
+        height: box.height,
         clientWidth: document.documentElement.clientWidth,
+        clientHeight: document.documentElement.clientHeight,
         scrollWidth: document.documentElement.scrollWidth,
         scrollY: window.scrollY,
         rootFocused: document.activeElement === root,
@@ -2167,9 +2255,12 @@ try {
       light: boolean
       dark: boolean
       background: string
+      top: number
       left: number
       width: number
+      height: number
       clientWidth: number
+      clientHeight: number
       scrollWidth: number
       scrollY: number
       rootFocused: boolean
@@ -2303,11 +2394,13 @@ try {
           await accentOnTheStage(where, surface)
           if (
             stage.scrollY !== 0 ||
+            Math.abs(stage.top) > 0.5 ||
             Math.abs(stage.left) > 0.5 ||
-            Math.abs(stage.width - stage.clientWidth) > 0.5
+            Math.abs(stage.width - stage.clientWidth) > 0.5 ||
+            stage.height < stage.clientHeight - 0.5
           ) {
             throw new Error(
-              `In ${where}, the stage opens ${stage.scrollY}px down, from ${stage.left}px and ${stage.width}px wide in ${stage.clientWidth}px`,
+              `In ${where}, the stage opens ${stage.scrollY}px down, at (${stage.left}px, ${stage.top}px) and ${stage.width}x${stage.height}px in ${stage.clientWidth}x${stage.clientHeight}px`,
             )
           }
           if (stage.scrollWidth > stage.clientWidth) {
@@ -2372,6 +2465,141 @@ try {
           await outOfFocusMode(where, 'Escape')
         }
       } finally {
+        await lightAtDesktop()
+      }
+    },
+  )
+
+  // stillstats#728: the tool renders in the browser only, and `#thumbnail-tool:empty` holds its
+  // place before scripts run so the prose below does not jump down across phone, tablet and
+  // desktop widths, then drops away once React mounts so no gap remains.
+  await walk(
+    'state: the tool page keeps the tool place on first paint without moving the prose below',
+    async () => {
+      const widths = [320, 375, 390, 430, 768, 1024, 1280]
+      let holdToolScript = false
+      browser.listen(({ method, params, sessionId: eventSession }) => {
+        if (!holdToolScript || eventSession !== sessionId || method !== 'Fetch.requestPaused') {
+          return
+        }
+        const requestId = String(params.requestId)
+        void send('Fetch.fulfillRequest', {
+          requestId,
+          responseCode: 200,
+          responseHeaders: [
+            { name: 'content-type', value: 'application/javascript' },
+            { name: 'cache-control', value: 'no-store' },
+          ],
+          body: '',
+        })
+      })
+      try {
+        for (const width of widths) {
+          await send('Emulation.setEmulatedMedia', {
+            features: [{ name: 'prefers-color-scheme', value: 'light' }],
+          })
+          await send('Emulation.setDeviceMetricsOverride', {
+            width,
+            height: 1200,
+            deviceScaleFactor: 1,
+            mobile: false,
+          })
+
+          holdToolScript = true
+          await send('Fetch.enable', {
+            patterns: [{ urlPattern: '*/assets/thumbnail-preview-*.js' }],
+          })
+          await send('Page.navigate', { url: 'about:blank' })
+          await waitFor(
+            `location.href === 'about:blank'`,
+            `At ${width}px, about:blank did not load`,
+          )
+          await send('Page.navigate', { url: `${stub.origin}${toolPagePath}` })
+          await waitFor(
+            pageReadyCheck(toolPagePath),
+            `At ${width}px before the tool script ran, the tool page did not load`,
+          )
+          const before = (await evaluate(`(() => {
+            const mount = document.getElementById('thumbnail-tool')
+            const prose = document.querySelector('.tool-prose')
+            if (!mount || !prose) return null
+            return {
+              children: mount.children.length,
+              mountHeight: mount.getBoundingClientRect().height,
+              proseTop: prose.getBoundingClientRect().top + window.scrollY,
+            }
+          })()`)) as { children: number; mountHeight: number; proseTop: number } | null
+          if (!before) throw new Error(`At ${width}px, the tool mount or prose is missing`)
+          if (before.children !== 0) {
+            throw new Error(
+              `At ${width}px before the tool script ran, #thumbnail-tool already had ${before.children} children`,
+            )
+          }
+
+          holdToolScript = false
+          await send('Fetch.disable')
+          await send('Page.navigate', { url: 'about:blank' })
+          await waitFor(
+            `location.href === 'about:blank'`,
+            `At ${width}px, about:blank did not load`,
+          )
+          await send('Page.navigate', { url: `${stub.origin}${toolPagePath}` })
+          await waitFor(
+            pageReadyCheck(toolPagePath),
+            `At ${width}px with scripts enabled, the tool page did not load`,
+          )
+          await waitFor(
+            `document.querySelector('#thumbnail-tool [data-tool-ready="true"]') !== null`,
+            `At ${width}px, the thumbnail tool did not mount`,
+          )
+          await evaluate(
+            'document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))',
+          )
+          const after = (await evaluate(`(() => {
+            const mount = document.getElementById('thumbnail-tool')
+            const root = mount?.querySelector('.t-toolroot')
+            const prose = document.querySelector('.tool-prose')
+            if (!mount || !root || !prose) return null
+            const switzer = [...document.fonts].some(
+              (font) => font.family.replace(/^["']|["']$/g, '') === 'Switzer' && font.status === 'loaded',
+            )
+            return {
+              switzer,
+              mountHeight: mount.getBoundingClientRect().height,
+              rootHeight: root.getBoundingClientRect().height,
+              mountMinHeight: getComputedStyle(mount).minHeight,
+              proseTop: prose.getBoundingClientRect().top + window.scrollY,
+            }
+          })()`)) as {
+            switzer: boolean
+            mountHeight: number
+            rootHeight: number
+            mountMinHeight: string
+            proseTop: number
+          } | null
+          if (!after) throw new Error(`At ${width}px, the mounted tool or prose is missing`)
+          const shift = Math.abs(after.proseTop - before.proseTop)
+          console.log(
+            `stillstats#728 at ${width}px: prose top ${before.proseTop.toFixed(1)} -> ${after.proseTop.toFixed(1)} (shift ${shift.toFixed(1)}px, mount ${after.mountHeight.toFixed(1)}px, minHeight ${after.mountMinHeight})`,
+          )
+          const limit = after.switzer ? 2 : 48
+          if (shift > limit) {
+            throw new Error(
+              `At ${width}px, the prose below the tool moved ${shift.toFixed(1)}px on load (${before.proseTop.toFixed(1)}px -> ${after.proseTop.toFixed(1)}px), above ${limit}px`,
+            )
+          }
+          if (
+            after.mountMinHeight !== '0px' ||
+            Math.abs(after.mountHeight - after.rootHeight) > 1
+          ) {
+            throw new Error(
+              `At ${width}px, the mount left a gap after render: minHeight=${after.mountMinHeight}, mount=${after.mountHeight.toFixed(1)}px, tool=${after.rootHeight.toFixed(1)}px`,
+            )
+          }
+        }
+      } finally {
+        holdToolScript = false
+        await send('Fetch.disable').catch(() => {})
         await lightAtDesktop()
       }
     },
