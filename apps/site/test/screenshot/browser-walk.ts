@@ -166,7 +166,7 @@
 // (stillstats#123). The summary is the layout's cards on its 12-column grid (stillstats#127), the
 // widths read against the grid, and in both layouts it fails on a card out of the layout's order,
 // and at 375px on a grid child not as wide as the grid, not at its left, or not below the one
-// before it. Between the two layouts, with release_year_report on, it opens the Year report at 1280,
+// before it. Between the two layouts it opens the Year report at 1280,
 // 728 and 390px in light and dark mode and picks 2025 there, and fails when the page scrolls
 // sideways, a row of cards does not fill the grid, a bar is not its year's share of the card's
 // scale from zero, zero is not marked on a card with a year below it, or the selected year is not
@@ -184,8 +184,7 @@
 // said once, or moves a checkbox (stillstats#695); when "Save as PDF" does not
 // open the print dialog by the mouse and the keyboard, or the page does not print on one sheet of A4
 // and of Letter, light, with its own lines, no control and the selected year apart in grey, at five
-// years and 1, 3, 5, 6, 9, 11 and 12 metrics (stillstats#680); and with the flag off, when
-// the page's address does not open the video list (stillstats#677). It fails when Last 28 days under
+// years and 1, 3, 5, 6, 9, 11 and 12 metrics (stillstats#680). It fails when Last 28 days under
 // Week draws the engaged views line's segment into the partial last week solid (stillstats#249), or,
 // on any plot, an upload marker or upload line off the point of a week that holds an upload
 // (stillstats#280). Then, in
@@ -2404,6 +2403,7 @@ try {
     'Videos',
     'Audience',
     'Retention',
+    'Year report',
     "What's new",
     'Thumbnail preview',
     'Get more views',
@@ -2643,7 +2643,8 @@ try {
       const tabbedTo = [
         { from: ['link', 'Videos'], to: ['link', 'Audience'], tooltip: 'Audience' },
         { from: ['link', 'Audience'], to: ['link', 'Retention'], tooltip: 'Retention' },
-        { from: ['link', 'Retention'], to: ['link', "What's new"], tooltip: "What's new" },
+        { from: ['link', 'Retention'], to: ['link', 'Year report'], tooltip: 'Year report' },
+        { from: ['link', 'Year report'], to: ['link', "What's new"], tooltip: "What's new" },
         {
           from: ['link', "What's new"],
           to: ['button', 'Layout'],
@@ -2966,7 +2967,6 @@ try {
     )) as number
     const height = Math.round(Number(minimum) * rem)
     stub.listSecondChannel(true)
-    stub.setFlags({ release_year_report: true })
     try {
       await send('Emulation.setDeviceMetricsOverride', { ...viewport, height, mobile: false })
       await send('Page.navigate', { url: `${stub.origin}/app/` })
@@ -3010,7 +3010,7 @@ try {
       if ((await on(menu, `function () { return !!this.closest('header') }`)) !== true) {
         throw new Error(`At ${height - 1}px tall the Menu button is not in the header`)
       }
-      for (const name of ['Videos', 'Audience', 'Retention', "What's new"]) {
+      for (const name of ['Videos', 'Audience', 'Retention', 'Year report', "What's new"]) {
         const link = await control('link', name).catch(() => null)
         if (link)
           throw new Error(`At ${height - 1}px tall "${name}" is on view with the Menu closed`)
@@ -3019,6 +3019,7 @@ try {
       await control('link', 'Videos')
       await control('link', 'Audience')
       await control('link', 'Retention')
+      await control('link', 'Year report')
       await control('link', "What's new")
       for (const name of ['Collapse sidebar', 'Expand sidebar']) {
         const toggle = await control('button', name).catch(() => null)
@@ -3026,7 +3027,6 @@ try {
       }
     } finally {
       stub.listSecondChannel(false)
-      stub.setFlags({})
       await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
       await send('Page.navigate', { url: `${stub.origin}/app/` })
       await ready()
@@ -3160,9 +3160,17 @@ try {
 
     await pressAt(x, y)
     await waitFor(menuOpen, 'The account menu did not open again', 30)
-    // The sidebar's empty middle, under its links, above its footer and left of the menu, holds
-    // nothing.
-    await pressAt(x, viewport.height / 2)
+    // The sidebar's empty middle, halfway between its last link and its footer's first item and left
+    // of the menu, holds nothing.
+    const linksEnd = (await on(
+      await control('link', getMoreViewsItem),
+      'function () { return this.getBoundingClientRect().bottom }',
+    )) as number
+    const footerStart = (await on(
+      await control('link', 'Send feedback'),
+      'function () { return this.getBoundingClientRect().top }',
+    )) as number
+    await pressAt(x, (linksEnd + footerStart) / 2)
     await waitFor(menuClosed, 'The account menu did not close on a press outside it', 30)
     if ((await on(avatar, 'function () { return document.activeElement === this }')) !== true) {
       throw new Error('Focus did not go back to the avatar after a press outside')
@@ -6790,6 +6798,7 @@ try {
         'Videos',
         'Audience',
         'Retention',
+        'Year report',
         "What's new",
         thumbnailPreviewItem,
         getMoreViewsItem,
@@ -8353,14 +8362,13 @@ try {
     }
   }
 
-  // stillstats#677: with release_year_report on, the sample channel's Year report at 1280, 728 and
-  // 390px in light and dark mode, on its running year and then on 2025, picked in the Year select:
-  // the page never scrolls sideways, every row of cards fills the grid, each bar starts at the
-  // plot's edge and is as long as its year's share of the largest total, and the selected year's bar
-  // is filled and its year heavier where the others are outlined and light. With the flag off, the
-  // page's address opens the video list.
+  // stillstats#677: the sample channel's Year report at 1280, 728 and 390px in light and dark mode,
+  // on its running year and then on 2025, picked in the Year select: the page never scrolls
+  // sideways, every row of cards fills the grid, each bar starts at the plot's edge and is as long
+  // as its year's share of the largest total, and the selected year's bar is filled and its year
+  // heavier where the others are outlined and light.
   await walk('state: the Year report at three widths in light and dark mode (stillstats#677)', () =>
-    withFlags({ release_year_report: true, release_phone_controls: true }, async () => {
+    withFlags({ release_phone_controls: true }, async () => {
       const problems: string[] = []
       for (const scheme of ['light', 'dark'] as const) {
         await send('Emulation.setEmulatedMedia', {
@@ -8395,7 +8403,7 @@ try {
   // above, the page holds its rules at the same three widths in both modes. One card alone at 1280px
   // takes half the row.
   await walk('state: the Year report with 1, 2, 4, 5, 7, 11 and 12 metrics (stillstats#679)', () =>
-    withFlags({ release_year_report: true, release_phone_controls: true }, async () => {
+    withFlags({ release_phone_controls: true }, async () => {
       const problems: string[] = []
       try {
         for (const cards of [1, 2, 4, 5, 7, 11, 12]) {
@@ -8436,7 +8444,7 @@ try {
   await walk(
     'state: the Metrics checklist and the note on views by keyboard (stillstats#679)',
     () =>
-      withFlags({ release_year_report: true, release_phone_controls: true }, async () => {
+      withFlags({ release_phone_controls: true }, async () => {
         const dialogBox = `(() => {
         const box = document.querySelector('[role="dialog"]')?.getBoundingClientRect()
         return box && { left: box.left, top: box.top, right: box.right, bottom: box.bottom }
@@ -8524,7 +8532,7 @@ try {
   // as they are once they land, so the cards under them stay put: as the page loads, then as 2025 is
   // picked, whose shorter heading leaves the two buttons room beside it at 390px.
   await walk('state: the Year report heading lands as tall as its place (stillstats#688)', () =>
-    withFlags({ release_year_report: true, release_phone_controls: true }, async () => {
+    withFlags({ release_phone_controls: true }, async () => {
       const headHeight = `document.querySelector('.year-head').getBoundingClientRect().height`
       const problems: string[] = []
       for (const width of [1280, 728, 390]) {
@@ -8583,7 +8591,7 @@ try {
   // it lands on is on view, under nothing. At 1280px a change to dark mode draws the picture on view
   // again. On paper neither the button nor the open panel shows.
   await walk('state: the Share image panel by keyboard at three widths (stillstats#688)', () =>
-    withFlags({ release_year_report: true, release_phone_controls: true }, async () => {
+    withFlags({ release_phone_controls: true }, async () => {
       const problems: string[] = []
       for (const scheme of ['light', 'dark'] as const) {
         const media = (type: string, value: 'light' | 'dark' = scheme) =>
@@ -8704,7 +8712,7 @@ try {
   // checkboxes stay where they are through a tick and every move. No name is cut or runs into its
   // buttons, nothing scrolls sideways, and in the phone's sheet each button is 44 by 44 pixels.
   await walk('state: the order of the Year image, by mouse, key and finger (stillstats#695)', () =>
-    withFlags({ release_year_report: true, release_phone_controls: true }, async () => {
+    withFlags({ release_phone_controls: true }, async () => {
       const problems: string[] = []
       const longest = 'Average view percentage'
       const state = `(() => {
@@ -8871,7 +8879,7 @@ try {
   await walk(
     'state: the copied and the saved Year image are the one on view (stillstats#688)',
     () =>
-      withFlags({ release_year_report: true, release_phone_controls: true }, async () => {
+      withFlags({ release_phone_controls: true }, async () => {
         const downloads = await mkdtemp(join(tmpdir(), 'browser-walk-downloads-'))
         const asked: string[] = []
         const heldFonts: string[] = []
@@ -9021,7 +9029,7 @@ try {
   await walk(
     'state: Save as PDF opens the print dialog by mouse and keyboard (stillstats#680)',
     () =>
-      withFlags({ release_year_report: true, release_phone_controls: true }, async () => {
+      withFlags({ release_phone_controls: true }, async () => {
         for (const width of [1280, 390]) {
           await send('Emulation.setDeviceMetricsOverride', {
             width,
@@ -9058,7 +9066,7 @@ try {
   // backgrounds, so the bars never need them. At the width of A4 less its
   // margins, the cards keep the rules of the screen: full rows, and each bar its year's share.
   await walk('state: the Year report prints on one sheet (stillstats#680)', () =>
-    withFlags({ release_year_report: true, release_phone_controls: true }, async () => {
+    withFlags({ release_phone_controls: true }, async () => {
       const problems: string[] = []
       try {
         for (const { from, scheme, width, since } of [
@@ -9122,13 +9130,6 @@ try {
   )
   await send('Emulation.setEmulatedMedia', {
     features: [{ name: 'prefers-color-scheme', value: walkModes[0].colorScheme }],
-  })
-  await walk('state: with the flag off the Year report opens the video list', async () => {
-    await goTo({ path: '/app/year-report?year=2025', page: false })
-    await waitFor(
-      "location.pathname === '/app/' && !location.search && !!document.querySelector('.video-list table')",
-      'The Year report did not open the video list with its flag off',
-    )
   })
 
   /**
@@ -17682,7 +17683,13 @@ try {
   // back to the ones read on entry after it, so the replay after it walks Everything. The strings
   // are restated from apps/web/src (layout-dialog.ts, sidebar.ts, cards.ts, VideoDetail.tsx), which
   // the walk's tsconfig does not compile.
-  const revenueOnlyNav = ['Videos', "What's new", 'Thumbnail preview', 'Get more views']
+  const revenueOnlyNav = [
+    'Videos',
+    'Year report',
+    "What's new",
+    'Thumbnail preview',
+    'Get more views',
+  ]
   const revenueOnlyDetail = `/app/videos/${encodeURIComponent(newestVideo.id)}`
   /**
    * What the screen at `path` shows in Revenue only that it should not, or lacks that it should,

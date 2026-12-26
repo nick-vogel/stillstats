@@ -52,7 +52,7 @@ function linksOn(
 }
 
 describe("the sidebar's links", () => {
-  test('on the channel screen: Videos to the channel screen, current, then Audience and "What\'s new" to their screens, each with its icon and the query kept', () => {
+  test('on the channel screen: Videos to the channel screen, current, then Audience, Retention, "Year report" and "What\'s new" to their screens, each with its icon and the query kept', () => {
     expect(linksOn('')).toEqual([
       { text: videosLinkText, icon: ListVideo, address: '?window=last90&page=2', current: true },
       {
@@ -65,6 +65,12 @@ describe("the sidebar's links", () => {
         text: retentionLinkText,
         icon: ChartSpline,
         address: 'retention?window=lifetime&listWindow=last90',
+        current: false,
+      },
+      {
+        text: yearReportLinkText,
+        icon: ChartBar,
+        address: 'year-report?window=last90&page=2',
         current: false,
       },
       {
@@ -92,6 +98,12 @@ describe("the sidebar's links", () => {
         current: false,
       },
       {
+        text: yearReportLinkText,
+        icon: ChartBar,
+        address: 'year-report?window=last90&page=2',
+        current: false,
+      },
+      {
         text: whatsNewLinkText,
         icon: Newspaper,
         address: 'whats-new?window=last90&page=2',
@@ -108,6 +120,12 @@ describe("the sidebar's links", () => {
         text: retentionLinkText,
         icon: ChartSpline,
         address: 'retention?window=lifetime&listWindow=last90',
+        current: false,
+      },
+      {
+        text: yearReportLinkText,
+        icon: ChartBar,
+        address: 'year-report?window=last90',
         current: false,
       },
       {
@@ -141,6 +159,12 @@ describe("the sidebar's links", () => {
         current: false,
       },
       {
+        text: yearReportLinkText,
+        icon: ChartBar,
+        address: 'year-report?window=last90',
+        current: false,
+      },
+      {
         text: whatsNewLinkText,
         icon: Newspaper,
         address: 'whats-new?window=last90',
@@ -170,6 +194,12 @@ describe("the sidebar's links", () => {
         current: true,
       },
       {
+        text: yearReportLinkText,
+        icon: ChartBar,
+        address: 'year-report?window=lifetime&sort=publishedAt',
+        current: false,
+      },
+      {
         text: whatsNewLinkText,
         icon: Newspaper,
         address: 'whats-new?window=lifetime&sort=publishedAt',
@@ -184,11 +214,13 @@ describe("the sidebar's links", () => {
       false,
       false,
       false,
+      false,
     ])
   })
 
   test('on the upgrade screen, none is current (creator-analytics#788)', () => {
     expect(linksOn('upgrade', '').map(({ current }) => current)).toEqual([
+      false,
       false,
       false,
       false,
@@ -202,13 +234,14 @@ describe("the sidebar's links", () => {
       false,
       false,
       false,
+      false,
     ])
   })
 
   test('on the admin feedback screen, none is current, and none leads to it (creator-analytics#583)', () => {
     const links = linksOn('admin/feedback', '?window=last90')
 
-    expect(links.map(({ current }) => current)).toEqual([false, false, false, false])
+    expect(links.map(({ current }) => current)).toEqual([false, false, false, false, false])
     expect(links.map(({ address }) => address)).not.toContainEqual(expect.stringContaining('admin'))
     expect(feedbackLinkOf(routeOf('admin/feedback', '')).current).toBe(false)
   })
@@ -216,7 +249,7 @@ describe("the sidebar's links", () => {
   test('on the Grants tab, none is current, and none leads to it (stillstats#24)', () => {
     const links = linksOn('admin/grants', '?window=last90')
 
-    expect(links.map(({ current }) => current)).toEqual([false, false, false, false])
+    expect(links.map(({ current }) => current)).toEqual([false, false, false, false, false])
     expect(links.map(({ address }) => address)).not.toContainEqual(expect.stringContaining('admin'))
     expect(feedbackLinkOf(routeOf('admin/grants', '')).current).toBe(false)
   })
@@ -225,9 +258,15 @@ describe("the sidebar's links", () => {
 // Revenue only (stillstats#101) leaves Audience and Retention out of the sidebar and the Menu. Both
 // screens still open from their addresses (app.test.ts).
 describe("the sidebar's links in Revenue only", () => {
-  test('on the channel screen: Videos, current, then "What\'s new", with no Audience and no Retention', () => {
+  test('on the channel screen: Videos, current, then "Year report" and "What\'s new", with no Audience and no Retention', () => {
     expect(linksOn('', '?window=last90&page=2', screenSwitchesOf(revenueOnlySaved))).toEqual([
       { text: videosLinkText, icon: ListVideo, address: '?window=last90&page=2', current: true },
+      {
+        text: yearReportLinkText,
+        icon: ChartBar,
+        address: 'year-report?window=last90&page=2',
+        current: false,
+      },
       {
         text: whatsNewLinkText,
         icon: Newspaper,
@@ -241,7 +280,7 @@ describe("the sidebar's links in Revenue only", () => {
     ['the Audience screen', 'audience', '?window=last90'],
     ['the retention comparison', 'retention', '?window=lifetime'],
   ] as const)(
-    'on %s, opened from its address, Videos and "What\'s new" show and neither is current',
+    'on %s, opened from its address, Videos, "Year report" and "What\'s new" show and none is current',
     ([, path, search]) => {
       expect(
         linksOn(path, search, screenSwitchesOf(revenueOnlySaved)).map(({ text, current }) => ({
@@ -250,6 +289,7 @@ describe("the sidebar's links in Revenue only", () => {
         })),
       ).toEqual([
         { text: videosLinkText, current: false },
+        { text: yearReportLinkText, current: false },
         { text: whatsNewLinkText, current: false },
       ])
     },
@@ -259,44 +299,44 @@ describe("the sidebar's links in Revenue only", () => {
 // Each switch leads its own screen in or out of the nav (stillstats#125), so a layout can keep one
 // without the other.
 describe("the sidebar's links with one screen switched on", () => {
-  test('with Audience on and Retention off: Videos, Audience, then "What\'s new"', () => {
+  test('with Audience on and Retention off: Videos, Audience, "Year report", then "What\'s new"', () => {
     expect(
       linksOn('', '?window=last90&page=2', { audience: true, retention: false }).map(
         ({ text }) => text,
       ),
-    ).toEqual([videosLinkText, audienceLinkText, whatsNewLinkText])
+    ).toEqual([videosLinkText, audienceLinkText, yearReportLinkText, whatsNewLinkText])
   })
 
-  test('with Retention on and Audience off: Videos, Retention, then "What\'s new"', () => {
+  test('with Retention on and Audience off: Videos, Retention, "Year report", then "What\'s new"', () => {
     expect(
       linksOn('', '?window=last90&page=2', { audience: false, retention: true }).map(
         ({ text }) => text,
       ),
-    ).toEqual([videosLinkText, retentionLinkText, whatsNewLinkText])
+    ).toEqual([videosLinkText, retentionLinkText, yearReportLinkText, whatsNewLinkText])
   })
 })
 
 describe('the sidebar\'s "Year report" item (stillstats#677)', () => {
-  /** Each link's text and whether it is current, with the Year report offered. */
-  const linksWithReport = (path: string, switches: ScreenSwitches | null) =>
-    sidebarLinksOf(routeOf(path, ''), switches, true).map(({ text, current }) => [text, current])
+  /** Each link's text and whether it is current. */
+  const textsOn = (path: string, switches: ScreenSwitches | null) =>
+    sidebarLinksOf(routeOf(path, ''), switches).map(({ text, current }) => [text, current])
 
   test('follows Retention, with its icon and the query kept, and is current on its page alone', () => {
-    expect(linksWithReport('', bothScreens)).toEqual([
+    expect(textsOn('', bothScreens)).toEqual([
       [videosLinkText, true],
       [audienceLinkText, false],
       [retentionLinkText, false],
       [yearReportLinkText, false],
       [whatsNewLinkText, false],
     ])
-    expect(linksWithReport('year-report', bothScreens)).toEqual([
+    expect(textsOn('year-report', bothScreens)).toEqual([
       [videosLinkText, false],
       [audienceLinkText, false],
       [retentionLinkText, false],
       [yearReportLinkText, true],
       [whatsNewLinkText, false],
     ])
-    const item = sidebarLinksOf(routeOf('', '?window=last90'), bothScreens, true)[3]
+    const item = sidebarLinksOf(routeOf('', '?window=last90'), bothScreens)[3]
     expect(item && [item.icon, addressOf(item.route)]).toEqual([
       ChartBar,
       'year-report?window=last90',
@@ -304,14 +344,12 @@ describe('the sidebar\'s "Year report" item (stillstats#677)', () => {
   })
 
   test('shows in a layout with neither Audience nor Retention, and before the layout is known', () => {
-    expect(linksWithReport('', screenSwitchesOf(revenueOnlySaved)).map(([text]) => text)).toEqual([
+    expect(textsOn('', screenSwitchesOf(revenueOnlySaved)).map(([text]) => text)).toEqual([
       videosLinkText,
       yearReportLinkText,
       whatsNewLinkText,
     ])
-    expect(
-      sidebarLinksOf(routeOf('', ''), null, true).map(({ text, held }) => [text, held]),
-    ).toEqual([
+    expect(sidebarLinksOf(routeOf('', ''), null).map(({ text, held }) => [text, held])).toEqual([
       [videosLinkText, undefined],
       [audienceLinkText, true],
       [retentionLinkText, true],

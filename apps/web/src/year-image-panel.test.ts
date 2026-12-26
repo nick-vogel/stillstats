@@ -94,11 +94,9 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-/** A channel on its running year, with the flag on whatever the suite's flags say. */
+/** A channel on its running year. */
 function apiWithYears(more: Partial<YearTotals> = {}): FakeApi {
   const api = installFakeApi()
-  const { flags } = api.clientSettings
-  api.clientSettings = { ...api.clientSettings, flags: { ...flags, release_year_report: true } }
   api.creationDay = '2023-05-12'
   api.lastProcessedDay = '2026-12-28'
   api.yearTotals = {
