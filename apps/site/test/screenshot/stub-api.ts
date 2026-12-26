@@ -557,14 +557,15 @@ function fullSheetYearOf(selected: YearTotals, back: number): YearTotals {
 /**
  * The sample channel's Year report (stillstats#677), by the API's own rules for its years and days.
  * Its likes, comments and shares are sample shares of its engaged views, as no sample day counts any.
- * With `fullSince`, the report fills a sheet: five years of a channel that started on that day.
+ * With `full`, the report fills a sheet: five years of a channel that started partway through the
+ * first.
  */
 function yearReportOf(
   query: URLSearchParams,
   revenueConsented: boolean,
-  fullSince: string | null,
+  full: boolean,
 ): YearReportAnswer {
-  const bounds = { ...rangeBounds, creationDay: fullSince ?? creationDay }
+  const bounds = { ...rangeBounds, creationDay: full ? '2022-05-12' : creationDay }
   const years = yearsOf(bounds)
   const asked = Number(query.get('year'))
   const selected = years.find((year) => year === asked) ?? years[0] ?? asked
@@ -593,9 +594,7 @@ function yearReportOf(
     }
   }
   const totalsOf = (year: number) =>
-    fullSince
-      ? fullSheetYearOf(totalsOver(daysIn(selected)), selected - year)
-      : totalsOver(daysIn(year))
+    full ? fullSheetYearOf(totalsOver(daysIn(selected)), selected - year) : totalsOver(daysIn(year))
   return {
     ...bounds,
     ...freshness,
@@ -1302,11 +1301,11 @@ export interface StubApi {
    */
   setYearReportChoice(metrics: YearReportMetric[] | null): void
   /**
-   * Answers the sample channel from now on as one that started on `since`, no later than 2022, and
-   * takes the most room on a printed Year report (stillstats#680): five years, long amounts and a
-   * long name. Only its name and its report change. With null it answers as it starts.
+   * With `full`, answers the sample channel from now on as one that takes the most room on a printed
+   * Year report (stillstats#680): five years, long amounts and a long name. Only its name and its
+   * report change. Without, it answers as it starts.
    */
-  setFullYearReport(since: string | null): void
+  setFullYearReport(full: boolean): void
   close(): Promise<void>
 }
 
@@ -1394,7 +1393,7 @@ export async function startStubApi(
   let revenueConsented = true
   let revenueReported = true
   let yearReportChoice: YearReportMetric[] | null = null
-  let fullYearReportSince: string | null = null
+  let fullYearReport = false
   const unanswered: string[] = []
   const channelPath = `/api/channels/${sampleChannel.id}`
 
@@ -1431,7 +1430,7 @@ export async function startStubApi(
       const first = {
         ...sampleChannel,
         ...(revenueConsented ? {} : { revenueConsentedAt: null }),
-        ...(fullYearReportSince ? longName : {}),
+        ...(fullYearReport ? longName : {}),
       }
       const channels = secondChannelListed ? [first, sampleSecondChannel] : [first]
       return sendJson(response, 200, { channels } satisfies ChannelsAnswer)
@@ -1561,7 +1560,7 @@ export async function startStubApi(
       return sendJson(
         response,
         200,
-        yearReportOf(url.searchParams, revenueConsented, fullYearReportSince),
+        yearReportOf(url.searchParams, revenueConsented, fullYearReport),
       )
     }
     if (route === `GET ${channelPath}/year-report-metrics`) {
@@ -1635,8 +1634,8 @@ export async function startStubApi(
     setYearReportChoice: (metrics) => {
       yearReportChoice = metrics
     },
-    setFullYearReport: (since) => {
-      fullYearReportSince = since
+    setFullYearReport: (full) => {
+      fullYearReport = full
     },
     close: () => new Promise((resolve) => server.close(() => resolve())),
   }

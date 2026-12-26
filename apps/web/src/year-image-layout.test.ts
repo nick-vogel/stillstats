@@ -499,9 +499,6 @@ describe('no text of a picture overlaps or is cut (stillstats#688)', () => {
             if (empty) expect(written).toContain(value)
           }
         }
-        for (const { days } of image.metrics[0]?.rows ?? []) {
-          if (days) expect(written).toContain(days)
-        }
       }
     }
   })
@@ -538,54 +535,40 @@ describe('no text of a picture overlaps or is cut (stillstats#688)', () => {
   })
 
   test.for(picks.map((metrics) => ({ metrics, names: metrics.join(', ') })))(
-    'a year with part of its days says how many beside a bar of any length: $names',
+    'an earlier year with a bar of any length: $names',
     ({ metrics }) => {
       // Revenue and views that fall alike keep one RPM, so with RPM the revenue falls faster.
       const first = (share: number) =>
         totals(share, metrics.includes('rpm') ? { revenue: dollars(0.9 * share ** 2) } : {})
       for (let share = 0; share <= 100; share += 1) {
         const years: [YearTotals, ...Year[]] = [totals(100), totals(90), totals(80), first(share)]
-        const report = answer({ ...running, creationDay: '2023-05-12' }, 2026, years)
-        const image = yearImageOf(report, 'Sample channel', metrics, 'en-US')
+        const image = yearImageOf(answer(running, 2026, years), 'Sample channel', metrics, 'en-US')
         for (const size of sizes) {
-          const layout = yearImageLayoutOf(image, size, ruler)
           const seen = { share, size }
           const clashes = clashesIn(
-            layout,
+            yearImageLayoutOf(image, size, ruler),
             image.metrics.map(({ total }) => total),
           )
-          const days = textsIn(layout).filter(({ text }) => text === '231 of 362 days').length
-          expect({ ...seen, clashes, days }).toEqual({
-            ...seen,
-            clashes: [],
-            // A story of two metrics says it in each of its two blocks.
-            days: size === 'story' && metrics.length === 2 ? 2 : 1,
-          })
+          expect({ ...seen, clashes }).toEqual({ ...seen, clashes: [] })
         }
       }
     },
   )
 
-  test('a year with part of its days says how many beside a number line, wherever its dot is', () => {
+  test('an earlier year on a number line, wherever its dot is', () => {
     for (let net = -1000; net <= 1000; net += 50) {
       const years: [YearTotals, ...Year[]] = [
         totals(100, lost(700)),
         totals(90, lost(-1000)),
         totals(80, lost(net)),
       ]
-      const report = answer({ ...running, creationDay: '2024-05-12' }, 2026, years)
+      const report = answer(running, 2026, years)
       for (const metrics of picks.filter((each) => each.includes('netSubscribers'))) {
         const image = yearImageOf(report, 'Sample channel', metrics, 'en-US')
         for (const size of sizes) {
-          const layout = yearImageLayoutOf(image, size, ruler)
           const seen = { net, metrics, size }
-          const clashes = clashesIn(layout, [])
-          const days = textsIn(layout).filter(({ text }) => / of 363 days$/.test(text)).length
-          expect({ ...seen, clashes, days }).toEqual({
-            ...seen,
-            clashes: [],
-            days: size === 'story' && metrics.length === 2 ? 2 : 1,
-          })
+          const clashes = clashesIn(yearImageLayoutOf(image, size, ruler), [])
+          expect({ ...seen, clashes }).toEqual({ ...seen, clashes: [] })
         }
       }
     }
@@ -1009,9 +992,9 @@ describe("the earlier years' numbers (stillstats#688)", () => {
     }
   })
 
-  test.for(sizes)("no letter of a text touches its bar's outline: %s", (size) => {
-    // A dollar sign stands above the figures, and a comma or a "y" hangs under them, as measured.
-    const inks = { mono: { above: 0.87, under: 0.16 }, body: { above: 0.73, under: 0.23 } }
+  test.for(sizes)('touch no outline of their bars: %s', (size) => {
+    // A dollar sign stands above the figures, and a comma hangs under them, as measured.
+    const [above, under] = [0.87, 0.16]
     for (const name of Object.keys(reports)) {
       for (const metrics of picks) {
         const { layout } = layoutOf(name, metrics, size)
@@ -1020,8 +1003,7 @@ describe("the earlier years' numbers (stillstats#688)", () => {
             (box) =>
               holds(box, { x, y, width: 0, height: 0 }) && y > box.y && y < box.y + box.height,
           )
-          if (!bar || ink !== 'inkSoft' || style.face === 'display') continue
-          const { above, under } = inks[style.face]
+          if (!bar || ink !== 'inkSoft') continue
           const spaces = [
             y - above * style.size - bar.y,
             bar.y + bar.height - y - under * style.size,
@@ -1060,7 +1042,8 @@ describe("the earlier years' numbers (stillstats#688)", () => {
   })
 
   const wide: YearReportMetric[] = ['engagedViews', 'estimatedMinutesWatched', 'estimatedRevenue']
-  const wideYears = (from: string) => {
+
+  test.for(sizes)('fit with watch hours beside revenue at five years: %s', (size) => {
     const scales = [12_345.67, 9876.54, 8010, 6120, 4075]
     const [now = totals(1), ...before] = scales.map((scale) =>
       totals(scale, {
@@ -1069,21 +1052,15 @@ describe("the earlier years' numbers (stillstats#688)", () => {
         revenue: dollars(scale * 3.5),
       }),
     )
-    return yearImageOf(
-      answer({ ...running, creationDay: from }, 2026, [now, ...before]),
-      'Sample channel',
-      wide,
-      'en-US',
-    )
-  }
-
-  test.for(sizes)('fit with watch hours beside revenue at five years: %s', (size) => {
-    const image = wideYears('2019-03-01')
-    const written = textsIn(yearImageLayoutOf(image, size, ruler)).map(({ text }) => text)
+    const report = answer(running, 2026, [now, ...before])
+    const image = yearImageOf(report, 'Sample channel', wide, 'en-US')
+    const layout = yearImageLayoutOf(image, size, ruler)
+    const written = textsIn(layout).map(({ text }) => text)
     for (const { rows } of image.metrics) {
       expect(written).toEqual(expect.arrayContaining(rows.slice(1).map(({ number }) => number)))
     }
     expect(written).toContain('$34,568')
+    expect(clashesIn(layout, ['12,345,670', '646,295.8', '$43,209.85'])).toEqual([])
   })
 
   /**
@@ -1204,17 +1181,6 @@ describe("the earlier years' numbers (stillstats#688)", () => {
     const gone = paidImage(wide, ['id-ID', 'IDR', 33_600], tight)
     expect(leftOut(gone, 'story')).toHaveLength(12)
     expect(besideNumbers(gone, 'story')).toEqual(besideNumbers(bare(gone), 'story'))
-  })
-
-  test('keep their place when the first year has its days, which then go under that year', () => {
-    const layout = yearImageLayoutOf(wideYears('2022-05-12'), 'chat', ruler)
-    const texts = textsIn(layout)
-    expect(numbersIn(layout).filter(({ ink }) => ink === 'inkSoft')).toHaveLength(12)
-    const year = texts.find(({ text }) => text === '2022')
-    const days = texts.find(({ text }) => text === '231 of 362 days')
-    expect(days?.x).toBe(year?.x)
-    expect(days?.y).toBeGreaterThan(year?.y ?? Number.POSITIVE_INFINITY)
-    expect(clashesIn(layout, ['12,345,670', '646,295.8', '$43,209.85'])).toEqual([])
   })
 
   test('stay past a number line whose column and both others have long changes', () => {

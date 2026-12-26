@@ -3,7 +3,6 @@ import {
   type ListedChannel,
   type RangeBounds,
   type YearReportAnswer,
-  yearDaysOf,
   yearsOf,
   yearsOnViewOf,
 } from '@creator-analytics/api-types'
@@ -299,8 +298,7 @@ function YearActionPlace({ text }: { text: string }) {
 
 /**
  * The places of `count` cards while the report is read: each as tall as a card with a bar for each
- * year on view and a line of days under the one the channel started partway through, once the bounds
- * say.
+ * year on view, once the bounds say.
  */
 function YearCardsPlaceholder({
   count,
@@ -311,12 +309,7 @@ function YearCardsPlaceholder({
   year: number | null
   bounds: RangeBounds | null
 }) {
-  const days =
-    bounds && year !== null
-      ? yearsOnViewOf(year, bounds).map((each) => yearDaysOf(each, year, bounds))
-      : []
-  const partial = days.filter(({ held, span }) => held < span).length
-  const place = days.length > 0 ? { '--years': days.length, '--partial-years': partial } : {}
+  const place = bounds && year !== null ? { '--years': yearsOnViewOf(year, bounds).length } : {}
   return (
     <div className="year-cards" aria-busy="true">
       {Array.from({ length: count }, (_, index) => (
@@ -334,8 +327,8 @@ function YearCardsPlaceholder({
 /**
  * A card's years as a table: the year, its bar from zero and its exact total, newest first. The bar
  * is a picture of the total, so a screen reader skips it, and hears in the year's own cell that the
- * year is the selected one and how many of its days the channel had. On sight the selected year's
- * bar is solid beside outlined ones, and its text is heavier.
+ * year is the selected one. On sight the selected year's bar is solid beside outlined ones, and its
+ * text is heavier.
  */
 function YearBars({ card: { card, rows, zero } }: { card: YearCard }) {
   return (
@@ -349,34 +342,30 @@ function YearBars({ card: { card, rows, zero } }: { card: YearCard }) {
         </tr>
       </thead>
       <tbody>
-        {rows.map(({ year, selected, days, value, bar }) => {
-          const notes = [selected ? yearReportText.selectedYear : null, days].filter(Boolean)
-          return (
-            <tr key={year} className={selected ? 'year-selected' : undefined}>
-              <th scope="row">
-                {year}
-                {notes.length > 0 && (
-                  <span className="visually-hidden">{`, ${notes.join(', ')}`}</span>
+        {rows.map(({ year, selected, value, bar }) => (
+          <tr key={year} className={selected ? 'year-selected' : undefined}>
+            <th scope="row">
+              {year}
+              {selected && (
+                <span className="visually-hidden">{`, ${yearReportText.selectedYear}`}</span>
+              )}
+            </th>
+            <td aria-hidden="true">
+              <div className="year-plot">
+                {bar && (
+                  <div
+                    className="year-bar"
+                    style={{ insetInlineStart: `${bar.start}%`, width: `${bar.width}%` }}
+                  />
                 )}
-              </th>
-              <td aria-hidden="true">
-                <div className="year-plot">
-                  {bar && (
-                    <div
-                      className="year-bar"
-                      style={{ insetInlineStart: `${bar.start}%`, width: `${bar.width}%` }}
-                    />
-                  )}
-                  {zero !== null && (
-                    <div className="year-zero" style={{ insetInlineStart: `${zero}%` }} />
-                  )}
-                </div>
-                {days && <span className="year-days">{days}</span>}
-              </td>
-              <td className="year-value">{value}</td>
-            </tr>
-          )
-        })}
+                {zero !== null && (
+                  <div className="year-zero" style={{ insetInlineStart: `${zero}%` }} />
+                )}
+              </div>
+            </td>
+            <td className="year-value">{value}</td>
+          </tr>
+        ))}
       </tbody>
     </table>
   )

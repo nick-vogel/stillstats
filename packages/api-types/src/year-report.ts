@@ -19,9 +19,7 @@ export interface YearReportQuery {
 /** One year of a report: its days, and how many of them the channel had started by. */
 export interface YearDays extends CustomRange {
   year: number
-  /** How many days `from` to `to` counts. */
-  span: number
-  /** How many of them fall on or after the channel's creation day, all of them without one. */
+  /** How many of its days fall on or after the channel's creation day, all of them without one. */
   held: number
 }
 
@@ -80,9 +78,8 @@ export function yearDaysOf(year: number, selected: number, bounds: RangeBounds):
   const from = `${year}-01-01`
   const to = `${year}-${monthAndDay === '02-29' && !isLeapYear ? '02-28' : monthAndDay}`
   const { creationDay } = bounds
-  const span = daysFrom(from, to) + 1
   const heldFrom = creationDay !== null && creationDay > from ? creationDay : from
-  return { year, from, to, span, held: Math.max(0, daysFrom(heldFrom, to) + 1) }
+  return { year, from, to, held: Math.max(0, daysFrom(heldFrom, to) + 1) }
 }
 
 /**

@@ -31,7 +31,7 @@ import {
   type RpmOptions,
 } from './cards.ts'
 import type { ProductEvent } from './landing.ts'
-import { heldDaysLabelOf, longDateOf } from './processing.ts'
+import { longDateOf } from './processing.ts'
 import { refusalMessageOf } from './refusals.ts'
 import { timeLabelOf } from './retention.ts'
 import { revenueText, rpmOf, wrappableMoneyTextOf } from './revenue.ts'
@@ -225,8 +225,6 @@ export interface YearBar {
 export interface YearRow {
   year: number
   selected: boolean
-  /** "231 of 362 days" for a year the channel started partway through, else null. */
-  days: string | null
   /**
    * The year's total in its metric's own unit, watch time in minutes, or null for a refused one and
    * for the RPM of a year with no engaged views.
@@ -524,12 +522,11 @@ function figureCardOf(
       text: writtenOf(current),
       change: change ? changeLineOf(yearBeforeTotalsOf(answer), change, locale) : null,
     },
-    rows: years.map(({ year, span, held }, index) => {
+    rows: years.map(({ year }, index) => {
       const value = values[index]
       return {
         year,
         selected: index === 0,
-        days: held < span ? heldDaysLabelOf(held, span) : null,
         figure: value ?? null,
         value: value === undefined ? yearReportText.unavailable : writtenOf(value),
         bar: bars[index] ?? null,

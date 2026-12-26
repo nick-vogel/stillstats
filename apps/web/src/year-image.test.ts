@@ -213,7 +213,7 @@ describe('what the picture says (stillstats#688)', () => {
     }
   })
 
-  test('a year with no full year before it has its days and no change', () => {
+  test('a year with no full year before it has no change', () => {
     const young: RangeBounds = { lastProcessedDay: '2026-12-28', creationDay: '2025-05-12' }
     const second = yearImageOf(
       answer(young, 2026, [totals(12), totals(3)]),
@@ -221,14 +221,12 @@ describe('what the picture says (stillstats#688)', () => {
       ['engagedViews'],
       'en-US',
     )
-    expect(second.metrics).toMatchObject([
-      { change: null, rows: [{ days: null }, { days: '231 of 362 days' }] },
-    ])
+    expect(second.metrics).toMatchObject([{ change: null }])
     expect(second.description).toBe(
       'New sample channel, 2026 through Dec 28. Engaged views 12,000.',
     )
     const first = yearImageOf(answer(young, 2025, [totals(3)]), 'New sample channel', ['likes'])
-    expect(first.metrics).toMatchObject([{ change: null, rows: [{ days: '234 of 365 days' }] }])
+    expect(first.metrics).toMatchObject([{ change: null }])
   })
 
   test('a metric with a year below zero takes a number line that holds all its years, and zero', () => {

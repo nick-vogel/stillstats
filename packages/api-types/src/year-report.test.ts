@@ -78,8 +78,8 @@ describe('the days of a year report (stillstats#677)', () => {
   ])('$name', ({ lastProcessedDay, selected, days }) => {
     const read = Object.fromEntries(
       Object.keys(days).map((year) => {
-        const { from, to, span } = yearDaysOf(Number(year), selected, bounds(lastProcessedDay))
-        return [year, [from, to, span]]
+        const { from, to, held } = yearDaysOf(Number(year), selected, bounds(lastProcessedDay))
+        return [year, [from, to, held]]
       }),
     )
     expect(read).toEqual(days)
@@ -99,15 +99,14 @@ describe('the days of a year report (stillstats#677)', () => {
   test('a year the channel started in counts the days since', () => {
     const young = bounds('2026-12-28', '2025-05-12')
 
-    expect(yearDaysOf(2025, 2026, young)).toMatchObject({ span: 362, held: 231 })
-    expect(yearDaysOf(2025, 2025, young)).toMatchObject({ span: 365, held: 234 })
-    expect(yearDaysOf(2026, 2026, young)).toMatchObject({ span: 362, held: 362 })
+    expect(yearDaysOf(2025, 2026, young)).toMatchObject({ held: 231 })
+    expect(yearDaysOf(2025, 2025, young)).toMatchObject({ held: 234 })
+    expect(yearDaysOf(2026, 2026, young)).toMatchObject({ held: 362 })
   })
 
   test('a year cut before the channel started holds none of its days', () => {
     expect(yearDaysOf(2025, 2026, bounds('2026-03-10', '2025-05-12'))).toMatchObject({
       to: '2025-03-10',
-      span: 69,
       held: 0,
     })
   })

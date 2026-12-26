@@ -9406,21 +9406,20 @@ try {
 
   // stillstats#680: the page of a channel that takes the most room, with five years, a long name and a
   // long currency, printed with 1, 3, 5, 6, 9, 11 and 12 metrics: from the light theme beside the open sidebar
-  // with the checklist open, and from the dark one beside the collapsed sidebar and on a phone, where
-  // the channel started partway through the first of the five years. Each is scrolled to its end. Each
-  // prints on one sheet of A4 and of Letter, with the same ink whether or not the browser prints
-  // backgrounds, so the bars never need them. At the width of A4 less its
-  // margins, the cards keep the rules of the screen: full rows, and each bar its year's share.
+  // with the checklist open, and from the dark one beside the collapsed sidebar and on a phone. Each is
+  // scrolled to its end. Each prints on one sheet of A4 and of Letter, with the same ink whether or not
+  // the browser prints backgrounds, so the bars never need them. At the width of A4 less its margins,
+  // the cards keep the rules of the screen: full rows, and each bar its year's share.
   await walk('state: the Year report prints on one sheet (stillstats#680)', () =>
     withFlags({ release_phone_controls: true }, async () => {
       const problems: string[] = []
       try {
-        for (const { from, scheme, width, since } of [
-          { from: 'the open sidebar', scheme: 'light', width: 1280, since: '2019-03-08' },
-          { from: 'the collapsed sidebar', scheme: 'dark', width: 1280, since: '2022-05-12' },
-          { from: 'a phone', scheme: 'dark', width: 390, since: '2022-05-12' },
+        stub.setFullYearReport(true)
+        for (const { from, scheme, width } of [
+          { from: 'the open sidebar', scheme: 'light', width: 1280 },
+          { from: 'the collapsed sidebar', scheme: 'dark', width: 1280 },
+          { from: 'a phone', scheme: 'dark', width: 390 },
         ]) {
-          stub.setFullYearReport(since)
           const features = [{ name: 'prefers-color-scheme', value: scheme }]
           for (const cards of [1, 3, 5, 6, 9, 11, 12]) {
             stub.setYearReportChoice(yearReportMetrics.slice(0, cards))
@@ -9464,7 +9463,7 @@ try {
           }
         }
       } finally {
-        stub.setFullYearReport(null)
+        stub.setFullYearReport(false)
         stub.setYearReportChoice(null)
         await send('Emulation.setEmulatedMedia', { media: '' })
         await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
