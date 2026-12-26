@@ -1,5 +1,5 @@
 import type { ListedChannel } from '@creator-analytics/api-types'
-import { type Route, routeToList } from './route.ts'
+import { type Route, routeToList, routeWithCurves } from './route.ts'
 
 // The label is approved word for word in creator-analytics#54. Change it only with Nick.
 export const pickerLabel = 'Channel'
@@ -18,12 +18,16 @@ export function selectedChannelOf(channels: ListedChannel[], route: Route): List
  * The route to another channel's screen: its first page, with the list's controls and chart choices
  * kept. From the Audience screen it is the new channel's Audience screen, on the window chosen there
  * and keeping the list's own; from the Year report, its Year report of the same year, or of the year
- * it opens on when the new channel does not have that one; from any other screen, its channel
- * screen.
+ * it opens on when the new channel does not have that one; from the retention comparison, its
+ * retention comparison with nothing picked, as the picks are the old channel's (stillstats#714);
+ * from any other screen, its channel screen.
  */
 export function routeToChannel(route: Route, channelId: string): Route {
-  if (route.audience || route.yearReport) return { ...route, page: 1, channel: channelId }
-  return { ...routeToList(route), page: 1, channel: channelId }
+  const kept =
+    route.audience || route.retention || route.yearReport
+      ? routeWithCurves(route, [])
+      : routeToList(route)
+  return { ...kept, page: 1, channel: channelId }
 }
 
 /**

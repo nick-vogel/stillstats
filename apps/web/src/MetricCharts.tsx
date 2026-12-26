@@ -75,6 +75,7 @@ import type { Navigate, Route } from './route.ts'
 import { SectionHeading } from './SectionHeading.tsx'
 import {
   HistoryStartLine,
+  UploadCards,
   UploadDayLines,
   UploadMarkers,
   useUploadDayPlaces,
@@ -779,7 +780,7 @@ export function MetricCharts({
       <p className="charts-empty">{text.emptyCharts}</p>
     </>
   ) : (
-    <>
+    <UploadCards>
       {toolbar}
       {plots.length === 0 && sheetRow}
       {plots.map((plot, index) => (
@@ -828,7 +829,7 @@ export function MetricCharts({
         />
       )}
       {plots.at(-1)?.card === lastTotalled && totalNote}
-    </>
+    </UploadCards>
   )
   // Where a revenue heading holds the note on other sources (stillstats#383).
   const otherSourcesNoted = metrics.has('revenue') && daysCarryRevenue(days)

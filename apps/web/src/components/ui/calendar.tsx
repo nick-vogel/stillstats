@@ -26,6 +26,22 @@ import { cn } from '@/lib/utils'
 // Calendar was copied by hand from `shadcn view calendar`: the CLI's `cn` import named an npm
 // package, not the app's utility, and no `cn` or `date-fns` package was added. Tailwind reads this
 // comment too, so it names no utility that would emit a colour.
+type WeekInfo = { firstDay: 1 | 2 | 3 | 4 | 5 | 6 | 7 }
+
+// Use the same locale as the weekday names. Older browsers expose weekInfo as a property,
+// and browsers without either API keep Sunday. Intl numbers Sunday 7, DayPicker numbers it 0.
+function weekStartsOn() {
+  if (!Intl.Locale) return 0
+  const locale = new Intl.Locale(
+    new Intl.DateTimeFormat().resolvedOptions().locale,
+  ) as Intl.Locale & {
+    getWeekInfo?(): WeekInfo
+    weekInfo?: WeekInfo
+  }
+  const day = (locale.getWeekInfo?.() ?? locale.weekInfo)?.firstDay
+  return day === undefined || day === 7 ? 0 : day
+}
+
 function Calendar({
   classNames,
   showOutsideDays = false,
@@ -37,6 +53,7 @@ function Calendar({
 }: React.ComponentProps<typeof DayPicker>) {
   return (
     <DayPicker
+      weekStartsOn={weekStartsOn()}
       showOutsideDays={showOutsideDays}
       captionLayout={captionLayout}
       formatters={{

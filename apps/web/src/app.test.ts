@@ -3820,6 +3820,31 @@ describe("the channel summary's upload markers", () => {
     expect(cardRows()).toEqual([])
   })
 
+  test('a pinned upload card keeps the other row from opening a second card on hover', async () => {
+    markedApi()
+    const { container } = await render('?card=engagedViews,watchTime')
+    const [mirror, tile] = container.querySelectorAll<HTMLButtonElement>('.upload-marker-tile')
+    if (!tile || !mirror) throw new Error('Missing upload tile')
+
+    await hover(tile)
+    await click(tile)
+    await unhover(tile)
+    await hover(mirror)
+    expect(cardRows()).toHaveLength(2)
+    expect(tile.getAttribute('aria-expanded')).toBe('true')
+    await press('Escape')
+    expect(cardRows()).toHaveLength(0)
+    await unhover(mirror)
+    await hover(mirror)
+    expect(mirror.getAttribute('aria-expanded')).toBe('true')
+    await click(mirror)
+    await unhover(mirror)
+    await pointer(document.body, 'pointerdown')
+    await pointer(document.body, 'pointerup')
+    await click(document.body)
+    expect(cardRows()).toHaveLength(0)
+  })
+
   test("a click on a hovered tile keeps its card open after the mouse leaves, Escape closes it, and a row opens its video's page (creator-analytics#763)", async () => {
     markedApi()
     const { container, address } = await render()
@@ -11880,6 +11905,141 @@ describe('the retention comparison (creator-analytics#951)', () => {
     expect(isPicked(pickBoxOf(shown.container, 'Video 1'))).toBe(false)
     expect(clearPicksIn(shown.container)?.disabled).toBe(true)
     expect(document.activeElement?.textContent).toBe(comparisonText.pick)
+  })
+
+  /**
+   * Two channels, each with its own videos and curves: "First channel's video", and "Second
+   * channel's video" with "Second channel's other video". The second channel's reads wait until
+   * `release`. The fake API answers one channel, so this answers the second from its own.
+   */
+  function twoComparedChannels(): { api: FakeApi; release(): Promise<void> } {
+    const api = installFakeApi()
+    const second: ListedChannel = { ...fakeChannel, id: 'c-2', title: 'Second channel' }
+    const [mine, theirs] = comparedVideos(2) as [VideoRow, VideoRow]
+    const first = { ...mine, title: "First channel's video" }
+    const others = [
+      { ...theirs, title: "Second channel's video" },
+      { ...theirs, id: 'video-4', title: "Second channel's other video" },
+    ]
+    api.channels = [fakeChannel, second]
+    api.videos = [first]
+    api.retentionCurves = [storedCurveOf(first, 1)]
+    const inner = globalThis.fetch
+    let open: () => void = () => {}
+    const opened = new Promise<void>((resolve) => {
+      open = resolve
+    })
+    vi.stubGlobal('fetch', async (input: string, init: RequestInit = {}) => {
+      if (!input.startsWith(`/api/channels/${second.id}/`)) return inner(input, init)
+      await opened
+      api.videos = others
+      api.retentionCurves = others.map((video) => storedCurveOf(video, 0.8))
+      return inner(input.replace(second.id, fakeChannel.id), init)
+    })
+    return {
+      api,
+      async release() {
+        open()
+        await settle()
+      },
+    }
+  }
+
+  const comparisonAddress = (channel: string, picks: string) =>
+    `retention?channel=${channel}&window=lifetime&curves=${picks}`
+
+  /** Moves to an address as the browser's Back and Forward do. */
+  async function goTo(address: string): Promise<void> {
+    window.history.replaceState(null, '', `/${address}`)
+    await act(async () => {
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await settle()
+  }
+
+  /** What the page shows of a channel's data: its legend, its plots, its videos and placeholders. */
+  function comparisonShown(container: HTMLElement) {
+    return {
+      legend: legendIn(container),
+      plots: container.querySelectorAll('.comparison-chart [role="slider"]').length,
+      videos: [...container.querySelectorAll('.comparison-video-title')].map(
+        (each) => each.textContent,
+      ),
+      placeholders: container.querySelectorAll('main .placeholder').length,
+    }
+  }
+
+  test("Back to another channel's comparison shows the placeholders, never the first channel's curves or videos, until its reads land (stillstats#715)", async () => {
+    const other = twoComparedChannels()
+    const { container } = await render(comparisonAddress(fakeChannel.id, 'video-1'))
+    expect(comparisonShown(container)).toEqual({
+      legend: [readOn18November("First channel's video")],
+      plots: 1,
+      videos: ["First channel's video"],
+      placeholders: 0,
+    })
+
+    await goTo(comparisonAddress('c-2', 'video-2'))
+
+    expect(comparisonShown(container)).toEqual({
+      legend: [],
+      plots: 0,
+      videos: [],
+      placeholders: 3,
+    })
+    await other.release()
+    expect(comparisonShown(container)).toEqual({
+      legend: [readOn18November("Second channel's video")],
+      plots: 1,
+      videos: ["Second channel's video", "Second channel's other video"],
+      placeholders: 0,
+    })
+  })
+
+  test("a pick keeps the curves on screen while its read waits, and a channel change before it lands sends no compared event for the other channel's curves (stillstats#715)", async () => {
+    const other = twoComparedChannels()
+    const { container } = await render(comparisonAddress(fakeChannel.id, 'video-1'))
+    const api = other.api
+    const added = { ...fakeVideo, id: 'video-3', title: 'Added video' }
+    api.videos = [...api.videos, added]
+    await chooseFormat(container, 'Videos')
+    api.hold(`GET /api/channels/${fakeChannel.id}/retention-curves`)
+
+    await click(pickBoxOf(container, 'Added video'))
+
+    expect(comparisonShown(container)).toMatchObject({
+      legend: [readOn18November("First channel's video")],
+      plots: 1,
+      placeholders: 0,
+    })
+    await goTo(comparisonAddress('c-2', 'video-2,video-4'))
+    await other.release()
+    expect(legendIn(container)).toHaveLength(2)
+    expect(
+      vi.mocked(track).mock.calls.filter(([{ name }]) => name === 'retention_curves_compared'),
+    ).toEqual([])
+  })
+
+  test("a channel switch opens the new channel's comparison with no pick, on its first page, and never shows the first channel's curves (stillstats#714)", async () => {
+    const other = twoComparedChannels()
+    other.api.pageCount = 2
+    const shown = await render(`${comparisonAddress(fakeChannel.id, 'video-1')}&page=2`)
+
+    await pickInSidebar(shown.container, 'Second channel')
+
+    expect(shown.address()).toBe('retention?channel=c-2&window=lifetime')
+    expect(comparisonShown(shown.container)).toEqual({
+      legend: [],
+      plots: 0,
+      videos: [],
+      placeholders: 3,
+    })
+    await other.release()
+    expect(comparisonShown(shown.container)).toMatchObject({
+      legend: [],
+      videos: ["Second channel's video", "Second channel's other video"],
+    })
+    expect(topHeadingIn(shown.container)).toBe(comparisonText.heading)
   })
 
   test("a pick box toggles from its row's label and from Space, as the native box did", async () => {

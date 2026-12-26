@@ -22,7 +22,13 @@ export function goToTextOf(seconds: number): string {
 export const cannotPlayText = {
   notEmbeddable: 'This video does not allow embedding.',
   failed: 'The video player could not load this video.',
+  // Approved word for word by Nick on 2026-12-26, in stillstats#718.
+  notLoaded:
+    'The video player did not load. A content blocker or your connection may be stopping YouTube.',
 }
+
+/** Why the player cannot play a video: YouTube's player error, or its script did not load. */
+export type PlayerFailure = number | 'script'
 
 /**
  * YouTube's player errors that mean the video does not play in an embedded player: 100, the video
@@ -34,14 +40,16 @@ const notEmbeddableErrors: ReadonlySet<number> = new Set([100, 101, 150])
 /**
  * The line the player's box shows in place of the player, or null for a video that can play: the
  * not-embeddable text for a video Google marks not embeddable, and for the player errors that mean
- * the same; the failure text for any other player error.
+ * the same; the not-loaded text when YouTube's player script did not load (stillstats#718); the
+ * failure text for any other player error.
  */
 export function cannotPlayLineOf(
   embeddable: boolean | null,
-  playerError: number | null,
+  playerError: PlayerFailure | null,
 ): string | null {
   if (embeddable === false) return cannotPlayText.notEmbeddable
   if (playerError === null) return null
+  if (playerError === 'script') return cannotPlayText.notLoaded
   return notEmbeddableErrors.has(playerError) ? cannotPlayText.notEmbeddable : cannotPlayText.failed
 }
 

@@ -137,7 +137,12 @@
 // embedding shows its text and link in the box and asks YouTube for nothing
 // (creator-analytics#649), as the channel and audience screens do (creator-analytics#684); and with
 // the fake player playing at half the video's duration, the playhead shows on both audience
-// retention plots at half their width (creator-analytics#647). The channel summary's upload marker
+// retention plots at half their width (creator-analytics#647), and once it is paused a real click on
+// the audience retention plot moves both to the time asked for (stillstats#717). With YouTube's
+// player script blocked, a video's page at 1280px, 1024px, 768px and 375px and a Short's at 375px
+// says in the box that the player did not load, a real click on the plot says nothing of the
+// player, and the next video's page, with the script let through, loads it (stillstats#718). The
+// channel summary's upload marker
 // row sits under the charts' axis and inside the window in light and dark mode at 1280px and 375px,
 // and a real Right arrow moves focus along it to a marker that shows its tooltip
 // (creator-analytics#281). Every plot there draws a faint line at each upload day inside its box,
@@ -365,7 +370,10 @@
 // as many curves, says another count or moves the candidate list's heading; and on a video's page
 // at 375x812 when a real tap on the audience retention plot does not move the fake player, its
 // point's value and "Go to" are not between the two plots or "Go to" is under 44px tall, or a real
-// tap on "Go to" does not move the player back there; at 375x812, 320x568 and 639x812, and at
+// tap on "Go to" does not move the player back there; at 375x812 with the flag on and off, and at
+// 1280x800, when a pick with a title of 100 characters moves the candidate list's heading, hides
+// its read date or loses any of its title for a screen reader (stillstats#716); with the flag on,
+// at 375x812, 320x568 and 639x812, and at
 // 375x812 and 320x568 with Chrome's standard text at 20px, when a real
 // press near the top of the relative retention plot, with no point picked, moves that plot before
 // the finger lifts, or its tap moves neither the player nor focus. At 1440x900 and 720x450 it fails
@@ -1719,6 +1727,69 @@ try {
   const landscapeOnlyWidths = LANDSCAPE_TILES.map(({ width }) => width).filter(
     (width) => !SHORTS_TILES.some((shorts) => shorts.width === width),
   )
+
+  /**
+   * Fails unless the Shorts reference's two crop bands darken the cover with `--yt-scrim` at 0.75
+   * opacity (effective 45% black) and draw a 1px dashed `--yt-overlay-fg` edge so both the wash
+   * and the dashed edge stay visible across light mode, dark mode and both focus stages
+   * (stillstats#727).
+   */
+  async function shortsCropBandsDarkenCover(where: string, context: string): Promise<void> {
+    const bands = (await evaluate(`(() => {
+      const read = (selector, edge) => {
+        const element = document.querySelector(selector)
+        if (!element) return null
+        const style = getComputedStyle(element)
+        return {
+          height: element.getBoundingClientRect().height,
+          background: style.backgroundColor,
+          opacity: style.opacity,
+          borderStyle: style[\`border\${edge}Style\`],
+          borderWidth: style[\`border\${edge}Width\`],
+          borderColor: style[\`border\${edge}Color\`],
+        }
+      }
+      return {
+        top: read('.t-cropband--top', 'Bottom'),
+        bottom: read('.t-cropband--btm', 'Top'),
+      }
+    })()`)) as Record<
+      'top' | 'bottom',
+      {
+        height: number
+        background: string
+        opacity: string
+        borderStyle: string
+        borderWidth: string
+        borderColor: string
+      } | null
+    >
+    for (const [side, band] of [
+      ['top', bands.top],
+      ['bottom', bands.bottom],
+    ] as const) {
+      if (!band || !(band.height > 0)) {
+        throw new Error(
+          `In ${where} (${context}), the ${side} Shorts crop band is missing or empty`,
+        )
+      }
+      if (band.background !== 'rgba(0, 0, 0, 0.6)' || Number(band.opacity) !== 0.75) {
+        throw new Error(
+          `In ${where} (${context}), the ${side} crop band paints ${band.background} at opacity ${band.opacity}, not rgba(0, 0, 0, 0.6) at 0.75`,
+        )
+      }
+      if (
+        band.borderStyle !== 'dashed' ||
+        band.borderWidth !== '1px' ||
+        band.borderColor !== 'rgb(255, 255, 255)'
+      ) {
+        throw new Error(
+          `In ${where} (${context}), the ${side} crop band edge is ${band.borderWidth} ${band.borderStyle} ${band.borderColor}, not 1px dashed rgb(255, 255, 255)`,
+        )
+      }
+    }
+  }
+
   // creator-analytics#795: in each mode the tool takes a press on "Shorts" before any image, then
   // the 1280 x 720 landscape fixture, which the press keeps in Shorts mode. Every Shorts tile
   // draws it, decoded from a blob: URL, at the size table's width and within the 1px the table
@@ -1770,6 +1841,28 @@ try {
             )
             if (shown) throw new Error(`In ${where}, Shorts mode still shows the ${width}px tile`)
           }
+          await shortsCropBandsDarkenCover(where, 'page')
+          await click(await control('button', 'Focus mode'))
+          await waitFor(
+            `document.querySelector('.t-toolroot.t-focus') !== null`,
+            `In ${where}, Focus mode did not open in Shorts mode`,
+            50,
+          )
+          const otherSurface = mode.colorScheme === 'light' ? 'dark' : 'light'
+          await shortsCropBandsDarkenCover(where, `${mode.colorScheme} focus stage`)
+          await click(await control('button', otherSurface === 'light' ? 'Light' : 'Dark'))
+          await waitFor(
+            `document.querySelector('.t-focus--${otherSurface}') !== null`,
+            `In ${where}, Focus mode did not switch to the ${otherSurface} stage in Shorts mode`,
+            50,
+          )
+          await shortsCropBandsDarkenCover(where, `${otherSurface} focus stage`)
+          await click(await control('button', 'Exit focus mode'))
+          await waitFor(
+            `document.querySelector('.t-focus') === null`,
+            `In ${where}, Exit focus mode did not close focus mode in Shorts mode`,
+            50,
+          )
           const notice = (await evaluate(`(() => {
           const notice = document.querySelector('[data-mismatch="A"]')
           return notice ? notice.textContent : null
@@ -2146,9 +2239,12 @@ try {
         light: root.classList.contains('t-focus--light'),
         dark: root.classList.contains('t-focus--dark'),
         background: getComputedStyle(root).backgroundColor,
+        top: box.top,
         left: box.left,
         width: box.width,
+        height: box.height,
         clientWidth: document.documentElement.clientWidth,
+        clientHeight: document.documentElement.clientHeight,
         scrollWidth: document.documentElement.scrollWidth,
         scrollY: window.scrollY,
         rootFocused: document.activeElement === root,
@@ -2158,9 +2254,12 @@ try {
       light: boolean
       dark: boolean
       background: string
+      top: number
       left: number
       width: number
+      height: number
       clientWidth: number
+      clientHeight: number
       scrollWidth: number
       scrollY: number
       rootFocused: boolean
@@ -2294,11 +2393,13 @@ try {
           await accentOnTheStage(where, surface)
           if (
             stage.scrollY !== 0 ||
+            Math.abs(stage.top) > 0.5 ||
             Math.abs(stage.left) > 0.5 ||
-            Math.abs(stage.width - stage.clientWidth) > 0.5
+            Math.abs(stage.width - stage.clientWidth) > 0.5 ||
+            stage.height < stage.clientHeight - 0.5
           ) {
             throw new Error(
-              `In ${where}, the stage opens ${stage.scrollY}px down, from ${stage.left}px and ${stage.width}px wide in ${stage.clientWidth}px`,
+              `In ${where}, the stage opens ${stage.scrollY}px down, at (${stage.left}px, ${stage.top}px) and ${stage.width}x${stage.height}px in ${stage.clientWidth}x${stage.clientHeight}px`,
             )
           }
           if (stage.scrollWidth > stage.clientWidth) {
@@ -2363,6 +2464,141 @@ try {
           await outOfFocusMode(where, 'Escape')
         }
       } finally {
+        await lightAtDesktop()
+      }
+    },
+  )
+
+  // stillstats#728: the tool renders in the browser only, and `#thumbnail-tool:empty` holds its
+  // place before scripts run so the prose below does not jump down across phone, tablet and
+  // desktop widths, then drops away once React mounts so no gap remains.
+  await walk(
+    'state: the tool page keeps the tool place on first paint without moving the prose below',
+    async () => {
+      const widths = [320, 375, 390, 430, 768, 1024, 1280]
+      let holdToolScript = false
+      browser.listen(({ method, params, sessionId: eventSession }) => {
+        if (!holdToolScript || eventSession !== sessionId || method !== 'Fetch.requestPaused') {
+          return
+        }
+        const requestId = String(params.requestId)
+        void send('Fetch.fulfillRequest', {
+          requestId,
+          responseCode: 200,
+          responseHeaders: [
+            { name: 'content-type', value: 'application/javascript' },
+            { name: 'cache-control', value: 'no-store' },
+          ],
+          body: '',
+        })
+      })
+      try {
+        for (const width of widths) {
+          await send('Emulation.setEmulatedMedia', {
+            features: [{ name: 'prefers-color-scheme', value: 'light' }],
+          })
+          await send('Emulation.setDeviceMetricsOverride', {
+            width,
+            height: 1200,
+            deviceScaleFactor: 1,
+            mobile: false,
+          })
+
+          holdToolScript = true
+          await send('Fetch.enable', {
+            patterns: [{ urlPattern: '*/assets/thumbnail-preview-*.js' }],
+          })
+          await send('Page.navigate', { url: 'about:blank' })
+          await waitFor(
+            `location.href === 'about:blank'`,
+            `At ${width}px, about:blank did not load`,
+          )
+          await send('Page.navigate', { url: `${stub.origin}${toolPagePath}` })
+          await waitFor(
+            pageReadyCheck(toolPagePath),
+            `At ${width}px before the tool script ran, the tool page did not load`,
+          )
+          const before = (await evaluate(`(() => {
+            const mount = document.getElementById('thumbnail-tool')
+            const prose = document.querySelector('.tool-prose')
+            if (!mount || !prose) return null
+            return {
+              children: mount.children.length,
+              mountHeight: mount.getBoundingClientRect().height,
+              proseTop: prose.getBoundingClientRect().top + window.scrollY,
+            }
+          })()`)) as { children: number; mountHeight: number; proseTop: number } | null
+          if (!before) throw new Error(`At ${width}px, the tool mount or prose is missing`)
+          if (before.children !== 0) {
+            throw new Error(
+              `At ${width}px before the tool script ran, #thumbnail-tool already had ${before.children} children`,
+            )
+          }
+
+          holdToolScript = false
+          await send('Fetch.disable')
+          await send('Page.navigate', { url: 'about:blank' })
+          await waitFor(
+            `location.href === 'about:blank'`,
+            `At ${width}px, about:blank did not load`,
+          )
+          await send('Page.navigate', { url: `${stub.origin}${toolPagePath}` })
+          await waitFor(
+            pageReadyCheck(toolPagePath),
+            `At ${width}px with scripts enabled, the tool page did not load`,
+          )
+          await waitFor(
+            `document.querySelector('#thumbnail-tool [data-tool-ready="true"]') !== null`,
+            `At ${width}px, the thumbnail tool did not mount`,
+          )
+          await evaluate(
+            'document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))',
+          )
+          const after = (await evaluate(`(() => {
+            const mount = document.getElementById('thumbnail-tool')
+            const root = mount?.querySelector('.t-toolroot')
+            const prose = document.querySelector('.tool-prose')
+            if (!mount || !root || !prose) return null
+            const switzer = [...document.fonts].some(
+              (font) => font.family.replace(/^["']|["']$/g, '') === 'Switzer' && font.status === 'loaded',
+            )
+            return {
+              switzer,
+              mountHeight: mount.getBoundingClientRect().height,
+              rootHeight: root.getBoundingClientRect().height,
+              mountMinHeight: getComputedStyle(mount).minHeight,
+              proseTop: prose.getBoundingClientRect().top + window.scrollY,
+            }
+          })()`)) as {
+            switzer: boolean
+            mountHeight: number
+            rootHeight: number
+            mountMinHeight: string
+            proseTop: number
+          } | null
+          if (!after) throw new Error(`At ${width}px, the mounted tool or prose is missing`)
+          const shift = Math.abs(after.proseTop - before.proseTop)
+          console.log(
+            `stillstats#728 at ${width}px: prose top ${before.proseTop.toFixed(1)} -> ${after.proseTop.toFixed(1)} (shift ${shift.toFixed(1)}px, mount ${after.mountHeight.toFixed(1)}px, minHeight ${after.mountMinHeight})`,
+          )
+          const limit = after.switzer ? 2 : 48
+          if (shift > limit) {
+            throw new Error(
+              `At ${width}px, the prose below the tool moved ${shift.toFixed(1)}px on load (${before.proseTop.toFixed(1)}px -> ${after.proseTop.toFixed(1)}px), above ${limit}px`,
+            )
+          }
+          if (
+            after.mountMinHeight !== '0px' ||
+            Math.abs(after.mountHeight - after.rootHeight) > 1
+          ) {
+            throw new Error(
+              `At ${width}px, the mount left a gap after render: minHeight=${after.mountMinHeight}, mount=${after.mountHeight.toFixed(1)}px, tool=${after.rootHeight.toFixed(1)}px`,
+            )
+          }
+        }
+      } finally {
+        holdToolScript = false
+        await send('Fetch.disable').catch(() => {})
         await lightAtDesktop()
       }
     },
@@ -7031,9 +7267,9 @@ try {
    * moves there, and the wait until the fake player's frame names the start of the slice of the
    * point the slider then shows, from the sample's own points and the video's duration. The time is
    * the app's own `playerSecondsAt`, whose rule `video-player.test.ts` holds: the walk shows only
-   * that a real click in Chrome reaches the player with it.
+   * that a real click in Chrome reaches the player with it. Answers that time, in seconds.
    */
-  const clickMovesPlayer = async (frameTitle: string): Promise<void> => {
+  const clickMovesPlayer = async (frameTitle: string): Promise<number> => {
     const points = (
       (await (
         await fetch(
@@ -7071,6 +7307,7 @@ try {
       `The click on the audience retention plot did not move the fake player to ${expected} seconds: it reads ${String(await evaluate(frameTime))}`,
       50,
     )
+    return Number(expected)
   }
 
   await walk(
@@ -7338,6 +7575,92 @@ try {
     }
   })
 
+  // stillstats#718: with YouTube's player script blocked, as a content blocker does, the box of a
+  // video's page and a Short's shows the not-loaded text and the link, inside it, and no frame, and
+  // a real click on the audience retention plot shows its point and says nothing of the player.
+  // Then, with the script let through and no reload, the next video's page loads the player.
+  await walk("state: YouTube's player script blocked, then let through", async () => {
+    let blocked = true
+    listen(({ method, params }) => {
+      if (method !== 'Fetch.requestPaused') return
+      const { requestId, request } = params as { requestId: string; request: { url: string } }
+      if (!request.url.endsWith(fakeYouTubeIframeApiPath)) return
+      void (blocked
+        ? send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' })
+        : send('Fetch.continueRequest', { requestId }))
+    })
+    try {
+      await send('Fetch.enable', { patterns: [{ urlPattern: `*${fakeYouTubeIframeApiPath}` }] })
+      for (const [where, metrics, video] of [
+        ['a Short at 375px', narrow, newestShort],
+        ['1280px', viewport, newestLongVideo],
+        ['1024px', { ...viewport, width: 1024 }, newestLongVideo],
+        ['768px', { ...viewport, width: 768 }, newestLongVideo],
+        ['375px', narrow, newestLongVideo],
+      ] as const) {
+        await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+        await goTo({ path: `/app/videos/${encodeURIComponent(video.id)}`, page: false })
+        await waitFor(
+          `Boolean(document.querySelector('.video-player-cannot-play'))`,
+          `At ${where} the page says nothing of the blocked player`,
+          50,
+        )
+        const shown = (await evaluate(`(() => {
+          const box = document.querySelector('.video-player')
+          box.scrollIntoView({ block: 'center' })
+          const panel = box.querySelector('.video-player-cannot-play')
+          const rect = panel.getBoundingClientRect()
+          const outer = box.getBoundingClientRect()
+          return {
+            line: panel.querySelector('p')?.textContent ?? null,
+            link: panel.querySelector('a')?.textContent ?? null,
+            inBox: rect.top >= outer.top && rect.bottom <= outer.bottom && rect.left >= outer.left &&
+              rect.right <= outer.right && panel.scrollWidth <= panel.clientWidth,
+            frame: Boolean(box.querySelector('iframe')),
+          }
+        })()`)) as { line: string | null; link: string | null; inBox: boolean; frame: boolean }
+        if (
+          shown.line !==
+            'The video player did not load. A content blocker or your connection may be stopping YouTube.' ||
+          shown.link !== 'Watch on YouTube' ||
+          !shown.inBox ||
+          shown.frame
+        ) {
+          throw new Error(`At ${where} the blocked player's box shows ${JSON.stringify(shown)}`)
+        }
+      }
+      const plot = await evaluate(`(() => {
+        const plot = document.querySelector('.retention-pair [role="slider"]')
+        plot.scrollIntoView({ block: 'center' })
+        const { left, top, width, height } = plot.getBoundingClientRect()
+        return { x: left + width / 3, y: top + height / 2 }
+      })()`)
+      const { x, y } = plot as { x: number; y: number }
+      await pressAt(x, y)
+      await delay(100)
+      const spoken = String(
+        await evaluate(
+          `document.querySelector('.retention-pair [role="slider"]').parentElement.textContent`,
+        ),
+      )
+      if (spoken.includes('Video player')) {
+        throw new Error(`With the player blocked, a click on the plot says "${spoken}"`)
+      }
+      blocked = false
+      await evaluate(
+        `document.querySelector('a[aria-label^="Older video: "], a[aria-label^="Newer video: "]').click()`,
+      )
+      await waitFor(
+        `Boolean(document.querySelector('.video-player iframe[data-fake-player]')) && !document.querySelector('.video-player-cannot-play')`,
+        'With the script let through, the next video loaded no player',
+        50,
+      )
+    } finally {
+      await send('Fetch.disable')
+      await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+    }
+  })
+
   // creator-analytics#684: only a video's screen loads YouTube's player (ADR 0020), so the channel
   // screen, with its video list, and the audience screen ask YouTube for nothing. The sample
   // channel has no video whose screen holds no player, so a video with no duration, no curve or
@@ -7408,6 +7731,29 @@ try {
     ) {
       throw new Error(
         `Playing at half the video, the playheads are not at half of both plots: ${JSON.stringify(places)}`,
+      )
+    }
+    // stillstats#717: paused, a real click on the plot moves the playheads to the time it asked
+    // for, though the fake reports no state change.
+    await evaluate(`${frameExpression}.stillstatsFakePlayer.pause()`)
+    const share = (await clickMovesPlayer(frameTitle)) / newestLongVideo.durationSeconds
+    await delay(100)
+    const moved = await Promise.all(
+      sliders.map((slider) =>
+        on(
+          slider,
+          `function (share) {
+            const line = this.querySelector('.retention-playhead')?.getBoundingClientRect()
+            const plot = this.getBoundingClientRect()
+            return line ? line.left + line.width / 2 - (plot.left + plot.width * share) : null
+          }`,
+          share,
+        ),
+      ),
+    )
+    if (!moved.every((off) => typeof off === 'number' && Math.abs(off) <= 1)) {
+      throw new Error(
+        `A click on the paused player's plot left the playheads ${JSON.stringify(moved)}px off its time`,
       )
     }
   })
@@ -10639,6 +10985,79 @@ try {
             throw new Error(
               `A tap on Remove left ${String(curves)} picked: ${JSON.stringify({ before, after })}`,
             )
+          }
+        }),
+    )
+  }
+
+  // stillstats#716: every curve titled with 100 characters, the most YouTube takes, at 375 by 812
+  // with `release_phone_retention` on and off, whose legends differ, and at 1280 by 800. From no
+  // pick to five, made one by one in the candidate list, the list's heading keeps its place, each
+  // pick's read date shows inside the window, the page never scrolls sideways, and the legend's
+  // five entries still read their whole title on the accessibility tree.
+  const longTitle =
+    'Every Dish I Cooked in One Small Kitchen This Winter, Ranked From Worst to Best, With '.padEnd(
+      100,
+      'All the Recipes',
+    )
+  for (const [where, metrics, flags] of [
+    ['375 by 812 with release_phone_retention on', narrow, phoneRetentionFlags],
+    ['375 by 812 with release_phone_retention off', narrow, {}],
+    ['1280 by 800', viewport, {}],
+  ] as const) {
+    await walk(
+      `state: at ${where}, five picks with long titles leave Retention's candidate list in its place`,
+      () =>
+        withFlags(flags, async () => {
+          stub.setCurveTitle(longTitle)
+          try {
+            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+            await goTo({ path: '/app/retention?window=lifetime', page: false })
+            const measure = async () =>
+              (await evaluate(`(() => {
+                const width = document.documentElement.clientWidth
+                const heading = document.getElementById('comparison-picker-heading')
+                return {
+                  top: heading.getBoundingClientRect().top + scrollY,
+                  sideways: document.documentElement.scrollWidth > width,
+                  datesShown: [...document.querySelectorAll('.comparison-legend-detail')].filter(
+                    (each) => each.getBoundingClientRect().right <= width + 0.5,
+                  ).length,
+                }
+              })()`)) as { top: number; sideways: boolean; datesShown: number }
+            const places: ({ picks: number } & Awaited<ReturnType<typeof measure>>)[] = []
+            for (let picks = 0; picks <= 5; picks += 1) {
+              if (picks > 0) {
+                await evaluate(
+                  `document.querySelector('.comparison-videos [role="checkbox"][aria-checked="false"]').click()`,
+                )
+              }
+              await waitFor(
+                `document.querySelectorAll('.comparison-legend li').length === ${picks} && ${picks === 0 ? "!!document.querySelector('.comparison-chart-empty')?.textContent" : "!!document.querySelector('.comparison-chart svg')"}`,
+                `Retention did not land ${picks} picks`,
+              )
+              places.push({ picks, ...(await measure()) })
+            }
+            const wrong = places.filter(
+              ({ picks, top, sideways, datesShown }) =>
+                Math.abs(top - (places[0]?.top ?? 0)) > 0.5 || sideways || datesShown !== picks,
+            )
+            if (wrong.length > 0) throw new Error(`Retention moved: ${JSON.stringify(places)}`)
+            for (let pick = 0; pick < 5; pick += 1) {
+              const { result: title } = (await send('Runtime.evaluate', {
+                expression: `document.querySelectorAll('.comparison-legend-title')[${pick}]`,
+              })) as { result: { objectId?: string } }
+              const { nodes } = (await send('Accessibility.queryAXTree', {
+                objectId: title.objectId,
+                role: 'StaticText',
+                accessibleName: longTitle,
+              })) as { nodes: { ignored?: boolean }[] }
+              if (!nodes.some((node) => !node.ignored)) {
+                throw new Error(`Pick ${pick + 1} does not read its whole title`)
+              }
+            }
+          } finally {
+            stub.setCurveTitle(null)
           }
         }),
     )

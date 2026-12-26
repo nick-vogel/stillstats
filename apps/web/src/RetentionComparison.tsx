@@ -86,7 +86,7 @@ function Legend({ entries }: { entries: LegendEntry[] }) {
   return (
     <ul className="comparison-legend" aria-label={comparisonText.legend}>
       {entries.map(({ videoId, title, position, drawn, detail }) => (
-        <li key={videoId}>
+        <li key={videoId} className={drawn ? 'comparison-legend-drawn' : undefined}>
           {drawn && <LaunchSwatch position={position} />}
           <span className="comparison-legend-title">{title}</span>{' '}
           <span className="comparison-legend-detail">{detail}</span>
@@ -224,7 +224,8 @@ function EmptyChart({ text }: { text: string | null }) {
  * pick, on any page. The chart, the legend's room for 5 picks, the limit sentence and "Clear all
  * picks" keep their places with any number of picks, so a pick moves nothing on the page
  * (creator-analytics#1049). A free channel's picker leaves its refusal to the chart's place. With no
- * channel it reads nothing.
+ * channel it reads nothing. Another channel shows the placeholders until its own reads land
+ * (stillstats#715).
  */
 export function RetentionComparison({
   channelId,
@@ -247,9 +248,13 @@ export function RetentionComparison({
   const focusAfterRemove = useRef<{ videoId: string } | 'heading' | null>(null)
   const picks = useMemo(() => route.curves ?? [], [route.curves])
   const picksKey = picks.join(',')
-  const [view, setView] = useState<ComparisonView | null>(null)
-  const [list, setList] = useState<VideoListView | null>(null)
-  const pickChanged = useRef(false)
+  // Each read with the channel it is of, so another channel's page never shows it.
+  const [curvesRead, setCurvesRead] = useState<{ of: string; view: ComparisonView } | null>(null)
+  const [listRead, setListRead] = useState<{ of: string; list: VideoListView } | null>(null)
+  const view = curvesRead?.of === channelId ? curvesRead.view : null
+  const list = listRead?.of === channelId ? listRead.list : null
+  // The channel whose pick change waits on its read, or null for none.
+  const pickChangedOn = useRef<string | null>(null)
   // The route on view when a read lands, so dropping a pick keeps a format or sort chosen meanwhile.
   const latestRoute = useRef(route)
   latestRoute.current = route
@@ -278,13 +283,14 @@ export function RetentionComparison({
           return
         }
         const next = read.view
-        setView(next)
-        if (!pickChanged.current) return
-        pickChanged.current = false
+        setCurvesRead({ of: channelId, view: next })
+        const pickChanged = pickChangedOn.current === channelId
+        pickChangedOn.current = null
+        if (!pickChanged) return
         const event = comparedEventOf(next)
         if (event) track(event)
       },
-      (message) => setView({ kind: 'refused', message }),
+      (message) => setCurvesRead({ of: channelId, view: { kind: 'refused', message } }),
     )
   }, [channelId, picksKey])
 
@@ -300,9 +306,9 @@ export function RetentionComparison({
             return
           }
         }
-        setList(next)
+        setListRead({ of: channelId, list: next })
       },
-      (message) => setList({ kind: 'refused', message }),
+      (message) => setListRead({ of: channelId, list: { kind: 'refused', message } }),
     )
   }, [channelId, listQuery, navigate])
 
@@ -318,7 +324,7 @@ export function RetentionComparison({
   }, [list])
 
   function toggle(videoId: string) {
-    pickChanged.current = true
+    pickChangedOn.current = channelId
     navigate(routeWithCurves(route, picksAfterToggleOf(picks, videoId)))
   }
 
@@ -359,7 +365,7 @@ export function RetentionComparison({
   }, [picksKey])
 
   function clearPicks() {
-    pickChanged.current = true
+    pickChangedOn.current = channelId
     navigate(routeWithCurves(route, []))
     pickerHeading.current?.focus()
   }
