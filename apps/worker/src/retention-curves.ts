@@ -30,6 +30,14 @@ const monthlyReadAgeMs = 30 * dayMs
  */
 export const curveReadsPerRun = 100
 
+/**
+ * How many reads in a row Google may fail before the run ends. One bad video, or a few beside each
+ * other, stay under it, and a Google outage reaches it at once: every read then fails, and each one
+ * Google answers with an error still spends its Analytics query, so a channel loses 5 of them to an
+ * outage, 5% of the smallest run. A curve read in between starts the count again.
+ */
+const failuresInARow = 5
+
 export function retentionCurveRefreshData(data: JobData) {
   return jobDataOf('retentionCurveRefresh', data, 'channelId')
 }
@@ -59,15 +67,15 @@ function utcDayOf(time: Date): string {
   return time.toISOString().slice(0, 10)
 }
 
-/**
- * The videos due a read, in the order they are read: a video under 28 days old last read on an
- * earlier UTC day, oldest read first; then each video never read, newest publish first, the
- * backfill; then an older video last read 30 days ago or more, oldest read first.
- */
 function isYoung(candidate: Candidate, now: Date): boolean {
   return now.getTime() - candidate.publishedAt.getTime() < dailyAgeMs
 }
 
+/**
+ * The videos due a read, the first in line first: a video under 28 days old last read on an earlier
+ * UTC day, oldest read first; then each video never read, newest publish first, the backfill; then
+ * an older video last read 30 days ago or more, oldest read first.
+ */
 function dueVideos(candidates: Candidate[], now: Date): Candidate[] {
   const byLastRead = (a: Candidate, b: Candidate) =>
     (a.lastReadAt?.getTime() ?? 0) - (b.lastReadAt?.getTime() ?? 0)
@@ -99,20 +107,32 @@ function readsPerRun(candidates: Candidate[], now: Date): number {
 }
 
 /**
+ * The order a run reads its videos in: down the line from a place that changes each UTC day,
+ * then round to the videos before it. A video Google fails on every day stays unread, so it stays
+ * first in line, and nothing stored tells it from a video no run has reached. Starting at a new
+ * place each day, a group of such videos cannot end every run before the videos behind it.
+ */
+function inReadOrder(videos: Candidate[], now: Date): Candidate[] {
+  if (videos.length === 0) return videos
+  const start = Math.floor(now.getTime() / dayMs) % videos.length
+  return [...videos.slice(start), ...videos.slice(0, start)]
+}
+
+/**
  * The retentionCurveRefresh job: a paid channel reads the audience retention curve of each video
  * that is due, up to `readsPerRun`, over the video's lifetime, and stores it in place of the
  * one it held. A video Google answers no curve for is recorded as read, with no points. A free
  * channel reads nothing, an ended one in its purge window included, and keeps what it holds. The
  * run is planned in one scope, then each video's read and what it stores commit in a scope of their
- * own, so the run holds the quota row every channel shares for one read at a time. Any refusal ends
- * the run, and every video read before it stays stored. A Google failure is reported, naming only
- * the channel; a reserved quota and a refused connection are not, since the next day runs again and
- * a revoked channel is being deleted.
+ * own, so the run holds the quota row every channel shares for one read at a time. A video Google
+ * fails on is skipped and stays due, and `failuresInARow` of them end the run; any other refusal
+ * ends it at once. Every video read before the end stays stored. A run Google failed is reported
+ * once, naming only the channel; a reserved quota and a refused connection are not, since the next
+ * day runs again and a revoked channel is being deleted.
  */
 export function refreshRetentionCurves({ gateway, reporter }: RetentionCurveOptions) {
   return async (worker: WorkerDatabase, { channelId }: { channelId: string }): Promise<void> => {
-    const refused = (refusal: string) => {
-      if (refusal !== 'google_failed') return
+    const reportFailure = () => {
       reporter.report({
         message: "A channel's retention curve refresh failed",
         context: { channelId },
@@ -145,11 +165,17 @@ export function refreshRetentionCurves({ gateway, reporter }: RetentionCurveOpti
                 },
               ],
         )
-        return { due: dueVideos(candidates, tx.now).slice(0, readsPerRun(candidates, tx.now)) }
+        const due = dueVideos(candidates, tx.now).slice(0, readsPerRun(candidates, tx.now))
+        return { due: inReadOrder(due, tx.now) }
       },
     )
-    if ('refusal' in plan) return refused(plan.refusal)
+    if ('refusal' in plan) {
+      if (plan.refusal === 'google_failed') reportFailure()
+      return
+    }
 
+    let failed = false
+    let inARow = 0
     for (const { videoId, publishedAt } of plan.due) {
       const refusal = await worker.forChannel(channelId, async (tx) => {
         const read = await gateway.read(tx, channelId, 'audienceRetention', {
@@ -184,7 +210,15 @@ export function refreshRetentionCurves({ gateway, reporter }: RetentionCurveOpti
           })
         return null
       })
-      if (refusal) return refused(refusal)
+      if (refusal === null) {
+        inARow = 0
+        continue
+      }
+      if (refusal !== 'google_failed') break
+      failed = true
+      inARow += 1
+      if (inARow === failuresInARow) break
     }
+    if (failed) reportFailure()
   }
 }
