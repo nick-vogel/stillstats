@@ -3177,10 +3177,11 @@
 
 /* The retention comparison (creator-analytics issue 951): the intro with its note at half the
    screen's gap, the chart over its legend, then the picker. The legend lists its entries, each a
-   swatch of its line's colour, the video's title and its read date, muted; a long title wraps
-   rather than widening the page at 375px. The empty chart holds the plot's height, and the
-   legend's place holds 5 one-line entries, so a pick moves nothing below them
-   (creator-analytics issue 1049). */
+   swatch of its line's colour, the video's title and its read date, muted. A drawn pick's entry
+   keeps to one line, a long title cut short with an ellipsis, as the list below holds the full
+   titles and a screen reader still reads each whole; a pick with no curve wraps its reason. The
+   empty chart holds the plot's height, and the legend's place holds 5 one-line entries, so a pick
+   moves nothing below them (creator-analytics issue 1049, stillstats issue 716). */
 .comparison-header {
   display: grid;
   gap: 0.75rem;
@@ -3235,6 +3236,30 @@
   overflow-wrap: anywhere;
 }
 
+.comparison-legend-drawn {
+  display: flex;
+  align-items: baseline;
+  height: 1lh;
+  white-space: nowrap;
+}
+
+.comparison-legend-drawn > * {
+  flex: none;
+}
+
+.comparison-legend-drawn .comparison-legend-title {
+  flex: 0 1 auto;
+  margin-inline-end: 0.5rem;
+}
+
+.comparison-legend-drawn .comparison-legend-title,
+.comparison-pick-text .comparison-legend-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .comparison-legend-detail {
   color: var(--ink-soft);
   font-size: 0.875rem;
@@ -3243,7 +3268,7 @@
 /* Retention's picks on a phone with release_phone_retention on (stillstats issue 576), in the
    legend's place before the candidate list: the count, then each pick a row of its swatch, its title
    over its read date, and its Remove button, 44px tall to take a tap. The place holds the count and
-   5 rows, so a pick or a removal moves nothing below it while each title fits its row. The swatch
+   5 rows, each title on one line, so a pick or a removal moves nothing below it. The swatch
    keeps its column with no curve drawn, so every title starts at the same edge. */
 .comparison-picks-place {
   min-height: calc(1lh + 0.5rem + 5 * 2.75rem + 4 * 0.5rem);
@@ -3274,6 +3299,8 @@
 .comparison-pick-text {
   display: grid;
   min-width: 0;
+  /* Its two lines fit in the row's 2.75rem. */
+  line-height: 1.4;
 }
 
 .comparison-picks .comparison-pick-remove {

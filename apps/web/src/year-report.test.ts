@@ -253,6 +253,56 @@ describe("the page's cards (stillstats#677)", () => {
     expect(card.zero).toBe(25)
   })
 
+  test.for([
+    {
+      name: 'a rise from below zero',
+      now: 1279.24,
+      before: -120.5,
+      text: '$1,279.24',
+      change: '+$1,399.74 (–)',
+      spoken: '$1,399.74 more than 2025 through Dec 28, which was below zero',
+    },
+    {
+      name: 'a rise between two years below zero',
+      now: -40.25,
+      before: -120.5,
+      text: '-$40.25',
+      change: '+$80.25 (–)',
+      spoken: '$80.25 more than 2025 through Dec 28, which was below zero',
+    },
+    {
+      name: 'a fall between two years below zero',
+      now: -200.75,
+      before: -120.5,
+      text: '-$200.75',
+      change: '−$80.25 (–)',
+      spoken: '$80.25 less than 2025 through Dec 28, which was below zero',
+    },
+    {
+      name: 'a fall from above zero to below it',
+      now: -120.5,
+      before: 1279.24,
+      text: '-$120.50',
+      change: '−$1,399.74 (–)',
+      spoken: '$1,399.74 less than 2025 through Dec 28',
+    },
+    {
+      name: 'a year before of zero',
+      now: 1279.24,
+      before: 0,
+      text: '$1,279.24',
+      change: '+$1,279.24 (–)',
+      spoken: '$1,279.24 more than 2025 through Dec 28, which had none',
+    },
+  ])(
+    'around zero the change of revenue is the difference alone: $name (stillstats#712)',
+    ({ now, before, text, change, spoken }) => {
+      const report = twoYears({ revenue: dollars(now) }, { revenue: dollars(before) })
+      const { card } = cardOf(report, 'Estimated revenue')
+      expect([card.text, card.change?.text, card.change?.spoken]).toEqual([text, change, spoken])
+    },
+  )
+
   test('the year a channel started partway through says the days it covers, and the next is too new', () => {
     const young = answer(bounds('2026-12-28', '2025-05-12'), 2026, [
       totals(5000, 60_000, dollars(1250)),

@@ -997,7 +997,10 @@ function retentionOf(video: SampleVideo): AudienceRetentionPoint[] {
  * shows (creator-analytics#1044). An id of no sample video answers null, as the API refuses a video
  * the channel does not hold.
  */
-function retentionCurvesOf(query: URLSearchParams): RetentionCurvesAnswer | null {
+function retentionCurvesOf(
+  query: URLSearchParams,
+  title: string | null,
+): RetentionCurvesAnswer | null {
   const ids = query.get('ids')?.split(',') ?? []
   const videos = ids.map((id) => sampleVideos.find((video) => video.id === id))
   if (videos.some((video) => video === undefined)) return null
@@ -1008,7 +1011,7 @@ function retentionCurvesOf(query: URLSearchParams): RetentionCurvesAnswer | null
             {
               video: {
                 id: video.id,
-                title: video.title,
+                title: title ?? video.title,
                 durationSeconds: video.durationSeconds,
                 publishedAt: video.publishedAt,
               },
@@ -1271,6 +1274,11 @@ export interface StubApi {
    */
   setFlags(flags: Record<string, boolean>): void
   /**
+   * Titles every curve of the retention comparison's read `title` from now on, or with null each
+   * with its own video's title, as it starts (stillstats#716).
+   */
+  setCurveTitle(title: string | null): void
+  /**
    * Keeps the sample user signed in from now on, as it starts, or signs it out: while off,
    * GET /api/me answers 401, as the API does for a request with no session.
    */
@@ -1372,6 +1380,7 @@ export async function startStubApi(
 ): Promise<StubApi> {
   let history = paidAtStart
   let flags: Record<string, boolean> = {}
+  let curveTitle: string | null = null
   // Pro offered: set only by `setTier('free')`, so the homepage screenshot shows no "Upgrade" item.
   let paidTierOffered = false
   // A creator who used Stillstats before layouts, as the reset answers, so no walk state lands on the
@@ -1545,7 +1554,7 @@ export async function startStubApi(
     // The free tier is refused, as the API refuses a channel whose history is not readable.
     if (route === `GET ${channelPath}/retention-curves`) {
       if (!history) return sendJson(response, 403, { error: 'sort_without_history' })
-      const answer = retentionCurvesOf(url.searchParams)
+      const answer = retentionCurvesOf(url.searchParams, curveTitle)
       return answer ? sendJson(response, 200, answer) : missing()
     }
     if (route === `GET ${channelPath}/year-report`) {
@@ -1609,6 +1618,9 @@ export async function startStubApi(
     },
     setFlags: (next) => {
       flags = next
+    },
+    setCurveTitle: (title) => {
+      curveTitle = title
     },
     signedIn: (on) => {
       sessionOn = on
