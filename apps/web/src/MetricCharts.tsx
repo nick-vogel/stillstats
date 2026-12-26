@@ -26,7 +26,7 @@ import {
   pairedSlotsOf,
 } from './chart-pairing.ts'
 import type { HoverCard } from './chart-slider.ts'
-import { historyStartIndexOf, historyText } from './history.ts'
+import { historyText } from './history.ts'
 import {
   averageViewDurationHoverOf,
   averageViewedHoverOf,
@@ -686,16 +686,20 @@ export function MetricCharts({
   // on every chart shown (stillstats#334).
   const shownUploads = drawnAndShown.length > 0 ? uploads : undefined
   const dayPlaces = useUploadDayPlaces(shownUploads, markerPoints)
-  // The history start's place: the place of the chosen period it falls in.
-  const historyPeriod = historyStartIndexOf(pointDays)
-  const historyStart =
-    historyPeriod === null ? null : slots.findIndex(({ selected }) => selected === historyPeriod)
   const first = days[0]
   const chartsShown = drawn.length > 0 || metrics.has('engagedViews') || metrics.has('watchTime')
   const tableShown =
     viewsTableOf(periods, total, defaultViewsSort, undefined, { metrics }).columns.length > 1
   if (!(part !== 'table' && chartsShown) && !(part !== 'charts' && tableShown)) return null
   if (!charts || !first) return null
+
+  // Only the chosen range contributes days to markerPoints. Find the actual start even when
+  // it falls inside the first grouped point, and never mark the end of a gap.
+  const { firstDay } = total
+  const historyStart =
+    firstDay && first.day < firstDay
+      ? markerPoints.findIndex((point) => point.days.includes(firstDay))
+      : -1
 
   const plots = plotsOf(
     charts,
@@ -793,7 +797,7 @@ export function MetricCharts({
             overlay={
               <>
                 {dayPlaces && <UploadDayLines places={dayPlaces} />}
-                {historyStart !== null && isHistoryColumn(plot.card) && (
+                {historyStart >= 0 && isHistoryColumn(plot.card) && (
                   <HistoryStartLine
                     place={placeOf(historyStart, points.length)}
                     label={historyText.startMarker}

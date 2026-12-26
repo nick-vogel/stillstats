@@ -6012,6 +6012,35 @@ try {
     }
   })
 
+  await walk('state: history labels on long ranges', async () => {
+    for (const metrics of [narrow, viewport]) {
+      await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+      try {
+        for (const range of ['last365', 'lifetime']) {
+          await send('Page.navigate', {
+            url: `${stub.origin}/app/?window=${range}&card=impressions,ctr`,
+          })
+          await ready()
+          const inside = await evaluate(`(() => {
+            const page = document.documentElement
+            const labels = [...document.querySelectorAll('.history-start-label')]
+            return page.scrollWidth <= page.clientWidth && labels.length === 2 &&
+              labels.every(label => {
+                const plot = label.closest('[role="slider"]').getBoundingClientRect()
+                const box = label.getBoundingClientRect()
+                return box.width > 0 && box.left >= plot.left - 0.5 && box.right <= plot.right + 0.5 &&
+                  label.scrollWidth <= label.clientWidth
+              })
+          })()`)
+          if (!inside)
+            throw new Error(`History labels or page overflow on ${range} at ${metrics.width}px`)
+        }
+      } finally {
+        await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+      }
+    }
+  })
+
   // creator-analytics#785: the sample is a paid channel, so the video list shows Impressions and
   // CTR after Engaged views, every row with a number in each, and the wider table still scrolls
   // inside its own box, which stays inside the page at 1280px and at 375px. A video's screen shows

@@ -1133,6 +1133,19 @@ describe("the earlier years' numbers (stillstats#688)", () => {
     expect(leftOut(paidImage(metrics, ['de-DE', 'EUR', 1.08], euros), 'story')).toEqual([])
   })
 
+  test.for<{ currency: RevenueCurrency; amounts: [number, number] }>([
+    { currency: 'IDR', amounts: [20_467_840, -1_928_000] },
+    { currency: 'UZS', amounts: [16_118_424, -1_518_300] },
+  ])(
+    'stand past a number line that takes a share of its column, not its least width: $currency (stillstats#712)',
+    ({ currency, amounts: [now, before] }) => {
+      const yearOf = (scale: number, estimatedRevenue: number) =>
+        totals(scale, { revenue: { currency, estimatedRevenue } })
+      const report = answer(running, 2026, [yearOf(30, now), yearOf(27, before)])
+      expect(leftOut(yearImageOf(report, 'Sample channel', wide, 'en-US'), 'story')).toEqual([])
+    },
+  )
+
   test.for<{ size: YearImageSize; pay: [string, RevenueCurrency, number]; views: number[] }>([
     {
       size: 'chat',

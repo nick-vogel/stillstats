@@ -99,9 +99,13 @@ export function rowsWidthOf(
     return Math.max(empty.length > 0 ? pastBar + widest(empty) : 0, ...asked)
   }
   const known = earlier.filter(({ figure }) => figure !== null)
-  const past =
-    chart.kind === 'circles' ? pastCircleOf(Number.POSITIVE_INFINITY) : lineLeast.width + between
-  const beside = known.length > 0 ? past + widest(known, size) : 0
+  const numbers = widest(known, size)
+  const past = between + numbers
+  const asked =
+    chart.kind === 'circles'
+      ? pastCircleOf(Number.POSITIVE_INFINITY) + numbers
+      : Math.max(lineLeast.width + past, past / (1 - lineLeast.share))
+  const beside = known.length > 0 ? asked : 0
   return Math.max(beside, widest(earlier.filter(({ figure }) => figure === null)))
 }
 

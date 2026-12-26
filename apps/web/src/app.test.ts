@@ -14674,6 +14674,16 @@ describe("a paid channel's impressions and CTR history in the channel summary (c
     })
   })
 
+  test('a range beginning in a gap does not mark the return of stored days as the history start', async () => {
+    const api = paidApiWith(['impressions', 'ctr'])
+    if (!api.summaryHistory) throw new Error('No stored history')
+    api.summaryHistory.firstDay = '2026-10-01'
+    const { container } = await render()
+
+    expect(container.querySelectorAll('.metric-chart')).toHaveLength(2)
+    expect(container.querySelector('.history-start-line')).toBeNull()
+  })
+
   // The engaged views chart shows too, so the mark on the history charts alone means something.
   test('a range that starts before the history: the cards say how many of its days the history holds, only the history charts mark it, and a day before it reads no impressions', async () => {
     paidApiWith(['engagedViews', 'impressions', 'ctr'])

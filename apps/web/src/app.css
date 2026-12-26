@@ -2946,7 +2946,7 @@
 
 /* The history start on the impressions and CTR plots, at the first held day's x, which the app
    sets as its left: a solid line the full height of the plot in the axis's ink, with its short
-   label at the top, after it. Like an upload day's line it sits under the series and the cursor
+   label at the top, on the side with more room. Like an upload day's line it sits under the series and the cursor
    and takes no pointer. */
 .history-start-line {
   position: absolute;
@@ -2958,12 +2958,23 @@
   pointer-events: none;
 }
 
+.chart-plot:has(.history-start-line) {
+  container-type: inline-size;
+}
+
 .history-start-label {
   position: absolute;
   inset-block-start: 0;
   inset-inline-start: 0.25rem;
+  width: max-content;
+  max-width: calc(50cqi - 0.25rem - 1px);
+  overflow-wrap: anywhere;
   font-size: 0.75rem;
-  white-space: nowrap;
+}
+
+.history-start-label[data-before] {
+  inset-inline-start: auto;
+  inset-inline-end: 0.25rem;
 }
 
 /* The net subscribers plot's line at zero (stillstats issue 294), at zero's place, which the app
