@@ -30,6 +30,7 @@
 
 - **A figure below zero:** revenue's change is now the difference alone, by the rule of net subscribers and RPM (`lineAroundZeroOf`). This overturns the line in `docs/reviews/stillstats-698/pre-pr-review-1.md` that estimated revenue keeps its percent. stillstats#712 decides it. The channel screen keeps its percent.
 - **A column asks for the width its texts need** in `rowsWidthOf`, and `columnsOf` shares the room out. Carried from `docs/reviews/stillstats-688/pre-pr-review-6.md`. Issue 1 makes a number line's ask match what `lineRowsOf` then requires.
+- **The two recommended diffs for issue 1** (this doc and `pre-pr-review-2.md`) work out the same width. The one in this doc was applied, beside the one that places the numbers, `lineRowsOf`, which did not change.
 
 ## Confirmed Issues
 
@@ -146,3 +147,24 @@ Tests added: 6, five in one table and one for the image. Green against the merge
 ## Verdict
 
 **Not ready.** Issue 1 is fixed before the PR opens: the source fix and the restored test, together. Issue 2 can go in the same pass. Nothing else blocks.
+
+## Remediation (2026-12-26)
+
+| Finding    | Commit                                                                                                                                        | Proof                                                                                                                                                                                                                                                                | Comments added                                                       | Verify verdict      |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | ------------------- |
+| 1 (MEDIUM) | `f1786deb` stillstats#712 pre-PR review 1 finding 1 and review 2 finding 1: A number line's column asked for less width than its numbers need | red→green: `pnpm exec vitest run --config docs/reviews/stillstats-712/repro/vitest.config.ts --root .` (4 of 4 red, then green), and `pnpm exec vitest run apps/web/src/year-image-layout.test.ts` (the restored rule and the two new cases red, then all 124 green) | 0 new. The restored test brings back its one comment from `6dee798d` | proved by execution |
+| 2 (LOW)    | not worked                                                                                                                                    | outside this pass by its brief                                                                                                                                                                                                                                       | none                                                                 | open                |
+
+Issue 1 of `pre-pr-review-2.md` is the same defect, closed by the same commit.
+
+**Checks on the fix:** the full suite in two shards (8,593 passed, 2 expected fails), `pnpm test:tooling` (283), `pnpm test:evals` (133), `pnpm typecheck`, `pnpm lint` and `pnpm check:private` pass. `pnpm test:browser` was not run, and nobody looked at a real picture.
+
+**Before and after:** 44,928 invented pictures (6 currencies, 6 runs of years, 2 scales, net subscribers above and below zero, 156 picks of up to three metrics, both sizes), laid out at `b1e3386e` and with the fix, by an approximate ruler near the one in `repro/`. Pictures with a number missing from a number line fell from 1,344 to 416. No picture lost a number or a change it had. The 9,384 with no number line, and all in US dollars and euros, are identical. In all, 3,916 differ in some mark. The 416 left were not looked at one by one; a likely reason, not measured, is that their columns together ask for more than the picture has, as the second review describes.
+
+### Known regressions, deferred
+
+None.
+
+### Rework briefs
+
+None.

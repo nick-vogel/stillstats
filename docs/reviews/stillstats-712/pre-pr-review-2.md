@@ -100,3 +100,27 @@ Then put `numbersWithout` and `ways` in `apps/web/src/year-image-layout.test.ts`
 ## Verdict
 
 One proven break: 1 MEDIUM, which blocks the merge. No CRITICAL, HIGH or LOW. Fix issue 1 and restore the original layout test, then run a re-check on this doc.
+
+## Remediation (2026-12-26)
+
+| Finding    | Commit                                                                                                                                        | Proof                                                                                                                                                                                                                                                                | Comments added                                                       | Verify verdict      |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | ------------------- |
+| 1 (MEDIUM) | `f1786deb` stillstats#712 pre-PR review 1 finding 1 and review 2 finding 1: A number line's column asked for less width than its numbers need | red→green: `pnpm exec vitest run --config docs/reviews/stillstats-712/repro/vitest.config.ts --root .` (4 of 4 red, then green), and `pnpm exec vitest run apps/web/src/year-image-layout.test.ts` (the restored rule and the two new cases red, then all 124 green) | 0 new. The restored test brings back its one comment from `6dee798d` | proved by execution |
+
+Issue 1 of `pre-pr-review-1.md` is the same defect, closed by the same commit. The two cases of `repro/adversarial-line-numbers.test.ts` are now in `apps/web/src/year-image-layout.test.ts`, with that file's measured ruler. The repro stays for the re-check.
+
+**Checks on the fix:** the full suite in two shards (8,593 passed, 2 expected fails), `pnpm test:tooling` (283), `pnpm test:evals` (133), `pnpm typecheck`, `pnpm lint` and `pnpm check:private` pass. `pnpm test:browser` was not run, and nobody looked at a real picture.
+
+**Before and after:** 44,928 invented pictures (6 currencies, 6 runs of years, 2 scales, net subscribers above and below zero, 156 picks of up to three metrics, both sizes), laid out at `b1e3386e` and with the fix, by an approximate ruler near the one in `repro/`. Pictures with a number missing from a number line fell from 1,344 to 416. No picture lost a number or a change it had. The 9,384 with no number line, and all in US dollars and euros, are identical. In all, 3,916 differ in some mark. The 416 left were not looked at one by one; a likely reason, not measured, is that their columns together ask for more than the picture has, as the second review describes.
+
+### Known regressions, deferred
+
+None.
+
+### Rework briefs
+
+None.
+
+## Approach decisions
+
+- **A column asks for the width its texts need** in `rowsWidthOf`, and a number line's ask satisfies both of its least sizes, 52 units and 40% of the column. Carried from `pre-pr-review-1.md`, whose diff was applied; the one here works out the same width.
