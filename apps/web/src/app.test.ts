@@ -11881,6 +11881,119 @@ describe('the retention comparison (creator-analytics#951)', () => {
     expect(document.activeElement?.textContent).toBe(comparisonText.pick)
   })
 
+  /**
+   * Two channels, each with its own videos and curves: "First channel's video", and "Second
+   * channel's video" with "Second channel's other video". The second channel's reads wait until
+   * `release`. The fake API answers one channel, so this answers the second from its own.
+   */
+  function twoComparedChannels(): { api: FakeApi; release(): Promise<void> } {
+    const api = installFakeApi()
+    const second: ListedChannel = { ...fakeChannel, id: 'c-2', title: 'Second channel' }
+    const [mine, theirs] = comparedVideos(2) as [VideoRow, VideoRow]
+    const first = { ...mine, title: "First channel's video" }
+    const others = [
+      { ...theirs, title: "Second channel's video" },
+      { ...theirs, id: 'video-4', title: "Second channel's other video" },
+    ]
+    api.channels = [fakeChannel, second]
+    api.videos = [first]
+    api.retentionCurves = [storedCurveOf(first, 1)]
+    const inner = globalThis.fetch
+    let open: () => void = () => {}
+    const opened = new Promise<void>((resolve) => {
+      open = resolve
+    })
+    vi.stubGlobal('fetch', async (input: string, init: RequestInit = {}) => {
+      if (!input.startsWith(`/api/channels/${second.id}/`)) return inner(input, init)
+      await opened
+      api.videos = others
+      api.retentionCurves = others.map((video) => storedCurveOf(video, 0.8))
+      return inner(input.replace(second.id, fakeChannel.id), init)
+    })
+    return {
+      api,
+      async release() {
+        open()
+        await settle()
+      },
+    }
+  }
+
+  const comparisonAddress = (channel: string, picks: string) =>
+    `retention?channel=${channel}&window=lifetime&curves=${picks}`
+
+  /** Moves to an address as the browser's Back and Forward do. */
+  async function goTo(address: string): Promise<void> {
+    window.history.replaceState(null, '', `/${address}`)
+    await act(async () => {
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await settle()
+  }
+
+  /** What the page shows of a channel's data: its legend, its plots, its videos and placeholders. */
+  function comparisonShown(container: HTMLElement) {
+    return {
+      legend: legendIn(container),
+      plots: container.querySelectorAll('.comparison-chart [role="slider"]').length,
+      videos: [...container.querySelectorAll('.comparison-video-title')].map(
+        (each) => each.textContent,
+      ),
+      placeholders: container.querySelectorAll('main .placeholder').length,
+    }
+  }
+
+  test("Back to another channel's comparison shows the placeholders, never the first channel's curves or videos, until its reads land (stillstats#715)", async () => {
+    const other = twoComparedChannels()
+    const { container } = await render(comparisonAddress(fakeChannel.id, 'video-1'))
+    expect(comparisonShown(container)).toEqual({
+      legend: [readOn18November("First channel's video")],
+      plots: 1,
+      videos: ["First channel's video"],
+      placeholders: 0,
+    })
+
+    await goTo(comparisonAddress('c-2', 'video-2'))
+
+    expect(comparisonShown(container)).toEqual({
+      legend: [],
+      plots: 0,
+      videos: [],
+      placeholders: 3,
+    })
+    await other.release()
+    expect(comparisonShown(container)).toEqual({
+      legend: [readOn18November("Second channel's video")],
+      plots: 1,
+      videos: ["Second channel's video", "Second channel's other video"],
+      placeholders: 0,
+    })
+  })
+
+  test("a pick keeps the curves on screen while its read waits, and a channel change before it lands sends no compared event for the other channel's curves (stillstats#715)", async () => {
+    const other = twoComparedChannels()
+    const { container } = await render(comparisonAddress(fakeChannel.id, 'video-1'))
+    const api = other.api
+    const added = { ...fakeVideo, id: 'video-3', title: 'Added video' }
+    api.videos = [...api.videos, added]
+    await chooseFormat(container, 'Videos')
+    api.hold(`GET /api/channels/${fakeChannel.id}/retention-curves`)
+
+    await click(pickBoxOf(container, 'Added video'))
+
+    expect(comparisonShown(container)).toMatchObject({
+      legend: [readOn18November("First channel's video")],
+      plots: 1,
+      placeholders: 0,
+    })
+    await goTo(comparisonAddress('c-2', 'video-2,video-4'))
+    await other.release()
+    expect(legendIn(container)).toHaveLength(2)
+    expect(
+      vi.mocked(track).mock.calls.filter(([{ name }]) => name === 'retention_curves_compared'),
+    ).toEqual([])
+  })
+
   test("a pick box toggles from its row's label and from Space, as the native box did", async () => {
     const api = installFakeApi()
     api.videos = comparedVideos(2)
