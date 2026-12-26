@@ -6100,6 +6100,11 @@
   color: var(--ink);
 }
 
+/* Custom range has no line under its heading, so the heading sits centred on Back and Close. */
+.date-picker-header-bar:only-child > .date-picker-title {
+  grid-row: 1 / span 2;
+}
+
 .date-picker-close {
   grid-column: 3;
   grid-row: 1 / span 2;
@@ -6496,8 +6501,9 @@
 }
 
 /* The phone sheet stacks Recent over the year with a line between them, and drops the actions'
-   icons, as the prototype's 375 render does; a selected action keeps its check. */
-@media (max-width: 40rem) {
+   icons, as the prototype's 375 render does; a selected action keeps its check. Under 40rem, not
+   at it, since the panel opens from exactly 40rem. */
+@media (width < 40rem) {
   .date-picker-header {
     padding-block: 0.6875rem 0.625rem;
   }

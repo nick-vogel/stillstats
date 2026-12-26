@@ -347,13 +347,15 @@
 // For the date range picker, at 1440x900, 375x812 and 375x667 in
 // light and dark mode and at 720x450 in light mode, it fails when the year of months is not beside
 // Recent on desktop and below it on a phone, its four columns do not fit, the year on view's dates
-// are not under its name, the heading, Close or the actions are off the screen, or a real Tab does
+// are not right of its name, the heading, Close or the actions are off the screen, or a real Tab does
 // not go through its arrows, months and year buttons in order (stillstats#499); and when a second press on the field, or a Tab past the
 // panel's last control, leaves it open, or the phone sheet lets focus out (stillstats#498); and
 // when it does not open its sheet, with heading, Back, Close and choices in the sheet's height, at
 // 667x375, 812x375, 844x390 and 720x450, or its panel at 1440x900, 1280x720 and 1024x768
 // (stillstats#608); and when a press on the field's label opens the open panel again, or the second
-// press of a double press on a choice, Apply or Close reaches the page (stillstats#598).
+// press of a double press on a choice, Apply or Close reaches the page (stillstats#598), or the
+// Custom range heading is off the centre of Back and Close, or the panel at 640x900 takes the phone
+// sheet's layout (stillstats#602).
 // At 1440x900 in light and dark mode, it fails when the Change
 // toggle, off or on, as Chrome paints it, has no edge pixel of its track at 3:1 against the bar
 // or none of its thumb at 3:1 against the track; and at 1440x900 and 375x812, when the toggle's
@@ -9998,7 +10000,7 @@ try {
             )
             if (!sideBySide || !actionsWhole) {
               throw new Error(
-                `In ${where} Custom range and After publish are not side by side, each whole with its icon: ${JSON.stringify(read.actionParts)}`,
+                `In ${where} Custom range and After publish are not side by side, each whole with ${mobile ? 'no icon' : 'its icon'}: ${JSON.stringify(read.actionParts)}`,
               )
             }
             const datesRight =
@@ -10776,6 +10778,81 @@ try {
       }
       const text = await evaluate(`${pickerField}.textContent.trim()`)
       if (text !== 'November 2025') throw new Error(`In ${where} the field reads ${String(text)}`)
+    }),
+  )
+
+  // stillstats#602: Custom range's heading has no line under it, so it sits centred on Back and
+  // Close, on the desktop panel and in the phone sheet, in light mode.
+  for (const { name, size, mobile } of pickerSizes.filter(({ name }) =>
+    ['1440x900', '375x812'].includes(name),
+  )) {
+    await walk(`state: Custom range's heading is centred on Back and Close at ${name}`, () =>
+      withPicker(async () => {
+        const where = `light mode at ${name}`
+        await send('Emulation.setDeviceMetricsOverride', { ...size, mobile })
+        await goTo({ path: '/app/?window=last28', page: false })
+        await openPickerByPress(where)
+        const custom = await centreOf(await control('button', 'Custom range'))
+        await pressAt(custom.x, custom.y)
+        await waitFor(
+          `${pickerPanel}?.querySelector('button[aria-label="Back to date ranges"]') != null`,
+          `In ${where} a press on Custom range showed no Back`,
+        )
+        const centres = (await evaluate(`(() => {
+          const centre = (selector) => {
+            const box = ${pickerPanel}.querySelector(selector).getBoundingClientRect()
+            return box.top + box.height / 2
+          }
+          return {
+            heading: centre('h2'),
+            back: centre('button[aria-label="Back to date ranges"]'),
+            close: centre('button[aria-label="Close date range"]'),
+          }
+        })()`)) as { heading: number; back: number; close: number }
+        if (
+          Math.abs(centres.heading - centres.back) > 1 ||
+          Math.abs(centres.heading - centres.close) > 1
+        ) {
+          throw new Error(`In ${where} the centres sit at ${JSON.stringify(centres)}`)
+        }
+      }),
+    )
+  }
+
+  // stillstats#602: the panel opens from exactly 40rem, so at 640x900 it holds its own layout: the
+  // year of months beside Recent, the two actions with their icons, and no sideways scroll.
+  await walk('state: the picker panel at 640x900 keeps the desktop layout', () =>
+    withPicker(async () => {
+      const where = 'light mode at 640x900'
+      await send('Emulation.setDeviceMetricsOverride', {
+        width: 640,
+        height: 900,
+        deviceScaleFactor: 1,
+        mobile: false,
+      })
+      await goTo({ path: '/app/?window=last28', page: false })
+      await openPickerByPress(where)
+      const read = (await evaluate(`(() => {
+        const panel = ${pickerPanel}
+        const box = (slot) => panel.querySelector('[data-slot="' + slot + '"]').getBoundingClientRect()
+        const scroll = panel.querySelector('[data-slot="picker-scroll"]')
+        return {
+          slot: panel.getAttribute('data-slot'),
+          beside: box('picker-year').left >= box('picker-recent').right - 0.5,
+          icons: [...panel.querySelectorAll('.date-picker-action-icon')].filter(
+            (icon) => icon.getBoundingClientRect().width > 0,
+          ).length,
+          sideways: scroll.scrollWidth - scroll.clientWidth,
+        }
+      })()`)) as { slot: string; beside: boolean; icons: number; sideways: number }
+      if (
+        read.slot !== 'date-range-panel' ||
+        !read.beside ||
+        read.icons !== 2 ||
+        read.sideways > 0
+      ) {
+        throw new Error(`In ${where} the picker shows ${JSON.stringify(read)}`)
+      }
     }),
   )
 
