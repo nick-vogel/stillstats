@@ -86,7 +86,7 @@ function Legend({ entries }: { entries: LegendEntry[] }) {
   return (
     <ul className="comparison-legend" aria-label={comparisonText.legend}>
       {entries.map(({ videoId, title, position, drawn, detail }) => (
-        <li key={videoId}>
+        <li key={videoId} className={drawn ? 'comparison-legend-drawn' : undefined}>
           {drawn && <LaunchSwatch position={position} />}
           <span className="comparison-legend-title">{title}</span>{' '}
           <span className="comparison-legend-detail">{detail}</span>
