@@ -50,7 +50,7 @@ export function useVideoPlayerMoves(videoId: string, sendsEvents: boolean) {
  * and not playing, with the thumbnail drawn over its frame in the same box until the player is
  * ready. A new video cues at 0:00 in the same player, and the player goes with the box. The player
  * drives the playhead on the retention plots (`playhead.ts`): a cue of another video hides it until
- * that video plays, and the destroy hides it. The box is one element throughout, so a step between
+ * that video plays, a seek while it is paused moves it (stillstats#717), and the destroy hides it. The box is one element throughout, so a step between
  * a Short and a video reshapes it with no remount of the frame, and once the player is ready the
  * frame is its only child: nothing is drawn over it. Each ready sends `video_player_loaded` for a
  * video known not to be made for kids. A video that cannot play (`cannotPlayLineOf`) shows the
@@ -104,7 +104,13 @@ export function VideoPlayer({
         onError: (code) => latest.current.onError(cued.current ?? id, code),
       },
     })
-    player.current = created
+    player.current = {
+      ...created,
+      seekTo(seconds) {
+        created.seekTo(seconds)
+        following.onSeek(seconds)
+      },
+    }
     follower.current = following
     cued.current = id
     setLive(true)

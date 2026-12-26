@@ -141,6 +141,13 @@ function retentionPlots(
   })
 }
 
+/** The playhead's place on each retention plot, as its CSS left, or null for none. */
+function playheads(container: HTMLElement): (string | null)[] {
+  return retentionPlots(container).map(
+    (plot) => plot.querySelector<HTMLElement>('.retention-playhead')?.style.left ?? null,
+  )
+}
+
 beforeEach(() => {
   resetFakePlayers()
   vi.mocked(track).mockClear()
@@ -397,13 +404,6 @@ describe('the playhead on the audience retention plots', () => {
   const quarter = 188.5
   const half = 377
   const threeQuarters = 565.5
-
-  /** The playhead's place on each retention plot, as its CSS left, or null for none. */
-  function playheads(container: HTMLElement): (string | null)[] {
-    return retentionPlots(container).map(
-      (plot) => plot.querySelector<HTMLElement>('.retention-playhead')?.style.left ?? null,
-    )
-  }
 
   async function drive(change: () => void): Promise<void> {
     await act(async () => change())
@@ -813,6 +813,40 @@ describe('a pick on an audience retention plot moves the video player', () => {
       expect([player.seeks, player.cues, fakePlayers.length]).toEqual([[37], [], created])
     },
   )
+
+  // The point's slice starts at second 37 of 754 (stillstats#717).
+  test('a click while the player is paused after it played moves the playhead on both plots to the picked second, with no state change from YouTube', async () => {
+    const { container, player } = await loadedMoveScreen()
+    await act(async () => {
+      player.setCurrentTime(377)
+      player.changeState(1)
+      player.changeState(2)
+    })
+    const paused = playheads(container)
+    await pointerOn(retentionPlots(container)[0], 'click', 'mouse', atSecondPoint)
+
+    expect([paused, playheads(container)]).toEqual([
+      ['50%', '50%'],
+      [`${(37 / 754) * 100}%`, `${(37 / 754) * 100}%`],
+    ])
+  })
+
+  test('a click before the video first plays shows no playhead, and one after shows it', async () => {
+    const { container, player } = await loadedMoveScreen()
+    await pointerOn(retentionPlots(container)[0], 'click', 'mouse', atSecondPoint)
+    const clicked = playheads(container)
+    await act(async () => {
+      player.setCurrentTime(377)
+      player.changeState(1)
+      player.changeState(2)
+    })
+    await pointerOn(retentionPlots(container)[0], 'click', 'mouse', 0.05)
+
+    expect([clicked, playheads(container)]).toEqual([
+      [null, null],
+      ['0%', '0%'],
+    ])
+  })
 
   test("the clicked plot's live region says where the player is", async () => {
     const { container } = await loadedMoveScreen()

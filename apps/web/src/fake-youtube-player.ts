@@ -76,9 +76,11 @@ export function createVideoPlayer(
       frame.title = nextFrameTitle
       time = nextStartSeconds
     },
+    // The time stays as it was: YouTube's `getCurrentTime` answers the time the player's frame last
+    // posted, so a read right after a seek answers the old one (www-widgetapi.js, read 2026-12-26).
+    // A test moves it with `setCurrentTime`.
     seekTo(seconds) {
       fake.seeks.push(seconds)
-      time = seconds
     },
     currentTime() {
       fake.timeReads += 1

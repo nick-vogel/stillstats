@@ -137,7 +137,9 @@
 // embedding shows its text and link in the box and asks YouTube for nothing
 // (creator-analytics#649), as the channel and audience screens do (creator-analytics#684); and with
 // the fake player playing at half the video's duration, the playhead shows on both audience
-// retention plots at half their width (creator-analytics#647). The channel summary's upload marker
+// retention plots at half their width (creator-analytics#647), and once it is paused a real click on
+// the audience retention plot moves both to the time asked for (stillstats#717). The channel
+// summary's upload marker
 // row sits under the charts' axis and inside the window in light and dark mode at 1280px and 375px,
 // and a real Right arrow moves focus along it to a marker that shows its tooltip
 // (creator-analytics#281). Every plot there draws a faint line at each upload day inside its box,
@@ -7022,9 +7024,9 @@ try {
    * moves there, and the wait until the fake player's frame names the start of the slice of the
    * point the slider then shows, from the sample's own points and the video's duration. The time is
    * the app's own `playerSecondsAt`, whose rule `video-player.test.ts` holds: the walk shows only
-   * that a real click in Chrome reaches the player with it.
+   * that a real click in Chrome reaches the player with it. Answers that time, in seconds.
    */
-  const clickMovesPlayer = async (frameTitle: string): Promise<void> => {
+  const clickMovesPlayer = async (frameTitle: string): Promise<number> => {
     const points = (
       (await (
         await fetch(
@@ -7062,6 +7064,7 @@ try {
       `The click on the audience retention plot did not move the fake player to ${expected} seconds: it reads ${String(await evaluate(frameTime))}`,
       50,
     )
+    return Number(expected)
   }
 
   await walk(
@@ -7399,6 +7402,29 @@ try {
     ) {
       throw new Error(
         `Playing at half the video, the playheads are not at half of both plots: ${JSON.stringify(places)}`,
+      )
+    }
+    // stillstats#717: paused, a real click on the plot moves the playheads to the time it asked
+    // for, though the fake reports no state change.
+    await evaluate(`${frameExpression}.stillstatsFakePlayer.pause()`)
+    const share = (await clickMovesPlayer(frameTitle)) / newestLongVideo.durationSeconds
+    await delay(100)
+    const moved = await Promise.all(
+      sliders.map((slider) =>
+        on(
+          slider,
+          `function (share) {
+            const line = this.querySelector('.retention-playhead')?.getBoundingClientRect()
+            const plot = this.getBoundingClientRect()
+            return line ? line.left + line.width / 2 - (plot.left + plot.width * share) : null
+          }`,
+          share,
+        ),
+      ),
+    )
+    if (!moved.every((off) => typeof off === 'number' && Math.abs(off) <= 1)) {
+      throw new Error(
+        `A click on the paused player's plot left the playheads ${JSON.stringify(moved)}px off its time`,
       )
     }
   })
