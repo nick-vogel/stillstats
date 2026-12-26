@@ -1,4 +1,4 @@
-import { accessSync, copyFileSync, realpathSync } from 'node:fs'
+import { accessSync, copyFileSync, existsSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -37,6 +37,21 @@ export function isFontshareFont(file: string): boolean {
   } catch {
     return false
   }
+}
+
+/**
+ * Throws, naming each one, when a Fontshare file is absent. `wxt zip` calls it, as its ZIPs go to
+ * the browsers' stores and would show the extension's pages in the wrong typeface, where a plain
+ * build only warns (stillstats#739). The licence counts too, as it ships with the fonts.
+ */
+export function requireFontshareFiles(): void {
+  const absent = fontshareFiles
+    .map((file) => fileURLToPath(new URL(file, fontsDirectory)))
+    .filter((file) => !existsSync(file))
+  if (absent.length === 0) return
+  throw new Error(
+    `The store package needs the Fontshare fonts, and these files are absent:\n${absent.join('\n')}\nRun \`pnpm fonts\` first. \`pnpm build\` builds without them.`,
+  )
 }
 
 /**
