@@ -137,7 +137,12 @@
 // embedding shows its text and link in the box and asks YouTube for nothing
 // (creator-analytics#649), as the channel and audience screens do (creator-analytics#684); and with
 // the fake player playing at half the video's duration, the playhead shows on both audience
-// retention plots at half their width (creator-analytics#647). The channel summary's upload marker
+// retention plots at half their width (creator-analytics#647), and once it is paused a real click on
+// the audience retention plot moves both to the time asked for (stillstats#717). With YouTube's
+// player script blocked, a video's page at 1280px, 1024px, 768px and 375px and a Short's at 375px
+// says in the box that the player did not load, a real click on the plot says nothing of the
+// player, and the next video's page, with the script let through, loads it (stillstats#718). The
+// channel summary's upload marker
 // row sits under the charts' axis and inside the window in light and dark mode at 1280px and 375px,
 // and a real Right arrow moves focus along it to a marker that shows its tooltip
 // (creator-analytics#281). Every plot there draws a faint line at each upload day inside its box,
@@ -7253,9 +7258,9 @@ try {
    * moves there, and the wait until the fake player's frame names the start of the slice of the
    * point the slider then shows, from the sample's own points and the video's duration. The time is
    * the app's own `playerSecondsAt`, whose rule `video-player.test.ts` holds: the walk shows only
-   * that a real click in Chrome reaches the player with it.
+   * that a real click in Chrome reaches the player with it. Answers that time, in seconds.
    */
-  const clickMovesPlayer = async (frameTitle: string): Promise<void> => {
+  const clickMovesPlayer = async (frameTitle: string): Promise<number> => {
     const points = (
       (await (
         await fetch(
@@ -7293,6 +7298,7 @@ try {
       `The click on the audience retention plot did not move the fake player to ${expected} seconds: it reads ${String(await evaluate(frameTime))}`,
       50,
     )
+    return Number(expected)
   }
 
   await walk(
@@ -7560,6 +7566,92 @@ try {
     }
   })
 
+  // stillstats#718: with YouTube's player script blocked, as a content blocker does, the box of a
+  // video's page and a Short's shows the not-loaded text and the link, inside it, and no frame, and
+  // a real click on the audience retention plot shows its point and says nothing of the player.
+  // Then, with the script let through and no reload, the next video's page loads the player.
+  await walk("state: YouTube's player script blocked, then let through", async () => {
+    let blocked = true
+    listen(({ method, params }) => {
+      if (method !== 'Fetch.requestPaused') return
+      const { requestId, request } = params as { requestId: string; request: { url: string } }
+      if (!request.url.endsWith(fakeYouTubeIframeApiPath)) return
+      void (blocked
+        ? send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' })
+        : send('Fetch.continueRequest', { requestId }))
+    })
+    try {
+      await send('Fetch.enable', { patterns: [{ urlPattern: `*${fakeYouTubeIframeApiPath}` }] })
+      for (const [where, metrics, video] of [
+        ['a Short at 375px', narrow, newestShort],
+        ['1280px', viewport, newestLongVideo],
+        ['1024px', { ...viewport, width: 1024 }, newestLongVideo],
+        ['768px', { ...viewport, width: 768 }, newestLongVideo],
+        ['375px', narrow, newestLongVideo],
+      ] as const) {
+        await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+        await goTo({ path: `/app/videos/${encodeURIComponent(video.id)}`, page: false })
+        await waitFor(
+          `Boolean(document.querySelector('.video-player-cannot-play'))`,
+          `At ${where} the page says nothing of the blocked player`,
+          50,
+        )
+        const shown = (await evaluate(`(() => {
+          const box = document.querySelector('.video-player')
+          box.scrollIntoView({ block: 'center' })
+          const panel = box.querySelector('.video-player-cannot-play')
+          const rect = panel.getBoundingClientRect()
+          const outer = box.getBoundingClientRect()
+          return {
+            line: panel.querySelector('p')?.textContent ?? null,
+            link: panel.querySelector('a')?.textContent ?? null,
+            inBox: rect.top >= outer.top && rect.bottom <= outer.bottom && rect.left >= outer.left &&
+              rect.right <= outer.right && panel.scrollWidth <= panel.clientWidth,
+            frame: Boolean(box.querySelector('iframe')),
+          }
+        })()`)) as { line: string | null; link: string | null; inBox: boolean; frame: boolean }
+        if (
+          shown.line !==
+            'The video player did not load. A content blocker or your connection may be stopping YouTube.' ||
+          shown.link !== 'Watch on YouTube' ||
+          !shown.inBox ||
+          shown.frame
+        ) {
+          throw new Error(`At ${where} the blocked player's box shows ${JSON.stringify(shown)}`)
+        }
+      }
+      const plot = await evaluate(`(() => {
+        const plot = document.querySelector('.retention-pair [role="slider"]')
+        plot.scrollIntoView({ block: 'center' })
+        const { left, top, width, height } = plot.getBoundingClientRect()
+        return { x: left + width / 3, y: top + height / 2 }
+      })()`)
+      const { x, y } = plot as { x: number; y: number }
+      await pressAt(x, y)
+      await delay(100)
+      const spoken = String(
+        await evaluate(
+          `document.querySelector('.retention-pair [role="slider"]').parentElement.textContent`,
+        ),
+      )
+      if (spoken.includes('Video player')) {
+        throw new Error(`With the player blocked, a click on the plot says "${spoken}"`)
+      }
+      blocked = false
+      await evaluate(
+        `document.querySelector('a[aria-label^="Older video: "], a[aria-label^="Newer video: "]').click()`,
+      )
+      await waitFor(
+        `Boolean(document.querySelector('.video-player iframe[data-fake-player]')) && !document.querySelector('.video-player-cannot-play')`,
+        'With the script let through, the next video loaded no player',
+        50,
+      )
+    } finally {
+      await send('Fetch.disable')
+      await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+    }
+  })
+
   // creator-analytics#684: only a video's screen loads YouTube's player (ADR 0020), so the channel
   // screen, with its video list, and the audience screen ask YouTube for nothing. The sample
   // channel has no video whose screen holds no player, so a video with no duration, no curve or
@@ -7630,6 +7722,29 @@ try {
     ) {
       throw new Error(
         `Playing at half the video, the playheads are not at half of both plots: ${JSON.stringify(places)}`,
+      )
+    }
+    // stillstats#717: paused, a real click on the plot moves the playheads to the time it asked
+    // for, though the fake reports no state change.
+    await evaluate(`${frameExpression}.stillstatsFakePlayer.pause()`)
+    const share = (await clickMovesPlayer(frameTitle)) / newestLongVideo.durationSeconds
+    await delay(100)
+    const moved = await Promise.all(
+      sliders.map((slider) =>
+        on(
+          slider,
+          `function (share) {
+            const line = this.querySelector('.retention-playhead')?.getBoundingClientRect()
+            const plot = this.getBoundingClientRect()
+            return line ? line.left + line.width / 2 - (plot.left + plot.width * share) : null
+          }`,
+          share,
+        ),
+      ),
+    )
+    if (!moved.every((off) => typeof off === 'number' && Math.abs(off) <= 1)) {
+      throw new Error(
+        `A click on the paused player's plot left the playheads ${JSON.stringify(moved)}px off its time`,
       )
     }
   })
