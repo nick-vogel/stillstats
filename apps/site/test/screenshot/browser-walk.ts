@@ -1723,6 +1723,69 @@ try {
   const landscapeOnlyWidths = LANDSCAPE_TILES.map(({ width }) => width).filter(
     (width) => !SHORTS_TILES.some((shorts) => shorts.width === width),
   )
+
+  /**
+   * Fails unless the Shorts reference's two crop bands darken the cover with `--yt-scrim` at 0.75
+   * opacity (effective 45% black) and draw a 1px dashed `--yt-overlay-fg` edge so both the wash
+   * and the dashed edge stay visible across light mode, dark mode and both focus stages
+   * (stillstats#727).
+   */
+  async function shortsCropBandsDarkenCover(where: string, context: string): Promise<void> {
+    const bands = (await evaluate(`(() => {
+      const read = (selector, edge) => {
+        const element = document.querySelector(selector)
+        if (!element) return null
+        const style = getComputedStyle(element)
+        return {
+          height: element.getBoundingClientRect().height,
+          background: style.backgroundColor,
+          opacity: style.opacity,
+          borderStyle: style[\`border\${edge}Style\`],
+          borderWidth: style[\`border\${edge}Width\`],
+          borderColor: style[\`border\${edge}Color\`],
+        }
+      }
+      return {
+        top: read('.t-cropband--top', 'Bottom'),
+        bottom: read('.t-cropband--btm', 'Top'),
+      }
+    })()`)) as Record<
+      'top' | 'bottom',
+      {
+        height: number
+        background: string
+        opacity: string
+        borderStyle: string
+        borderWidth: string
+        borderColor: string
+      } | null
+    >
+    for (const [side, band] of [
+      ['top', bands.top],
+      ['bottom', bands.bottom],
+    ] as const) {
+      if (!band || !(band.height > 0)) {
+        throw new Error(
+          `In ${where} (${context}), the ${side} Shorts crop band is missing or empty`,
+        )
+      }
+      if (band.background !== 'rgba(0, 0, 0, 0.6)' || Number(band.opacity) !== 0.75) {
+        throw new Error(
+          `In ${where} (${context}), the ${side} crop band paints ${band.background} at opacity ${band.opacity}, not rgba(0, 0, 0, 0.6) at 0.75`,
+        )
+      }
+      if (
+        band.borderStyle !== 'dashed' ||
+        band.borderWidth !== '1px' ||
+        band.borderColor !== 'rgb(255, 255, 255)'
+      ) {
+        throw new Error(
+          `In ${where} (${context}), the ${side} crop band edge is ${band.borderWidth} ${band.borderStyle} ${band.borderColor}, not 1px dashed rgb(255, 255, 255)`,
+        )
+      }
+    }
+  }
+
   // creator-analytics#795: in each mode the tool takes a press on "Shorts" before any image, then
   // the 1280 x 720 landscape fixture, which the press keeps in Shorts mode. Every Shorts tile
   // draws it, decoded from a blob: URL, at the size table's width and within the 1px the table
@@ -1774,6 +1837,28 @@ try {
             )
             if (shown) throw new Error(`In ${where}, Shorts mode still shows the ${width}px tile`)
           }
+          await shortsCropBandsDarkenCover(where, 'page')
+          await click(await control('button', 'Focus mode'))
+          await waitFor(
+            `document.querySelector('.t-toolroot.t-focus') !== null`,
+            `In ${where}, Focus mode did not open in Shorts mode`,
+            50,
+          )
+          const otherSurface = mode.colorScheme === 'light' ? 'dark' : 'light'
+          await shortsCropBandsDarkenCover(where, `${mode.colorScheme} focus stage`)
+          await click(await control('button', otherSurface === 'light' ? 'Light' : 'Dark'))
+          await waitFor(
+            `document.querySelector('.t-focus--${otherSurface}') !== null`,
+            `In ${where}, Focus mode did not switch to the ${otherSurface} stage in Shorts mode`,
+            50,
+          )
+          await shortsCropBandsDarkenCover(where, `${otherSurface} focus stage`)
+          await click(await control('button', 'Exit focus mode'))
+          await waitFor(
+            `document.querySelector('.t-focus') === null`,
+            `In ${where}, Exit focus mode did not close focus mode in Shorts mode`,
+            50,
+          )
           const notice = (await evaluate(`(() => {
           const notice = document.querySelector('[data-mismatch="A"]')
           return notice ? notice.textContent : null
