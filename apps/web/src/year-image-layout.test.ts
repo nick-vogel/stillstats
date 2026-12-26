@@ -959,15 +959,19 @@ describe("the earlier years' numbers (stillstats#688)", () => {
           rows
             .slice(1)
             .filter(({ bar, figure }) => whole || (chart.kind === 'bars' ? !bar : figure === null))
-        const numbersWithout = (without: string[]) =>
+        const numbersWithout = (without: string[], from = 0) =>
           image.metrics
-            .flatMap((metric) => rowsOf(metric, !without.includes(metric.chart.kind)))
+            .flatMap((metric, index) =>
+              rowsOf(metric, index < from || !without.includes(metric.chart.kind)),
+            )
             .map(({ number }) => number)
             .sort()
-        // Bars and number lines each go without theirs together, and lines in no other currency.
+        // Bars go without theirs together, and so do the number lines of a block, those in no other
+        // currency. A story's first metric is a block of its own, so its line can keep them alone.
         const ways = [numbersWithout([]), numbersWithout(['bars'])]
         if (name === belowZeroInLongCurrency) {
           ways.push(numbersWithout(['line']), numbersWithout(['bars', 'line']))
+          if (size === 'story') ways.push(numbersWithout(['line'], 1))
         }
         expect({ ...seen, drawn: ways.find((way) => way.join() === drawn.join()) }).toEqual({
           ...seen,

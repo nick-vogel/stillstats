@@ -476,11 +476,15 @@ function moneyCardOf(
   if (revenue.estimatedRevenue === 0) return messageCardOf({ ...noRevenueCardOf(), label })
   const { currency } = revenue
   const textOf = (value: number) => wrappableMoneyTextOf(value, currency, locale)
+  const moneyChangeOf = (current: number): ChangeFigure => {
+    const change = revenueChangeOf(current, currency)
+    return { ...change, lineOf: lineAroundZeroOf(change, textOf, 'less') }
+  }
   if (metric === 'estimatedRevenue') {
     const figure: YearFigure = {
       figureOf: ({ revenue: each }) => (each.refusal ? undefined : each.estimatedRevenue),
       textOf,
-      changeOf: (current) => revenueChangeOf(current, currency),
+      changeOf: moneyChangeOf,
     }
     return figureCardOf(label, figure, answer, locale)
   }
@@ -488,14 +492,10 @@ function moneyCardOf(
   if (figureOf(totals) === undefined) {
     return messageCardOf({ label, text: yearReportText.unavailable, message: true })
   }
-  const changeOf = (current: number, before: YearTotals | undefined): ChangeFigure => {
-    const change = revenueChangeOf(current, currency)
-    return {
-      current,
-      earlierOf: () => before && figureOf(before),
-      lineOf: lineAroundZeroOf(change, textOf, 'less'),
-    }
-  }
+  const changeOf = (current: number, before: YearTotals | undefined): ChangeFigure => ({
+    ...moneyChangeOf(current),
+    earlierOf: () => before && figureOf(before),
+  })
   return figureCardOf(label, { figureOf, textOf, changeOf }, answer, locale)
 }
 
