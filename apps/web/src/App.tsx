@@ -701,7 +701,6 @@ export function App({
   // edit mode again.
   const replacedDraft = useRef<{ draft: EditDraft; session: EditSession } | null>(null)
   const editInstructionsId = useId()
-  const editOffered = useEditOffered()
   // The channel screen's visually hidden heading, where focus goes once a pick from the first-run
   // choice or "Choose default layout" takes the pressed button off the page (stillstats#132).
   const channelHeading = useRef<HTMLHeadingElement>(null)
@@ -766,6 +765,7 @@ export function App({
   // below the column the header holds it, and its Menu holds the sidebar's items, as the sidebar
   // renders nothing there (creator-analytics#891).
   const sidebarColumn = useSidebarColumn()
+  const editOffered = useEditOffered(sidebarColumn && sidebarOpenOf(saved ?? {}))
   const sessionReadBesideColumn = session.state === 'loading' && sidebarColumn
   const headerShown =
     (session.state === 'loading' && !sidebarColumn) ||
@@ -1487,9 +1487,10 @@ export function App({
   // held no layout, with the view beside it, as an apply does, under the edit-mode write lock, and
   // ends edit mode once the save lands; a failed save says so as any save does and keeps edit mode
   // and the draft, so "Done" can be pressed again. Focus goes back to the control that opened the
-  // layout dialog. Leaving the channel summary, or a window narrowed below 48rem, ends it at once
-  // with focus where it is, and its failed save puts the layout back, as any save does. "Save
-  // layout" and "Save as new layout" end it at once with `finished`, the draft they saved.
+  // layout dialog. Leaving the channel summary, or a window narrowed, or the sidebar
+  // opened, so that the grid has no 12 columns (stillstats#194), ends it at once with focus where
+  // it is, and its failed save puts the layout back, as any save does. "Save layout" and "Save as
+  // new layout" end it at once with `finished`, the draft they saved.
   async function finishEditing(returnFocus: boolean, finished?: Layout) {
     const draft = editDraft
     const session = editSession.current
@@ -2003,7 +2004,7 @@ export function App({
                 onApply={applyLayout}
                 onRename={renameSavedLayout}
                 onDelete={removeSavedLayout}
-                onEdit={serverPreferencesKnown ? () => startEditing() : null}
+                onEdit={editOffered && serverPreferencesKnown ? () => startEditing() : null}
                 firstRun={firstRun}
                 replaces={layoutReplaced}
               />

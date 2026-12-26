@@ -72,8 +72,13 @@ export function editCardLabelOf(type: CardType, place: number, count: number): s
   return `${cardNameOf(type)}, place ${place} of ${count}`
 }
 
-/** The window width edit mode is offered from, its width alone (stillstats#129 assumptions). */
-export const editOfferedQuery = '(min-width: 48rem)'
+/**
+ * The window width edit mode is offered from, where the summary's grid has its 12 columns
+ * (stillstats#129, #194): 48rem, and 60rem beside the open sidebar. There the screen is the 40rem the
+ * columns take (app.css) from a window about 58.7rem wide, or 59.9rem with a 17px scrollbar.
+ */
+export const editOfferedQueryOf = (besideOpenSidebar: boolean): string =>
+  `(min-width: ${besideOpenSidebar ? 60 : 48}rem)`
 
 /**
  * The layout being edited, and one stable key per card, in the layout's order, so a moved card
