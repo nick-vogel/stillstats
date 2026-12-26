@@ -3586,11 +3586,11 @@
   padding-inline: 0.375rem;
 }
 
-/* With an average column, the table shares its width among more columns, and the browser gave a
-   day's date too little of it, so a two-digit day took two lines and its row grew past the
-   placeholder's one line. The date keeps to one line, as a period's name does (stillstats issue
-   653). */
-.numbers-table-averages tbody th {
+/* The table shares its width among its columns, and the browser gave a day's date too little of it
+   beside the average columns, the revenue sources or on a narrow screen, so the date took two lines
+   and its row grew past the placeholder's one line. Every table's date keeps to one line, as a
+   period's name does (stillstats issues 653 and 661). */
+.numbers-table tbody th {
   white-space: nowrap;
 }
 
@@ -3634,8 +3634,8 @@
    table is as tall as its place (numbersTableRowsOf) at every width and scrolls sideways on a
    narrow screen, as the since publish table does (stillstats issue 336). Chrome gave every week's
    row on the last 28 days a second line at 375px on 2026-12-10, a table of five weeks 97px taller
-   than its place. Under Day a row may wrap, as a table of days fills its box. */
-.numbers-table-periods tbody th,
+   than its place. Under Day the date keeps to one line too, by the rule above, and only the cells
+   after it may wrap. */
 .numbers-table-periods tbody td {
   white-space: nowrap;
 }

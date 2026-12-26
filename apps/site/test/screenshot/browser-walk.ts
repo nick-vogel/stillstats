@@ -226,7 +226,10 @@
 // days with both (and in light mode with the revenue sources shown too), or when a body row of the
 // table is taller than its one-line total row. At 1280px with the revenue sources shown, it fails
 // when a cell of the channel's numbers table with neither average chart shown, or of one video's,
-// is not padded 12px either side. At 1440px and 375px a real
+// is not padded 12px either side. At 1280, 1024 and 375px on Last 7 days with neither average chart
+// shown (stillstats#661), with the revenue sources shown and hidden, it fails when a body row of the
+// channel's numbers table is taller than its one-line total row, or when its box scrolls up and
+// down. At 1440px and 375px a real
 // press on "About this revenue" and on "About the stored history" opens each card's toggletip,
 // holding its note, inside the window, a real Escape closes it with focus back on its button, and
 // a real Enter on the button opens it again; at 1440px and 375px, in the numbers table, the
@@ -12733,6 +12736,47 @@ try {
               )
             },
           )
+          if (problems.length > 0) throw new Error(problems.join('; '))
+        } finally {
+          await preferencesCall('PUT', { revenueSources: revenueSources ?? false })
+        }
+      },
+    )
+
+    // stillstats#661: without an average column a date keeps to one line too, so on Last 7 days the
+    // box, as tall as its rows of one line, does not scroll up and down.
+    await walk(
+      'state: a date keeps to one line in the numbers table without an average column (stillstats#661)',
+      async () => {
+        const { revenueSources } = (await preferencesCall('GET')) as { revenueSources?: boolean }
+        const problems: string[] = []
+        try {
+          for (const sources of [true, false]) {
+            await preferencesCall('PUT', { revenueSources: sources })
+            for (const width of [1280, 1024, 375]) {
+              const where = `At ${width}px with the revenue sources ${sources ? 'shown' : 'hidden'},`
+              await send('Emulation.setDeviceMetricsOverride', { ...wideAt(width), mobile: false })
+              await goTo({ path: '/app/?window=last7&card=engagedViews', page: false })
+              await waitFor(
+                `document.querySelector('.numbers-table tbody td') !== null && (document.querySelector('.numbers-table thead th[colspan]') !== null) === ${sources}`,
+                `${where} the numbers table never showed`,
+              )
+              const table = (await evaluate(`(() => {
+                const box = document.querySelector('.numbers-table')
+                const total = box.querySelector('tfoot tr').getBoundingClientRect().height
+                return {
+                  tallRows: [...box.querySelectorAll('tbody tr')].filter(
+                    (row) => row.getBoundingClientRect().height > total + 2).length,
+                  tall: box.scrollHeight - box.clientHeight,
+                }
+              })()`)) as { tallRows: number; tall: number }
+              if (table.tallRows > 0 || table.tall > 0) {
+                problems.push(
+                  `${where} ${table.tallRows} of the table's rows are taller than its one-line total row, and its box scrolls ${table.tall}px up and down`,
+                )
+              }
+            }
+          }
           if (problems.length > 0) throw new Error(problems.join('; '))
         } finally {
           await preferencesCall('PUT', { revenueSources: revenueSources ?? false })
