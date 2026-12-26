@@ -2235,9 +2235,12 @@ try {
         light: root.classList.contains('t-focus--light'),
         dark: root.classList.contains('t-focus--dark'),
         background: getComputedStyle(root).backgroundColor,
+        top: box.top,
         left: box.left,
         width: box.width,
+        height: box.height,
         clientWidth: document.documentElement.clientWidth,
+        clientHeight: document.documentElement.clientHeight,
         scrollWidth: document.documentElement.scrollWidth,
         scrollY: window.scrollY,
         rootFocused: document.activeElement === root,
@@ -2247,9 +2250,12 @@ try {
       light: boolean
       dark: boolean
       background: string
+      top: number
       left: number
       width: number
+      height: number
       clientWidth: number
+      clientHeight: number
       scrollWidth: number
       scrollY: number
       rootFocused: boolean
@@ -2383,11 +2389,13 @@ try {
           await accentOnTheStage(where, surface)
           if (
             stage.scrollY !== 0 ||
+            Math.abs(stage.top) > 0.5 ||
             Math.abs(stage.left) > 0.5 ||
-            Math.abs(stage.width - stage.clientWidth) > 0.5
+            Math.abs(stage.width - stage.clientWidth) > 0.5 ||
+            stage.height < stage.clientHeight - 0.5
           ) {
             throw new Error(
-              `In ${where}, the stage opens ${stage.scrollY}px down, from ${stage.left}px and ${stage.width}px wide in ${stage.clientWidth}px`,
+              `In ${where}, the stage opens ${stage.scrollY}px down, at (${stage.left}px, ${stage.top}px) and ${stage.width}x${stage.height}px in ${stage.clientWidth}x${stage.clientHeight}px`,
             )
           }
           if (stage.scrollWidth > stage.clientWidth) {
@@ -2452,6 +2460,141 @@ try {
           await outOfFocusMode(where, 'Escape')
         }
       } finally {
+        await lightAtDesktop()
+      }
+    },
+  )
+
+  // stillstats#728: the tool renders in the browser only, and `#thumbnail-tool:empty` holds its
+  // place before scripts run so the prose below does not jump down across phone, tablet and
+  // desktop widths, then drops away once React mounts so no gap remains.
+  await walk(
+    'state: the tool page keeps the tool place on first paint without moving the prose below',
+    async () => {
+      const widths = [320, 375, 768, 1024, 1280]
+      let holdToolScript = false
+      browser.listen(({ method, params, sessionId: eventSession }) => {
+        if (!holdToolScript || eventSession !== sessionId || method !== 'Fetch.requestPaused') {
+          return
+        }
+        const requestId = String(params.requestId)
+        void send('Fetch.fulfillRequest', {
+          requestId,
+          responseCode: 200,
+          responseHeaders: [
+            { name: 'content-type', value: 'application/javascript' },
+            { name: 'cache-control', value: 'no-store' },
+          ],
+          body: '',
+        })
+      })
+      try {
+        for (const width of widths) {
+          await send('Emulation.setEmulatedMedia', {
+            features: [{ name: 'prefers-color-scheme', value: 'light' }],
+          })
+          await send('Emulation.setDeviceMetricsOverride', {
+            width,
+            height: 1200,
+            deviceScaleFactor: 1,
+            mobile: false,
+          })
+
+          holdToolScript = true
+          await send('Fetch.enable', {
+            patterns: [{ urlPattern: '*/assets/thumbnail-preview-*.js' }],
+          })
+          await send('Page.navigate', { url: 'about:blank' })
+          await waitFor(
+            `location.href === 'about:blank'`,
+            `At ${width}px, about:blank did not load`,
+          )
+          await send('Page.navigate', { url: `${stub.origin}${toolPagePath}` })
+          await waitFor(
+            pageReadyCheck(toolPagePath),
+            `At ${width}px before the tool script ran, the tool page did not load`,
+          )
+          const before = (await evaluate(`(() => {
+            const mount = document.getElementById('thumbnail-tool')
+            const prose = document.querySelector('.tool-prose')
+            if (!mount || !prose) return null
+            return {
+              children: mount.children.length,
+              mountHeight: mount.getBoundingClientRect().height,
+              proseTop: prose.getBoundingClientRect().top + window.scrollY,
+            }
+          })()`)) as { children: number; mountHeight: number; proseTop: number } | null
+          if (!before) throw new Error(`At ${width}px, the tool mount or prose is missing`)
+          if (before.children !== 0) {
+            throw new Error(
+              `At ${width}px before the tool script ran, #thumbnail-tool already had ${before.children} children`,
+            )
+          }
+
+          holdToolScript = false
+          await send('Fetch.disable')
+          await send('Page.navigate', { url: 'about:blank' })
+          await waitFor(
+            `location.href === 'about:blank'`,
+            `At ${width}px, about:blank did not load`,
+          )
+          await send('Page.navigate', { url: `${stub.origin}${toolPagePath}` })
+          await waitFor(
+            pageReadyCheck(toolPagePath),
+            `At ${width}px with scripts enabled, the tool page did not load`,
+          )
+          await waitFor(
+            `document.querySelector('#thumbnail-tool [data-tool-ready="true"]') !== null`,
+            `At ${width}px, the thumbnail tool did not mount`,
+          )
+          await evaluate(
+            'document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))',
+          )
+          const after = (await evaluate(`(() => {
+            const mount = document.getElementById('thumbnail-tool')
+            const root = mount?.querySelector('.t-toolroot')
+            const prose = document.querySelector('.tool-prose')
+            if (!mount || !root || !prose) return null
+            const switzer = [...document.fonts].some(
+              (font) => font.family.replace(/^["']|["']$/g, '') === 'Switzer' && font.status === 'loaded',
+            )
+            return {
+              switzer,
+              mountHeight: mount.getBoundingClientRect().height,
+              rootHeight: root.getBoundingClientRect().height,
+              mountMinHeight: getComputedStyle(mount).minHeight,
+              proseTop: prose.getBoundingClientRect().top + window.scrollY,
+            }
+          })()`)) as {
+            switzer: boolean
+            mountHeight: number
+            rootHeight: number
+            mountMinHeight: string
+            proseTop: number
+          } | null
+          if (!after) throw new Error(`At ${width}px, the mounted tool or prose is missing`)
+          const shift = Math.abs(after.proseTop - before.proseTop)
+          console.log(
+            `stillstats#728 at ${width}px: prose top ${before.proseTop.toFixed(1)} -> ${after.proseTop.toFixed(1)} (shift ${shift.toFixed(1)}px, mount ${after.mountHeight.toFixed(1)}px, minHeight ${after.mountMinHeight})`,
+          )
+          const limit = after.switzer ? 2 : 48
+          if (shift > limit) {
+            throw new Error(
+              `At ${width}px, the prose below the tool moved ${shift.toFixed(1)}px on load (${before.proseTop.toFixed(1)}px -> ${after.proseTop.toFixed(1)}px), above ${limit}px`,
+            )
+          }
+          if (
+            after.mountMinHeight !== '0px' ||
+            Math.abs(after.mountHeight - after.rootHeight) > 1
+          ) {
+            throw new Error(
+              `At ${width}px, the mount left a gap after render: minHeight=${after.mountMinHeight}, mount=${after.mountHeight.toFixed(1)}px, tool=${after.rootHeight.toFixed(1)}px`,
+            )
+          }
+        }
+      } finally {
+        holdToolScript = false
+        await send('Fetch.disable').catch(() => {})
         await lightAtDesktop()
       }
     },
