@@ -14,9 +14,10 @@ import type {
   VideoDetailAnswer,
   VideoListAnswer,
 } from '@creator-analytics/api-types'
-import { connections } from '@creator-analytics/database'
+import { connections, quotaUsage } from '@creator-analytics/database'
 import { test } from '@creator-analytics/database/testing'
 import type { FakeChannel, FakeUpload, VideoNumbers } from '@creator-analytics/fake-google'
+import { quotaDayOf } from '@creator-analytics/youtube-gateway'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
 import { badRangeQueries, metricQueriesOf } from '../test/custom-range.ts'
@@ -790,10 +791,15 @@ describe('seam 1: whether the video can play', () => {
 
 /** The Analytics queries for content types, the video list's format read. */
 function contentTypeQueriesOf(api: StartedApi): URLSearchParams[] {
-  return api.google.analyticsRequests.filter(
-    (query) => query.get('dimensions') === 'video,creatorContentType',
-  )
+  return api.google.analyticsRequests.filter(isContentTypeQuery)
 }
+
+function isContentTypeQuery(query: URLSearchParams): boolean {
+  return query.get('dimensions') === 'video,creatorContentType'
+}
+
+// 90% of the Analytics API's 100,000 queries a day.
+const usableAnalyticsQueries = 90_000
 
 describe("seam 1: the video's format", () => {
   test("the detail answers the format of Google's content type: video, short and live, and null for a video Google answers no content type row for", async ({
@@ -889,6 +895,91 @@ describe("seam 1: the video's format", () => {
     const detail = await videoDetail(browser, channelId, 'video-1')
 
     expect(detail.body).toMatchObject({ awaitingProcessing: true, video: { format: null } })
+    expect(contentTypeQueriesOf(api)).toEqual([])
+  })
+
+  test.for([
+    ['the day quota Google reports used up', 403, { reason: 'quotaExceeded', message: 'Quota' }],
+    ['a passing error', 500, undefined],
+  ] as const)(
+    "when Google refuses the format read alone, with %s, the detail answers the video's own numbers with no format, and the next read asks for the format again",
+    async ([_case, status, error], { web, clock }) => {
+      clock.set(noonToday)
+      const api = await startApi(web)
+      const { browser, channelId } = await connectedCreator(api, [
+        upload({ metrics: numbers(7), creatorContentType: 'shorts' }),
+      ])
+      api.google.setLastProcessedDay('2026-10-04')
+      api.google.failAnalytics(status, error, isContentTypeQuery)
+
+      const refused = await videoDetail(browser, channelId, 'video-1', { window: 'lifetime' })
+
+      expect(refused).toMatchObject({
+        status: 200,
+        body: { video: { id: 'video-1', format: null }, totals: { engagedViews: 7, views: 8 } },
+      })
+
+      api.google.failAnalytics(500, undefined, () => false)
+      const answered = await videoDetail(browser, channelId, 'video-1', { window: 'lifetime' })
+
+      expect(answered.body.video.format).toBe('short')
+    },
+  )
+
+  test('when Google refuses a read the detail cannot do without, the detail is refused, though its format came back', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api, [
+      upload({ metrics: numbers(7), creatorContentType: 'shorts' }),
+    ])
+    api.google.setLastProcessedDay('2026-10-04')
+    // The list leaves the format in the cache.
+    await browser.fetch(`/api/channels/${channelId}/videos?window=last28`)
+    api.google.failAnalytics(
+      500,
+      undefined,
+      (query) => query.get('dimensions') === 'elapsedVideoTimeRatio',
+    )
+
+    const refused = await videoDetail(browser, channelId, 'video-1')
+
+    expect(refused).toEqual({ status: 502, body: { refusal: 'google_failed' } })
+  })
+
+  test("with quota left for the detail's required queries alone, those take it, and the detail answers its numbers, its revenue and its stages with no format", async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api, [
+      upload({ metrics: numbers(7), creatorContentType: 'shorts' }),
+    ])
+    await giveRevenueConsent(browser, channelId)
+    api.google.setLastProcessedDay('2026-10-04')
+    // The last processed day, the video's five reads over the window, its revenue over it and by
+    // day, and since publish's three: its days, its lifetime totals and its lifetime revenue.
+    await web.asUser('quota-writer', async (tx) => {
+      await tx.sql.insert(quotaUsage).values({
+        api: 'analytics',
+        quotaDay: quotaDayOf(tx.now),
+        units: usableAnalyticsQueries - 11,
+      })
+    })
+
+    const { status, body } = await videoDetail(browser, channelId, 'video-1', { window: 'last7' })
+
+    expect({ status, body }).toMatchObject({
+      status: 200,
+      body: {
+        video: { id: 'video-1', format: null },
+        revenue: { currency: 'USD' },
+        sincePublish: { revenueCurrency: 'USD' },
+      },
+    })
     expect(contentTypeQueriesOf(api)).toEqual([])
   })
 })

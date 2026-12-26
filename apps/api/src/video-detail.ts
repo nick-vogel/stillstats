@@ -31,7 +31,6 @@ import {
 } from './calendar-range.ts'
 import { everyDayOf, withRevenueOf } from './daily-series.ts'
 import {
-  type BackgroundRead,
   type ReadChannel,
   type ReadChannelMany,
   scopedFreshnessTracker,
@@ -106,11 +105,13 @@ async function finishRevenuePart(
 /**
  * A paid or ended channel's history for the video: its traffic sources with their impressions and
  * CTR, and its totals, its "N of M days" and, in a window after publish, the newest uploads'
- * average of its own format (`all` with none), overall and per traffic source type.
+ * average of its own format (`all` with none), overall and per traffic source type. The average is
+ * left out when a format it needs is refused: the video's own (`format` undefined), or another
+ * upload's (stillstats#738).
  */
 async function videoHistoryPartOf(
   readMany: ReadChannelMany,
-  historyRead: Promise<BackgroundRead<VideoHistoryRead | undefined>>,
+  history: VideoHistoryRead | undefined,
   uploads: Upload[],
   {
     upload,
@@ -118,25 +119,19 @@ async function videoHistoryPartOf(
     span,
   }: {
     upload: Upload
-    format: VideoFormat | null
+    format: VideoFormat | null | undefined
     span: { afterPublish: WindowAfterPublish } | { calendar: DateRange }
   },
   sources: TrafficSource[],
   lifetime: DateRange,
-): Promise<
-  | { ok: true; trafficSources: TrafficSource[]; history?: VideoHistory }
-  | { ok: false; refusal: ReadRefusal }
-> {
+): Promise<{ trafficSources: TrafficSource[]; history?: VideoHistory }> {
   const counted = countedDaysOf(span, publishDayOf(upload))
   const afterPublish = 'afterPublish' in span ? span.afterPublish : null
-  const historyOutcome = await historyRead
-  if (!historyOutcome.ok) throw historyOutcome.error
-  const history = historyOutcome.value
-  if (!history) return { ok: true, trafficSources: sources }
+  if (!history) return { trafficSources: sources }
 
-  const formatFilter: VideoFormatFilter = format ?? 'all'
   let newestAverage: VideoHistory['newestAverage']
-  if (afterPublish) {
+  if (afterPublish && format !== undefined) {
+    const formatFilter: VideoFormatFilter = format ?? 'all'
     const batches = formatFilter === 'all' ? [] : uploadBatchesOf(uploads)
     const contentTypes =
       formatFilter === 'all'
@@ -149,25 +144,25 @@ async function videoHistoryPartOf(
               })),
             ),
           )
-    if (contentTypes && !contentTypes.ok) return contentTypes
-    newestAverage = newestHistoryAverageOf(
-      uploads.map((each) => ({
-        video: {
-          ...videoOf(each),
-          privacy: each.privacy,
-          format: contentTypes ? formatOf(contentTypes.byVideo.get(each.videoId)) : null,
-        },
-        publishDay: publishDayOf(each),
-        sources: history.sourcesByVideo.get(each.videoId) ?? [],
-      })),
-      formatFilter,
-      afterPublish,
-      history.held,
-    )
+    if (!contentTypes || contentTypes.ok) {
+      newestAverage = newestHistoryAverageOf(
+        uploads.map((each) => ({
+          video: {
+            ...videoOf(each),
+            privacy: each.privacy,
+            format: contentTypes ? formatOf(contentTypes.byVideo.get(each.videoId)) : null,
+          },
+          publishDay: publishDayOf(each),
+          sources: history.sourcesByVideo.get(each.videoId) ?? [],
+        })),
+        formatFilter,
+        afterPublish,
+        history.held,
+      )
+    }
   }
   const reach = videoReachOf(history, upload.videoId, counted)
   return {
-    ok: true,
     trafficSources: withSourceReach(sources, history.sourcesByVideo.get(upload.videoId)),
     history: {
       impressions: reach.impressions,
@@ -248,6 +243,7 @@ export async function videoDetail(
   const checkBackground = async () => {
     const outcome = await historyRead
     if (!outcome.ok) throw outcome.error
+    return outcome.value
   }
 
   const needNumbers = !awaiting && request.startDate <= request.endDate
@@ -257,9 +253,9 @@ export async function videoDetail(
   const needWindowRevenue = !(range.startDate > range.endDate || unprocessed)
   const needLifetimeRevenueProbe = !needWindowRevenue && !unprocessed
 
-  // Wave 2: batch all primary per-video Analytics reads, the format batch, and the single revenue
-  // probe together in ONE `readMany` call (1 SQL query warm; on cold misses `gateMiss` stops after
-  // 1 Analytics call on an outage, then runs the rest concurrently).
+  // Wave 2: batch all primary per-video Analytics reads and the single revenue probe together in
+  // ONE `readMany` call (1 SQL query warm; on cold misses `gateMiss` stops after 1 Analytics call
+  // on an outage, then runs the rest concurrently).
   const wave2Items = [
     ...(needNumbers
       ? ([
@@ -268,11 +264,6 @@ export async function videoDetail(
           { name: 'audienceRetention', request },
           { name: 'trafficSources', request },
           { name: 'subscriberSplit', request },
-        ] as const)
-      : []),
-    ...(formatBatch
-      ? ([
-          { name: 'videoContentTypes', request: { ...fullLifetime, videoIds: formatBatch } },
         ] as const)
       : []),
     ...(needWindowRevenue
@@ -338,18 +329,6 @@ export async function videoDetail(
     }
   }
 
-  let videoFormat: VideoFormat | null = null
-  if (formatBatch) {
-    const ct = wave2Results[cursor++] as ReadResult<
-      Awaited<ReturnType<typeof read<'videoContentTypes'>>> extends ReadResult<infer V> ? V : never
-    >
-    if (!ct.ok) {
-      await checkBackground()
-      return ct
-    }
-    videoFormat = formatOf(ct.value[videoId])
-  }
-
   let revenueTotals: ReadResult<Revenue> | null = null
   let sincePublishCurrency: RevenueCurrency | null = null
   if (needWindowRevenue) {
@@ -368,8 +347,8 @@ export async function videoDetail(
     sincePublishCurrency = probe.ok ? currency : null
   }
 
-  // Wave 3: run daily revenue, since-publish, and history assembly all in parallel!
-  const [revenue, sincePublish, historyPart] = await Promise.all([
+  // Wave 3: run daily revenue and since-publish in parallel.
+  const [revenue, sincePublish] = await Promise.all([
     revenueTotals
       ? finishRevenuePart(read, revenueTotals, request, currency)
       : Promise.resolve(null),
@@ -383,18 +362,31 @@ export async function videoDetail(
       today,
       sincePublishCurrency,
     ),
-    videoHistoryPartOf(
-      readMany,
-      historyRead,
-      channel.value.uploads,
-      { upload, format: videoFormat, span },
-      numbers.trafficSources,
-      fullLifetime,
-    ),
   ])
+  const history = await checkBackground()
   if (revenue && !revenue.ok) return revenue
   if (!sincePublish.ok) return sincePublish
-  if (!historyPart.ok) return historyPart
+
+  // The detail stands without the format, which only the newest uploads' average and the player's
+  // shape need. So its reads come last, spend only the quota the reads above leave, and a refusal
+  // of them never refuses the detail (stillstats#738). `undefined` is a refused format, and null
+  // the answer that the video has none.
+  const contentTypes = formatBatch
+    ? await read('videoContentTypes', { ...fullLifetime, videoIds: formatBatch })
+    : undefined
+  const videoFormat = !contentTypes
+    ? null
+    : contentTypes.ok
+      ? formatOf(contentTypes.value[videoId])
+      : undefined
+  const historyPart = await videoHistoryPartOf(
+    readMany,
+    history,
+    channel.value.uploads,
+    { upload, format: videoFormat, span },
+    numbers.trafficSources,
+    fullLifetime,
+  )
 
   const counts =
     revenue && 'days' in revenue ? withRevenueOf(numbers.days, revenue.days) : numbers.days
@@ -413,7 +405,7 @@ export async function videoDetail(
         privacy: upload.privacy,
         embeddable: upload.embeddable,
         madeForKids: upload.madeForKids,
-        format: videoFormat,
+        format: videoFormat ?? null,
       },
       window: choice.window,
       ...numbers,
