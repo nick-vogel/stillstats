@@ -609,6 +609,31 @@ describe('naming what is pinned (stillstats#499)', () => {
   })
 })
 
+describe('a day processed while the picker is open (stillstats#598)', () => {
+  test.for([
+    ['the latest month', () => monthButton('Dec'), '1 to 13 December 2026'],
+    [
+      'the year to date',
+      () => yearButton('2026 to date'),
+      '2026 to date, 1 January to 13 December 2026',
+    ],
+  ] as const)('focus stays on %s, whose name takes the new day', async ([, choice, name]) => {
+    readerLocale('en-GB')
+    const api = pickerApi({ lastProcessedDay: '2026-12-12', creationDay: '2022-05-03' })
+    const summary = api.hold('GET /api/channels/c-1/summary')
+    rendered = await renderApp('?window=last28')
+    await openPicker()
+    act(() => choice().focus())
+
+    api.lastProcessedDay = '2026-12-13'
+    summary.release()
+    await settle()
+
+    expect(document.activeElement).toBe(choice())
+    expect(choice().getAttribute('aria-label')).toBe(name)
+  })
+})
+
 describe('view changes under an open picker (stillstats#521)', () => {
   test('browser Back then Forward under an open picker leaves it closed and resets the browsed year on next open', async () => {
     readerLocale('en-GB')

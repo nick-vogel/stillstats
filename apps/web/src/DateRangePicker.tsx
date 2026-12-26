@@ -202,7 +202,7 @@ function YearOfMonthsSection({
       <div className="date-picker-months" data-slot="picker-months">
         {shown.months.map((month) => (
           <PeriodButton
-            key={month.name}
+            key={month.label}
             period={month}
             kind="month"
             selected={isPeriodSelected(month, route)}
@@ -214,7 +214,7 @@ function YearOfMonthsSection({
         <div className="date-picker-years" data-slot="picker-year-buttons">
           {wideYears.map((year) => (
             <PeriodButton
-              key={year.name}
+              key={year.label}
               period={year}
               kind="year"
               selected={isPeriodSelected(year, route)}
