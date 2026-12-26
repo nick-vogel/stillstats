@@ -1040,6 +1040,19 @@ describe('a video that cannot play in the video player', () => {
     expect(cannotPlayPanel(container).lines).toEqual([])
   })
 
+  // stillstats#718.
+  test('a video whose player script did not load tries again when the creator comes back to it from the next video', async () => {
+    const container = await moveScreen()
+    await act(async () => onlyLivePlayer().failToLoad())
+    await settle()
+    await click(linkLabelled(container, 'Older video: A third video'))
+    await act(async () => onlyLivePlayer().ready())
+    await click(linkLabelled(container, 'Newer video: Another video'))
+
+    expect(cannotPlayPanel(container).lines).toEqual([])
+    expect(onlyLivePlayer().cues).toEqual([{ videoId: 'video-2', startSeconds: 0 }])
+  })
+
   test('a step from a video whose player failed to one that plays shows a player again, cued at 0:00, with no press', async () => {
     const { container, player } = await loadedMoveScreen()
     await act(async () => player.fail(100))

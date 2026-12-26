@@ -31,11 +31,14 @@ export interface PlayerVideo {
  * player, which before it is ready holds the seek until it is (`youtube-player.ts`), and sends
  * `video_player_seeked` unless `sendsEvents` is false. It holds the last player error, or that
  * YouTube's script did not load, with the video it came from, which a step to another video leaves
- * behind, so that video tries again. In memory only.
+ * behind, so that video tries again. A player error belongs to its video and is still there on the
+ * way back. A failed load belongs to the moment, so the step forgets it, and the way back tries
+ * again too. In memory only.
  */
 export function useVideoPlayerMoves(videoId: string, sendsEvents: boolean) {
   const player = useRef<Player | null>(null)
   const [error, setError] = useState<{ videoId: string; code: PlayerFailure } | null>(null)
+  if (error?.code === 'script' && error.videoId !== videoId) setError(null)
   const playerError = error?.videoId === videoId ? error.code : null
   const move: MovePlayer = (seconds, plot, input) => {
     player.current?.seekTo(seconds)
