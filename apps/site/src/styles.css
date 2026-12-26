@@ -334,13 +334,25 @@ main.tool-page {
   min-height: 1452px;
 }
 
-@media (width >= 400px) {
+@media (width >= 383px) {
+  #thumbnail-tool:empty {
+    min-height: 1431px;
+  }
+}
+
+@media (width >= 387px) {
+  #thumbnail-tool:empty {
+    min-height: 1410px;
+  }
+}
+
+@media (width >= 396px) {
   #thumbnail-tool:empty {
     min-height: 1367px;
   }
 }
 
-@media (width >= 432px) {
+@media (width >= 427px) {
   #thumbnail-tool:empty {
     min-height: 1317px;
   }
@@ -352,7 +364,13 @@ main.tool-page {
   }
 }
 
-@media (width >= 736px) {
+@media (width >= 714px) {
+  #thumbnail-tool:empty {
+    min-height: 1244px;
+  }
+}
+
+@media (width >= 730px) {
   #thumbnail-tool:empty {
     min-height: 1223px;
   }
@@ -364,13 +382,13 @@ main.tool-page {
   }
 }
 
-@media (width >= 824px) {
+@media (width >= 823px) {
   #thumbnail-tool:empty {
     min-height: 554px;
   }
 }
 
-@media (width >= 968px) {
+@media (width >= 963px) {
   #thumbnail-tool:empty {
     min-height: 503px;
   }

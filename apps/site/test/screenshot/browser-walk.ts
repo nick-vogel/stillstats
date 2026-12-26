@@ -2471,7 +2471,7 @@ try {
   await walk(
     'state: the tool page keeps the tool place on first paint without moving the prose below',
     async () => {
-      const widths = [320, 375, 768, 1024, 1280]
+      const widths = [320, 375, 390, 430, 768, 1024, 1280]
       let holdToolScript = false
       browser.listen(({ method, params, sessionId: eventSession }) => {
         if (!holdToolScript || eventSession !== sessionId || method !== 'Fetch.requestPaused') {
