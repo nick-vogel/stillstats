@@ -476,6 +476,36 @@ describe("seam 1: a paid channel's video list and video screen carry its impress
   )
 
   apiTest(
+    "when Google refuses the format read alone, the video screen in the first 7 days keeps the video's own impressions and CTR and carries no newest average, never one of every format",
+    async ({ web, worker, clock }) => {
+      clock.set(noonToday)
+      const api = await startApi(web)
+      const { browser, channelId } = await connectedCreator(api)
+      await subscribeOwner(web, worker, channelId)
+      await storeHistory(worker, channelId)
+      api.google.failAnalytics(
+        500,
+        undefined,
+        (query) => query.get('dimensions') === 'video,creatorContentType',
+      )
+
+      const detail = await detailOf(browser, channelId, 'v2', { window: 'first7' })
+
+      expect(detail.video.format).toBeNull()
+      expect(detail.trafficSources).toEqual([
+        { type: 'YT_SEARCH', engagedViews: 50, views: 60, impressions: 300, ctr: 0.02 },
+        { type: 'RELATED_VIDEO', engagedViews: 0, views: 0, impressions: 100, ctr: 0.04 },
+      ])
+      expect(detail.history).toEqual({
+        impressions: 400,
+        ctr: 0.025,
+        firstDay: '2026-09-10',
+        newestDay: '2026-10-04',
+      })
+    },
+  )
+
+  apiTest(
     'the video screen of a video published before the history start carries the held days of its range, and no newest average in a calendar window',
     async ({ web, worker, clock }) => {
       clock.set(noonToday)
