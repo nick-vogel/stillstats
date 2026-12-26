@@ -289,6 +289,10 @@ describe('the rows the numbers table holds a place for while its numbers are rea
     ['last28', 'week', 7],
     ['last90', 'month', 6],
     ['last365', 'quarter', 7],
+    // A leap year's 366 days fall in five quarters at most, and two years' 731 in nine.
+    ['last12months', 'quarter', 7],
+    ['last24months', 'quarter', 11],
+    ['last12months', 'month', 12],
   ] as const)(
     '%s under %s holds its heading row, a row per period up to ten and the total row: %i',
     (window, grouping, rows) => {
