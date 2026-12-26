@@ -2029,6 +2029,39 @@ describe('seam 1: the channel summary spends quota once per cache window', () =>
     expect(logged).not.toContain('UC-summariser')
   })
 
+  // The summary stands without `everyFormatSubscribers`, so the every-format series spends only the
+  // quota the summary's required reads leave (stillstats#418), with an earlier range to read, where
+  // it leads the earlier reads, and with none, where it follows the content types.
+  test.for([
+    ['the comparison on', {}],
+    ['the comparison off', noEarlierRange],
+  ] as const)(
+    "with a format chosen, %s and quota left for the summary's required queries alone, its uploads' classification among them, the summary lands with its upload and without the whole channel's subscribers",
+    async ([_case, preferences], { web, clock }) => {
+      clock.set(noonToday)
+      const api = await startSummaryApi(web)
+      const { browser, channelId } = await earningCreator(api, {
+        ...channel,
+        uploads: [publishedUpload('an-upload', '2026-10-01T19:00:00Z')],
+      })
+      await savePreferences(browser, preferences)
+      // The last processed day, the totals, the format's daily series, the three revenue queries
+      // and the upload's content type.
+      await spendAnalyticsQuotaToTheLast(web, 7)
+
+      const { status, body } = await readSummary(browser, channelId, {
+        window: 'last7',
+        format: 'video',
+      })
+
+      expect({ status, body }).toMatchObject({
+        status: 200,
+        body: { format: 'video', uploads: [{ id: 'an-upload' }] },
+      })
+      expect(body).not.toHaveProperty('everyFormatSubscribers')
+    },
+  )
+
   test('a cached summary is still served once the quota is reserved', async ({ web }) => {
     const api = await startApi(web)
     const { browser, channelId } = await connectedCreator(api)
