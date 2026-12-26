@@ -417,7 +417,9 @@ export function summaryViewOf(
         ? { averageViewPercentage: body.averageViewPercentage }
         : {}),
       ...(revenueShown ? sourcesOf(revenue) : {}),
-      ...(history ? { impressions: history.impressions, ctr: history.ctr } : {}),
+      ...(history
+        ? { impressions: history.impressions, ctr: history.ctr, firstDay: history.firstDay }
+        : {}),
     },
     bounds: boundsOf(body),
     uploads: body.uploads,

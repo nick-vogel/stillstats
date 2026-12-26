@@ -8,7 +8,6 @@ import {
   historyNewestNoteOf,
   historyNoteOf,
   historyPartialOf,
-  historyStartIndexOf,
   purgeNoteOf,
 } from './history.ts'
 
@@ -80,10 +79,6 @@ describe("the history's partial range", () => {
       'In this range, impressions and click-through rate run to 3 October 2026.',
       'Impressions and click-through rate are stored up to 6 October 2026. The history starts on 3 October 2026.',
     ])
-  })
-
-  test('the history start falls at the first held day, and nowhere when the range starts with it', () => {
-    expect([historyStartIndexOf(range), historyStartIndexOf(range.slice(2))]).toEqual([2, null])
   })
 })
 
