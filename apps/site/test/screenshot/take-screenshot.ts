@@ -17,10 +17,12 @@
 // Chrome encodes the WebP itself. The protocol's definition calls `quality` "jpeg only", but
 // Chromium's page_handler.cc passes it to its WebP encoder too, with 80 as the default.
 import { spawn } from 'node:child_process'
+import { realpathSync } from 'node:fs'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { readReleaseContent } from '@creator-analytics/releases'
 import { startStubApi } from './stub-api.ts'
 
 const viewport = { width: 1280, height: 1232, deviceScaleFactor: 1.5 }
@@ -167,6 +169,13 @@ async function capture(origin: string): Promise<Buffer> {
       if (attempt === 100) throw new Error('The channel screen did not finish loading')
       await delay(100)
     }
+    const { result: banner } = (await send('Runtime.evaluate', {
+      expression: `document.querySelector('[aria-label="New in Stillstats"]') !== null`,
+      returnByValue: true,
+    })) as { result: { value: unknown } }
+    if (banner.value === true) {
+      throw new Error('The homepage screenshot shows the "What\'s new" banner')
+    }
     const { data } = (await send('Page.captureScreenshot', {
       format: 'webp',
       quality: webpQuality,
@@ -179,15 +188,34 @@ async function capture(origin: string): Promise<Buffer> {
   }
 }
 
-await run('pnpm', ['--filter', '@creator-analytics/web', 'build'], buildEnvironment())
-const stub = await startStubApi()
-try {
-  const image = await capture(stub.origin)
-  if (stub.unanswered.length > 0) {
-    throw new Error(`The stub had no answer for:\n${stub.unanswered.join('\n')}`)
+/**
+ * The stub options the screenshot capture runs with: the newest highlighted release in
+ * `contentRoot` as `whatsNewMarker`, so a retake never shows the "What's new" banner whatever
+ * highlights later releases add (stillstats#729).
+ */
+export function screenshotStubOptions(contentRoot?: string): { whatsNewMarker?: string } {
+  const newest = readReleaseContent(contentRoot).highlights[0]?.release
+  return newest === undefined ? {} : { whatsNewMarker: newest }
+}
+
+const isMain =
+  process.argv[1] !== undefined &&
+  realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
+
+if (isMain) {
+  await run('pnpm', ['--filter', '@creator-analytics/web', 'build'], buildEnvironment())
+  const stub = await startStubApi(
+    0,
+    screenshotStubOptions(process.env.RELEASE_CONTENT_ROOT || undefined),
+  )
+  try {
+    const image = await capture(stub.origin)
+    if (stub.unanswered.length > 0) {
+      throw new Error(`The stub had no answer for:\n${stub.unanswered.join('\n')}`)
+    }
+    await writeFile(output, image)
+    console.log(`Wrote ${output}`)
+  } finally {
+    await stub.close()
   }
-  await writeFile(output, image)
-  console.log(`Wrote ${output}`)
-} finally {
-  await stub.close()
 }
