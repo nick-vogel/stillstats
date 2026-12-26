@@ -231,7 +231,9 @@ export function HistoryStartLine({ place, label }: { place: number; label: strin
       aria-hidden="true"
       style={{ left: `${place * 100}%` }}
     >
-      <span className="history-start-label">{label}</span>
+      <span className="history-start-label" data-before={place > 0.5 || undefined}>
+        {label}
+      </span>
     </span>
   )
 }
