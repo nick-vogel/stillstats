@@ -18,20 +18,19 @@ import {
   renameLayoutTitle,
   savedLayoutsLabel,
 } from './layout-dialog.ts'
-import { editOfferedQuery } from './layout-edit.ts'
+import { editOfferedQueryOf } from './layout-edit.ts'
 import { usePreferences } from './preferences.ts'
 
-function subscribeToEditOffered(onChange: () => void): () => void {
-  const query = window.matchMedia(editOfferedQuery)
-  query.addEventListener('change', onChange)
-  return () => query.removeEventListener('change', onChange)
+function subscribeToResize(onChange: () => void): () => void {
+  window.addEventListener('resize', onChange)
+  return () => window.removeEventListener('resize', onChange)
 }
 
-/** Whether the window is wide enough for edit mode (`editOfferedQuery`, stillstats#129). */
-export function useEditOffered(): boolean {
+/** Whether the window is wide enough for edit mode (`editOfferedQueryOf`, stillstats#129, #194). */
+export function useEditOffered(besideOpenSidebar: boolean): boolean {
   return useSyncExternalStore(
-    subscribeToEditOffered,
-    () => window.matchMedia(editOfferedQuery).matches,
+    subscribeToResize,
+    () => window.matchMedia(editOfferedQueryOf(besideOpenSidebar)).matches,
     // No server renders the app.
     () => true,
   )
@@ -50,12 +49,12 @@ export function useEditOffered(): boolean {
  * and closes the dialog, and a no changes nothing and leaves it open. "Rename" opens the name dialog
  * on top of this one, filled with the name; "Delete" calls `onDelete`, which asks first, and focus
  * goes to the current layout's button, or the first, once it is gone. Escape and a press outside
- * close it, and change nothing. App holds what an apply, a rename and a delete save and send. From
- * 48rem wide (`useEditOffered`) "Edit layout" follows the layouts (stillstats#129): a press closes
- * the dialog without moving focus back, and calls `onEdit`, which starts edit mode and focuses its
- * first card. It waits for `onEdit`, which App gives once the server's preferences are known (their
- * read landed, or a reset cleared them), so a draft is never built from the default layout and saved
- * over the stored one. A failed read leaves them unknown, and the button out. On a first run
+ * close it, and change nothing. App holds what an apply, a rename and a delete save and send. With
+ * `onEdit`, "Edit layout" follows the layouts (stillstats#129): a press closes the dialog without
+ * moving focus back, and calls it, which starts edit mode and focuses its first card. App gives it
+ * where the grid has its 12 columns (`useEditOffered`), once the server's preferences are known
+ * (their read landed, or a reset cleared them), so a draft is never built from the default layout and
+ * saved over the stored one. A failed read leaves them unknown, and the button out. On a first run
  * (`firstRun`, stillstats#132) it marks no layout current, as the summary shows the first-run
  * choice, and a click there or on a layout of no cards applies with no question, as no layout on
  * view is replaced (`replaces`).
@@ -84,7 +83,7 @@ export function LayoutDialog({
   onRename: (id: string, name: string) => Promise<LayoutNameAnswer>
   /** Deletes the saved layout once the creator confirms it, answering whether it is gone. */
   onDelete: (layout: SavedLayout) => Promise<boolean>
-  /** Starts edit mode, once the dialog has closed for it; null while edit mode cannot start yet. */
+  /** Starts edit mode, once the dialog has closed for it; null while edit mode cannot start. */
   onEdit: (() => void) | null
   /** Whether the creator holds no layout yet, whose summary shows the first-run choice. */
   firstRun: boolean
@@ -95,7 +94,6 @@ export function LayoutDialog({
   const current = useRef<HTMLButtonElement>(null)
   const builtInList = useRef<HTMLUListElement>(null)
   const id = useId()
-  const editOffered = useEditOffered()
   // The saved layout "Rename" names, while the name dialog is open for it.
   const [renaming, setRenaming] = useState<SavedLayout | null>(null)
   const renameButton = useRef<HTMLElement | null>(null)
@@ -221,7 +219,7 @@ export function LayoutDialog({
             </ul>
           </>
         )}
-        {editOffered && onEdit && (
+        {onEdit && (
           <button type="button" className="button layout-dialog-edit" onClick={() => edit(onEdit)}>
             {editLayoutText}
           </button>
