@@ -5658,15 +5658,6 @@
   border-inline-start: 1px solid var(--ink-soft);
 }
 
-/* The days of the year a channel started partway through, under its bar. */
-.year-days {
-  display: block;
-  margin-top: -0.25rem;
-  color: var(--ink-soft);
-  font-size: 0.8125rem;
-  line-height: 1.25rem;
-}
-
 /* The places the page holds while the report is read: the select and the Metrics button, each under
    its label, on a phone's bar the line on how current the numbers are below them, the two lines of
    the head, "Save as PDF" on the first and the second wrapping below 34rem, and each card with its
@@ -5719,7 +5710,7 @@
 
 .placeholder-year-card {
   --head: calc(2rem + 2px + 0.875rem * 1.6 + 0.25rem + 1.75rem * 1.2 + 0.25rem + 0.9375rem * 1.4);
-  height: calc(var(--head) + 0.75rem + var(--years, 5) * 1.5rem + var(--partial-years, 0) * 1rem);
+  height: calc(var(--head) + 0.75rem + var(--years, 5) * 1.5rem);
   border-radius: 1rem;
 }
 
@@ -6629,11 +6620,6 @@
 
   :root:has(.year-cards > :nth-child(6)) {
     font-size: 12px;
-  }
-
-  /* Four rows of cards, each with a line of days, would leave a long channel name no room on Letter. */
-  :root:has(.year-cards > :nth-child(10)):has(.year-days) {
-    font-size: 11px;
   }
 
   /* At the window's height, the body runs onto a blank second sheet in Firefox. */

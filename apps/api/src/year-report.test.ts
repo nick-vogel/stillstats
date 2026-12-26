@@ -156,7 +156,6 @@ describe('seam 1: the year report (stillstats#677)', () => {
         year,
         from: `${year}-01-01`,
         to: `${year}-12-28`,
-        span: year === 2024 ? 363 : 362,
         held: year === 2024 ? 363 : 362,
         totals: { ...figuresOf(year), revenue: { ...revenueOf(year), currency: 'EUR' } },
       })),
@@ -179,18 +178,17 @@ describe('seam 1: the year report (stillstats#677)', () => {
     const { body } = await readReport(browser, channelId, '?year=2021')
 
     expect(
-      [body.selected, ...body.earlier].map(({ from, to, span, held, totals }) => [
+      [body.selected, ...body.earlier].map(({ from, to, held, totals }) => [
         from,
         to,
-        span,
         held,
         totals?.likes,
         totals?.revenue,
       ]),
     ).toEqual([
-      ['2021-01-01', '2021-12-31', 365, 365, 21_001, { ...revenueOf(2021.5), currency: 'USD' }],
-      ['2020-01-01', '2020-12-31', 366, 366, 20_001, { ...revenueOf(2020.5), currency: 'USD' }],
-      ['2019-01-01', '2019-12-31', 365, 306, 19_001, { ...revenueOf(2019.5), currency: 'USD' }],
+      ['2021-01-01', '2021-12-31', 365, 21_001, { ...revenueOf(2021.5), currency: 'USD' }],
+      ['2020-01-01', '2020-12-31', 366, 20_001, { ...revenueOf(2020.5), currency: 'USD' }],
+      ['2019-01-01', '2019-12-31', 306, 19_001, { ...revenueOf(2019.5), currency: 'USD' }],
     ])
   })
 

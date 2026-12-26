@@ -20,9 +20,9 @@ import {
 } from './year-report.ts'
 
 // The **Year image** (stillstats#688): what the picture of a Year report says, and what its panel
-// offers. `year-image-layout.ts` places it and `year-image-draw.ts` draws it. Every figure, change,
-// day and bar is the page's own card's (`yearCardsOf`), so the picture holds no rule of its own for
-// any of them. Its own are what it draws in place of a metric's bars (`YearChart`) and the rounding
+// offers. `year-image-layout.ts` places it and `year-image-draw.ts` draws it. Every figure, change
+// and bar is the page's own card's (`yearCardsOf`), so the picture holds no rule of its own for any
+// of them. Its own are what it draws in place of a metric's bars (`YearChart`) and the rounding
 // of an earlier year's number (`rowNumberOf`). Every text here is approved word for word: in
 // stillstats#688 on 2026-12-24, the picture's spoken description in stillstats#681 on 2026-12-25, and
 // the order list's in stillstats#695 on the same day. Change it only with Nick.

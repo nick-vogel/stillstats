@@ -224,9 +224,9 @@ describe("the page's cards (stillstats#677)", () => {
   test('hold a bar for each year, from zero, on the scale of the largest', () => {
     expect(cardOf(threeYears, 'Engaged views')).toMatchObject({
       rows: [
-        { year: 2026, selected: true, value: '5,000', days: null, bar: { start: 0, width: 100 } },
-        { year: 2025, selected: false, value: '4,000', days: null, bar: { start: 0, width: 80 } },
-        { year: 2024, selected: false, value: '1,000', days: null, bar: { start: 0, width: 20 } },
+        { year: 2026, selected: true, value: '5,000', bar: { start: 0, width: 100 } },
+        { year: 2025, selected: false, value: '4,000', bar: { start: 0, width: 80 } },
+        { year: 2024, selected: false, value: '1,000', bar: { start: 0, width: 20 } },
       ],
       zero: null,
     })
@@ -303,16 +303,13 @@ describe("the page's cards (stillstats#677)", () => {
     },
   )
 
-  test('the year a channel started partway through says the days it covers, and the next is too new', () => {
+  test('the year after the one a channel started partway through is too new', () => {
     const young = answer(bounds('2026-12-28', '2025-05-12'), 2026, [
       totals(5000, 60_000, dollars(1250)),
       totals(4000, 48_000, dollars(1000)),
     ])
     const card = cardOf(young, 'Engaged views')
-    expect(card.rows.map(({ year, days }) => [year, days])).toEqual([
-      [2026, null],
-      [2025, '231 of 362 days'],
-    ])
+    expect(card.rows.map(({ year }) => year)).toEqual([2026, 2025])
     expect(card.card.change?.text).toBe('Too new')
   })
 
@@ -321,7 +318,7 @@ describe("the page's cards (stillstats#677)", () => {
       totals(4000, 48_000, dollars(1000)),
     ])
     const card = cardOf(first, 'Watch hours')
-    expect(card.rows.map(({ year, days }) => [year, days])).toEqual([[2025, '234 of 365 days']])
+    expect(card.rows.map(({ year }) => year)).toEqual([2025])
     expect(card.card.change?.text).toBe('Too new')
   })
 

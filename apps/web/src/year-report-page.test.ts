@@ -277,7 +277,7 @@ describe('the Year report page (stillstats#677)', () => {
     expect(cardsIn(container)).toEqual(cardsOf2025)
   })
 
-  test('a screen reader hears each year with its total, which is selected, and the days one covers', async () => {
+  test('a screen reader hears each year with its total, and which is selected', async () => {
     apiWithYears()
     const { container } = await render('year-report')
     const table = container.querySelectorAll('.year-cards table')[1]
@@ -287,7 +287,7 @@ describe('the Year report page (stillstats#677)', () => {
       ['2026, selected year', '5,000'],
       ['2025', '4,000'],
       ['2024', '1,000'],
-      ['2023, 231 of 362 days', '500'],
+      ['2023', '500'],
     ])
     expect(rows.every((row) => row.querySelector('th')?.scope === 'row')).toBe(true)
   })
@@ -376,7 +376,7 @@ describe('the Year report page (stillstats#677)', () => {
     expect(zeros).toEqual([['50%', '50%', '50%', '50%'], [], []])
   })
 
-  test('on sight, the heading says where a running year stops, the line under it what it is set against, and a part year its days', async () => {
+  test('on sight, the heading says where a running year stops, and the line under it what it is set against', async () => {
     apiWithYears()
     const { container } = await render('year-report')
     const head = container.querySelector('.year-head')
@@ -384,10 +384,6 @@ describe('the Year report page (stillstats#677)', () => {
     expect(head?.querySelector('p:not(.year-print-only)')?.textContent).toContain(
       '2025 through Dec 28',
     )
-    const days = container
-      .querySelectorAll('.year-cards > .card')[1]
-      ?.querySelectorAll('.year-days')
-    expect([...(days ?? [])].map(({ textContent }) => textContent)).toEqual(['231 of 362 days'])
   })
 
   test('while the report is read a screen reader hears that it loads', async () => {
