@@ -366,7 +366,10 @@
 // as many curves, says another count or moves the candidate list's heading; and on a video's page
 // at 375x812 when a real tap on the audience retention plot does not move the fake player, its
 // point's value and "Go to" are not between the two plots or "Go to" is under 44px tall, or a real
-// tap on "Go to" does not move the player back there; at 375x812, 320x568 and 639x812, and at
+// tap on "Go to" does not move the player back there; at 375x812 with the flag on and off, and at
+// 1280x800, when a pick with a title of 100 characters moves the candidate list's heading, hides
+// its read date or loses any of its title for a screen reader (stillstats#716); with the flag on,
+// at 375x812, 320x568 and 639x812, and at
 // 375x812 and 320x568 with Chrome's standard text at 20px, when a real
 // press near the top of the relative retention plot, with no point picked, moves that plot before
 // the finger lifts, or its tap moves neither the player nor focus. At 1440x900 and 720x450 it fails
@@ -10638,6 +10641,79 @@ try {
             throw new Error(
               `A tap on Remove left ${String(curves)} picked: ${JSON.stringify({ before, after })}`,
             )
+          }
+        }),
+    )
+  }
+
+  // stillstats#716: every curve titled with 100 characters, the most YouTube takes, at 375 by 812
+  // with `release_phone_retention` on and off, whose legends differ, and at 1280 by 800. From no
+  // pick to five, made one by one in the candidate list, the list's heading keeps its place, each
+  // pick's read date shows inside the window, the page never scrolls sideways, and the legend's
+  // five entries still read their whole title on the accessibility tree.
+  const longTitle =
+    'Every Dish I Cooked in One Small Kitchen This Winter, Ranked From Worst to Best, With '.padEnd(
+      100,
+      'All the Recipes',
+    )
+  for (const [where, metrics, flags] of [
+    ['375 by 812 with release_phone_retention on', narrow, phoneRetentionFlags],
+    ['375 by 812 with release_phone_retention off', narrow, {}],
+    ['1280 by 800', viewport, {}],
+  ] as const) {
+    await walk(
+      `state: at ${where}, five picks with long titles leave Retention's candidate list in its place`,
+      () =>
+        withFlags(flags, async () => {
+          stub.setCurveTitle(longTitle)
+          try {
+            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+            await goTo({ path: '/app/retention?window=lifetime', page: false })
+            const measure = async () =>
+              (await evaluate(`(() => {
+                const width = document.documentElement.clientWidth
+                const heading = document.getElementById('comparison-picker-heading')
+                return {
+                  top: heading.getBoundingClientRect().top + scrollY,
+                  sideways: document.documentElement.scrollWidth > width,
+                  datesShown: [...document.querySelectorAll('.comparison-legend-detail')].filter(
+                    (each) => each.getBoundingClientRect().right <= width + 0.5,
+                  ).length,
+                }
+              })()`)) as { top: number; sideways: boolean; datesShown: number }
+            const places: ({ picks: number } & Awaited<ReturnType<typeof measure>>)[] = []
+            for (let picks = 0; picks <= 5; picks += 1) {
+              if (picks > 0) {
+                await evaluate(
+                  `document.querySelector('.comparison-videos [role="checkbox"][aria-checked="false"]').click()`,
+                )
+              }
+              await waitFor(
+                `document.querySelectorAll('.comparison-legend li').length === ${picks} && ${picks === 0 ? "!!document.querySelector('.comparison-chart-empty')?.textContent" : "!!document.querySelector('.comparison-chart svg')"}`,
+                `Retention did not land ${picks} picks`,
+              )
+              places.push({ picks, ...(await measure()) })
+            }
+            const wrong = places.filter(
+              ({ picks, top, sideways, datesShown }) =>
+                Math.abs(top - (places[0]?.top ?? 0)) > 0.5 || sideways || datesShown !== picks,
+            )
+            if (wrong.length > 0) throw new Error(`Retention moved: ${JSON.stringify(places)}`)
+            for (let pick = 0; pick < 5; pick += 1) {
+              const { result: title } = (await send('Runtime.evaluate', {
+                expression: `document.querySelectorAll('.comparison-legend-title')[${pick}]`,
+              })) as { result: { objectId?: string } }
+              const { nodes } = (await send('Accessibility.queryAXTree', {
+                objectId: title.objectId,
+                role: 'StaticText',
+                accessibleName: longTitle,
+              })) as { nodes: { ignored?: boolean }[] }
+              if (!nodes.some((node) => !node.ignored)) {
+                throw new Error(`Pick ${pick + 1} does not read its whole title`)
+              }
+            }
+          } finally {
+            stub.setCurveTitle(null)
           }
         }),
     )

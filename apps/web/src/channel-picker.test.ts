@@ -119,6 +119,21 @@ describe('the route after a switch of channel on the Year report (stillstats#677
   })
 })
 
+describe('the route after a switch of channel on the Retention page (stillstats#714)', () => {
+  test("opens the new channel's Retention page on page 1 with no pick, the list's own window kept", () => {
+    const route = {
+      window: 'lifetime',
+      sort: '-averageViewPercentage',
+      format: 'short',
+      listWindow: { window: 'last90' },
+      retention: true,
+    } as const
+    expect(
+      routeToChannel({ ...route, page: 3, channel: 'c-1', curves: ['video-1', 'video-2'] }, 'c-2'),
+    ).toStrictEqual({ ...route, page: 1, channel: 'c-2' })
+  })
+})
+
 describe("a channel's name on its screen and on Settings", () => {
   test('is its title alone', () => {
     expect(channelTitleOf(listedChannel({ title: 'Nick Vogel', handle: '@nick_vogel' }))).toBe(
