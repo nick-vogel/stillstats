@@ -3838,6 +3838,31 @@ describe("the channel summary's upload markers", () => {
     expect(cardRows()).toEqual([])
   })
 
+  test('a pinned upload card keeps the other row from opening a second card on hover', async () => {
+    markedApi()
+    const { container } = await render('?card=engagedViews,watchTime')
+    const [mirror, tile] = container.querySelectorAll<HTMLButtonElement>('.upload-marker-tile')
+    if (!tile || !mirror) throw new Error('Missing upload tile')
+
+    await hover(tile)
+    await click(tile)
+    await unhover(tile)
+    await hover(mirror)
+    expect(cardRows()).toHaveLength(2)
+    expect(tile.getAttribute('aria-expanded')).toBe('true')
+    await press('Escape')
+    expect(cardRows()).toHaveLength(0)
+    await unhover(mirror)
+    await hover(mirror)
+    expect(mirror.getAttribute('aria-expanded')).toBe('true')
+    await click(mirror)
+    await unhover(mirror)
+    await pointer(document.body, 'pointerdown')
+    await pointer(document.body, 'pointerup')
+    await click(document.body)
+    expect(cardRows()).toHaveLength(0)
+  })
+
   test("a click on a hovered tile keeps its card open after the mouse leaves, Escape closes it, and a row opens its video's page (creator-analytics#763)", async () => {
     markedApi()
     const { container, address } = await render()

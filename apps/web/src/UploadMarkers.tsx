@@ -1,8 +1,14 @@
 import type { PopoverRootChangeEventDetails } from '@base-ui/react/popover'
 import type { SummaryUpload } from '@creator-analytics/api-types'
 import {
+  createContext,
+  type Dispatch,
   type KeyboardEvent,
   type MouseEvent,
+  type ReactNode,
+  type SetStateAction,
+  useContext,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -112,15 +118,21 @@ function SingleMarker({
   )
 }
 
+type OpenCard = { id: string; pinned: boolean } | null
+
+const UploadCardContext = createContext<[OpenCard, Dispatch<SetStateAction<OpenCard>>] | null>(null)
+
+/** Both rows share one card. The same day's tiles have separate triggers and anchors. */
+export function UploadCards({ children }: { children: ReactNode }) {
+  const card = useState<OpenCard>(null)
+  return <UploadCardContext value={card}>{children}</UploadCardContext>
+}
+
 /**
  * A day of more uploads, or markers on nearby days that would overlap: a tile with their count,
  * named "2 uploads", whose card opens on hover with one row per upload, its shape, text
  * alternative and own publish date, each a link to its video's page. A click, a tap or Enter opens
  * the card and keeps it open until Escape or a press outside it.
- *
- * Base UI keeps a hover-opened card open on a click only within 500ms of its opening, and a later
- * click closes it. So a click on a card the mouse opened pins it instead: that close is cancelled,
- * and so is every hover close after it, until Escape, a press outside or another click closes it.
  */
 function TileMarker({
   marker,
@@ -133,30 +145,36 @@ function TileMarker({
   route,
   navigate,
 }: MarkerProps & { marker: Extract<UploadMarker, { kind: 'tile' }> }) {
-  // How the open card was opened: by the mouse, pinned by a click after that, or otherwise.
-  const opened = useRef<'hover' | 'pinned' | 'other' | null>(null)
+  const id = useId()
+  const card = useContext(UploadCardContext)
+  if (!card) throw new Error('Missing UploadCards')
+  const [active, setActive] = card
+
+  // Resizing can join or split tiles, and hiding a chart can remove the mirror row.
+  useLayoutEffect(
+    () => () => {
+      setActive((current) => (current?.id === id ? null : current))
+    },
+    [id, setActive],
+  )
 
   function onOpenChange(open: boolean, details: PopoverRootChangeEventDetails) {
-    if (open) {
-      if (opened.current !== 'pinned') {
-        opened.current = details.reason === 'trigger-hover' ? 'hover' : 'other'
-      }
-      return
-    }
-    if (details.reason === 'trigger-press' && opened.current === 'hover') {
-      details.cancel()
-      opened.current = 'pinned'
-      return
-    }
-    if (details.reason === 'trigger-hover' && opened.current === 'pinned') {
+    const hover = details.reason === 'trigger-hover'
+    if (hover && active?.pinned) {
       details.cancel()
       return
     }
-    opened.current = null
+    // Base UI asks to close the hover card on a press after 500ms. Pin it just as on a quick press.
+    if (open || details.reason === 'trigger-press') {
+      if (!open) details.cancel()
+      setActive({ id, pinned: !hover })
+    } else {
+      setActive((current) => (current?.id === id ? null : current))
+    }
   }
 
   return (
-    <Popover onOpenChange={onOpenChange}>
+    <Popover open={active?.id === id} onOpenChange={onOpenChange}>
       <PopoverTrigger
         openOnHover
         delay={0}
