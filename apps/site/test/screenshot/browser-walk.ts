@@ -352,7 +352,8 @@
 // panel's last control, leaves it open, or the phone sheet lets focus out (stillstats#498); and
 // when it does not open its sheet, with heading, Back, Close and choices in the sheet's height, at
 // 667x375, 812x375, 844x390 and 720x450, or its panel at 1440x900, 1280x720 and 1024x768
-// (stillstats#608).
+// (stillstats#608); and when a press on the field's label opens the open panel again
+// (stillstats#598).
 // At 1440x900 in light and dark mode, it fails when the Change
 // toggle, off or on, as Chrome paints it, has no edge pixel of its track at 3:1 against the bar
 // or none of its thumb at 3:1 against the track; and at 1440x900 and 375x812, when the toggle's
@@ -10775,6 +10776,37 @@ try {
       }
       const text = await evaluate(`${pickerField}.textContent.trim()`)
       if (text !== 'November 2025') throw new Error(`In ${where} the field reads ${String(text)}`)
+    }),
+  )
+
+  // stillstats#598: the field and its label are one control, so a real press on the label of the
+  // open panel closes it, as one on the field does, from Custom range too.
+  await walk('state: a press on the date range label closes the panel', () =>
+    withPicker(async () => {
+      const where = 'light mode at 1440x900'
+      await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
+      await goTo({ path: '/app/?window=last28', page: false })
+      await openPickerByPress(where)
+      const custom = await centreOf(await control('button', 'Custom range'))
+      await pressAt(custom.x, custom.y)
+      await waitFor(
+        `${pickerPanel}?.querySelector('button[aria-label="Back to date ranges"]') != null`,
+        `In ${where} a press on Custom range showed no Back`,
+      )
+      const label = (await evaluate(`(() => {
+        const box = ${pickerField}.labels[0].getBoundingClientRect()
+        return { x: box.left + 20, y: box.top + box.height / 2 }
+      })()`)) as { x: number; y: number }
+      await pressAt(label.x, label.y)
+      await delay(300)
+      if (await evaluate(`${pickerPanel} !== null`)) {
+        throw new Error(`In ${where} a press on the label left the panel open`)
+      }
+      await pressAt(label.x, label.y)
+      await waitFor(
+        `${pickerPanel} !== null`,
+        `In ${where} a press on the label of the closed panel did not open it`,
+      )
     }),
   )
 

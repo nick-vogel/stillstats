@@ -347,9 +347,15 @@ export function DateRangePicker({
     setDraft(dismissedOf(draft, route))
   }
 
-  function handleOpenChange(nextOpen: boolean) {
+  function handleOpenChange(nextOpen: boolean, details: { event: Event; cancel: () => void }) {
     if (nextOpen) {
       openPicker()
+      return
+    }
+    // The label's click presses the field, which closes the panel. Closed here first, that click
+    // would open it again (stillstats#598).
+    if ((details.event.target as HTMLLabelElement | null)?.htmlFor === triggerId) {
+      details.cancel()
       return
     }
     closePicker()
