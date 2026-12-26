@@ -226,7 +226,10 @@
 // days with both (and in light mode with the revenue sources shown too), or when a body row of the
 // table is taller than its one-line total row. At 1280px with the revenue sources shown, it fails
 // when a cell of the channel's numbers table with neither average chart shown, or of one video's,
-// is not padded 12px either side. At 1440px and 375px a real
+// is not padded 12px either side. At 1280, 1024 and 375px on Last 7 days with neither average chart
+// shown (stillstats#661), with the revenue sources shown and hidden, it fails when a body row of the
+// channel's numbers table is taller than its one-line total row, or when its box scrolls up and
+// down. At 1440px and 375px a real
 // press on "About this revenue" and on "About the stored history" opens each card's toggletip,
 // holding its note, inside the window, a real Escape closes it with focus back on its button, and
 // a real Enter on the button opens it again; at 1440px and 375px, in the numbers table, the
@@ -5734,18 +5737,20 @@ try {
           const svg = this.querySelector('.cursor-plot-chart svg')?.getBoundingClientRect()
           const labels = [...this.parentElement.querySelectorAll(':scope > .chart-label')].map(
             (label) => {
-              const { top, bottom } = label.getBoundingClientRect()
-              return { top, bottom, centre: (top + bottom) / 2 }
+              const { top, bottom, right } = label.getBoundingClientRect()
+              return { top, bottom, right, centre: (top + bottom) / 2 }
             },
           )
           const [upper, lower] = labels
           const axis = this.closest('.metric-chart').nextElementSibling
+          const axisLeft = axis.getBoundingClientRect().left
           const dates = [...axis.querySelectorAll('.chart-tick span')].map((span) => {
             const { left, right } = span.getBoundingClientRect()
             return { left, right }
           })
           const fits =
             dates.length > 0 &&
+            Math.abs(axisLeft - plot.left) <= 0.5 &&
             dates.every(({ left, right }, i) =>
               left >= plot.left - 0.5 && right <= plot.right + 0.5 &&
               (i === 0 || left > dates[i - 1].right)
@@ -5756,14 +5761,16 @@ try {
             Math.abs(svg.bottom - plot.bottom) <= 0.5 &&
             labels.length === 2 &&
             labels.every(
-              ({ centre }) => centre >= plot.top - 0.5 && centre <= plot.bottom + 0.5,
+              ({ centre, right }) =>
+                centre >= plot.top - 0.5 && centre <= plot.bottom + 0.5 && right < plot.left,
             ) &&
             upper.bottom <= lower.top
           return {
             fits,
             expected: ${rems} * rem,
+            axisLeft,
             dates,
-            plot: { top: plot.top, bottom: plot.bottom, height: plot.height },
+            plot: { left: plot.left, top: plot.top, bottom: plot.bottom, height: plot.height },
             svg: svg ? { top: svg.top, bottom: svg.bottom, height: svg.height } : null,
             labels,
           }
@@ -5815,6 +5822,152 @@ try {
       }
     } finally {
       await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+    }
+  })
+
+  // stillstats#662: the shared y-axis gutter clears long Average viewed scale labels ("134,2 %"
+  // in German, French and Spanish, and "1,024.5%" in English) in the bundled monospace font while
+  // keeping stacked charts, their axes, upload markers and the retention chart aligned, and at
+  // 375px no x-axis tick overlaps.
+  await walk('state: chart scale labels clear the plot and shared gutters align', async () => {
+    await send('Page.navigate', {
+      url: `${stub.origin}/app/videos/${encodeURIComponent(newestVideo.id)}`,
+    })
+    await ready()
+    let retention: { ok: boolean } = { ok: false }
+    for (let attempt = 0; attempt < 30 && !retention.ok; attempt++) {
+      retention = (await evaluate(`(async () => {
+        await document.fonts.ready
+        const axes = [...document.querySelectorAll('.retention-chart-axis')]
+        if (axes.length === 0) return { ok: false, reason: 'no retention axis' }
+        const checks = axes.map((axis) => {
+          const plot = axis.previousElementSibling?.querySelector('.chart-plot')
+          if (!plot) return { ok: false, reason: 'no retention plot' }
+          const plotBox = plot.getBoundingClientRect()
+          const axisBox = axis.getBoundingClientRect()
+          const ticks = [...axis.querySelectorAll('.chart-tick span')].map((span) => {
+            const { left, right } = span.getBoundingClientRect()
+            return { left, right }
+          })
+          const ticksOk =
+            ticks.length > 0 &&
+            ticks.every(
+              ({ left, right }, i) =>
+                left >= plotBox.left - 0.5 &&
+                right <= plotBox.right + 0.5 &&
+                (i === 0 || left > ticks[i - 1].right),
+            )
+          return {
+            ok: Math.abs(axisBox.left - plotBox.left) <= 0.5 && ticksOk,
+            plotLeft: plotBox.left,
+            axisLeft: axisBox.left,
+            ticks,
+          }
+        })
+        return { ok: checks.every((check) => check.ok), checks }
+      })()`)) as { ok: boolean }
+      if (!retention.ok) await delay(100)
+    }
+    if (!retention.ok) {
+      throw new Error(`Retention chart gutter or axis check failed: ${JSON.stringify(retention)}`)
+    }
+
+    for (const [label, size] of [
+      ['1280px', viewport],
+      ['375px', narrow],
+    ] as const) {
+      await send('Emulation.setDeviceMetricsOverride', { ...size, mobile: false })
+      try {
+        await send('Page.navigate', {
+          url: `${stub.origin}/app/?window=last28&card=averageViewPercentage,engagedViews`,
+        })
+        await ready()
+        let read: { ok: boolean } = { ok: false }
+        for (let attempt = 0; attempt < 30 && !read.ok; attempt++) {
+          read = (await evaluate(`(async () => {
+            await document.fonts.ready
+            const section = document.querySelector('section.metric-charts')
+            if (!section) return { ok: false, reason: 'no metric-charts section' }
+            const plots = [...section.querySelectorAll('.chart .chart-plot')]
+            const axes = [...section.querySelectorAll('.metric-charts-axis')]
+            const markers = [...section.querySelectorAll('.upload-markers-track')]
+            if (plots.length < 2 || axes.length === 0 || markers.length === 0) {
+              return {
+                ok: false,
+                reason: 'missing stacked chart parts',
+                counts: { plots: plots.length, axes: axes.length, markers: markers.length },
+              }
+            }
+            const left = plots[0].getBoundingClientRect().left
+            const aligned = [...plots, ...axes, ...markers].every(
+              (el) => Math.abs(el.getBoundingClientRect().left - left) <= 0.5,
+            )
+            const labelsClear = [...section.querySelectorAll('.chart')].every((chart) => {
+              const plotLeft = chart.querySelector('.chart-plot').getBoundingClientRect().left
+              return [...chart.querySelectorAll(':scope > .chart-label')].every(
+                (el) => el.getBoundingClientRect().right < plotLeft,
+              )
+            })
+            const firstChart = section.querySelector('.chart')
+            const firstPlotLeft = firstChart
+              .querySelector('.chart-plot')
+              .getBoundingClientRect().left
+            const probe = document.createElement('span')
+            probe.className = 'chart-label'
+            probe.style.top = '0%'
+            firstChart.appendChild(probe)
+            const named = []
+            try {
+              for (const text of ['134,2\\u00a0%', '1,024.5%']) {
+                probe.textContent = text
+                const rect = probe.getBoundingClientRect()
+                named.push({
+                  text,
+                  width: Math.round(rect.width * 100) / 100,
+                  gap: Math.round((firstPlotLeft - rect.right) * 100) / 100,
+                  clear: rect.right < firstPlotLeft,
+                })
+              }
+            } finally {
+              probe.remove()
+            }
+            const ticksOk = axes.every((axis) => {
+              const plotBox = axis.previousElementSibling
+                ?.querySelector('.chart-plot')
+                ?.getBoundingClientRect()
+              if (!plotBox) return false
+              const spans = [...axis.querySelectorAll('.chart-tick span')].map((span) => {
+                const { left: l, right: r } = span.getBoundingClientRect()
+                return { left: l, right: r }
+              })
+              return (
+                spans.length > 0 &&
+                spans.every(
+                  ({ left: l, right: r }, i) =>
+                    l >= plotBox.left - 0.5 &&
+                    r <= plotBox.right + 0.5 &&
+                    (i === 0 || l > spans[i - 1].right),
+                )
+              )
+            })
+            return {
+              ok: aligned && labelsClear && named.every((each) => each.clear) && ticksOk,
+              aligned,
+              labelsClear,
+              named,
+              ticksOk,
+            }
+          })()`)) as { ok: boolean }
+          if (!read.ok) await delay(100)
+        }
+        if (!read.ok) {
+          throw new Error(
+            `At ${label}, chart scale label clearance or shared gutter alignment failed: ${JSON.stringify(read)}`,
+          )
+        }
+      } finally {
+        await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+      }
     }
   })
 
@@ -12740,6 +12893,47 @@ try {
       },
     )
 
+    // stillstats#661: without an average column a date keeps to one line too, so on Last 7 days the
+    // box, as tall as its rows of one line, does not scroll up and down.
+    await walk(
+      'state: a date keeps to one line in the numbers table without an average column (stillstats#661)',
+      async () => {
+        const { revenueSources } = (await preferencesCall('GET')) as { revenueSources?: boolean }
+        const problems: string[] = []
+        try {
+          for (const sources of [true, false]) {
+            await preferencesCall('PUT', { revenueSources: sources })
+            for (const width of [1280, 1024, 375]) {
+              const where = `At ${width}px with the revenue sources ${sources ? 'shown' : 'hidden'},`
+              await send('Emulation.setDeviceMetricsOverride', { ...wideAt(width), mobile: false })
+              await goTo({ path: '/app/?window=last7&card=engagedViews', page: false })
+              await waitFor(
+                `document.querySelector('.numbers-table tbody td') !== null && (document.querySelector('.numbers-table thead th[colspan]') !== null) === ${sources}`,
+                `${where} the numbers table never showed`,
+              )
+              const table = (await evaluate(`(() => {
+                const box = document.querySelector('.numbers-table')
+                const total = box.querySelector('tfoot tr').getBoundingClientRect().height
+                return {
+                  tallRows: [...box.querySelectorAll('tbody tr')].filter(
+                    (row) => row.getBoundingClientRect().height > total + 2).length,
+                  tall: box.scrollHeight - box.clientHeight,
+                }
+              })()`)) as { tallRows: number; tall: number }
+              if (table.tallRows > 0 || table.tall > 0) {
+                problems.push(
+                  `${where} ${table.tallRows} of the table's rows are taller than its one-line total row, and its box scrolls ${table.tall}px up and down`,
+                )
+              }
+            }
+          }
+          if (problems.length > 0) throw new Error(problems.join('; '))
+        } finally {
+          await preferencesCall('PUT', { revenueSources: revenueSources ?? false })
+        }
+      },
+    )
+
     // stillstats#277: in Everything on the
     // paid sample channel, with the summary's read held by the DevTools Fetch domain, every card's
     // left edge, top and height are where the
@@ -14075,11 +14269,12 @@ try {
                     `${where} the placeholder ${place.numbersTable ? 'holds' : 'lacks'} a numbers table place`,
                   )
                 }
-                // stillstats#334: the places held, the charts' and the upload marker rows', counted
-                // before the numbers land.
+                // stillstats#334 and stillstats#662: the places held, the charts' and the upload
+                // marker rows', counted before the numbers land, and the placeholder marker row's
+                // left edge so it stays aligned with the landed upload markers' gutter.
                 const placesHeld = (await evaluate(
-                  `[document.querySelectorAll('.placeholders .metric-charts .metric-chart').length, document.querySelectorAll('.placeholders .metric-charts .placeholder-upload-markers').length]`,
-                )) as [number, number]
+                  `[document.querySelectorAll('.placeholders .metric-charts .metric-chart').length, document.querySelectorAll('.placeholders .metric-charts .placeholder-upload-markers').length, document.querySelector('.placeholders .metric-charts .placeholder-upload-markers')?.getBoundingClientRect().left ?? null]`,
+                )) as [number, number, number | null]
                 await send('Fetch.disable')
                 // The charts' chunk can land after the numbers, its fallback the placeholder, so
                 // the landed cells are read once they hold no place.
@@ -14095,15 +14290,25 @@ try {
                 }
                 // With a chart shown, the sample's uploads in the window land a marker row under
                 // the axis, so the comparison below holds the row; the placeholder holds as many.
-                const markerRows = (await evaluate(
-                  `document.querySelectorAll('section.metric-charts .upload-markers-track').length`,
-                )) as number
+                const landedMarkers = (await evaluate(
+                  `[document.querySelectorAll('section.metric-charts .upload-markers-track').length, document.querySelector('section.metric-charts .upload-markers-track')?.getBoundingClientRect().left ?? null]`,
+                )) as [number, number | null]
+                const markerRows = landedMarkers[0]
                 if (headings.length > 0 && markerRows === 0) {
                   problems.push(`${where} the charts card landed no upload marker row`)
                 }
                 if (placesHeld[1] !== markerRows) {
                   problems.push(
                     `${where} the placeholder holds ${String(placesHeld[1])} upload marker rows and ${String(markerRows)} land`,
+                  )
+                }
+                if (
+                  placesHeld[2] !== null &&
+                  landedMarkers[1] !== null &&
+                  Math.abs(placesHeld[2] - landedMarkers[1]) > 0.5
+                ) {
+                  problems.push(
+                    `${where} the placeholder upload marker row sits at ${at(placesHeld[2])}, not ${at(landedMarkers[1])}`,
                   )
                 }
                 const textOf = (box: SectionBox) =>
@@ -16979,12 +17184,15 @@ try {
       // whole label does not fit beside the button but whose widest word does (stillstats#315
       // review pass 1 finding 1).
       const threeColumnNotes = ['revenue', 'impressions', 'ctr']
+      const threeColumnPlainLabels = ['averageViewPercentage', 'engagedViews', 'subscribersGained']
       const everythingThreeColumnNotes = (() => {
         const { from: _from, ...layout } = appliedCopyOf('everything')
         return {
           ...layout,
           cards: layout.cards.map((card) =>
-            threeColumnNotes.includes(card.type) ? { ...card, width: 3 } : card,
+            threeColumnNotes.includes(card.type) || threeColumnPlainLabels.includes(card.type)
+              ? { ...card, width: 3 }
+              : card,
           ),
         }
       })()
@@ -17063,6 +17271,65 @@ try {
               `In ${where} the ${type} card's info button leaves the label's line though the label's widest word fits beside it: ${JSON.stringify(read)}`,
             )
           }
+        }
+        // stillstats#662: every card's label in edit mode stays clear of its remove control,
+        // including 3-column cards without an info button (Average viewed, Engaged views,
+        // Subscribers gained).
+        const labels = (await evaluate(`(() => {
+          const cards = [...document.querySelectorAll('.summary-grid-editing[data-card-type]')]
+          return cards.flatMap((card) => {
+            const dt = card.querySelector('.card dt')
+            const remove = card.querySelector('.summary-grid-remove')
+            if (!dt || !remove) return []
+            card.scrollIntoView({ block: 'center', behavior: 'instant' })
+            const info = dt.querySelector('.card-info')
+            const b = remove.getBoundingClientRect()
+            const removeHit =
+              document
+                .elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)
+                ?.closest('.summary-grid-remove') === remove
+            const rects = []
+            const walker = document.createTreeWalker(dt, NodeFilter.SHOW_TEXT)
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+              if (info && info.contains(node)) continue
+              if (!node.data.trim()) continue
+              const range = document.createRange()
+              range.selectNodeContents(node)
+              rects.push(...range.getClientRects())
+            }
+            const overlap = rects.some(
+              (r) => r.right > b.left && r.left < b.right && r.top < b.bottom && r.bottom > b.top,
+            )
+            return [
+              {
+                type: card.getAttribute('data-card-type'),
+                columns: Number(card.style.getPropertyValue('--card-width')),
+                overlap,
+                removeHit,
+              },
+            ]
+          })
+        })()`)) as Array<{
+          type: string
+          columns: number
+          overlap: boolean
+          removeHit: boolean
+        }>
+        if (columns !== null) {
+          for (const type of threeColumnPlainLabels) {
+            const card = labels.find((each) => each.type === type)
+            if (!card || card.columns !== columns) {
+              throw new Error(
+                `In ${where} the ${type} card is ${card?.columns ?? 'missing'} columns wide`,
+              )
+            }
+          }
+        }
+        const colliding = labels.filter((card) => card.overlap || !card.removeHit)
+        if (colliding.length > 0) {
+          throw new Error(
+            `In ${where} a card label runs under its remove control: ${JSON.stringify(colliding)}`,
+          )
         }
       }
       for (const [width, size, preferences] of [

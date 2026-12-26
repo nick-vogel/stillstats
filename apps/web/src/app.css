@@ -51,6 +51,11 @@
 .app {
   --measure: 76rem;
   --reading-width: 44rem;
+  /* Shared y-axis gutter for stacked charts, axes, retention charts, upload markers and their
+     placeholder (stillstats issue 662). At 12px JetBrains Mono, "134,2 %" is 50.41px and
+     "1,024.5%" is 57.61px; 4rem (64px) is the smallest quarter-rem gutter that clears both and a
+     first-period dot (4.25px past the plot's left edge). */
+  --chart-gutter: 4rem;
   flex: 1;
   display: grid;
   align-content: start;
@@ -1040,7 +1045,7 @@
 }
 
 /* In edit mode the card's remove control covers its top end, 0.5rem to 2.5rem in from its edge,
-   level with the label's line, so the card's head keeps that place clear: 2.5rem and a 0.5rem gap
+   level with the label's line, so every card's head keeps that place clear: 2.5rem and a 0.5rem gap
    less the card's 1.25rem inline padding. The reserve is on the head, not the info button, and the
    head may wrap: where the label's widest word and the button fit side by side, the label wraps its
    words beside the button, as it does outside edit mode, and the button still ends its line 0.5rem
@@ -1048,11 +1053,14 @@
    12-column screens is, the button wraps under the label, clear of the control. The label's zero
    basis is what limits the wrap to that card: a wrapping row breaks by each item's base size, held
    at least at its widest word, and the label's whole line would wrap the button wherever the label
-   does not fit on one line. A press on either then lands on that control alone (stillstats issue
-   315). */
+   does not fit on one line. A press on either then lands on that control alone (stillstats issues
+   315 and 662). */
+.summary-grid-editing .card dt {
+  padding-inline-end: 1.75rem;
+}
+
 .summary-grid-editing .card dt:has(> .card-info) {
   flex-wrap: wrap;
-  padding-inline-end: 1.75rem;
 }
 
 .summary-grid-editing .card dt:has(> .card-info) > :not(.card-info) {
@@ -2802,7 +2810,7 @@
 /* The SVG stretches to the chart's box; each stroke keeps its width as it stretches. */
 .chart {
   position: relative;
-  padding-inline-start: 3rem;
+  padding-inline-start: var(--chart-gutter, 4rem);
 }
 
 .chart svg {
@@ -3306,7 +3314,7 @@
 .metric-charts-axis,
 .retention-chart-axis {
   position: relative;
-  margin-inline-start: 3rem;
+  margin-inline-start: var(--chart-gutter, 4rem);
   height: 0.75rem;
   color: var(--ink-soft);
   font: 400 0.75rem / 1 var(--font-mono);
@@ -3350,7 +3358,7 @@
 }
 
 /* The upload markers under the metric charts' axis, lined up with the plots after the scale
-   labels' 3rem, each at its day's place across the plot (a React style `left`). Every marker
+   labels' gutter, each at its day's place across the plot (a React style `left`). Every marker
    draws in the axis's ink, so shape is the cue, not colour. The `.upload-marker` rule paints that
    ink itself: the visual system's unlayered `a { color: inherit }` outranks a utility on a single
    upload's `<a>`. */
@@ -3358,7 +3366,7 @@
   min-width: 0;
   margin: 0;
   padding: 0;
-  padding-inline-start: 3rem;
+  padding-inline-start: var(--chart-gutter, 4rem);
   border: 0;
 }
 
@@ -3586,11 +3594,11 @@
   padding-inline: 0.375rem;
 }
 
-/* With an average column, the table shares its width among more columns, and the browser gave a
-   day's date too little of it, so a two-digit day took two lines and its row grew past the
-   placeholder's one line. The date keeps to one line, as a period's name does (stillstats issue
-   653). */
-.numbers-table-averages tbody th {
+/* The table shares its width among its columns, and the browser gave a day's date too little of it
+   beside the average columns, the revenue sources or on a narrow screen, so the date took two lines
+   and its row grew past the placeholder's one line. Every table's date keeps to one line, as a
+   period's name does (stillstats issues 653 and 661). */
+.numbers-table tbody th {
   white-space: nowrap;
 }
 
@@ -3634,8 +3642,8 @@
    table is as tall as its place (numbersTableRowsOf) at every width and scrolls sideways on a
    narrow screen, as the since publish table does (stillstats issue 336). Chrome gave every week's
    row on the last 28 days a second line at 375px on 2026-12-10, a table of five weeks 97px taller
-   than its place. Under Day a row may wrap, as a table of days fills its box. */
-.numbers-table-periods tbody th,
+   than its place. Under Day the date keeps to one line too, by the rule above, and only the cells
+   after it may wrap. */
 .numbers-table-periods tbody td {
   white-space: nowrap;
 }
@@ -4388,10 +4396,10 @@
   align-content: start;
 }
 
-/* An upload marker row's place in the charts placeholder (stillstats issue 290): the row's track height, after the scale labels' 3rem, as .upload-markers lays it out. */
+/* An upload marker row's place in the charts placeholder (stillstats issue 290): the row's track height, after the scale labels' gutter, as .upload-markers lays it out. */
 .placeholder-upload-markers {
   height: 1.5rem;
-  margin-inline-start: 3rem;
+  margin-inline-start: var(--chart-gutter, 4rem);
 }
 
 /* The list's notes, rows and pager, which wait on a page's read while the controls above stay. */
