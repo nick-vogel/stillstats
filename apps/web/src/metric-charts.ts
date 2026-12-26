@@ -141,6 +141,15 @@ export function chartModesShownOf(shown: readonly ChartCard[]): boolean {
   return shown.some((card) => !keepsOwnLine(card))
 }
 
+/**
+ * The chart of `shown` the running total note sits under, if any: the last one that draws a running
+ * total, above any chart after it that keeps its own line, whose daily numbers nothing adds
+ * (stillstats#368). The placeholder holds the note's place by the same rule.
+ */
+export function lastTotalledOf(shown: readonly ChartCard[]): ChartCard | undefined {
+  return shown.findLast((card) => !keepsOwnLine(card))
+}
+
 /** A chart heading's options: the grouping in force. */
 export interface HeadingOptions {
   grouping: ChartGrouping

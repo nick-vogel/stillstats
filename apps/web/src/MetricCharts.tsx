@@ -38,7 +38,7 @@ import {
   type HeadingOptions,
   impressionsHoverOf,
   isRateOfSumsChart,
-  keepsOwnLine,
+  lastTotalledOf,
   type MetricLines,
   metricChartsOf,
   metricChartsText,
@@ -764,10 +764,8 @@ export function MetricCharts({
       )}
     </>
   )
-  // The note on the running total sits under the last chart that draws one, above any chart after it
-  // that keeps its own line (`keepsOwnLine`), whose daily numbers nothing adds (stillstats#368).
   const totalNote = chartMode === 'aggregate' && <p className="note">{text.runningTotalNote}</p>
-  const lastTotalled = plots.findLastIndex(({ card }) => !keepsOwnLine(card))
+  const lastTotalled = lastTotalledOf(plots.map(({ card }) => card))
   // Every chart turned off, while the days draw one (stillstats#291): the empty state.
   const empty = drawn.length > 0 && shown.length === 0
   const chartsPart = empty ? (
@@ -814,7 +812,7 @@ export function MetricCharts({
               mirror
             />
           )}
-          {index === lastTotalled && index < plots.length - 1 && totalNote}
+          {plot.card === lastTotalled && index < plots.length - 1 && totalNote}
         </Fragment>
       ))}
       {shownUploads && (
@@ -825,7 +823,7 @@ export function MetricCharts({
           navigate={navigate}
         />
       )}
-      {lastTotalled === plots.length - 1 && totalNote}
+      {plots.at(-1)?.card === lastTotalled && totalNote}
     </>
   )
   // Where a revenue heading holds the note on other sources (stillstats#383).
