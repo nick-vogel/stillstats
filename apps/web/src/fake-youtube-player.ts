@@ -26,6 +26,8 @@ export interface FakePlayer {
   changeState(state: PlayerState): void
   setCurrentTime(seconds: number): void
   fail(code: number): void
+  /** YouTube's player script did not load. */
+  failToLoad(): void
 }
 
 /** Every player created since the last `resetFakePlayers`, oldest first. */
@@ -68,6 +70,7 @@ export function createVideoPlayer(
       time = seconds
     },
     fail: (code) => on.onError?.(code),
+    failToLoad: () => on.onLoadError?.(),
   }
   fakePlayers.push(fake)
   return {

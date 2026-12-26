@@ -333,6 +333,56 @@ describe('the YouTube player boundary', () => {
     expect(players[0]?.destroy).toHaveBeenCalledTimes(1)
   })
 
+  /** Fails the script that matches, as a content blocker or a dropped connection does. */
+  async function blocked(script: Element | null | undefined): Promise<void> {
+    if (!script) throw new Error('No script to block')
+    script.dispatchEvent(new Event('error'))
+    await Promise.resolve()
+    await Promise.resolve()
+  }
+
+  /** The script YouTube's iframe_api adds as it runs, with the API's own `window.YT` before it. */
+  function widgetScriptAdded(): HTMLScriptElement {
+    const widget = document.createElement('script')
+    widget.id = 'www-widgetapi-script'
+    window.YT = { loading: 1, loaded: 0 } as unknown as NonNullable<Window['YT']>
+    document.head.append(widget)
+    apiScripts()[0]?.dispatchEvent(new Event('load'))
+    return widget
+  }
+
+  test.for([
+    ["YouTube's IFrame API script", () => apiScripts()[0]],
+    ['the player script it adds', () => widgetScriptAdded()],
+  ] as const)(
+    'tells each live player that %s did not load, and the next player loads it again (stillstats#718)',
+    async ([, script]) => {
+      const { createVideoPlayer } = await playerModule()
+      const failed = vi.fn()
+      const failedOnceDestroyed = vi.fn()
+      const ready = vi.fn()
+      const box = () => document.body.appendChild(document.createElement('div'))
+
+      createVideoPlayer(box(), { ...options, events: { onLoadError: failed } })
+      createVideoPlayer(box(), {
+        ...options,
+        events: { onLoadError: failedOnceDestroyed },
+      }).destroy()
+      await blocked(script())
+      expect([failed.mock.calls.length, failedOnceDestroyed.mock.calls.length]).toEqual([1, 0])
+      // A retry starts as the first try did: one script, and no half-loaded API left behind.
+      expect([document.querySelectorAll('script').length, window.YT]).toEqual([0, undefined])
+
+      createVideoPlayer(box(), { ...options, events: { onReady: ready } })
+      expect(apiScripts()).toHaveLength(1)
+      installFakeYouTube()
+      await apiLoaded()
+      players[0]?.events.onReady()
+      expect(ready).toHaveBeenCalledTimes(1)
+      expect(failed).toHaveBeenCalledTimes(1)
+    },
+  )
+
   test('a player destroyed before the API loads never becomes a YouTube player', async () => {
     const { createVideoPlayer } = await playerModule()
 

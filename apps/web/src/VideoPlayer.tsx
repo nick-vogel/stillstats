@@ -6,7 +6,7 @@ import { followPlayer, type PlayheadFollower, type PlayheadStore } from './playh
 import { Thumbnail } from './Thumbnail.tsx'
 import { playerThumbnailSizes } from './thumbnail.ts'
 import { watchOnYouTubeText, youtubeWatchUrlOf } from './video-detail.ts'
-import { playerFrameTitleOf, playerMoveText } from './video-player.ts'
+import { type PlayerFailure, playerFrameTitleOf, playerMoveText } from './video-player.ts'
 import { createVideoPlayer, type VideoPlayer as Player } from './youtube-player.ts'
 
 /** The video the player shows. */
@@ -29,19 +29,21 @@ export interface PlayerVideo {
 /**
  * What the retention plots move the video player by, for the video on the screen: a pick seeks the
  * player, which before it is ready holds the seek until it is (`youtube-player.ts`), and sends
- * `video_player_seeked` unless `sendsEvents` is false. It holds the last player error with the
- * video it came from, which a step to another video leaves behind. In memory only.
+ * `video_player_seeked` unless `sendsEvents` is false. It holds the last player error, or that
+ * YouTube's script did not load, with the video it came from, which a step to another video leaves
+ * behind, so that video tries again. In memory only.
  */
 export function useVideoPlayerMoves(videoId: string, sendsEvents: boolean) {
   const player = useRef<Player | null>(null)
-  const [error, setError] = useState<{ videoId: string; code: number } | null>(null)
+  const [error, setError] = useState<{ videoId: string; code: PlayerFailure } | null>(null)
   const playerError = error?.videoId === videoId ? error.code : null
   const move: MovePlayer = (seconds, plot, input) => {
     player.current?.seekTo(seconds)
     if (sendsEvents) track({ name: 'video_player_seeked', plot, input })
     return playerMoveText.movedTo(seconds)
   }
-  const fail = (failedVideoId: string, code: number) => setError({ videoId: failedVideoId, code })
+  const fail = (failedVideoId: string, code: PlayerFailure) =>
+    setError({ videoId: failedVideoId, code })
   return { player, move, playerError, fail }
 }
 
@@ -71,8 +73,8 @@ export function VideoPlayer({
   player: RefObject<Player | null>
   /** The line in place of the player for a video that cannot play, or null for one that can. */
   cannotPlay: string | null
-  /** A player error, with the video the player showed. */
-  onError: (videoId: string, code: number) => void
+  /** A player error, or its script's failed load, with the video the player showed. */
+  onError: (videoId: string, code: PlayerFailure) => void
 }) {
   const frame = useRef<HTMLDivElement>(null)
   const follower = useRef<PlayheadFollower | null>(null)
@@ -102,6 +104,7 @@ export function VideoPlayer({
         },
         onStateChange: following.onStateChange,
         onError: (code) => latest.current.onError(cued.current ?? id, code),
+        onLoadError: () => latest.current.onError(cued.current ?? id, 'script'),
       },
     })
     player.current = {

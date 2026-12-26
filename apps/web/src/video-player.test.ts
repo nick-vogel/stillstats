@@ -1013,6 +1013,33 @@ describe('a video that cannot play in the video player', () => {
     ])
   })
 
+  // stillstats#718.
+  test("when YouTube's player script does not load, the box says so with the link, a chart click is not announced or counted, and the next video tries again", async () => {
+    const container = await moveScreen()
+    await act(async () => onlyLivePlayer().failToLoad())
+    await settle()
+
+    expect(cannotPlayPanel(container)).toEqual({
+      lines: [
+        'The video player did not load. A content blocker or your connection may be stopping YouTube.',
+      ],
+      link: ['Watch on YouTube', youtubeWatchUrlOf('video-2')],
+      frame: null,
+    })
+    expect(livePlayers()).toEqual([])
+    const plots = retentionPlots(container, null)
+    await pointerOn(plots[0], 'click', 'mouse', atSecondPoint)
+    await keyOn(plots[1], 'Enter')
+    expect([plots.map(spokenBeside).join(''), seekedEvents()]).toEqual([
+      expect.not.stringContaining('Video player'),
+      [],
+    ])
+
+    await click(linkLabelled(container, 'Older video: A third video'))
+    expect(onlyLivePlayer().videoId).toBe('video-3')
+    expect(cannotPlayPanel(container).lines).toEqual([])
+  })
+
   test('a step from a video whose player failed to one that plays shows a player again, cued at 0:00, with no press', async () => {
     const { container, player } = await loadedMoveScreen()
     await act(async () => player.fail(100))
