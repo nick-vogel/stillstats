@@ -16967,11 +16967,11 @@ try {
       // stillstats#255: in edit mode, on the paid sample channel, the
       // revenue, impressions and CTR cards' info buttons and their remove controls share no part of
       // their boxes, and, the card scrolled into view, a press at the centre of each lands on that
-      // control. In Everything, at 1440px, where the cards are 4 columns wide, and at 900px. In edit
-      // mode no card chooses its chart at any width (stillstats#411), so each label is plain text.
-      // Neither reaches a narrow 3-column card: 900px drops the screen to one column, and 1440px
-      // holds 4-column cards. So in a copy of Everything with those three cards at 3 columns, at
-      // 950px, 960px and 1024px: the 12-column screen's narrowest widths, where the label and
+      // control. In Everything, at 1440px, and at 900px beside the collapsed sidebar, where edit mode
+      // is offered (stillstats#194), its cards 4 columns wide. In edit mode no card chooses its chart
+      // at any width (stillstats#411), so each label is plain text. Neither reaches a narrow
+      // 3-column card. So in a copy of Everything with those three cards at 3 columns, at 960px and
+      // 1024px: the narrowest widths edit mode has beside the open sidebar, where the label and
       // the info button do not fit side by side beside the remove control (stillstats#315). The
       // button leaves the label's line only there: wherever the label's widest word, the gap and
       // the button fit in the head, the button stays on the label's line, as it does outside edit
@@ -17065,15 +17065,19 @@ try {
           }
         }
       }
-      for (const [width, size, layout] of [
+      for (const [width, size, preferences] of [
         [1440, wideAt(1440), null],
-        [900, wideAt(900), null],
+        [900, wideAt(900), { sidebarOpen: false }],
         [1024, wideAt(1024), null],
-        [950, wideAt(950), everythingThreeColumnNotes],
-        [960, wideAt(960), everythingThreeColumnNotes],
-        [1024, wideAt(1024), everythingThreeColumnNotes],
+        [960, wideAt(960), { layout: everythingThreeColumnNotes }],
+        [1024, wideAt(1024), { layout: everythingThreeColumnNotes }],
       ] as const) {
-        const cards = layout ? ' with 3-column cards' : ''
+        const layout = preferences !== null && 'layout' in preferences
+        const cards = layout
+          ? ' with 3-column cards'
+          : preferences
+            ? ' beside the collapsed sidebar'
+            : ''
         await walk(
           `state: a card's info button and remove control apart in edit mode at ${width}px${cards}`,
           () =>
@@ -17081,12 +17085,12 @@ try {
               const where = `light mode at ${width}px${cards} in edit mode`
               await send('Emulation.setDeviceMetricsOverride', { ...size, mobile: false })
               try {
-                if (layout) await preferencesCall('PUT', { layout })
+                if (preferences) await preferencesCall('PUT', preferences)
                 await goTo({ path: '/app/', page: false })
                 await editModeIn(where)
                 await infoAndRemoveApart(where, layout ? 3 : null)
               } finally {
-                if (layout) {
+                if (preferences) {
                   await preferencesCall('DELETE')
                   if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
                 }
@@ -17094,6 +17098,111 @@ try {
             }),
         )
       }
+
+      // stillstats#194: "Edit layout" is in the dialog only where the summary's grid has its 12
+      // columns: at 1280px and 960px beside the open sidebar and at 768px beside the collapsed one,
+      // not at 900px and 768px beside the open one. stillstats#193: in edit mode the 12 columns show
+      // behind the cards, in light and dark mode, read off the screen as Chrome paints it in the empty
+      // cells beside the Subscribers card: each column's middle is told from the gap after it, and
+      // outside edit mode none is.
+      await walk('state: edit mode only on the 12-column grid, whose columns show', () =>
+        withFlags({}, async () => {
+          const problems: string[] = []
+          /** How far each empty column's middle is from the gap beside it, over the three channels. */
+          const columnSteps = async (): Promise<number[]> => {
+            const strip = (await evaluate(`(() => {
+              const grid = document.querySelector('.summary-grid')
+              const card = grid.querySelector(':scope > [data-card-type="subscribers"]')
+              card.scrollIntoView({ block: 'center', behavior: 'instant' })
+              const [box, row] = [grid.getBoundingClientRect(), card.getBoundingClientRect()]
+              return { x: box.left + scrollX, y: row.top + 16 + scrollY, width: box.width, height: row.height - 32, scale: 1 }
+            })()`)) as { x: number; y: number; width: number; height: number; scale: number }
+            const { data } = (await send('Page.captureScreenshot', {
+              format: 'png',
+              clip: strip,
+            })) as { data: string }
+            return (await evaluate(`(async () => {
+              const image = new Image()
+              image.src = 'data:image/png;base64,${data}'
+              await image.decode()
+              const canvas = document.createElement('canvas')
+              canvas.width = image.naturalWidth
+              canvas.height = image.naturalHeight
+              const paint = canvas.getContext('2d')
+              paint.drawImage(image, 0, 0)
+              const pitch = (${strip.width} + 16) / 12
+              // The mean color of a 10px wide piece at \`x\`, as the page's background has a grain.
+              const at = (x) => {
+                const { data } = paint.getImageData(Math.round(x) - 5, 0, 10, image.naturalHeight)
+                return [0, 1, 2].map((channel) => {
+                  let sum = 0
+                  for (let i = channel; i < data.length; i += 4) sum += data[i]
+                  return sum / (data.length / 4)
+                })
+              }
+              // The Subscribers card takes columns 1 to 4, and column 12 has no gap after it.
+              return [4, 5, 6, 7, 8, 9, 10].map((column) => {
+                const middle = at(column * pitch + (pitch - 16) / 2)
+                const gap = at((column + 1) * pitch - 8)
+                const step = middle.reduce((sum, value, i) => sum + Math.abs(value - gap[i]), 0)
+                return Math.round(step * 10) / 10
+              })
+            })()`)) as number[]
+          }
+          try {
+            for (const [width, sidebarOpen, offered] of [
+              [1280, true, true],
+              [960, true, true],
+              [900, true, false],
+              [768, true, false],
+              [768, false, true],
+            ] as const) {
+              const where = `light mode at ${width}px beside the ${sidebarOpen ? 'open' : 'collapsed'} sidebar`
+              await send('Emulation.setDeviceMetricsOverride', { ...wideAt(width), mobile: false })
+              await everythingFrom({ ...saved, sidebarOpen }, where)
+              const columns = (await evaluate(
+                `getComputedStyle(document.querySelector('.summary-grid')).gridTemplateColumns.split(' ').length`,
+              )) as number
+              if ((columns === 12) !== offered) {
+                problems.push(`in ${where} the grid has ${columns} columns`)
+              }
+              if (offered) {
+                await editModeIn(where)
+                continue
+              }
+              await openLayoutDialog(false, where)
+              await controlOnceShown('button', 'Revenue only')
+              const shown = await evaluate(
+                `[...document.querySelectorAll('button')].some((each) => each.textContent.trim() === 'Edit layout')`,
+              )
+              if (shown)
+                problems.push(`in ${where} "Edit layout" is offered on ${columns} column(s)`)
+            }
+            await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1280), mobile: false })
+            for (const scheme of ['light', 'dark'] as const) {
+              const where = `${scheme} mode at 1280px`
+              await send('Emulation.setEmulatedMedia', {
+                features: [{ name: 'prefers-color-scheme', value: scheme }],
+              })
+              await everythingFrom(saved, where)
+              const outside = await columnSteps()
+              await editModeIn(where)
+              const inside = await columnSteps()
+              if (outside.some((step) => step > 3) || inside.some((step) => step < 6)) {
+                problems.push(
+                  `in ${where} the empty columns stand ${JSON.stringify(inside)} from their gaps in edit mode and ${JSON.stringify(outside)} outside it`,
+                )
+              }
+            }
+          } finally {
+            await send('Emulation.setEmulatedMedia', {
+              features: [{ name: 'prefers-color-scheme', value: 'light' }],
+            })
+            await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+          }
+          if (problems.length > 0) throw new Error(problems.join('; '))
+        }),
+      )
 
       await walk('state: outside edit mode a drag moves nothing', async () => {
         const where = 'light mode at 1280px outside edit mode'

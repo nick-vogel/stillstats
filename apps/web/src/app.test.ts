@@ -8734,6 +8734,76 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
       setViewport({ width: 1024, height: 768 })
     }
   })
+
+  // Beside the open sidebar the grid has its 12 columns only from a wider window (the browser walk
+  // measures them), and the sidebar is a column only on a window tall enough for it.
+  test.each<{
+    window: string
+    size: { width: number; height: number }
+    open: boolean
+    offered: boolean
+  }>([
+    {
+      window: '900px wide beside the open sidebar',
+      size: { width: 900, height: 768 },
+      open: true,
+      offered: false,
+    },
+    {
+      window: '900px wide beside the collapsed sidebar',
+      size: { width: 900, height: 768 },
+      open: false,
+      offered: true,
+    },
+    {
+      window: '900px wide and too short for the sidebar',
+      size: { width: 900, height: 700 },
+      open: true,
+      offered: true,
+    },
+    {
+      window: '960px wide beside the open sidebar',
+      size: { width: 960, height: 768 },
+      open: true,
+      offered: true,
+    },
+  ])(
+    'a window $window offers "Edit layout": $offered (stillstats#194)',
+    async ({ size, open, offered }) => {
+      installFakeApi({ ...everythingSaved, sidebarOpen: open })
+      setViewport(size)
+      try {
+        const { container } = await render()
+        const dialog = await openLayoutDialogFrom(container)
+
+        expect(buttonsNamed(dialog, 'Edit layout')).toHaveLength(offered ? 1 : 0)
+      } finally {
+        setViewport({ width: 1024, height: 768 })
+      }
+    },
+  )
+
+  test('opening the sidebar on a 900px window during edit mode ends it and saves the draft (stillstats#194)', async () => {
+    const api = installFakeApi({ ...everythingSaved, sidebarOpen: false })
+    api.summaryDays = fakeDays
+    setViewport({ width: 900, height: 768 })
+    try {
+      const { container } = await render()
+      await startEditMode(container)
+      await click(buttonLabelled(container, 'Remove Watch hours'))
+      await click(sidebarToggleIn(container))
+      await settle()
+
+      expect(editBarOrNullIn(container)).toBeNull()
+      expect(api.preferences.sidebarOpen).toBe(true)
+      expect(api.preferences.layout?.cards).toEqual(
+        everythingSaved.layout?.cards.filter(({ type }) => type !== 'watchTime'),
+      )
+    } finally {
+      setViewport({ width: 1024, height: 768 })
+    }
+  })
+
   test('a failed save on "Done" leaves focus on "Done", so a keyboard user can press it again (stillstats#122)', async () => {
     const api = installFakeApi(everythingSaved)
     api.summaryDays = fakeDays

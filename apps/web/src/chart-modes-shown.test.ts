@@ -163,6 +163,26 @@ describe('"Show numbers as" on the channel summary (stillstats#391)', () => {
       'Estimated revenue $21.00, 2 of 7 days',
     )
   })
+
+  // stillstats#368: over a stack, the note on the running total sits by the charts that add their
+  // days up, never under one that keeps its own daily line.
+  test('in Running total, the note comes under the watch hours chart and above the average view duration chart in a stack', async () => {
+    paidApi()
+    const container = await render(
+      '?window=lifetime&chart=aggregate&card=watchTime,averageViewDuration',
+    )
+    expect(headingsIn(container)).toEqual(['Watch hours', 'Average view duration by day'])
+
+    const inOrder = [...container.querySelectorAll('.metric-chart, .metric-charts p.note')].map(
+      (element) =>
+        element.matches('.note') ? element.textContent : element.querySelector('h2')?.textContent,
+    )
+    expect(inOrder).toEqual([
+      'Watch hours',
+      'The running total adds the daily numbers, so its last point can differ from the totals above.',
+      'Average view duration by day',
+    ])
+  })
 })
 
 describe('"Show numbers as" on a video\'s detail screen (stillstats#391)', () => {
