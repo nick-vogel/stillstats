@@ -99,7 +99,6 @@ export function Sidebar({
   theme,
   onThemeChange,
   switches,
-  yearReport,
   studioLinkView,
   onLayoutOpened,
 }: {
@@ -128,8 +127,6 @@ export function Sidebar({
   onThemeChange: (theme: Theme) => void
   /** Whether the nav offers Audience and Retention, each on its own, or null while not known. */
   switches: ScreenSwitches | null
-  /** Whether the nav offers the Year report, `release_year_report` on. */
-  yearReport: boolean
   /** The view the "Get more views" item's event reports, for that event alone. */
   studioLinkView: ViewPreference
   /** Opens the layout dialog, which gives focus back to `returnTo` when it closes. */
@@ -165,7 +162,7 @@ export function Sidebar({
   const links = (
     <nav aria-label={sidebarLabel} ref={nav} tabIndex={-1}>
       <SidebarMenu>
-        {sidebarLinksOf(route, switches, yearReport).map(
+        {sidebarLinksOf(route, switches).map(
           ({ text, icon: Icon, route: target, current, held }) =>
             held ? (
               <SidebarMenuItem key={text} aria-hidden="true">
@@ -246,13 +243,11 @@ export function Sidebar({
       {email === null ? (
         <>
           <SidebarContent>
-            {[
-              ...sidebarLinksOf(route, switches, yearReport),
-              { text: layoutItemText },
-              ...newTabLinks,
-            ].map(({ text }) => (
-              <Placeholder key={text} shape="sidebar-row" />
-            ))}
+            {[...sidebarLinksOf(route, switches), { text: layoutItemText }, ...newTabLinks].map(
+              ({ text }) => (
+                <Placeholder key={text} shape="sidebar-row" />
+              ),
+            )}
           </SidebarContent>
           <SidebarFooter>
             <div className="sidebar-account-place">

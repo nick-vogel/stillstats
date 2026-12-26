@@ -39,8 +39,6 @@ export interface HeaderMenuProps {
    * places with no text (stillstats#107).
    */
   switches: ScreenSwitches | null
-  /** Whether the nav offers the Year report, `release_year_report` on (stillstats#677). */
-  yearReport: boolean
   /** The view the "Get more views" item's event reports, for that event alone. */
   studioLinkView: ViewPreference
   /** Opens the layout dialog, which gives focus back to `returnTo` when it closes (stillstats#128). */
@@ -78,7 +76,6 @@ export function HeaderMenu({
   onHideUpgrade,
   onWhatsNewOpened,
   switches,
-  yearReport,
   studioLinkView,
   onLayoutOpened,
   channels,
@@ -145,7 +142,7 @@ export function HeaderMenu({
       <div id={panelId} className="header-menu-panel" hidden={!open} ref={panel}>
         <nav aria-label={sidebarLabel} ref={nav} tabIndex={-1}>
           <ul>
-            {sidebarLinksOf(route, switches, yearReport).map(
+            {sidebarLinksOf(route, switches).map(
               ({ text, icon: Icon, route: target, current, held }) =>
                 held ? (
                   <li key={text} aria-hidden="true">
