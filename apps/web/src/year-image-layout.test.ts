@@ -959,19 +959,15 @@ describe("the earlier years' numbers (stillstats#688)", () => {
           rows
             .slice(1)
             .filter(({ bar, figure }) => whole || (chart.kind === 'bars' ? !bar : figure === null))
-        const numbersWithout = (without: string[], from = 0) =>
+        const numbersWithout = (without: string[]) =>
           image.metrics
-            .flatMap((metric, index) =>
-              rowsOf(metric, index < from || !without.includes(metric.chart.kind)),
-            )
+            .flatMap((metric) => rowsOf(metric, !without.includes(metric.chart.kind)))
             .map(({ number }) => number)
             .sort()
-        // Bars go without theirs together, and so do the number lines of a block, those in no other
-        // currency. A story's first metric is a block of its own, so its line can keep them alone.
+        // Bars and number lines each go without theirs together, and lines in no other currency.
         const ways = [numbersWithout([]), numbersWithout(['bars'])]
         if (name === belowZeroInLongCurrency) {
           ways.push(numbersWithout(['line']), numbersWithout(['bars', 'line']))
-          if (size === 'story') ways.push(numbersWithout(['line'], 1))
         }
         expect({ ...seen, drawn: ways.find((way) => way.join() === drawn.join()) }).toEqual({
           ...seen,
@@ -1136,6 +1132,19 @@ describe("the earlier years' numbers (stillstats#688)", () => {
     ]
     expect(leftOut(paidImage(metrics, ['de-DE', 'EUR', 1.08], euros), 'story')).toEqual([])
   })
+
+  test.for<{ currency: RevenueCurrency; amounts: [number, number] }>([
+    { currency: 'IDR', amounts: [20_467_840, -1_928_000] },
+    { currency: 'UZS', amounts: [16_118_424, -1_518_300] },
+  ])(
+    'stand past a number line that takes a share of its column, not its least width: $currency (stillstats#712)',
+    ({ currency, amounts: [now, before] }) => {
+      const yearOf = (scale: number, estimatedRevenue: number) =>
+        totals(scale, { revenue: { currency, estimatedRevenue } })
+      const report = answer(running, 2026, [yearOf(30, now), yearOf(27, before)])
+      expect(leftOut(yearImageOf(report, 'Sample channel', wide, 'en-US'), 'story')).toEqual([])
+    },
+  )
 
   test.for<{ size: YearImageSize; pay: [string, RevenueCurrency, number]; views: number[] }>([
     {
