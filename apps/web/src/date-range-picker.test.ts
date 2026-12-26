@@ -290,6 +290,21 @@ describe('the date range picker (stillstats#498)', () => {
     expect(document.activeElement).toBe(pickerField())
   })
 
+  test.each([
+    ['en-US', 'Sun'],
+    ['en-GB', 'Mon'],
+  ])('the custom calendar in %s starts each week on %s', async (locale, first) => {
+    readerLocale(locale)
+    pickerApi()
+    rendered = await renderApp('?window=last28')
+    await click(requirePickerField())
+    const dialog = requirePickerDialog()
+    await click(buttonByLabel(dialog, 'Custom range'))
+
+    const headings = dialog.querySelectorAll('[data-slot="calendar"] thead th:first-child')
+    expect([...headings].map((cell) => cell.textContent)).toEqual([first, first])
+  })
+
   test('Custom range shows the day count, "Pick an end day." after one tap, applies the range and updates the field', async () => {
     // The field leaves out the year of a range that ends in the current year, so today is pinned.
     vi.useFakeTimers({ toFake: ['Date'] })
