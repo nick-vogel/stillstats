@@ -11994,6 +11994,28 @@ describe('the retention comparison (creator-analytics#951)', () => {
     ).toEqual([])
   })
 
+  test("a channel switch opens the new channel's comparison with no pick, on its first page, and never shows the first channel's curves (stillstats#714)", async () => {
+    const other = twoComparedChannels()
+    other.api.pageCount = 2
+    const shown = await render(`${comparisonAddress(fakeChannel.id, 'video-1')}&page=2`)
+
+    await pickInSidebar(shown.container, 'Second channel')
+
+    expect(shown.address()).toBe('retention?channel=c-2&window=lifetime')
+    expect(comparisonShown(shown.container)).toEqual({
+      legend: [],
+      plots: 0,
+      videos: [],
+      placeholders: 3,
+    })
+    await other.release()
+    expect(comparisonShown(shown.container)).toMatchObject({
+      legend: [],
+      videos: ["Second channel's video", "Second channel's other video"],
+    })
+    expect(topHeadingIn(shown.container)).toBe(comparisonText.heading)
+  })
+
   test("a pick box toggles from its row's label and from Space, as the native box did", async () => {
     const api = installFakeApi()
     api.videos = comparedVideos(2)
