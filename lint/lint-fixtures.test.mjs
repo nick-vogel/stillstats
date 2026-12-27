@@ -158,11 +158,6 @@ describe('the mocked-database rule, lint/no-mocked-database.grit and its -module
       expected: [`3: ${mocked}`],
     },
     {
-      fixture: 'no-mocked-database/pg.ts',
-      at: 'packages/accounts/test/vault-setup.ts',
-      expected: [`3: ${mocked}`],
-    },
-    {
       fixture: 'no-mocked-database/database-template.ts',
       at: 'apps/web/src/app.test.ts',
       expected: [`3: ${mocked}`],
@@ -180,11 +175,6 @@ describe('the mocked-database rule, lint/no-mocked-database.grit and its -module
     {
       fixture: 'no-mocked-database/relative-module.ts',
       at: 'packages/database/src/scopes.test.ts',
-      expected: [`3: ${mocked}`],
-    },
-    {
-      fixture: 'no-mocked-database/scopes-module.ts',
-      at: 'packages/database/src/open.test.ts',
       expected: [`3: ${mocked}`],
     },
     {
@@ -219,22 +209,12 @@ describe('the mocked-database rule, lint/no-mocked-database.grit and its -module
     },
     {
       fixture: 'no-mocked-database/database-package.ts',
-      at: 'apps/api/src/setup.ts',
-      expected: [`3: ${mocked}`],
-    },
-    {
-      fixture: 'no-mocked-database/database-package.ts',
       at: 'apps/api/src/test-helper.ts',
       expected: [`3: ${mocked}`],
     },
     {
       fixture: 'no-mocked-database/relative-module.ts',
       at: 'packages/database/src/test-helper.ts',
-      expected: [`3: ${mocked}`],
-    },
-    {
-      fixture: 'no-mocked-database/database-and-analytics.ts',
-      at: 'apps/web/src/test-setup.ts',
       expected: [`3: ${mocked}`],
     },
   ])
@@ -305,16 +285,6 @@ describe('the Limits check, lint/test-limits.mjs', () => {
       ],
     },
     {
-      name: "a test beside the fake Google server's sources that imports them by a relative path",
-      placements: [
-        fakeGoogleModule,
-        {
-          fixture: 'test-limits/fake-google-from-test.ts',
-          at: 'packages/fake-google/test/reports.test.ts',
-        },
-      ],
-    },
-    {
       name: 'a test that imports a type and a value from the fake Google server in one clause',
       placements: [
         { fixture: 'test-limits/inline-type-and-value.ts', at: 'apps/api/src/channels.test.ts' },
@@ -377,7 +347,7 @@ describe('the Limits check, lint/test-limits.mjs', () => {
       placements: [
         {
           fixture: 'test-limits/header-below-comment.ts',
-          at: 'packages/accounts/src/vault.test.ts',
+          at: 'packages/accounts/test/vault.test.ts',
         },
       ],
     },

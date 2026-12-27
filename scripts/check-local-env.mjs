@@ -1,7 +1,5 @@
 #!/usr/bin/env node
 // `pnpm env:check`: does the local env deliver what this repo expects?
-// eng-pipeline#58. A copy of phon's `scripts/check-local-env.mjs`, itself a twin
-// of Riverbed's and one private repository's.
 //
 // It audits what `pnpm migrate`, `pnpm build:extension:staging`,
 // `pnpm cold-cache-walk` and `pnpm perf:pull` would start from: this project's `local.env` in the secrets repo

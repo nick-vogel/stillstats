@@ -38,20 +38,16 @@ function webTests(name) {
   // A run that wrote no readable report fails the grader with the reader's error: counting it as
   // nothing passed would count every test as caught by the plant.
   const { testResults } = JSON.parse(readFileSync(report, 'utf8'))
-  const passed = new Set(
-    testResults.flatMap(({ name: file, assertionResults }) =>
-      assertionResults
-        .filter(({ status }) => status === 'passed')
-        .map(({ fullName }) => `${file} > ${fullName}`),
-    ),
-  )
-  const failed = new Set(
-    testResults.flatMap(({ name: file, assertionResults }) =>
-      assertionResults
-        .filter(({ status }) => status === 'failed')
-        .map(({ fullName }) => `${file} > ${fullName}`),
-    ),
-  )
+  const testsThat = (wanted) =>
+    new Set(
+      testResults.flatMap(({ name: file, assertionResults }) =>
+        assertionResults
+          .filter(({ status }) => status === wanted)
+          .map(({ fullName }) => `${file} > ${fullName}`),
+      ),
+    )
+  const passed = testsThat('passed')
+  const failed = testsThat('failed')
   const erroredFiles = testResults.flatMap(({ name: file, status, message, assertionResults }) => {
     const hasFailedTest = assertionResults.some((entry) => entry.status === 'failed')
     if (status !== 'failed' || hasFailedTest) return []

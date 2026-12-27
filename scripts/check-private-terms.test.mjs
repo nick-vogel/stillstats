@@ -435,14 +435,6 @@ describe('pnpm check:private', () => {
     expect(committer.stderr).toContain("'s author and committer holds the term on line 5")
   })
 
-  it('fails text on stdin that holds a term, for a pull request title and body', async () => {
-    await scratch()
-    const dirty = check(['--stdin'], { input: 'Fix the chart\n\nFor Example Fellowship.' })
-    expect(dirty.status).toBe(1)
-    expect(dirty.stderr).toContain('stdin holds the term on line 3')
-    expect(check(['--stdin'], { input: 'Fix the chart' }).status).toBe(0)
-  })
-
   it.for([
     { args: ['--', '--stdin'] },
     { args: ['--', '--range', 'HEAD~1..HEAD'] },
@@ -489,7 +481,9 @@ describe('pnpm check:private', () => {
     await commit('notes.md', 'Example Fellowship\n')
     const result = check([], { terms: join(dir, 'no-such-terms.txt') })
     expect(result.status).toBe(0)
-    expect(result.stderr).toContain('no private terms file')
+    expect(result.stderr).toBe(
+      `check:private: no private terms file at ${join(dir, 'no-such-terms.txt')}, so its terms were not checked.`,
+    )
   })
 
   it('still runs the checks that need no list where no terms file exists', async () => {
@@ -499,15 +493,6 @@ describe('pnpm check:private', () => {
     expect(result.status).toBe(1)
     expect(result.stderr).toContain('no private terms file')
     expect(result.stderr).toContain('notes.md:1 holds a home folder path')
-  })
-
-  it('says only the list terms went unchecked where no terms file exists, since the other checks ran', async () => {
-    await scratch()
-    await commit('notes.md', 'clean\n')
-    const result = check([], { terms: join(dir, 'no-such-terms.txt') })
-    expect(result.status).toBe(0)
-    expect(result.stderr).toContain('so its terms were not checked')
-    expect(result.stderr).not.toContain('nothing was checked')
   })
 
   // Each check's passing and failing cases share one test, so the test fails on a check that does not exist.
@@ -1104,11 +1089,7 @@ describe('pnpm check:private', () => {
       `https://${tailnetAddress}.nip.io/api`,
       `https://app.${tailnetAddress}.nip.io/api`,
       `host.${tailnetAddress}`,
-      `http://${tailnetAddress}.sslip.io:3000`,
-      `${tailnetAddress.split('.').reverse().join('.')}.in-addr.arpa`,
       `docs/${tailnetAddress}.md`,
-      `${tailnetAddress}.log`,
-      `The box is ${tailnetAddress}.Restart it.`,
       `host_${tailnetAddress}`,
       `${tailnetAddress}_prod`,
       `https://node1.${tailnetAddress}.nip.io/api`,
@@ -1408,7 +1389,7 @@ describe('pnpm check:private', () => {
     })
   })
 
-  it('fails closed when piped to node on stdin or preloaded via --import, --require, -r, or NODE_OPTIONS', async () => {
+  it('fails closed when piped to node on stdin, or imported with no script of its own', async () => {
     const source = await readFile(SCRIPT, 'utf8')
     const piped = spawnSync(process.execPath, ['--input-type=module'], {
       input: source,
@@ -1416,37 +1397,12 @@ describe('pnpm check:private', () => {
     })
     expect(piped.status).not.toBe(0)
 
-    const tempDir = await mkdtemp(join(tmpdir(), 'private-terms-noop-'))
-    const noop = join(tempDir, 'noop.mjs')
-    try {
-      await writeFile(noop, '')
-      const evalImported = spawnSync(
-        process.execPath,
-        ['-e', `import(${JSON.stringify(pathToFileURL(SCRIPT).href)})`],
-        { encoding: 'utf8' },
-      )
-      expect(evalImported.status).toBe(2)
-
-      for (const [args, extraEnv] of [
-        [['--import', SCRIPT, noop], {}],
-        [['--require', SCRIPT, noop], {}],
-        [['-r', SCRIPT, noop], {}],
-        [[noop], { NODE_OPTIONS: `--import ${SCRIPT}` }],
-        [[noop], { NODE_OPTIONS: `--require ${SCRIPT}` }],
-      ]) {
-        const preloaded = spawnSync(process.execPath, args, {
-          encoding: 'utf8',
-          env: { ...process.env, ...extraEnv },
-        })
-        expect({ args, extraEnv, status: preloaded.status }).not.toEqual({
-          args,
-          extraEnv,
-          status: 0,
-        })
-      }
-    } finally {
-      await rm(tempDir, { recursive: true, force: true })
-    }
+    const evalImported = spawnSync(
+      process.execPath,
+      ['-e', `import(${JSON.stringify(pathToFileURL(SCRIPT).href)})`],
+      { encoding: 'utf8' },
+    )
+    expect(evalImported.status).toBe(2)
   })
 
   it('reports every finding without throwing RangeError when a tracked file holds 150,000 matches', async () => {

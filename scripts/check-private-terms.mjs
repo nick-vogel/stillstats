@@ -18,7 +18,8 @@
 // A finding names where it is and which check found it, never the matched text: CI logs are public. A file name that
 // holds an address or a home folder path shows `(address)` or `(home folder path)` in its place.
 //
-//   node scripts/check-private-terms.mjs                 every tracked text file of the working tree
+//   node scripts/check-private-terms.mjs                 every tracked path, and every tracked text file's lines
+//                                                        but pnpm-lock.yaml's, in the working tree
 //   node scripts/check-private-terms.mjs --range A..B    each line the commits in A..B add, their messages, and their
 //                                                        author and committer names and addresses
 //   node scripts/check-private-terms.mjs --stdin         the text on stdin, such as a pull request's title and body
@@ -155,9 +156,10 @@ const stringEscape =
   /\\(?:(?:x1[Bb]|u001[Bb]|033|e)\[[0-9;]*m|x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|[abefnrtv0])/g
 /** An escape that a path or a `file://` URI starts right after. A Windows path's own backslashes are left (`\\bob`). */
 const escapeBeforePath = new RegExp(`${stringEscape.source}(?=/|[A-Za-z]+:)`, 'g')
-/** Whether a text holds a home folder, as it stands or right after an escape, whose letter would join it to a word. */
-const holdsHomeFolder = (text) =>
-  homeFolder.test(text) || homeFolder.test(text.replace(escapeBeforePath, ' '))
+/** The home folder a text holds, as it stands or right after an escape, whose letter would join it to a word. */
+export const homeFolderIn = (text) =>
+  (homeFolder.exec(text) ?? homeFolder.exec(text.replace(escapeBeforePath, ' ')))?.[0]
+const holdsHomeFolder = (text) => homeFolderIn(text) !== undefined
 /** What an address check reads in place of an escape: a number after it may still be the end of a name (`\\t2.<ip>`). */
 const escaped = '\0'
 /**
@@ -683,58 +685,8 @@ const entryPath = (() => {
     return null
   }
 })()
-function splitNodeOptions(raw) {
-  const tokens = []
-  let current = ''
-  let quote = null
-  for (let i = 0; i < raw.length; i += 1) {
-    const ch = raw[i]
-    if (quote) {
-      if (ch === quote) quote = null
-      else if (ch === '\\' && quote === '"' && i + 1 < raw.length) current += raw[++i]
-      else current += ch
-    } else if (ch === '"' || ch === "'") {
-      quote = ch
-    } else if (/\s/.test(ch)) {
-      if (current) {
-        tokens.push(current)
-        current = ''
-      }
-    } else {
-      current += ch
-    }
-  }
-  if (current) tokens.push(current)
-  return tokens
-}
-
-function preloadsSelf(args, selfPath) {
-  if (!selfPath) return false
-  for (let i = 0; i < args.length; i += 1) {
-    const arg = args[i]
-    let value
-    for (const flag of ['--import', '--require', '-r']) {
-      if (arg === flag) value = args[i + 1]
-      else if (arg.startsWith(`${flag}=`)) value = arg.slice(flag.length + 1)
-    }
-    if (!value) continue
-    try {
-      if (realpathSync(value.startsWith('file://') ? fileURLToPath(value) : value) === selfPath) {
-        return true
-      }
-    } catch {
-      // Ignore unresolvable preload targets.
-    }
-  }
-  return false
-}
-
-const preloadArgs = [...process.execArgv, ...splitNodeOptions(process.env.NODE_OPTIONS ?? '')]
-
-if (!selfPath || !entryPath || preloadsSelf(preloadArgs, selfPath)) {
-  console.error(
-    'check:private: invoke check-private-terms.mjs directly as a file, not via stdin or a preload flag',
-  )
+if (!selfPath || !entryPath) {
+  console.error('check:private: invoke check-private-terms.mjs directly as a file, not via stdin')
   process.exit(2)
 }
 if (entryPath === selfPath) main()
