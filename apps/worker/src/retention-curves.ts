@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import {
   connectionRoster,
   type JobData,
@@ -25,14 +26,20 @@ const dailyAgeMs = 28 * dayMs
 /** How old an older video's last read is when it is read again. */
 const monthlyReadAgeMs = 30 * dayMs
 /**
+ * How long after its last read, or its publish time when it has none, a run expects a curve for a
+ * video and reads it ahead of the others. It spans an outage of 2 days, and is short enough that
+ * videos that start to fail together hold up the others for no longer.
+ */
+const expectedForMs = 3 * dayMs
+/**
  * The fewest curves one run may read, one Analytics query each, so a channel's backfill spreads
  * across days: a channel of 390 uploads fills in 4.
  */
 export const curveReadsPerRun = 100
 
 /**
- * How many reads in a row Google may fail before the run ends. One bad video, or a few beside each
- * other, stay under it, and a Google outage reaches it at once: every read then fails, and each one
+ * How many reads in a row Google may fail before the run ends. A few bad videos in one run's order
+ * stay under it, and a Google outage reaches it at once: every read then fails, and each one
  * Google answers with an error still spends its Analytics query, so a channel loses 5 of them to an
  * outage, 5% of the smallest run. A curve read in between starts the count again.
  */
@@ -107,15 +114,36 @@ function readsPerRun(candidates: Candidate[], now: Date): number {
 }
 
 /**
- * The order a run reads its videos in: down the line from a place that changes each UTC day,
- * then round to the videos before it. A video Google fails on every day stays unread, so it stays
- * first in line, and nothing stored tells it from a video no run has reached. Starting at a new
- * place each day, a group of such videos cannot end every run before the videos behind it.
+ * The videos due a read that this run reads, in the order it reads them: the first `readsPerRun` in
+ * line, those Google has most likely not failed on ahead. They are a video under 28 days old that
+ * the last run to read anything read, and a new upload never read, both in line and both for
+ * `expectedForMs` at most. The rest follow in an order of the day's own. A video Google fails on
+ * every day is among them by then, and nothing stored tells it from one no run has reached, so a
+ * fixed order would put a group of such videos before the same videos in every run.
  */
-function inReadOrder(videos: Candidate[], now: Date): Candidate[] {
-  if (videos.length === 0) return videos
-  const start = Math.floor(now.getTime() / dayMs) % videos.length
-  return [...videos.slice(start), ...videos.slice(0, start)]
+function videosOfRun(candidates: Candidate[], now: Date): Candidate[] {
+  const videos = dueVideos(candidates, now).slice(0, readsPerRun(candidates, now))
+  const lastRunDay = candidates
+    .flatMap(({ lastReadAt }) => (lastReadAt ? [utcDayOf(lastReadAt)] : []))
+    .sort()
+    .at(-1)
+  const isExpected = (video: Candidate) => {
+    const since = video.lastReadAt ?? video.publishedAt
+    if (now.getTime() - since.getTime() >= expectedForMs) return false
+    return (
+      video.lastReadAt === null ||
+      (isYoung(video, now) && utcDayOf(video.lastReadAt) === lastRunDay)
+    )
+  }
+  const dayRank = ({ videoId }: Candidate) =>
+    createHash('sha256')
+      .update(`${utcDayOf(now)} ${videoId}`)
+      .digest('hex')
+  const rest = videos
+    .filter((video) => !isExpected(video))
+    .map((video) => ({ video, rank: dayRank(video) }))
+    .sort((a, b) => (a.rank < b.rank ? -1 : 1))
+  return [...videos.filter(isExpected), ...rest.map(({ video }) => video)]
 }
 
 /**
@@ -165,8 +193,7 @@ export function refreshRetentionCurves({ gateway, reporter }: RetentionCurveOpti
                 },
               ],
         )
-        const due = dueVideos(candidates, tx.now).slice(0, readsPerRun(candidates, tx.now))
-        return { due: inReadOrder(due, tx.now) }
+        return { due: videosOfRun(candidates, tx.now) }
       },
     )
     if ('refusal' in plan) {
