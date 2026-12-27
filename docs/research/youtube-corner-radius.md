@@ -7,16 +7,16 @@ source for `cornerRadiusPx` in `packages/thumbnail-preview/src/thumbnail-sizes.t
 
 The tool drew 2px on every tile, a value nothing had measured. No surface below uses it.
 
-| Surface                | Window             | Cover at that window | Radius                                | Tile in the tool |
-| ---------------------- | ------------------ | -------------------- | ------------------------------------- | ---------------- |
-| Search results         | 1280x800, 1440x900 | 500 x 281            | **12px**, and 8px on a sponsored card | 500, 12px        |
-| Channel Videos tab     | 1280x800, 1440x900 | 347 x 195            | **12px**                              | 347, 12px        |
-| Watch page, suggested  | 1280x800           | 220 x 124            | **8px**                               | 220, 8px         |
-| Watch page, suggested  | 1280x800           | 270 x 152            | 12px                                  | none             |
-| Watch page, suggested  | 1440x900           | 248 x 139            | 8px                                   | none             |
-| Channel Shorts tab     | 1280x800, 1440x900 | 208 x 311            | **8px**                               | 208, 8px         |
-| Channel Videos, phone  | 375x812, mobile UA | 160 x 90             | **8px**                               | 160, 8px         |
-| Channel Shorts, phone  | 375x812, mobile UA | 187 x 281            | **8px**                               | 186, 8px         |
+| Surface               | Window             | Cover at that window | Radius                                | Tile in the tool |
+| --------------------- | ------------------ | -------------------- | ------------------------------------- | ---------------- |
+| Search results        | 1280x800, 1440x900 | 500 x 281            | **12px**, and 8px on a sponsored card | 500, 12px        |
+| Channel Videos tab    | 1280x800, 1440x900 | 347 x 195            | **12px**                              | 347, 12px        |
+| Watch page, suggested | 1280x800           | 220 x 124            | **8px**                               | 220, 8px         |
+| Watch page, suggested | 1280x800           | 270 x 152            | 12px                                  | none             |
+| Watch page, suggested | 1440x900           | 248 x 139            | 8px                                   | none             |
+| Channel Shorts tab    | 1280x800, 1440x900 | 208 x 311            | **8px**                               | 208, 8px         |
+| Channel Videos, phone | 375x812, mobile UA | 160 x 90             | **8px**                               | 160, 8px         |
+| Channel Shorts, phone | 375x812, mobile UA | 187 x 281            | **8px**                               | 186, 8px         |
 
 **The watch page drew two sizes of suggested card at 1280, on two runs of the same day**, 220 x 124
 with 8px corners and 270 x 152 with 12px. The tool draws the 220 x 124 one, so it takes that one's
