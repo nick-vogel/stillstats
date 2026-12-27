@@ -4,6 +4,7 @@
 // opens `web` and `worker` on a real pg.Pool against a temporary migrated database (precedent:
 // packages/database/test/pro-picks-locks.test.ts), so each scope runs in its own Postgres
 // transaction and concurrent reservations genuinely contend on `quota_usage`.
+import { setTimeout as delay } from 'node:timers/promises'
 import {
   type JobQueue,
   openWebDatabase,
@@ -12,8 +13,12 @@ import {
 } from '@creator-analytics/database'
 import { type MigrationDatabase, migrationDatabase } from '@creator-analytics/database/testing'
 import { createLogger } from '@creator-analytics/reporter'
-import { createYouTubeGateway, quotaDayOf } from '@creator-analytics/youtube-gateway'
-import { and, eq } from 'drizzle-orm'
+import {
+  createYouTubeGateway,
+  quotaDayOf,
+  type YouTubeApi,
+} from '@creator-analytics/youtube-gateway'
+import { and, eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { channelsOf, connect, signIn, userIdOf } from '../test/flows.ts'
 import { startApi } from '../test/start-api.ts'
@@ -226,6 +231,71 @@ describe('concurrent Postgres quota reservations across pooled connections', () 
           .where(and(eq(quotaUsage.api, 'analytics'), eq(quotaUsage.quotaDay, quotaDay))),
       )
       expect(usage).toEqual({ units: usableAnalyticsUnits })
+    })
+  })
+
+  test('a wave giving back units it did not spend, while another reservation holds the Data row, waits for it and answers google_failed', async () => {
+    const now = new Date('2026-10-10T19:00:00Z')
+    const quotaDay = quotaDayOf(now)
+    await database.asApp(async (pool) => {
+      const web = await openWebDatabase(pool, { jobs: discardJobs, clock: () => now })
+      const { api, channelId, userId } = await setupChannel(
+        web,
+        { sub: '910004', email: 'quota-refund-order@example.com', name: 'Quota Refund Order' },
+        'UC-quota-refund-order',
+      )
+
+      // Google answers neither call, and the Analytics call fails first.
+      api.google.dropAnalyticsApi()
+      api.google.dropDataApi('/youtube/v3/channels')
+      api.google.onYouTubeApiRequest(async (url) => {
+        if (url.pathname.startsWith('/youtube/v3/')) await delay(200)
+      })
+
+      const addUnit = (tx: Parameters<Parameters<typeof web.asUser>[1]>[0], name: YouTubeApi) =>
+        tx.sql
+          .insert(quotaUsage)
+          .values({ api: name, quotaDay, units: 1 })
+          .onConflictDoUpdate({
+            target: [quotaUsage.api, quotaUsage.quotaDay],
+            set: { units: sql`${quotaUsage.units} + 1` },
+          })
+      const isRefundWaiting = async () => {
+        const { rows } = await pool.query('select 1 from pg_locks where not granted')
+        return rows.length > 0
+      }
+
+      // The wave's fourth scope gives its units back. Just before it, another reservation takes the
+      // Data row, then, once the wave waits on a lock, the Analytics row, in the order every
+      // reservation takes the two.
+      let scopes = 0
+      let reservation: Promise<unknown> = Promise.resolve()
+      const runScope = async <T>(work: Parameters<typeof web.asUser<T>>[1]): Promise<T> => {
+        scopes += 1
+        if (scopes === 4) {
+          await new Promise<void>((dataRowHeld) => {
+            reservation = web.asUser(userId, async (tx) => {
+              await addUnit(tx, 'data')
+              dataRowHeld()
+              while (!(await isRefundWaiting())) await delay(10)
+              await addUnit(tx, 'analytics')
+            })
+            reservation.catch(() => {})
+          })
+        }
+        return web.asUser(userId, work)
+      }
+
+      const results = await gatewayReplica(api).readManyScoped(runScope, channelId, [
+        { name: 'channelTotals', request: { startDate: '2026-09-01', endDate: '2026-10-03' } },
+        { name: 'uploads', request: {} },
+      ] as const)
+      await reservation
+
+      expect(results).toEqual([
+        { ok: false, refusal: 'google_failed' },
+        { ok: false, refusal: 'google_failed' },
+      ])
     })
   })
 })

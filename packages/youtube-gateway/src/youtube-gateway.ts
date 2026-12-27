@@ -492,6 +492,13 @@ async function mapBounded<T, R>(
   return results
 }
 
+/**
+ * The order a wave locks the quota rows in, both when it reserves its units and when it gives some
+ * back. Two waves that locked them in opposite orders would each wait on the other, and Postgres
+ * would end one with an error.
+ */
+const quotaRowOrder: readonly YouTubeApi[] = ['data', 'analytics', 'reporting']
+
 type AnyReadValue = Reads[keyof Reads]['value']
 
 type CacheWindows = Pick<
@@ -1373,7 +1380,10 @@ export function createYouTubeGateway({
           for (const [api, back] of waveRefunds) {
             if (back > 0) totals.set(api, (totals.get(api) ?? 0) + back)
           }
-          return [...totals.entries()]
+          return quotaRowOrder.flatMap((api): [YouTubeApi, number][] => {
+            const units = totals.get(api)
+            return units === undefined ? [] : [[api, units]]
+          })
         }
 
         try {
