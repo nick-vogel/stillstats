@@ -206,7 +206,7 @@ export function subscriptionSnapshotOf(
  */
 function purgeOfUpdate(subscription: Stripe.Subscription, at: Date): Date | null {
   if (subscription.status === 'canceled') {
-    return purgeDateOf(subscription.ended_at === null ? at : dateOf(subscription.ended_at))
+    return purgeDateOf(subscription.ended_at ? dateOf(subscription.ended_at) : at)
   }
   if (subscription.status === 'unpaid') return purgeDateOf(at)
   return null
