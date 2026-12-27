@@ -26,10 +26,9 @@ jobs:
   # merges, so the merge commit's code is the code the pull request tested. Without that branch
   # protection, skipping it here would deploy untested code.
   #
-  # The suite runs in shards, which Vitest splits into equal file counts by the hash of each file's
-  # path, not by duration (Vitest 5.1.2, BaseSequencer.shard). A file runs on one worker, so the
-  # slowest file is the floor of its shard: split a test file that takes much over 30s here before
-  # adding shards.
+  # The suite runs in shards, balanced by each file's time on a CI runner
+  # (scripts/lib/shard-by-duration.mjs). A file runs on one worker, so the slowest file is the floor
+  # of its shard: split a test file that takes much over 30s here before adding shards.
   test:
     name: Shard ${{ matrix.shard }} of ${{ strategy.job-total }}
     if: github.event_name == 'pull_request'
@@ -39,7 +38,7 @@ jobs:
       # A failed shard leaves the others running, so one run reports every failing file.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     env:
       FONTS_TOKEN_SET: ${{ secrets.STILLSTATS_FONTS_TOKEN != '' }}
       # A superuser for the test setup. Tests on the database harness connect as a non-owner role;
@@ -116,7 +115,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
       TEST_DATABASE_ADMIN_URL: postgres://postgres:postgres@localhost:5432/postgres
       VITEST_MAX_WORKERS: "4"
