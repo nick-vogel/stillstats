@@ -63,6 +63,6 @@ Tests added: 0 · tests modified: 2 (`packages/database/test/account-cancellatio
 
 ## Remediation — 2026-12-27
 
-| Finding | Commit | Proof | Comments added | Verify verdict |
-| --- | --- | --- | --- | --- |
-| 1 (LOW) | `4ce75d2a` The comment says the event is created at the time given | read against both callers | 0 new, 1 corrected | fixed |
+| Finding | Commit                                                             | Proof                     | Comments added     | Verify verdict |
+| ------- | ------------------------------------------------------------------ | ------------------------- | ------------------ | -------------- |
+| 1 (LOW) | `4ce75d2a` The comment says the event is created at the time given | read against both callers | 0 new, 1 corrected | fixed          |
