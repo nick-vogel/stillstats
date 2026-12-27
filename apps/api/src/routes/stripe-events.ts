@@ -88,7 +88,8 @@ async function receiveTip(
  * wait for the next daily run. An event whose subscription carries a schedule, once its write has
  * committed, has the schedule released when it is a block removal of Stillstats' whose cut has
  * landed (stillstats#23), so the Customer Portal can cancel and switch plans again; a failed
- * release throws, so the 500 makes Stripe deliver again, and the write then changes nothing.
+ * release throws, so the 500 makes Stripe deliver again, and the write then changes nothing. The
+ * schedule of a missing user's subscription is left alone.
  */
 async function receiveSubscription(
   event: Stripe.Event,
@@ -135,7 +136,9 @@ async function receiveSubscription(
       context: { stripeObject: subscribed.stripeObject },
     })
   }
-  if (subscribed.schedule !== null) await billing.releaseFinishedRemoval(subscribed.schedule)
+  if (subscribed.schedule !== null && outcome !== 'no_user') {
+    await billing.releaseFinishedRemoval(subscribed.schedule)
+  }
 }
 
 /**

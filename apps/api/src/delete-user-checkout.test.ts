@@ -287,6 +287,25 @@ describe('seam 1: Stripe names a user the database does not hold', () => {
     expect(api.reporter.reports).toEqual([])
   })
 
+  test('one with a schedule leaves the schedule alone, and is answered 200 with Stripe down', async ({
+    web,
+  }) => {
+    const { api, stripe } = await startedApi(web)
+    stripe.failAll(500)
+
+    await deliver(
+      api,
+      subscriptionUpdatedEvent({
+        userId: 'signed-up-after-the-backup',
+        subscription: 'sub_after_backup',
+        schedule: 'sub_sched_after_backup',
+      }),
+    )
+
+    expect(stripe.requests).toEqual([])
+    expect(api.reporter.reports).toHaveLength(1)
+  })
+
   // Its owner can be alive: a disconnect ends the channel, and the subscription goes on paying for
   // their other channels.
   test('one made before blocks, whose channel is gone, is reported and pends nothing', async ({
