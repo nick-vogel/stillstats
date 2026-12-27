@@ -14,6 +14,7 @@ import {
   type WorkerDatabase,
 } from '@creator-analytics/database'
 import { test } from '@creator-analytics/database/testing'
+import { clearPurgeDate } from '@creator-analytics/entitlements'
 import type { FakeStripe } from '@creator-analytics/fake-stripe'
 import { describe, expect } from 'vitest'
 import { Browser } from '../test/browser.ts'
@@ -25,6 +26,7 @@ import {
   subscriptionCheckoutEvent,
   subscriptionCreatedEvent,
   subscriptionDeletedEvent,
+  subscriptionUpdatedEvent,
   testBilling,
 } from '../test/stripe.ts'
 import { createBilling } from './billing.ts'
@@ -582,6 +584,51 @@ describe('seam 1: two open Checkouts never leave a user with two subscriptions (
       blocks: 1,
     })
     expect(pay(stripe, userId, 'cs_test_fake_1', 'sub_second')).toBe(false)
+  })
+
+  test("an unpaid subscription none of whose events landed is recorded with no purge date, and Stripe's own event of it then gives 30 days from that event", async ({
+    web,
+    worker,
+  }) => {
+    const started = new Date('2026-11-01T12:00:00.000Z')
+    const unpaidAt = new Date('2027-01-01T12:00:00.000Z')
+    const api = await startApi(web, { billing: testBilling, clock: () => unpaidAt })
+    const { browser, channelId } = await ownedChannel(api)
+    const userId = await userIdOf(web, owner.email)
+    const stripe = fakeStripeOf(api)
+    // An earlier subscription ended, and its channel's history is purged already.
+    const earlier = { userId, subscription: 'sub_earlier' }
+    const endedAt = new Date('2026-10-01T12:00:00.000Z')
+    await deliverStripeEvent(api, subscriptionCheckoutEvent({ ...earlier, created: endedAt }))
+    await deliverStripeEvent(
+      api,
+      subscriptionDeletedEvent({ ...earlier, endedAt, created: endedAt }),
+    )
+    await worker.forChannel(channelId, (scope) => clearPurgeDate(scope, channelId))
+    stripe.setNow(started)
+    stripe.addSubscription({
+      id: 'sub_unpaid',
+      customer: 'cus_test_stillstats',
+      status: 'unpaid',
+      periodStart: started,
+      periodEnd: unpaidAt,
+      amountPaid: 700,
+      metadata: { stillstats_user_id: userId },
+      itemId: 'si_sub_unpaid',
+      price: testBilling.prices.monthly,
+    })
+    stripe.setNow(unpaidAt)
+    const purgeDateNow = async () => (await entitlementsOf(browser)).channels[0]?.purgeDate
+
+    expect((await checkout(browser, 'monthly')).status).toBe(409)
+    expect(await storedSubscriptions(web, userId)).toEqual([
+      { subscription: 'sub_unpaid', status: 'unpaid' },
+    ])
+    expect(await purgeDateNow()).toBeNull()
+    const event = { userId, subscription: 'sub_unpaid', status: 'unpaid', periodEnd: unpaidAt }
+    await deliverStripeEvent(api, subscriptionUpdatedEvent({ ...event, created: unpaidAt }))
+
+    expect(await purgeDateNow()).toBe(new Date(unpaidAt.getTime() + 30 * 86_400_000).toISOString())
   })
 
   test('a live subscription recorded over a newer ended one is still ended by a cancellation in the same second as the press', async ({

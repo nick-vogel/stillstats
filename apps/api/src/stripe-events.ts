@@ -185,30 +185,30 @@ function subscriptionFieldsOf(
  * What Stripe's answer to a Stillstats update of the subscription says of it, read as the webhook
  * reads its `customer.subscription.updated`, stamped `at`, for the API to record at once: a raise
  * of its blocks is then usable before the API answers, and the webhook's later event of the same
- * change records nothing new. An end it says is recorded as one, since the webhook's own event of it
- * then reads as older and records nothing. Null for a subscription no Stillstats Checkout made, or one with no
+ * change records nothing new. It names no purge date, since `at` can be the subscription's start:
+ * record_user_subscription dates the end of a paid one itself. Null for a subscription no Stillstats Checkout made, or one with no
  * item.
  */
 export function subscriptionSnapshotOf(
   subscription: Stripe.Subscription,
   at: Date,
 ): SubscriptionFields | null {
-  const read = subscriptionFieldsOf(subscription, purgeOfUpdate(subscription, at))
+  const read = subscriptionFieldsOf(subscription, null)
   if (read.kind !== 'fields') return null
   return { ...read.fields, eventCreated: at }
 }
 
 /**
- * The purge date an update of `at` sets on each picked channel: 30 days after the subscription
- * ended, for one Stripe marks `canceled`, or after `at`, for one it marks `unpaid` once its retries are
+ * The purge date an update sets on each picked channel: 30 days after the subscription ended, for
+ * one Stripe marks `canceled`, or after the event, for one it marks `unpaid` once its retries are
  * exhausted, which ends the user's Pro subscription as surely. Null for any other status, a
  * cancellation at period end included: the channels stay paid until Stripe ends it.
  */
-function purgeOfUpdate(subscription: Stripe.Subscription, at: Date): Date | null {
+function purgeOfUpdate(subscription: Stripe.Subscription, event: Stripe.Event): Date | null {
   if (subscription.status === 'canceled') {
-    return purgeDateOf(subscription.ended_at ? dateOf(subscription.ended_at) : at)
+    return purgeDateOf(dateOf(subscription.ended_at ?? event.created))
   }
-  if (subscription.status === 'unpaid') return purgeDateOf(at)
+  if (subscription.status === 'unpaid') return purgeDateOf(dateOf(event.created))
   return null
 }
 
@@ -267,7 +267,7 @@ export function subscriptionEventOf(event: Stripe.Event): SubscriptionEvent {
     read = subscriptionFieldsOf(subscription, null)
   } else if (event.type === 'customer.subscription.updated') {
     subscription = event.data.object
-    read = subscriptionFieldsOf(subscription, purgeOfUpdate(subscription, dateOf(event.created)))
+    read = subscriptionFieldsOf(subscription, purgeOfUpdate(subscription, event))
   } else if (event.type === 'customer.subscription.deleted') {
     subscription = event.data.object
     const endedAt = dateOf(subscription.ended_at ?? event.created)
