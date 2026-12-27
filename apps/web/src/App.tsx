@@ -610,12 +610,6 @@ export function App({
   // A block's add, removal or keep is under way, whose buttons wait for it (stillstats#56, E).
   const [blockChanging, setBlockChanging] = useState(false)
   const [openingCheckout, setOpeningCheckout] = useState(false)
-  // Back from Stripe can restore this page from the back/forward cache, buttons still disabled.
-  useEffect(() => {
-    const enable = (event: PageTransitionEvent) => event.persisted && setOpeningCheckout(false)
-    window.addEventListener('pageshow', enable)
-    return () => window.removeEventListener('pageshow', enable)
-  }, [])
   // Whether the first read of the preferences has landed or failed. Not `saved`, which a change
   // made before the read sets, while the server's switches are still unknown.
   const [preferencesRead, setPreferencesRead] = useState(() => signedInBootstrap !== null)
@@ -1032,12 +1026,15 @@ export function App({
    */
   async function subscribe(plan: BillingPlan) {
     setOpeningCheckout(true)
+    const enable = () => setOpeningCheckout(false)
     let opened = false
     try {
       opened = await startCheckout(plan)
       if (!opened) setEntitlements(await readEntitlements())
     } finally {
-      if (!opened) setOpeningCheckout(false)
+      // As the page is left, since Back can restore it from the back/forward cache as it was then.
+      if (opened) window.addEventListener('pagehide', enable, { once: true })
+      else enable()
     }
   }
 

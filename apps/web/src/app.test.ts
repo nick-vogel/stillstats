@@ -12548,7 +12548,7 @@ describe("the Settings screen's Pro section (creator-analytics#780, stillstats#2
         expect(checkouts()).toBe(1)
 
         await act(async () => {
-          window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
+          window.dispatchEvent(new Event('pagehide'))
         })
         await click(annual as HTMLButtonElement)
         expect(checkouts()).toBe(2)
