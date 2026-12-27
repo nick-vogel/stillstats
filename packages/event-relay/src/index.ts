@@ -33,6 +33,13 @@ export type ServerEvent =
    */
   | { name: 'active_users_counted'; dau: number; wau: number; mau: number; __timestamp: string }
 
+/** The settings `openPanelOptionsFrom` needs. */
+export const openPanelSettingNames = [
+  'OPENPANEL_API_URL',
+  'OPENPANEL_CLIENT_ID',
+  'OPENPANEL_CLIENT_SECRET',
+] as const
+
 /** The three OpenPanel settings from the environment, all three or none. */
 export function openPanelOptionsFrom(
   env: Readonly<Record<string, string | undefined>>,
