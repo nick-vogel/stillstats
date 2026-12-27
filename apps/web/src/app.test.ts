@@ -95,6 +95,13 @@ import {
 } from './admin-feedback.ts'
 import { track } from './analytics.ts'
 import { audienceHeading, noNumbersText } from './audience.ts'
+import {
+  cancelRemovalText,
+  confirmRemovalText,
+  losesProTextOf,
+  pendingRemovalTextOf,
+  portalWaitsText,
+} from './block-removal.ts'
 import { pickerLabel } from './channel-picker.ts'
 import { chartLabelOf, sliderTextOf } from './chart-slider.ts'
 import { signedOutConsent } from './consent.ts'
@@ -202,15 +209,10 @@ import {
   blockKeptText,
   blockRemovedTextOf,
   blocksChangedText,
-  cancelRemovalText,
-  confirmRemovalText,
   keepBlockText,
   lastBlockText,
-  losesProTextOf,
   manageSubscriptionText,
   paymentDeclinedText,
-  pendingRemovalTextOf,
-  portalWaitsText,
   previewExpiredText,
   removalRefusalTexts,
   removeBlockText,

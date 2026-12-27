@@ -12,7 +12,7 @@ import { longDateOf } from './processing.ts'
 import { moneyOf } from './upgrade.ts'
 
 /** The slots each block of Pro holds, as `slotsPerBlock` in `@creator-analytics/entitlements`. */
-const slotsPerBlock = 4
+export const slotsPerBlock = 4
 
 // Drafted for creator-analytics#780; the two subscribe labels are approved word for word in
 // creator-analytics#913. Change them only with Nick. No price: a price shows only where it is read
@@ -99,70 +99,25 @@ export function blockAddNeedsAuthenticationEvent(blocks: number): ProductEvent {
 }
 
 // Drafted for stillstats#23, for Nick's word-for-word approval: the action that removes a block at
-// the end of the paid period, the chooser's line and each chosen channel's date, its two buttons,
-// the toast, the line of a pending removal and its undo with the toast of it, the note on the
-// Customer Portal while one is pending, the line beside "Manage subscription" for the last block,
-// and the alerts of a refused removal. No em-dash.
+// the end of the paid period, the toast, the undo of a pending removal with the toast of it, the
+// line beside "Manage subscription" for the last block, and the alerts of a refused removal. No
+// em-dash. The removal's texts that only the Settings screen shows are in `block-removal.ts`.
 /** The action that removes one block of Pro at the end of the paid period. */
 export const removeBlockText = 'Remove a block'
 
 /** The date of an ISO 8601 day, in the locale, as the purge date reads. */
-function dayOf(iso: string, locale?: string): string {
+export function dayOf(iso: string, locale?: string): string {
   return longDateOf(iso.slice(0, 10), locale)
 }
-
-/**
- * The chooser's line: the Pro slots the user holds once the removal takes effect, paid and
- * granted, and when, and while the slots left cannot hold every Pro channel, how many to choose.
- */
-export function removalLineOf(
-  preview: BlockRemovalPreviewAnswer,
-  totalBlocks: number,
-  locale?: string,
-): string {
-  const slots = (totalBlocks - 1) * slotsPerBlock
-  const drop = `Your Pro slots drop to ${slots} on ${dayOf(preview.periodEnd, locale)}.`
-  if (preview.leave === 0) return drop
-  const channels =
-    preview.leave === 1 ? 'channel that loses' : `${preview.leave} channels that lose`
-  return `${drop} Choose the ${channels} Pro then.`
-}
-
-/** The line beside a channel that loses Pro with the removal: the day it does. */
-export function losesProTextOf(date: string, locale?: string): string {
-  return `Loses Pro on ${dayOf(date, locale)}.`
-}
-
-/** The chooser's confirm, which removes the block, and its cancel, which changes nothing. */
-export const confirmRemovalText = 'Remove the block'
-export const cancelRemovalText = 'Cancel'
 
 /** The toast once the removal is confirmed: the day the block ends on. */
 export function blockRemovedTextOf(periodEnd: string, locale?: string): string {
   return `Your block ends on ${dayOf(periodEnd, locale)}. Until then, nothing changes.`
 }
 
-/**
- * The Pro section's line while a removal is pending: when one block ends, and the Pro slots the
- * user then holds, paid and granted.
- */
-export function pendingRemovalTextOf(
-  removal: PendingRemoval,
-  totalBlocks: number,
-  locale?: string,
-): string {
-  const ends =
-    removal.endsAt === null ? 'at the end of this period' : `on ${dayOf(removal.endsAt, locale)}`
-  return `1 block ends ${ends}. You then have ${(totalBlocks - 1) * slotsPerBlock} Pro slots.`
-}
-
 /** The undo of a pending removal, and its toast. */
 export const keepBlockText = 'Keep the block'
 export const blockKeptText = 'Your block stays.'
-
-/** The note while a removal is pending, when the Customer Portal cannot cancel or switch plans. */
-export const portalWaitsText =
-  'To cancel or change your plan in the Customer Portal, keep the block or wait until it ends.'
 
 /** The line beside "Manage subscription" for the last block, which Stillstats does not remove. */
 export const lastBlockText = 'To stop Pro, cancel your subscription in the Customer Portal.'

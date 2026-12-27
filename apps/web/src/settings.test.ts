@@ -7,6 +7,14 @@
 // checks those at /app/settings in a real browser.
 import type { ChannelEntitlement, EntitlementsAnswer } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
+import {
+  cancelRemovalText,
+  confirmRemovalText,
+  losesProTextOf,
+  pendingRemovalTextOf,
+  portalWaitsText,
+  removalLineOf,
+} from './block-removal.ts'
 import { preferencesResetEvent } from './preferences.ts'
 import {
   channelsLoadingTextOf,
@@ -31,18 +39,12 @@ import {
   blockRemovedEvent,
   blockRemovedTextOf,
   blocksChangedText,
-  cancelRemovalText,
-  confirmRemovalText,
   defaultLeavingOf,
   keepBlockText,
   lastBlockText,
-  losesProTextOf,
   paymentDeclinedText,
-  pendingRemovalTextOf,
-  portalWaitsText,
   previewExpiredText,
   proSectionOf,
-  removalLineOf,
   removalRefusalTexts,
   removeBlockText,
   totalBlocksOf,

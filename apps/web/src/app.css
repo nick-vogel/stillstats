@@ -1005,6 +1005,24 @@
   border-radius: 0.25rem;
 }
 
+/* On a phone nothing hovers, so the line carries a tappable card's own sign, its border, which takes
+   the accent as a chosen card's does (stillstats issue 749). The box stands around the text, and
+   its margins take back what it adds, so the text and what is under it stay where they were. */
+@media (width < 40rem) {
+  .card-choose-detail {
+    margin: calc(-0.125rem - 1px) calc(-0.5rem - 1px);
+    padding: 0.125rem 0.5rem;
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+  }
+
+  .card-choose-detail[aria-pressed="true"] {
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+    text-decoration-line: none;
+  }
+}
+
 /* A card's note behind its info button (stillstats issue 255): the button ends the label's line, a
    1.5rem target whose negative block margin keeps it inside the line, so the card's head and its
    height stay as they are. It sits above a chooser label's stretched ::after, as the RPM line
@@ -2557,8 +2575,8 @@
   gap: 0.75rem;
 }
 
-/* The audience retention section below its heading: the video player, when the video
-   has one, then the pair of retention charts, a grid at the section's gap, so stacked they space
+/* The audience retention section below its heading: the video player, or its space with no player to
+   show (stillstats issue 747), then the pair of retention charts, a grid at the section's gap, so stacked they space
    as the section does. The player stands 1.5rem from the pair, above it or beside it, so it reads
    apart from the first plot (creator-analytics issue 685). Both are always in the page, so the
    player's place never changes and its frame never reloads (creator-analytics issue 645). */
@@ -2621,7 +2639,7 @@
    never wider than the player's own 40rem cap, and the charts take the rest: equal columns alone
    left a wide gap beside the capped player on a 2560px window (creator-analytics issue 685). */
 @media (min-width: 60rem) {
-  .retention-body-with-player {
+  .retention-body {
     grid-template-columns: minmax(0, min(40rem, calc(50% - 0.75rem))) minmax(0, 1fr);
     align-items: start;
   }
@@ -2637,7 +2655,7 @@
    most 60% of the window's height, which leaves at least 17rem above it for the bar and the 1rem.
    The bar measured 94px, under 6rem, in Chrome at 960px, 1280px and 2560px wide. */
 @media (min-width: 60rem) and (min-height: 45rem) {
-  .retention-body-with-player > .video-player {
+  .retention-body > .video-player {
     position: sticky;
     top: calc(var(--controls-bar-height) + 1rem);
   }
@@ -2647,16 +2665,21 @@
    where its thumbnail stood and nothing moves (creator-analytics issues 645 and 684). Its widths are playerThumbnailSizes
    in thumbnail.ts: keep them in step. It is never smaller than 200 by 200 pixels, Google's minimum
    for an embedded player: a narrower box grows taller than 16:9, and YouTube letterboxes the video
-   (creator-analytics issue 648). */
-.video-player {
-  position: relative;
+   (creator-analytics issue 648). Its space, held where no player shows, is the same box, filled
+   only while the answer is read (stillstats issue 747). */
+.video-player,
+.video-player-place {
   width: 100%;
   max-width: 40rem;
   min-width: 200px;
   min-height: 200px;
   aspect-ratio: 16 / 9;
-  overflow: hidden;
   border-radius: 0.75rem;
+}
+
+.video-player {
+  position: relative;
+  overflow: hidden;
   background: var(--line);
 }
 
@@ -3494,7 +3517,7 @@
 /* A bar's name keeps to one line, cut short with an ellipsis, in every bar list: a publish day
    title, as the launch chart card's titles are and as the list under the summary holds the full
    titles, and a country, US state, city, traffic source or any other name, which a screen reader
-   still hears whole. Its place shows before any name is known and holds one line, so a name that
+   still hears whole and hovering it shows whole (its `title`, stillstats issue 748). Its place shows before any name is known and holds one line, so a name that
    wrapped would make its row taller than its place and move what is under the bars: "South Georgia
    & South Sandwich Islands" took two lines in an Audience card at 320px to 1440px
    (creator-analytics issues 469 and 511). The name's column above may be narrower than the name,
@@ -3802,6 +3825,14 @@
 
 .placeholder-axis {
   height: 0.75rem;
+}
+
+/* "Relative retention", the sub-header between the retention plots: a line of its 1rem text and the
+   space above it, as .video-detail-section h3. */
+.placeholder-retention-subheader {
+  width: min(12rem, 100%);
+  height: calc(1rem * 1.6);
+  margin-top: 0.75rem;
 }
 
 /* The charts' numbers table: a row of its 0.875rem text at line height 1.4, its 0.4rem padding
