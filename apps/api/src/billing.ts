@@ -143,7 +143,8 @@ export interface Billing {
    * Cuts the subscription's quantity to `blocks` at the end of the paid period, with no
    * proration, through a subscription schedule, and answers the schedule and the period end.
    * Refused as the preview is, and `blocks_changed` for a count other than one less than Stripe
-   * holds, which makes no schedule. A failure after the schedule is made releases it and throws
+   * holds, which makes no schedule, or for a subscription changed as the schedule was made, which
+   * releases it. A failure after the schedule is made releases it and throws
    * the failure; a release that fails too calls `reportLeft` with the schedule left attached.
    */
   removeBlock(
@@ -160,9 +161,9 @@ export interface Billing {
   /**
    * Releases the schedule of a pending removal ("Keep the block"): the quantity stays. A schedule
    * already released or ended is left as it is, so a keep retried after its record was lost
-   * clears the record. Answers `block_ended`, releasing nothing, once the schedule's last phase
-   * has started, or once it was released in that phase: Stripe has cut the quantity, and the
-   * cut's event records the chosen channels.
+   * clears the record. Answers `block_ended` once Stripe has cut the quantity, whose event records
+   * the chosen channels: in the schedule's last phase, releasing nothing, or for one released in
+   * that phase, by this call too.
    */
   keepBlock(removal: { scheduleId: string }): Promise<'kept' | 'block_ended'>
   /**
@@ -286,6 +287,11 @@ const checkoutWindowMs = 48 * 60 * 60 * 1000
 // Longer than a start takes on a normal day, short enough that one Stripe leaves hanging does not
 // hold the user's next one near Cloudflare's 100-second limit.
 const defaultCheckoutWaitMs = 10_000
+
+type PhaseDiscount = Stripe.SubscriptionSchedule.Phase.Discount
+type DiscountSource = 'coupon' | 'discount' | 'promotion_code'
+
+const idOf = (held: string | { id: string }) => (typeof held === 'string' ? held : held.id)
 
 export function createBilling({
   settings,
@@ -436,38 +442,92 @@ export function createBilling({
   }
 
   // docs.stripe.com/api/subscription_schedules/release, read 2026-11-27: a release is allowed
-  // while the schedule is `not_started` or `active`. One already released, by a keep whose record
-  // was then lost, or ended, is kept as it is, so the retry clears the record.
+  // while the schedule is `not_started` or `active`.
+  const isLive = ({ status }: Stripe.SubscriptionSchedule) =>
+    status === 'not_started' || status === 'active'
+
+  // A schedule released already, or ended, is left as it is.
   async function releaseRemoval(scheduleId: string): Promise<void> {
     const schedule = await stripe.subscriptionSchedules.retrieve(scheduleId)
-    if (schedule.status === 'not_started' || schedule.status === 'active') {
+    if (isLive(schedule)) {
       await stripe.subscriptionSchedules.release(scheduleId)
     }
   }
 
-  // A removal's schedule stays `active` through its last phase, so a release would still succeed
-  // after Stripe cut the quantity, and the cut's event, recorded later, would find no chosen
-  // channel and drop the newest picks instead. A finished removal can also be released already,
-  // by an earlier event or an add, before its cut's event is recorded: its `released_at`
-  // (docs.stripe.com/api/subscription_schedules/object, read 2026-11-28) falls in its last
-  // phase, where a keep released before the period end has one before that phase starts.
-  async function keepBlock(scheduleId: string): Promise<'kept' | 'block_ended'> {
-    const schedule = await stripe.subscriptionSchedules.retrieve(scheduleId)
-    if (isFinishedRemoval(schedule)) return 'block_ended'
+  /**
+   * Whether a removal's schedule that is released already was released after its cut. Its
+   * `released_at` (docs.stripe.com/api/subscription_schedules/object, read 2026-11-28) falls in its
+   * last phase then, where a keep released before the period end has one before that phase starts.
+   * Stripe can enter the phase a moment after its start, and a release in between leaves the
+   * quantity whole for good, so the subscription's own quantity says whether the cut was made.
+   */
+  async function wasReleasedAfterCut(schedule: Stripe.SubscriptionSchedule): Promise<boolean> {
     const last = schedule.phases.at(-1)
     if (
-      schedule.metadata?.[removalMetadataKey] === 'true' &&
-      schedule.status === 'released' &&
-      last !== undefined &&
-      schedule.released_at !== null &&
-      schedule.released_at >= last.start_date
+      schedule.metadata?.[removalMetadataKey] !== 'true' ||
+      schedule.status !== 'released' ||
+      last === undefined ||
+      schedule.released_at === null ||
+      schedule.released_at < last.start_date
     ) {
-      return 'block_ended'
+      return false
     }
-    if (schedule.status === 'not_started' || schedule.status === 'active') {
-      await stripe.subscriptionSchedules.release(scheduleId)
+    const released = schedule.released_subscription
+    const cutTo = last.items[0]?.quantity ?? 1
+    return released === null || (await blockOf(released)).quantity <= cutTo
+  }
+
+  // A removal's schedule stays `active` through its last phase, so a release would still succeed
+  // after Stripe cut the quantity, and the cut's event, recorded later, would find no chosen
+  // channel and drop the newest picks instead. The cut can be made at any moment up to the release,
+  // and a finished removal can be released already, by an earlier event or an add, before its cut's
+  // event is recorded, so the schedule is read as it ends up. Another keep or event can release it
+  // first, which Stripe answers with an error.
+  async function keepBlock(scheduleId: string): Promise<'kept' | 'block_ended'> {
+    let schedule = await stripe.subscriptionSchedules.retrieve(scheduleId)
+    if (isFinishedRemoval(schedule)) return 'block_ended'
+    if (isLive(schedule)) {
+      schedule = await stripe.subscriptionSchedules.release(scheduleId).catch(async (error) => {
+        const latest = await stripe.subscriptionSchedules.retrieve(scheduleId).catch(() => null)
+        if (latest && !isLive(latest)) return latest
+        throw error
+      })
     }
-    return 'kept'
+    return (await wasReleasedAfterCut(schedule)) ? 'block_ended' : 'kept'
+  }
+
+  /**
+   * The settings of a schedule's phase that an update must pass again, for the phase and for its
+   * item. docs.stripe.com/billing/subscriptions/subscription-schedules, read 2026-12-27: "Any
+   * parameters that were previously set are unset for the existing phase unless you pass those in",
+   * and its table of what a schedule copies names these as the ones its `default_settings` do not
+   * hold for a phase that leaves them out. Those it holds are left to it. Empty for a phase that
+   * sets none.
+   */
+  function settingsOf(phase: Stripe.SubscriptionSchedule.Phase) {
+    const discountsOf = (held: Pick<PhaseDiscount, DiscountSource>[] | null) => {
+      const discounts = (held ?? []).flatMap(
+        ({ discount, promotion_code: code, coupon }): Partial<Record<DiscountSource, string>>[] => {
+          if (discount) return [{ discount: idOf(discount) }]
+          if (code) return [{ promotion_code: idOf(code) }]
+          return coupon ? [{ coupon: idOf(coupon) }] : []
+        },
+      )
+      return discounts.length > 0 ? { discounts } : {}
+    }
+    const [item] = phase.items
+    return {
+      phase: {
+        ...discountsOf(phase.discounts),
+        ...(phase.default_tax_rates?.length
+          ? { default_tax_rates: phase.default_tax_rates.map(idOf) }
+          : {}),
+      },
+      item: {
+        ...discountsOf(item?.discounts ?? null),
+        ...(item?.tax_rates?.length ? { tax_rates: item.tax_rates.map(idOf) } : {}),
+      },
+    }
   }
 
   /**
@@ -880,7 +940,8 @@ export function createBilling({
       // the lower quantity with no proration line. Phase 1 lasts one period of the plan, and
       // `end_behavior=release` leaves the subscription running after it. The phases set no
       // metadata, so the subscription keeps `stillstats_user_id` ("Use phase metadata", same
-      // docs). Each call carries a key made for this confirm, so stripe-node's retry of it is
+      // docs). Both keep the subscription's own discounts and tax rates, and phase 0 a trial that
+      // still runs. Each call carries a key made for this confirm, so stripe-node's retry of it is
       // answered from Stripe's first, and a removal made again after "Keep the block" in the same
       // period is never answered from the first one's. A second confirm is refused by the pending
       // check, and by Stripe, which attaches one schedule to a subscription.
@@ -889,9 +950,27 @@ export function createBilling({
         { from_subscription: subscriptionId },
         { idempotencyKey: `remove-block-${confirm}` },
       )
+      // A schedule left with its one phase would block the Portal's cancel and change nothing, and
+      // carries no marker, so a failed release is reported with its ID.
+      const releaseCreated = () =>
+        stripe.subscriptionSchedules
+          .release(created.id)
+          .catch((releaseError: unknown) =>
+            reportLeft({ schedule: created.id, error: releaseError }),
+          )
       const [current] = created.phases
+      const [held] = current?.items ?? []
+      // The subscription as the schedule took it: a block added or a plan switched since the read
+      // above would be undone by the phases below, with no credit.
+      if (held && ((held.quantity ?? 1) !== block.quantity || idOf(held.price) !== block.priceId)) {
+        await releaseCreated()
+        return { kind: 'blocks_changed' }
+      }
       try {
         if (!current) throw new Error(`Stripe's schedule ${created.id} carries no phase`)
+        const kept = settingsOf(current)
+        const { trial_end: trialEnd } = current
+        const stripeNow = answeredAt(created).getTime()
         await stripe.subscriptionSchedules.update(
           created.id,
           {
@@ -902,10 +981,13 @@ export function createBilling({
               {
                 start_date: current.start_date,
                 end_date: current.end_date,
-                items: [{ price: block.priceId, quantity: block.quantity }],
+                items: [{ price: block.priceId, quantity: block.quantity, ...kept.item }],
+                ...kept.phase,
+                ...(trialEnd !== null && trialEnd * 1000 > stripeNow && { trial_end: trialEnd }),
               },
               {
-                items: [{ price: block.priceId, quantity: blocks }],
+                items: [{ price: block.priceId, quantity: blocks, ...kept.item }],
+                ...kept.phase,
                 duration: { interval: block.plan === 'annual' ? 'year' : 'month' },
                 proration_behavior: 'none',
               },
@@ -914,14 +996,7 @@ export function createBilling({
           { idempotencyKey: `remove-block-phases-${confirm}` },
         )
       } catch (error) {
-        // A schedule left with its one phase would block the Portal's cancel and change nothing,
-        // and carries no marker, so a failed release is reported with its ID, and the first
-        // failure is the one thrown.
-        await stripe.subscriptionSchedules
-          .release(created.id)
-          .catch((releaseError: unknown) =>
-            reportLeft({ schedule: created.id, error: releaseError }),
-          )
+        await releaseCreated()
         throw error
       }
       return { kind: 'scheduled', schedule: created.id, periodEnd: block.periodEnd }

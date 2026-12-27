@@ -104,8 +104,8 @@ export interface FakeStripe {
   /** Runs the action once, before the next list of Checkout Sessions is read. */
   beforeCheckoutList(action: () => unknown): void
   /**
-   * The clock a Checkout Session, a cancellation and a schedule's release are stamped with: system
-   * time until a test sets it.
+   * The clock a Checkout Session, a cancellation, a schedule's release and each answer's Date
+   * header are stamped with: system time until a test sets it.
    */
   setNow(now: Date): void
   /** Every later Checkout Session creation answers this HTTP status with a Stripe error. */
@@ -197,6 +197,11 @@ export interface FakeSubscription {
   /** Its one item's ID, `si_` and its own ID unless given. */
   itemId?: string
   /**
+   * What the phase of a schedule made from it answers beside its dates and its item's price and
+   * quantity, such as `discounts`, and what that item does: none unless given.
+   */
+  phaseSettings?: { phase?: object; item?: object }
+  /**
    * The ID of its one item's price, which the test seeded with `addPrice` and the item reads back
    * whole; none unless given, an item with no price.
    */
@@ -269,6 +274,7 @@ interface HeldSubscription {
   price: string | null
   quantity: number
   cancelAtPeriodEnd: boolean
+  phaseSettings: { phase?: object; item?: object }
   /** The ID of the schedule attached to it; null for none. */
   schedule: string | null
   /** The quantity a failed payment of an update holds back, and its invoice; null for none. */
@@ -280,6 +286,7 @@ interface HeldPhase {
   end: number
   items: { price: string | null; quantity: number }[]
   prorationBehavior: string | null
+  settings: { phase?: object; item?: object }
 }
 
 interface HeldSchedule {
@@ -458,6 +465,7 @@ function phasesOf(params: URLSearchParams, firstStart: number): HeldPhase[] | nu
       end: endDate !== null ? Number(endDate) : after(start, interval, count),
       items,
       prorationBehavior: field('[proration_behavior]'),
+      settings: {},
     })
   }
   return phases
@@ -843,15 +851,26 @@ export async function startFakeStripe(): Promise<FakeStripe> {
       phases: schedule.phases.map((each) => ({
         start_date: each.start,
         end_date: each.end,
-        items: each.items.map(({ price, quantity }) => ({ price, quantity })),
+        items: each.items.map(({ price, quantity }) => ({
+          price,
+          quantity,
+          discounts: [],
+          tax_rates: [],
+          ...each.settings.item,
+        })),
         proration_behavior: each.prorationBehavior ?? 'create_prorations',
+        discounts: [],
+        default_tax_rates: [],
+        trial_end: null,
+        ...each.settings.phase,
       })),
     }
   }
 
   // docs.stripe.com/api/subscription_schedules, read 2026-11-27: a schedule made with
-  // `from_subscription` alone takes the subscription's item and current period as its one phase,
-  // and a subscription holds one schedule at a time. An update replaces the phases it names, its
+  // `from_subscription` alone takes the subscription's item, current period and settings as its one
+  // phase, and a subscription holds one schedule at a time. An update replaces the phases it names,
+  // dropping the settings it does not pass (the request's params show those it does), its
   // `end_behavior` and its metadata; a release detaches it and leaves the subscription in place.
   // It checks none of Stripe's other rules for the phases.
   function scheduleRoute(
@@ -896,6 +915,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
             end: subscription.periodEnd,
             items: [{ price: subscription.price, quantity: subscription.quantity }],
             prorationBehavior: null,
+            settings: subscription.phaseSettings,
           },
         ],
         current: 0,
@@ -1294,6 +1314,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
   const replays = new Map<string, { route: string; params: string; status: number; body: string }>()
 
   const server = createServer((req, res) => {
+    if (now !== null) res.setHeader('date', now.toUTCString())
     const url = new URL(req.url ?? '/', 'http://fake')
     const header = req.headers['idempotency-key']
     const idempotencyKey = typeof header === 'string' ? header : null
@@ -1384,6 +1405,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
       price,
       quantity = 1,
       cancelAtPeriodEnd = false,
+      phaseSettings = {},
     }) {
       const invoiceId = nextId('in')
       const paymentIntent = amountPaid > 0 ? nextId('pi') : null
@@ -1424,6 +1446,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
         price: price ?? null,
         quantity,
         cancelAtPeriodEnd,
+        phaseSettings,
         schedule: null,
         pendingUpdate: null,
       })

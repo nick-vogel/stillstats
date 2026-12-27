@@ -1,5 +1,9 @@
+import { once } from 'node:events'
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import type { FakeStripe } from '@creator-analytics/fake-stripe'
 import Stripe from 'stripe'
+import { onTestFinished } from 'vitest'
 import type { BillingSettings } from '../src/billing.ts'
 import type { StartedApi } from './start-api.ts'
 
@@ -472,6 +476,8 @@ export interface SeededSubscriptionFields {
   cancelAtPeriodEnd?: boolean
   /** Stripe's status of it: `active` unless given. */
   status?: string
+  /** What the phase of a schedule made from it answers beside its dates, price and quantity. */
+  phaseSettings?: { phase?: object; item?: object }
 }
 
 /**
@@ -490,6 +496,7 @@ export function seedStripeSubscription(
     periodEnd = new Date('2026-12-17T12:00:00.000Z'),
     cancelAtPeriodEnd = false,
     status = 'active',
+    phaseSettings,
   }: SeededSubscriptionFields,
 ): void {
   stripe.addSubscription({
@@ -504,5 +511,38 @@ export function seedStripeSubscription(
     quantity,
     cancelAtPeriodEnd,
     status,
+    ...(phaseSettings && { phaseSettings }),
   })
 }
+
+/**
+ * Starts a server in front of the fake Stripe server, which passes each request on unless `answer`
+ * has answered it, for what the fake never answers itself.
+ */
+export const inFrontOfStripe =
+  (answer: (req: IncomingMessage, res: ServerResponse) => boolean | Promise<boolean>) =>
+  async (stripe: FakeStripe) => {
+    const server = createServer(async (req, res) => {
+      const chunks: Buffer[] = []
+      for await (const chunk of req) chunks.push(chunk as Buffer)
+      if (await answer(req, res)) return
+      const key = req.headers['idempotency-key']
+      const passed = await fetch(`${stripe.origin}${req.url}`, {
+        method: req.method ?? 'GET',
+        ...(typeof key === 'string' && { headers: { 'idempotency-key': key } }),
+        ...(req.method === 'POST' && { body: Buffer.concat(chunks) }),
+      })
+      const body = await passed.text()
+      const replayed = passed.headers.get('idempotent-replayed')
+      if (replayed) res.setHeader('idempotent-replayed', replayed)
+      res.writeHead(passed.status, { 'content-type': 'application/json' }).end(body)
+    })
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    onTestFinished(() => {
+      server.close()
+      server.closeAllConnections()
+    })
+    const { port } = server.address() as AddressInfo
+    return { host: '127.0.0.1', port, protocol: 'http' as const }
+  }
