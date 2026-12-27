@@ -4,8 +4,8 @@ import { element, newTabLink } from './dom.ts'
 import type { HeldInstallEvent } from './held-install.ts'
 import type { ChannelsRead } from './product-api.ts'
 
-// The page's own text is approved word for word in creator-analytics#97, #202 and #485. Change it
-// only with Nick.
+// The page's own text is approved word for word in creator-analytics#97, #202 and #485, and
+// the usage events line in stillstats#746. Change it only with Nick.
 const firstRunText = {
   heading: 'Stillstats in YouTube Studio',
   paragraphs: [
@@ -13,7 +13,7 @@ const firstRunText = {
     'On studio.youtube.com it reads the channel and video ids on the page you have open, and the period you select. It never reads the numbers on the page.',
     'If you turn on "Show engaged views on youtube.com" in the popup, it also reads the links to videos and channels on www.youtube.com, and the page address. It asks stillstats.com for your own videos\' numbers and matches them in your browser, so no video id from www.youtube.com leaves it. It reads nothing on any other site.',
     "It sends stillstats.com the video ids and the period, for the channel you connected, and stillstats.com answers with your numbers from YouTube's official API.",
-    'It sends a few usage events to stillstats.com, with no ids, names or email in them. In Firefox, it sends them only if you allow it, and you can change that in about:addons.',
+    'It sends a few usage events to stillstats.com, such as how long your numbers took to show and whether they came from a recent copy, with no ids, names or email in them. In Firefox, it sends them only if you allow it, and you can change that in about:addons.',
   ],
   privacyPolicy: 'Read the privacy policy',
   done: 'Got it',

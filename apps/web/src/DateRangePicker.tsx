@@ -24,6 +24,7 @@ import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
 import {
   appliedOf,
   type BarMove,
+  type BarStep,
   customApplyOf,
   dateRangeLabel,
   dayPickedOf,
@@ -64,6 +65,28 @@ function selectedButtonIn(popup: HTMLElement | null): HTMLButtonElement | null {
 
 function firstListButtonIn(popup: HTMLElement | null): HTMLButtonElement | null {
   return popup?.querySelector<HTMLButtonElement>('[data-slot="picker-list"] button') ?? null
+}
+
+/**
+ * Keeps the second press of a double press off the page (stillstats#598). A choice, Apply and Close
+ * take the picker away at once, so that press lands on what was under it, such as a video's link.
+ * Its `mousedown` goes too, since that alone opens a select and focuses an input. A key's click has
+ * no `detail` and always goes through.
+ */
+function ignoreSecondPress() {
+  const until = performance.now() + 400
+  for (const type of ['mousedown', 'click'] as const) {
+    window.addEventListener(
+      type,
+      (event) => {
+        if (event.detail && event.timeStamp < until) {
+          event.preventDefault()
+          event.stopPropagation()
+        }
+      },
+      { capture: true, once: true },
+    )
+  }
 }
 
 function ChoiceRow({
@@ -202,7 +225,7 @@ function YearOfMonthsSection({
       <div className="date-picker-months" data-slot="picker-months">
         {shown.months.map((month) => (
           <PeriodButton
-            key={month.name}
+            key={month.label}
             period={month}
             kind="month"
             selected={isPeriodSelected(month, route)}
@@ -214,7 +237,7 @@ function YearOfMonthsSection({
         <div className="date-picker-years" data-slot="picker-year-buttons">
           {wideYears.map((year) => (
             <PeriodButton
-              key={year.name}
+              key={year.label}
               period={year}
               kind="year"
               selected={isPeriodSelected(year, route)}
@@ -347,27 +370,35 @@ export function DateRangePicker({
     setDraft(dismissedOf(draft, route))
   }
 
-  function handleOpenChange(nextOpen: boolean) {
+  function handleOpenChange(nextOpen: boolean, details: { event: Event; cancel: () => void }) {
     if (nextOpen) {
       openPicker()
+      return
+    }
+    // The label's click presses the field, which closes the panel. Closed here first, that click
+    // would open it again (stillstats#598).
+    if ((details.event.target as HTMLLabelElement | null)?.htmlFor === triggerId) {
+      details.cancel()
       return
     }
     closePicker()
   }
 
-  function chooseWindow(window: VideoWindow) {
-    const step = windowPickedOf(route, window, bounds)
+  function closeWith({ draft, move }: BarStep) {
+    ignoreSecondPress()
     setOpenForView(null)
-    setDraft(step.draft)
-    onMove(step.move)
+    setDraft(draft)
+    onMove(move)
+  }
+
+  function chooseWindow(window: VideoWindow) {
+    closeWith(windowPickedOf(route, window, bounds))
   }
 
   function choosePeriod(range: CustomRange) {
     const applied = customApplyOf(route, range.from, range.to, bounds)
     if (applied && 'error' in applied) return
-    setOpenForView(null)
-    setDraft(untouchedRangeDraft)
-    onMove(applied)
+    closeWith({ draft: untouchedRangeDraft, move: applied })
   }
 
   function openCustomView() {
@@ -393,9 +424,7 @@ export function DateRangePicker({
       setDraft(step.draft)
       return
     }
-    setOpenForView(null)
-    setDraft(step.draft)
-    onMove(step.move)
+    closeWith(step)
   }
 
   const heading =
@@ -432,7 +461,10 @@ export function DateRangePicker({
             type="button"
             className="date-picker-icon-button date-picker-close"
             aria-label={pickerText.closeName}
-            onClick={closePicker}
+            onClick={() => {
+              ignoreSecondPress()
+              closePicker()
+            }}
           >
             <XIcon className="size-4" aria-hidden="true" />
           </button>
