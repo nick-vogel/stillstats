@@ -12584,7 +12584,7 @@ describe("the Settings screen's Pro section (creator-analytics#780, stillstats#2
       expect(tierLinesIn(container)).toEqual([channelTierTexts.free])
     })
 
-    test('an unpick asks first, sends DELETE, and the channel then shows Free and its purge date', async () => {
+    test('an unpick asks first, sends DELETE and pro_channel_unselected with the blocks, paid and granted, and the channel then shows Free and its purge date (stillstats#62)', async () => {
       const asked: string[] = []
       vi.stubGlobal('confirm', (message: string) => {
         asked.push(message)
@@ -12592,7 +12592,8 @@ describe("the Settings screen's Pro section (creator-analytics#780, stillstats#2
       })
       const api = installFakeApi()
       api.channels = [fakeChannel]
-      api.entitlements = entitlementsOf(subscribedToOneBlock, {
+      const granted = { ...subscribedToOneBlock, grants: [{ blocks: 2, endsAt: null }] }
+      api.entitlements = entitlementsOf(granted, {
         channelId: fakeChannel.id,
         tier: 'paid',
       })
@@ -12607,6 +12608,29 @@ describe("the Settings screen's Pro section (creator-analytics#780, stillstats#2
         [channelTierTexts.free, proPurgeTextOf(fakePurgeDate)],
       ])
       expect(buttonsNamed(container, pickChannelText)).toHaveLength(1)
+      expect(vi.mocked(track).mock.calls).toEqual([[{ name: 'pro_channel_unselected', blocks: 3 }]])
+    })
+
+    test('an unpick the API refuses sends no event, and the channel stays Pro (stillstats#62)', async () => {
+      vi.stubGlobal('confirm', () => true)
+      const api = installFakeApi()
+      api.channels = [fakeChannel]
+      api.entitlements = entitlementsOf(subscribedToOneBlock, {
+        channelId: fakeChannel.id,
+        tier: 'paid',
+      })
+      const { container } = await render('settings')
+      vi.mocked(track).mockClear()
+      api.failNext(`DELETE /api/channels/${fakeChannel.id}/pro-pick`, {
+        status: 409,
+        body: { refusal: 'not_owner' },
+      })
+
+      await click(buttonNamed(container, unpickChannelText))
+
+      expect(pickRequests(api)).toEqual([`DELETE /api/channels/${fakeChannel.id}/pro-pick`])
+      expect(alertOf(container)).not.toBeNull()
+      expect(tierLinesIn(container)).toEqual([channelTierTexts.paid])
       expect(vi.mocked(track).mock.calls).toEqual([])
     })
 
@@ -13184,7 +13208,7 @@ describe('"Remove a block" in the Pro section (stillstats#23)', () => {
     expect(chooserIn(container)).toEqual([])
   })
 
-  test('"Keep the block" deletes the pending removal, redraws Settings, raises a toast and sends nothing', async () => {
+  test('"Keep the block" deletes the pending removal, redraws Settings, raises a toast and sends block_removal_kept with the paid blocks (stillstats#62)', async () => {
     const api = owner()
     const { container } = await render('settings')
     await click(buttonNamed(container, removeBlockText))
@@ -13195,11 +13219,32 @@ describe('"Remove a block" in the Pro section (stillstats#23)', () => {
 
     expect(removalRequests(api).at(-1)).toEqual({ method: 'DELETE', body: undefined })
     expect(toastText()).toBe(blockKeptText)
-    expect(vi.mocked(track).mock.calls).toEqual([])
+    expect(vi.mocked(track).mock.calls).toEqual([[{ name: 'block_removal_kept', blocks: 2 }]])
     expect(buttonsNamed(container, keepBlockText)).toEqual([])
     expect(buttonsNamed(container, removeBlockText)).toHaveLength(1)
     expect(buttonsNamed(container, addBlockText)).toHaveLength(1)
     expect(channelNotesIn(container)).toEqual(owned.map(() => null))
+  })
+
+  test('a "Keep the block" the API refuses shows why, redraws from a fresh read and sends no event (stillstats#62)', async () => {
+    const api = owner()
+    const { container } = await render('settings')
+    await click(buttonNamed(container, removeBlockText))
+    await click(buttonNamed(container, confirmRemovalText))
+    vi.mocked(track).mockClear()
+    api.failNext('DELETE /api/me/block-removal', {
+      status: 409,
+      body: { refusal: 'picks_changed' },
+    })
+    const reads = api.requests.filter(({ path }) => path === '/api/me/entitlements').length
+
+    await click(buttonNamed(container, keepBlockText))
+
+    expect(alertOf(container)).toBe(removalRefusalTexts.picks_changed)
+    expect(vi.mocked(track).mock.calls).toEqual([])
+    expect(
+      api.requests.filter(({ path }) => path === '/api/me/entitlements').length,
+    ).toBeGreaterThan(reads)
   })
 
   test('a second click on "Remove the block" while the first removal is under way sends no second removal', async () => {
@@ -14021,6 +14066,27 @@ describe('the way to the upgrade screen from the homepage (creator-analytics#907
 })
 
 describe('the feedback form (creator-analytics#582)', () => {
+  test.each([
+    ['the channel screen', '', 'feedback'],
+    ['the upgrade screen', 'upgrade', 'feedback'],
+  ])(
+    'a creator with no channel opens the form from a link beside "Connect a channel" on %s (stillstats#750)',
+    async (_screen, address, form) => {
+      const api = installFakeApi()
+      api.channels = []
+      const shown = await render(address)
+      const connect = buttonNamed(shown.container, 'Connect a channel')
+      const main = connect.closest('main')
+      if (!main) throw new Error('"Connect a channel" is outside the main region')
+
+      await click(linkNamed(main, sendFeedbackText))
+
+      expect(shown.address().split('?')[0]).toBe(form)
+      expect(topHeadingIn(shown.container)).toBe(sendFeedbackText)
+      expect(buttonNamed(shown.container, sendText)).toBeInstanceOf(HTMLButtonElement)
+    },
+  )
+
   test("from 48rem, the footer's item opens the form, and the item is current there", async () => {
     installFakeApi()
     const shown = await render('audience?window=last90')
