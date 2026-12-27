@@ -15562,6 +15562,28 @@ describe('a free channel shows only its own numbers, and the upgrade screen (cre
     ])
   })
 
+  // stillstats#758: nothing on the screen moves as its answer lands. The browser walk measures it.
+  test.each([
+    ['owner', 2],
+    ['member', 0],
+  ] as const)(
+    "while the upgrade answer loads, the %s's screen holds %i busy pricing card places, and none once it lands",
+    async (who, count) => {
+      const api = freeApi(who)
+      const held = api.hold(`GET /api/channels/${fakeChannel.id}/upgrade`)
+      const { container } = await render('upgrade')
+      const places = () =>
+        container.querySelectorAll('.upgrade [aria-busy="true"] .upgrade-plan-place').length
+
+      expect(places()).toBe(count)
+
+      await act(async () => held.release())
+      await settle()
+
+      expect([places(), pricingCardsIn(container).length]).toEqual([0, count])
+    },
+  )
+
   test("a format change keeps the pricing cards' amounts while the new answer loads", async () => {
     const api = freeApi('owner')
     const { container } = await render('upgrade')
