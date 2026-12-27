@@ -126,3 +126,14 @@ Keep the original promise and check its rejection as the first test already does
 ## Verdict
 
 Two MEDIUM merge blockers, zero CRITICAL, HIGH or LOW findings. Close both gaps in the tests and rerun both probes and the unchanged suite before merging.
+
+## Remediation — 2026-12-27
+
+| Finding    | Commit                                                                                                     | Proof                                                                                                                    | Comments added | Verify verdict      |
+| ---------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | -------------- | ------------------- |
+| 1 (MEDIUM) | `c7ad9a7b` stillstats#670 pre-PR review 40 finding 1: malformed address test misses repeated updates       | red→green: `bash docs/reviews/stillstats-671/repro/taken-email-error-contract.sh repeat` (exit 1 before, exit 0 after)   | 0              | proved by execution |
+| 2 (MEDIUM) | `30329ff4` stillstats#670 pre-PR review 40 finding 2: primary key test accepts resolved errors             | red→green: `bash docs/reviews/stillstats-671/repro/taken-email-error-contract.sh resolve` (exit 1 before, exit 0 after)  | 0              | proved by execution |
+
+## Approach decisions
+
+- Non-email error contract in `apps/api/src/auth-database.test.ts`: both non-email refusal tests (malformed address 22021 and non-email unique constraint 23505) wrap `web` with the existing `watchAnonymousUpdates` helper to assert `watched.updates() === 1` and hold the unawaited `adapter.update(...)` promise to assert `await expect(updating).rejects.toThrow()` before inspecting `postgresCodeOf(caught)` and the unchanged row, mirroring each other's existing half.
