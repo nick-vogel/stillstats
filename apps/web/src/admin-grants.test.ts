@@ -372,7 +372,7 @@ describe('the Grants tab (stillstats#24)', () => {
     [
       'answers 404 to a user now off the allowlist',
       (api) => {
-        api.adminGrants = undefined
+        delete api.adminGrants
       },
     ],
   ])(
