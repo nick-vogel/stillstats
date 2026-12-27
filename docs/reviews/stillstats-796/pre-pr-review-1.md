@@ -117,3 +117,21 @@ None.
 ## Verdict
 
 **Not ready to open PR** — fix **Finding 1 (MEDIUM)** (`packages/thumbnail-preview/test/drop-highlight.test.ts:44-53`, 2-line behavioral assertion restoring non-active-zone depth coverage), verify with `node docs/reviews/stillstats-796/repro/drop-highlight-neighbour-depth.mjs` and `pnpm vitest run packages/thumbnail-preview`, and include the net lines removed plus any audit findings left in place in the PR description.
+
+## Remediation, 2026-12-27
+
+| Finding | Commit | Proof | Comments added | Verify verdict |
+| --- | --- | --- | --- | --- |
+| 1 (MEDIUM) | `8f0c27c5` stillstats#796 pre-PR review 1 finding 1: no test had the old zone's depth return to zero | red then green: `node docs/reviews/stillstats-796/repro/drop-highlight-neighbour-depth.mjs` (exit 1, then 0). `pnpm vitest run packages/thumbnail-preview` passed (12 files, 150 tests), as did `pnpm test` in two shards, `pnpm typecheck` and `pnpm lint` | 0 | proved by execution |
+
+### Known regressions, deferred
+
+None.
+
+### Rework briefs
+
+None.
+
+## Approach decisions
+
+- Zone depth is asserted through the public `enter` and `leave` methods, never through a test-only reader, as the other cases in `packages/thumbnail-preview/test/drop-highlight.test.ts` do.
