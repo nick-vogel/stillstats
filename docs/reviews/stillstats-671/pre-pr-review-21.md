@@ -313,3 +313,17 @@ None beyond Finding 4 (Comment hygiene).
 2. **Finding 2 (MEDIUM):** `record_user_subscription` still skips `pro_ends` and over-capacity `pro_picks` deletion on a `was_paid` → non-paid transition when `ends_purge_after IS NULL` (`packages/database/drizzle/0062_purge_window_and_early_renewal.sql:445`).
 
 Findings 3 (LOW, missing `0062` lock test entry) and 4 (LOW, comment/README hygiene) can be fixed in the same remediation pass or tracked as follow-ups.
+
+## Remediation — 2026-12-27
+
+| Finding    | Commit                                                                                                                       | Proof                                                                                  | Comments added                    | Verify verdict                                                                          |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | --------------------------------- | --------------------------------------------------------------------------------------- |
+| 1 (MEDIUM) | `178d3894` Refuse the add with `blocks_changed` once its end is recorded                                                     | red→green: the `stillstats#75` test in `apps/api/src/add-block.test.ts`                | 2 lines                           | the same agent: fixed                                                                   |
+| 2 (MEDIUM) | `3f26ce71`, `d9de7618` Date an end that names no purge date by its event or by now, the later, in `record_user_subscription` | red→green: a test over four statuses in `packages/database/test/subscriptions.test.ts` | 2 lines in the migration's header | the same agent: fixed for every status, and nothing changes for a user who was not paid |
+| 3 (LOW)    | `47fc2dea` Hold migration 0062 under a migration lock too                                                                    | the third case of the lock test passes                                                 | 0                                 | proved by execution                                                                     |
+| 4 (LOW)    | `47fc2dea` Correct the README and two comments                                                                               | read against the migrations                                                            | 0                                 | read                                                                                    |
+
+## Approach decisions
+
+- Finding 1: the refusal is `blocks_changed`, where the brief names `not_subscribed`. Settings has a true, approved text for the first ("Your blocks changed since that price was shown.") and shows the bare code for the second. Review 12's finding 1 chose the same.
+- Finding 2: the date is set at one place in the function, before the paths that use it, so the end path itself is unchanged. Two test seeds that counted on a cancellation with no date writing no row now clear the date on the row it writes.
