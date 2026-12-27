@@ -61,9 +61,15 @@ BEGIN
     ) counted
     WHERE rank <= capacity;
 
-  INSERT INTO pro_grants (user_id, blocks, ends_at, created_at)
-  VALUES (user_key, granted, ends, made_at)
-  RETURNING id INTO grant_id;
+  BEGIN
+    INSERT INTO pro_grants (user_id, blocks, ends_at, created_at)
+    VALUES (user_key, granted, ends, made_at)
+    RETURNING id INTO grant_id;
+  EXCEPTION WHEN foreign_key_violation THEN
+    -- Their account was deleted while the grant waited for the lock.
+    outcome := 'no_user';
+    RETURN;
+  END;
   capacity := capacity + slots_per_block * granted;
 
   INSERT INTO pro_picks (channel_id, user_id, picked_at)

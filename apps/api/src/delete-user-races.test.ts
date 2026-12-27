@@ -14,6 +14,7 @@ import {
 } from '@creator-analytics/database'
 import { type MigrationDatabase, migrationDatabase } from '@creator-analytics/database/testing'
 import {
+  createProGrant,
   pendDeletedAccountCancellation,
   recordSubscription,
   requestAccountCancellation,
@@ -161,6 +162,23 @@ describe('an account deletion beside a payment or another deletion (stillstats#6
       // As the deletion does with the paid Checkout it then finds at Stripe.
       await web.asAnonymous((tx) => pendDeletedAccountCancellation(tx, `sub_${userId}`))
       expect(await pendedOf(worker)).toEqual([`sub_${userId}`])
+    })
+  })
+
+  test('a grant given as the user row goes waits for the deletion and finds no user', async () => {
+    await scopes(async (web) => {
+      let granting: Promise<unknown> | undefined
+      await deleteUser(web, {
+        pended: async () => {
+          granting = web.asAdmin('races-admin', (tx) =>
+            createProGrant(tx, { email: `${userId}@example.com`, blocks: 1, endsAt: null }),
+          )
+          granting.catch(() => {})
+          await vi.waitFor(async () => expect(await waitingOnLock()).toBe(1), { timeout: 5_000 })
+        },
+      })
+
+      await expect(granting).resolves.toEqual({ ok: false, refusal: 'no_user' })
     })
   })
 
