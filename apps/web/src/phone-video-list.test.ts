@@ -230,7 +230,7 @@ describe('phone video list rows behind release_phone_controls (stillstats#573)',
     expect(liveSortNoticeIn(list)).toBe('Engaged views, highest first')
   })
 
-  test('a row disclosure is named by the video title', async () => {
+  test('a row disclosure is named by the video title, with no em-dash', async () => {
     const list = await openPhoneList('?window=last28&sort=-engagedViews')
 
     const firstRow = list.querySelector<HTMLLIElement>('.video-list-phone-row')
@@ -242,6 +242,7 @@ describe('phone video list rows behind release_phone_controls (stillstats#573)',
     )
     expect(title).toBeTruthy()
     expect(disclosure?.getAttribute('aria-label')).toContain(title)
+    expect(disclosure?.getAttribute('aria-label')).not.toContain('\u2014')
   })
 
   test('a row disclosure expands and collapses the remaining figures, naming them in aria-controls while they show, and sends no event', async () => {
