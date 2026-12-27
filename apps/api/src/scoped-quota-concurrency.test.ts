@@ -211,14 +211,28 @@ describe('concurrent Postgres quota reservations across pooled connections', () 
           }),
       )
 
+      // All 4 scopes are open before any reads the quota, and Google answers slowly, so each of the
+      // other 3 meets the quota while the first call's units are not committed yet.
+      const readerCount = 4
+      let openCount = 0
+      let releaseAll = () => {}
+      const allOpen = new Promise<void>((resolve) => {
+        releaseAll = resolve
+      })
+      api.google.onYouTubeApiRequest(() => delay(200))
+
       const results = await Promise.all(
-        Array.from({ length: 4 }, (_, i) =>
-          worker.forChannel(channelId, (tx) =>
-            gatewayReplica(api).read(tx, channelId, 'channelTotals', {
+        Array.from({ length: readerCount }, (_, i) =>
+          worker.forChannel(channelId, async (tx) => {
+            await tx.sql.execute(sql`select 1`)
+            openCount += 1
+            if (openCount === readerCount) releaseAll()
+            await allOpen
+            return gatewayReplica(api).read(tx, channelId, 'channelTotals', {
               startDate: `2026-09-0${i + 1}`,
               endDate: '2026-10-03',
-            }),
-          ),
+            })
+          }),
         ),
       )
 
