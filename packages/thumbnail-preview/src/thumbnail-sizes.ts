@@ -185,6 +185,15 @@ export type TileSize = {
    */
   descriptionLines?: number
   /**
+   * How far YouTube rounds the cover's corners on THIS surface, in px. Absent on
+   * the stress tiles, which stand for no YouTube surface.
+   *
+   * Source: `docs/research/youtube-corner-radius.md`, measured 2026-12-26. Two
+   * are inferred, as that file says: the home feed and the phone's suggested
+   * Shorts tile could not be read signed out.
+   */
+  cornerRadiusPx?: number
+  /**
    * Where YouTube's duration badge sits on THIS surface, measured from the
    * thumbnail's bottom-right corner. Absent on every surface that has none.
    *
@@ -373,6 +382,7 @@ export const LANDSCAPE_TILES: readonly TileSize[] = [
       provenance: 'measured',
     }),
     descriptionLines: 4,
+    cornerRadiusPx: 12,
     durationBadge: { rightPx: 8, bottomPx: 8 },
   },
   // Row: "Home feed, signed in @1280", the 2026-12-17 amendment. The measured
@@ -391,6 +401,7 @@ export const LANDSCAPE_TILES: readonly TileSize[] = [
       colorVar: '--text-primary',
       provenance: 'measured',
     }),
+    cornerRadiusPx: 12,
     durationBadge: { rightPx: 8, bottomPx: 8 },
   },
   // Row: "Channel Videos tab @1280, @1440", the 2026-12-17 amendment. No avatar
@@ -408,6 +419,7 @@ export const LANDSCAPE_TILES: readonly TileSize[] = [
       colorVar: '--text-primary',
       provenance: 'measured',
     }),
+    cornerRadiusPx: 12,
     durationBadge: { rightPx: 8, bottomPx: 8 },
   },
   // 220 x 124, NOT the 194 x 109 first recorded on 2026-08-10. The re-measurement
@@ -431,6 +443,7 @@ export const LANDSCAPE_TILES: readonly TileSize[] = [
       colorVar: '--text-primary',
       provenance: 'measured',
     }),
+    cornerRadiusPx: 8,
     durationBadge: { rightPx: 4, bottomPx: 4 },
     /**
      * THE ONE TILE IN THE TOOL THAT CARRIES THE NEW BADGE. The file's row is
@@ -468,6 +481,7 @@ export const LANDSCAPE_TILES: readonly TileSize[] = [
       colorVar: '--text-primary',
       provenance: 'measured',
     }),
+    cornerRadiusPx: 8,
     durationBadge: { rightPx: 5, bottomPx: 5 },
   },
   // NO measurement row exists: 72px is not a YouTube context, so this whole
@@ -504,48 +518,57 @@ export const SHORTS_TILES: readonly TileSize[] = [
   // Row: "Channel Shorts tab @1280, @1440", the 2026-12-17 amendment, which
   // replaces 214 x 321. The cover is 207.59 x 311.39 and the column 171.59px,
   // 36px short of it for the menu button; it ships as 208 - 36.
-  tile(208, 311, '2/3', 'Shorts grid, cropped to 2:3', {
-    fontSizePx: 16,
-    fontWeight: 500,
-    lineHeightPx: 22,
-    lineClamp: 2,
-    placement: 'below',
-    gapPx: 8,
-    columnPx: 172,
-    colorVar: '--text-primary',
-    provenance: 'measured',
-  }),
+  {
+    ...tile(208, 311, '2/3', 'Shorts grid, cropped to 2:3', {
+      fontSizePx: 16,
+      fontWeight: 500,
+      lineHeightPx: 22,
+      lineClamp: 2,
+      placement: 'below',
+      gapPx: 8,
+      columnPx: 172,
+      colorVar: '--text-primary',
+      provenance: 'measured',
+    }),
+    cornerRadiusPx: 8,
+  },
   // Row: "Channel Shorts tab @375, mobile UA". OVERLAY: on mobile YouTube draws
   // the title ON the cover in white, over a scrim, so it COVERS part of the
   // thumbnail. `gapPx` is measured from the cover's BOTTOM edge to the title
   // block's bottom edge, which is what makes it independent of line count.
-  tile(186, 278, '2/3', 'Shorts grid on a phone', {
-    fontSizePx: 14,
-    fontWeight: 400,
-    lineHeightPx: 20,
-    lineClamp: 3,
-    placement: 'overlay',
-    gapPx: 32,
-    columnPx: 148,
-    insetLeftPx: 8,
-    colorVar: '--yt-overlay-fg',
-    provenance: 'measured',
-  }),
+  {
+    ...tile(186, 278, '2/3', 'Shorts grid on a phone', {
+      fontSizePx: 14,
+      fontWeight: 400,
+      lineHeightPx: 20,
+      lineClamp: 3,
+      placement: 'overlay',
+      gapPx: 32,
+      columnPx: 148,
+      insetLeftPx: 8,
+      colorVar: '--yt-overlay-fg',
+      provenance: 'measured',
+    }),
+    cornerRadiusPx: 8,
+  },
   // Row: "Watch suggested Shorts @375, mobile UA". Also an overlay, and the same
   // 32px bottom anchor and 8px inset, which is what makes those two numbers a
   // property of the surface rather than of the sampled title.
-  tile(148, 263, '9/16', 'Suggested on a phone, full 9:16', {
-    fontSizePx: 14,
-    fontWeight: 400,
-    lineHeightPx: 20,
-    lineClamp: 3,
-    placement: 'overlay',
-    gapPx: 32,
-    columnPx: 111,
-    insetLeftPx: 8,
-    colorVar: '--yt-overlay-fg',
-    provenance: 'measured',
-  }),
+  {
+    ...tile(148, 263, '9/16', 'Suggested on a phone, full 9:16', {
+      fontSizePx: 14,
+      fontWeight: 400,
+      lineHeightPx: 20,
+      lineClamp: 3,
+      placement: 'overlay',
+      gapPx: 32,
+      columnPx: 111,
+      insetLeftPx: 8,
+      colorVar: '--yt-overlay-fg',
+      provenance: 'measured',
+    }),
+    cornerRadiusPx: 8,
+  },
   // NO measurement row: extrapolated, exactly as the landscape stress tile is.
   tile(
     72,

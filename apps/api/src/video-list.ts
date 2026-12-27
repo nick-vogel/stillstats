@@ -546,7 +546,8 @@ export async function listVideos(
   const today = reportingDayOf(now)
   const isAfterPublish = isOneOf(windowsAfterPublish, window)
 
-  // Wave 1: read uploads and lastProcessedDay together (singleflight-shared with /summary!).
+  // Wave 1: read uploads, then lastProcessedDay, so a refused uploads read stops before the Analytics
+  // query. Both are singleflight-shared with /summary.
   const channel = await read('uploads', {})
   if (!channel.ok) return channel
   const lastProcessed = await read('lastProcessedDay', lastProcessedDaySearch(today))
