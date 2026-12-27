@@ -6256,6 +6256,76 @@ try {
     }
   })
 
+  // The bar has to hide what passes under its corners, but its square fill should be
+  // indistinguishable from the page just outside the rounded line (stillstats#722).
+  await walk('state: date range bar corners', async () => {
+    try {
+      // On taller screens the Year report can fit without scrolling.
+      await send('Emulation.setDeviceMetricsOverride', {
+        ...viewport,
+        width: 768,
+        height: 600,
+        mobile: false,
+      })
+      for (const mode of ['light', 'dark']) {
+        await send('Emulation.setEmulatedMedia', {
+          features: [{ name: 'prefers-color-scheme', value: mode }],
+        })
+        for (const path of ['/app/', '/app/audience', '/app/year-report']) {
+          await send('Page.navigate', { url: stub.origin + path })
+          await ready()
+          for (const stuck of [false, true]) {
+            const clip = (await evaluate(`(async () => {
+              const bar = document.querySelector('.controls-bar')
+              if (${stuck}) {
+                scrollTo(0, bar.getBoundingClientRect().top + 180)
+                await new Promise(requestAnimationFrame)
+                // Put a dark or light strip right under the stuck bar, behind both corners.
+                const strip = document.createElement('div')
+                const box = bar.getBoundingClientRect()
+                Object.assign(strip.style, {
+                  position: 'fixed', top: '0', left: box.left + 'px',
+                  width: box.width + 'px', height: '4px', background: 'var(--ink)',
+                })
+                bar.before(strip)
+              }
+              const box = bar.getBoundingClientRect()
+              if (${stuck} && box.top !== 0) throw new Error('The bar did not stick')
+              return { x: box.left - 4, y: box.top + scrollY, width: 8, height: 16, scale: 1 }
+            })()`)) as { x: number; y: number; width: number; height: number; scale: number }
+            const { data } = (await send('Page.captureScreenshot', { format: 'png', clip })) as {
+              data: string
+            }
+            const difference = (await evaluate(`(async () => {
+              const image = new Image()
+              image.src = 'data:image/png;base64,${data}'
+              await image.decode()
+              const paint = document.createElement('canvas').getContext('2d')
+              paint.drawImage(image, 0, 0)
+              const pixel = (x, y = 1) => paint.getImageData(Math.floor(x * image.width), y, 1, 1).data
+              // The Year report has its own bar. Its solid square cover matches the panel inside.
+              const reference = ${path === '/app/year-report'} ? pixel(0.75, image.height - 1) : pixel(0.25)
+              return Math.max(...Array.from(pixel(0.75), (channel, i) => Math.abs(channel - reference[i])))
+            })()`)) as number
+            // Allow for the page's grain on the two sides of the corner.
+            if (difference > 8) {
+              throw new Error(
+                `Bar corner differs by ${difference} on ${path} in ${mode}, stuck=${stuck}`,
+              )
+            }
+          }
+        }
+      }
+    } finally {
+      await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+      await send('Emulation.setEmulatedMedia', {
+        features: [{ name: 'prefers-color-scheme', value: 'light' }],
+      })
+      await send('Page.navigate', { url: stub.origin + '/app/' })
+      await ready()
+    }
+  })
+
   await walk('state: history labels on long ranges', async () => {
     for (const metrics of [narrow, viewport]) {
       await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
