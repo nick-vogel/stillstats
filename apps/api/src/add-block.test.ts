@@ -720,7 +720,7 @@ describe('seam 1: the owner adds a block, usable at once (stillstats#22)', () =>
       price: keptPrice,
     })
 
-    await addBlock(browser, { blocks: 2, prorationDate: nowSeconds() })
+    const added = await addBlock(browser, { blocks: 2, prorationDate: nowSeconds() })
     const late = await deliverStripeEvent(
       api,
       subscriptionUpdatedEvent({
@@ -733,6 +733,8 @@ describe('seam 1: the owner adds a block, usable at once (stillstats#22)', () =>
     )
     const answer = await entitlementsOf(browser)
 
+    expect(added.status).toBe(409)
+    expect(await added.json()).toEqual({ refusal: 'blocks_changed' } satisfies RefusalAnswer)
     expect(late.status).toBe(200)
     expect(tiersOf(answer, owned)).toEqual(['paid', 'paid', 'paid', 'paid', 'free'])
     const fifth = answer.channels.find(({ channelId }) => channelId === owned[4])

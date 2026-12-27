@@ -186,8 +186,8 @@ function subscriptionFieldsOf(
  * reads its `customer.subscription.updated`, stamped `at`, for the API to record at once: a raise
  * of its blocks is then usable before the API answers, and the webhook's later event of the same
  * change records nothing new. It names no purge date, since `at` can be the subscription's start:
- * record_user_subscription dates the end of a paid one itself. Null for a subscription no Stillstats Checkout made, or one with no
- * item.
+ * record_user_subscription dates the end of a paid one itself. Null for a subscription no
+ * Stillstats Checkout made, or one with no item.
  */
 export function subscriptionSnapshotOf(
   subscription: Stripe.Subscription,

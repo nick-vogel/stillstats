@@ -16,6 +16,7 @@ import {
   cancelBlockRemoval,
   entitlementOf,
   heldChannelsOf,
+  paidStatuses,
   pickProChannel,
   portalCustomerOf,
   proAccountOf,
@@ -185,7 +186,8 @@ export async function entitlementsAnswerOf(
  * nothing: 402 `payment_declined` for a declined card, whose invoice is voided, and 402
  * `payment_action_required` with the invoice's hosted page as `url` for a payment the user must
  * authenticate, whose raise the webhook records once they pay. 409 `blocks_changed` for a count
- * other than one more than Stripe holds, and 409 `preview_expired` for a proration date after now
+ * other than one more than Stripe holds, or once Stripe answers that the subscription is no longer
+ * paid, whose end it records, and 409 `preview_expired` for a proration date after now
  * or before the paid period, or a second confirm while Stripe still runs another. Both are only
  * for the user's own live paid subscription: a member of a paid channel holds none, and a user
  * without one is refused 409 `not_subscribed` and subscribes through Checkout instead
@@ -368,6 +370,11 @@ export function billingRoute(
       await recordSubscription(tx, fields)
       return fields
     })
+    // Stripe answered that the subscription is no longer paid, so the record ended it, and no block
+    // was added.
+    if (recorded.status !== null && !paidStatuses.has(recorded.status)) {
+      return refuse(c, 'blocks_changed')
+    }
     return c.json({ blocks: recorded.quantity ?? requested.blocks } satisfies BlockAddAnswer)
   })
 

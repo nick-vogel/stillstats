@@ -32,7 +32,7 @@ export type Plan = (typeof subscriptionPlans)[number]
 // A failed payment changes nothing until Stripe's retries end the subscription (ADR 0022): Stripe
 // holds it `past_due` while it retries. record_user_subscription and pro_state hold the same two
 // (migration 0041).
-const paidStatuses = new Set(['active', 'past_due'])
+export const paidStatuses = new Set(['active', 'past_due'])
 
 // Stripe's two statuses of a subscription that will never charge again. Any other, `past_due`,
 // `unpaid` or `incomplete` included, can still take a payment, so it is live: a second Checkout
