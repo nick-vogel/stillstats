@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { createAccounts } from '@creator-analytics/accounts'
 import {
   accountCancellations,
+  consentStates,
   type JobQueue,
   openWebDatabase,
   openWorkerDatabase,
@@ -15,12 +16,14 @@ import {
 import { type MigrationDatabase, migrationDatabase } from '@creator-analytics/database/testing'
 import {
   createProGrant,
+  fillFreeSlot,
   pendDeletedAccountCancellation,
   recordSubscription,
   requestAccountCancellation,
 } from '@creator-analytics/entitlements'
 import { requestDeletion } from '@creator-analytics/retention-engine'
 import type { TokenVault } from '@creator-analytics/token-vault'
+import { eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const now = new Date('2026-12-27T12:00:00.000Z')
@@ -120,12 +123,16 @@ describe('an account deletion beside a payment or another deletion (stillstats#6
       (row) => row.stripeSubscriptionId,
     )
 
-  const waitingOnLock = () =>
+  /** How many sessions wait on a user's advisory lock, or on `any` lock. */
+  const waitingOnLock = (which: 'user' | 'any' = 'user') =>
     database.asAdmin(async (admin) => {
       const { rows } = await admin.query<{ waiting: number }>(
-        `select count(*)::int as waiting from pg_locks
-         where locktype = 'advisory' and not granted and objsubid = 2
-           and database = (select oid from pg_database where datname = current_database())`,
+        which === 'any'
+          ? `select count(*)::int as waiting from pg_stat_activity
+             where datname = current_database() and wait_event_type = 'Lock'`
+          : `select count(*)::int as waiting from pg_locks
+             where locktype = 'advisory' and not granted and objsubid = 2
+               and database = (select oid from pg_database where datname = current_database())`,
       )
       return rows[0]?.waiting ?? 0
     })
@@ -162,6 +169,36 @@ describe('an account deletion beside a payment or another deletion (stillstats#6
       // As the deletion does with the paid Checkout it then finds at Stripe.
       await web.asAnonymous((tx) => pendDeletedAccountCancellation(tx, `sub_${userId}`))
       expect(await pendedOf(worker)).toEqual([`sub_${userId}`])
+    })
+  })
+
+  test('a deletion beside a connect waits for it, and ends the channel it connected', async () => {
+    await scopes(async (web) => {
+      const state = randomUUID()
+      await web.asUser(userId, (tx) =>
+        tx.sql.insert(consentStates).values({
+          state,
+          userId,
+          purpose: 'connect',
+          expiresAt: new Date(now.getTime() + 60_000),
+        }),
+      )
+      let deleting: Promise<{ endedChannels: string[] }> | undefined
+      // The steps of the connect callback: its consent, its claim, then its fill of a free slot.
+      const connected = await web.asUser(userId, async (tx) => {
+        await tx.sql.delete(consentStates).where(eq(consentStates.state, state))
+        const { rows } = await tx.sql.execute<{ channel_id: string }>(
+          sql`select channel_id from claim_channel(${`UC${randomUUID()}`})`,
+        )
+        const channelId = rows[0]?.channel_id ?? ''
+        deleting = deleteUser(web)
+        deleting.catch(() => {})
+        await vi.waitFor(async () => expect(await waitingOnLock('any')).toBe(1), { timeout: 5_000 })
+        await fillFreeSlot(tx, channelId)
+        return channelId
+      })
+
+      await expect(deleting).resolves.toMatchObject({ endedChannels: [connected] })
     })
   })
 

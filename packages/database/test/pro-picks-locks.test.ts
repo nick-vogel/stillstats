@@ -16,10 +16,9 @@ import {
 } from './pro.ts'
 import { seedUser } from './seed.ts'
 
-// stillstats#21: pick_pro_channel and unpick_pro_channel lock the user's subscription row and
-// picks first, so two tabs picking the last free slot at once leave one picked and the other
-// refused. The harness's `test` runs every scope as a savepoint on one connection, one at a time,
-// so it cannot show two picks at once. This file opens the web and worker databases on a pool, as
+// stillstats#21: pick_pro_channel and unpick_pro_channel lock before they read, so two tabs picking the
+// last free slot at once leave one picked and the other refused. The harness's `test` runs every
+// scope as a savepoint on one connection, one at a time, so it cannot show two picks at once. This file opens the web and worker databases on a pool, as
 // the API and worker do, in a database of its own, so each scope is a transaction on a connection
 // of its own and two can run at once. Its setup commits, and the database is dropped at the end.
 //
@@ -288,7 +287,7 @@ async function holding<A, B>(
 describe('the locks of a user with grants and no subscription row (stillstats#24)', () => {
   const purgeAfter = new Date(now.getTime() + 30 * dayMs)
 
-  test("two picks of a granted user's last free slot at once: the second waits on the grants, counts the first's pick and is refused", async () => {
+  test("two picks of a granted user's last free slot at once: the second waits, counts the first's pick and is refused", async () => {
     await withDatabases(async (databases) => {
       const { ownerId, ids } = await grantedWithChannels(databases, 5, 3)
       const [, , , fourth = '', fifth = ''] = ids

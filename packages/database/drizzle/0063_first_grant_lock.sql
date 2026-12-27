@@ -2,7 +2,7 @@
 -- to lock, so a grant, a grant's end or a pick made beside it read the user as not subscribed.
 -- Each now takes the user's advisory lock before it reads, as account deletion does
 -- (requestAccountCancellation in packages/entitlements). unpick_pro_channel and the block removals
--- need no such lock: the first keeps no read from before its locks, and the others act only on a
+-- need no such lock: the first reads the slots only after its locks, and the others act only on a
 -- subscription already recorded.
 CREATE OR REPLACE FUNCTION create_pro_grant(
   grantee_email text,
