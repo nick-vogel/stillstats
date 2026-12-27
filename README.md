@@ -158,7 +158,7 @@ The web app reads `VITE_OPENPANEL_API_URL` at build time, and the OpenPanel clie
 - `support_prompt_dismissed`, sent on "Hide" beside the sidebar's "Support Stillstats" link
 - `whats_new_opened`, with `from`: `sidebar`, sent on a click of the sidebar's "What's new" link, or of the same link in the header's Menu below 48rem, while another screen is on view, or `banner`, sent on a click of the "What's new" banner's link. It carries no account ID, and a typed address, Back or Forward sends nothing
 - `whats_new_banner_closed`, sent on the "What's new" banner's close button. It carries no account ID
-- `feedback_opened`, sent each time the feedback form opens, from the sidebar's "Send feedback" item, the same item in the header's Menu below 48rem, or a typed address. It carries no account ID
+- `feedback_opened`, sent each time the feedback form opens, from the sidebar's "Send feedback" item, the same item in the header's Menu below 48rem, the link under "Connect a channel" when there is no channel, or a typed address. It carries no account ID
 - `feedback_sent`, with `type`: `something_wrong`, `idea` or `other`, sent once the API saves a feedback message. It carries no text, no reply address and no account ID
 - `checkout_started`, with `plan`: `monthly` or `annual`, sent on a click of a subscribe button on the Settings screen or the upgrade screen, before Stripe's Checkout opens. It carries no price, amount, channel or account ID
 - `pro_channel_selected`, with `blocks`: the user's Blocks, sent on a pick of a channel for a Pro slot in Settings that the API accepted, so a refused pick sends nothing. The fill of a newly connected channel sends nothing. It carries no channel, figure or account ID
