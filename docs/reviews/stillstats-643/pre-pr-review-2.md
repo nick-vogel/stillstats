@@ -101,3 +101,14 @@ The one behaviour change is `packages/database/drizzle/0059_older_other_subscrip
 ## Verdict
 
 One proven break, MEDIUM: a merge blocker. Finding 1 is fixed in the API's Checkout route, with no change to 0059. No HIGH or CRITICAL break was found.
+
+## Remediation: 2026-12-27
+
+| Finding    | Commit                                                                                                                   | Proof                                                                                                                                                                                                                                                                | Comments added      | Verify verdict      |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | ------------------- |
+| 1 (MEDIUM) | `165e76f7` stillstats#643 pre-PR review 2 finding 1: record an older live subscription over a newer ended row at Checkout | red to green: `pnpm exec vitest run --config docs/reviews/stillstats-643/repro/vitest.config.ts --root .` (1 passed) and `apps/api/src/checkout.test.ts` (44 passed, including both new tests); preserve suites 185 passed; `pnpm typecheck`, `pnpm lint`, `pnpm check:private` clean | 0 net (3 updated)   | proved by execution |
+
+## Approach decisions
+
+- **Two-pass Checkout snapshot stamp.** Keep the first pass stamped at each subscription's creation so late webhook events of a newly recorded Checkout, including a cancellation from before the second press (`checkout.test.ts`, stillstats#645), still land. After the loop, check `proAccountOf(tx).subscribed` in the user's scope; only when it is still false (because a newer ended row refused the creation stamp under 0059) record the same subscriptions once more stamped at `checkoutCheck`'s `tx.now` read before Stripe was asked, floored to the second (mirroring `billing.ts:338`), so the live subscription replaces the ended row while a change at Stripe from that second onward still lands.
+- **Keep 0059 unchanged.** `event_created >= stored.updated_at` stays as written in `0059_older_other_subscription_event.sql:112`.
