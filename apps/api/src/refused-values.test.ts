@@ -1,12 +1,13 @@
-// Limits: the fake Google server stands in for Google's discovery document only; no sign-in reaches
-// Google here. Nick signing in on the deployed product covers sign-in itself.
+// Limits: the fake Google server stands in for Google's discovery document and sign-in, and cannot
+// show Google's consent screen or real scopes. Nick signing in on the deployed product covers those.
 
-import type { WebDatabase } from '@creator-analytics/database'
+import { type DrizzleTransaction, sessions, type WebDatabase } from '@creator-analytics/database'
 import { test } from '@creator-analytics/database/testing'
 import { createLogger } from '@creator-analytics/reporter'
 import { APIError } from 'better-auth/api'
 import { type SQL, sql } from 'drizzle-orm'
 import { afterEach, describe, expect, vi } from 'vitest'
+import { Browser } from '../test/browser.ts'
 import { startApi } from '../test/start-api.ts'
 
 afterEach(() => {
@@ -61,6 +62,19 @@ describe('a value Postgres refuses (stillstats#669)', () => {
     },
   )
 })
+
+/** The transaction, which refuses to save a session and does all else. */
+function refusingSessions(transaction: DrizzleTransaction, failure: Error): DrizzleTransaction {
+  return new Proxy(transaction, {
+    get(target, key) {
+      if (key !== 'insert') return Reflect.get(target, key, target)
+      return (table: Parameters<DrizzleTransaction['insert']>[0]) => {
+        if (table === sessions) throw failure
+        return target.insert(table)
+      }
+    },
+  })
+}
 
 describe('an unexpected error in a Better Auth endpoint (stillstats#669)', () => {
   const email = 'signer-refused@example.com'
@@ -120,4 +134,41 @@ describe('an unexpected error in a Better Auth endpoint (stillstats#669)', () =>
     expect(api.logs.join('\n')).toContain('Better Auth: Failed to parse state')
     expect(api.logs.join('\n')).not.toContain(email)
   })
+
+  test.for<[string, Error, object]>([
+    [
+      'an unexpected error',
+      new Error('The session was not saved'),
+      { message: 'The session was not saved' },
+    ],
+    [
+      "a 500 of Better Auth's own",
+      new APIError('INTERNAL_SERVER_ERROR', { message: `Refused ${email}` }),
+      { message: 'Better Auth answered 500' },
+    ],
+  ])(
+    'a sign-in whose session cannot be saved lands on the web app with the sign-in error: %s',
+    async ([, failure, reported], { web }) => {
+      const api = await startApi({
+        ...web,
+        asAnonymous: (work) =>
+          web.asAnonymous((scope) => work({ ...scope, sql: refusingSessions(scope.sql, failure) })),
+      })
+      api.google.signInAs({ sub: '987676', email: 'unsaved-session@example.com', name: 'Test' })
+      const browser = new Browser(api.origin)
+      const started = await browser.fetch('/api/auth/sign-in/google', { method: 'POST' })
+      const { url } = (await started.json()) as { url: string }
+      const printed = consoleLines()
+
+      const landed = await browser.navigate(url)
+
+      expect(landed.response.status).toBe(200)
+      expect(`${landed.url.pathname}${landed.url.search}`).toBe('/app?error=internal_server_error')
+      expect((await browser.fetch('/api/me')).status).toBe(401)
+      expect(printed).toEqual([])
+      expect(api.reporter.reports).toMatchObject([
+        { context: { method: 'GET', route: '/api/auth/callback/google' }, error: reported },
+      ])
+    },
+  )
 })

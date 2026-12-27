@@ -319,11 +319,13 @@ export function createApi({
 
   // Better Auth answers 500 to an API error of its own, and since it throws every other error
   // (auth.ts), it no longer logs that one.
+  const reportServerError = (c: Context, response: Response) => {
+    if (response.status < 500) return
+    reportFailure(c, new Error(`Better Auth answered ${response.status}`))
+  }
   const answeredByBetterAuth = async (c: Context, request: Request) => {
     const response = await auth.handler(request)
-    if (response.status >= 500) {
-      reportFailure(c, new Error(`Better Auth answered ${response.status}`))
-    }
+    reportServerError(c, response)
     return response
   }
 
@@ -350,7 +352,16 @@ export function createApi({
       }),
     )
   })
-  app.get(`/api/auth/callback/${googleProviderId}`, (c) => answeredByBetterAuth(c, c.req.raw))
+  // The browser arrives here straight from Google, so a failure lands it on the web app with the
+  // sign-in error, rather than on an error body.
+  app.get(`/api/auth/callback/${googleProviderId}`, async (c) => {
+    const response = await auth.handler(c.req.raw).catch((error: unknown) => {
+      reportFailure(c, error)
+    })
+    if (response) reportServerError(c, response)
+    if (response && response.status < 500) return response
+    return c.redirect(`${webAppPath}?error=internal_server_error`)
+  })
   app.post('/api/auth/sign-out', (c) => answeredByBetterAuth(c, c.req.raw))
   app.all('/api/auth/*', (c) => c.json({ error: 'not_found' } satisfies ErrorAnswer, 404))
 
