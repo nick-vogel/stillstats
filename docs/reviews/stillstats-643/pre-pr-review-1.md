@@ -29,7 +29,7 @@
 
 ## Confirmed Issues
 
-None. 0 critical, 0 high, 0 medium, 0 low.
+None.
 
 ## Needs Further Investigation
 
