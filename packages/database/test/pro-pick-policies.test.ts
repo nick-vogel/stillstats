@@ -4,9 +4,10 @@ import { describe, expect, test } from 'vitest'
 import { databaseUrls } from './harness.ts'
 
 // stillstats#21: pick_pro_channel, unpick_pro_channel, schedule_block_removal and
-// cancel_block_removal run as app_pro_pick, whose policies on memberships, user_subscriptions, pro_picks and pro_ends admit only the user scope's own rows,
-// and the pro_ends rows and earlier owners' picks of the channels the scope user owns. The
-// functions filter by the scope user themselves, so no call of theirs shows a policy that admits
+// cancel_block_removal run as app_pro_pick, whose policies on memberships, user_subscriptions,
+// pro_picks and pro_ends admit only the user scope's own rows, and the pro_ends rows and earlier
+// owners' picks of the channels the scope user owns. The functions filter by the scope user
+// themselves, so no call of theirs shows a policy that admits
 // too much. app_pro_pick has no login member, so the harness's `app` role cannot reach it: this
 // file seeds rows past the policies on the admin connection, then SET ROLE app_pro_pick, the role
 // the functions run as, and reads and writes under its policies alone, in one transaction that
