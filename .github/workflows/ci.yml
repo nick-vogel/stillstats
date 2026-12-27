@@ -261,20 +261,30 @@ jobs:
       # secrets. The API image refuses to build with VITE_OPENPANEL_API_URL or COMMIT_SHA unset.
       # The OpenPanel client ID is not among them: the API answers it at load, so one image serves
       # staging and production.
-      - name: Build the API image
+      #
+      # The two builds run side by side: they share the base layers and the package store, and
+      # neither reads what the other writes.
+      - name: Build the API and worker images
         env:
           VITE_GLITCHTIP_DSN: ${{ vars.VITE_GLITCHTIP_DSN }}
           VITE_OPENPANEL_API_URL: ${{ vars.VITE_OPENPANEL_API_URL }}
-        run: >-
-          docker build -f apps/api/Dockerfile
-          --build-arg VITE_GLITCHTIP_DSN
-          --build-arg VITE_OPENPANEL_API_URL
-          --build-arg COMMIT_SHA="$GITHUB_SHA"
-          -t "$API_IMAGE:sha-$GITHUB_SHA" .
-      - name: Build the worker image
-        run: >-
-          docker build -f apps/worker/Dockerfile
-          -t "$WORKER_IMAGE:sha-$GITHUB_SHA" .
+        run: |
+          docker build -f apps/worker/Dockerfile \
+            -t "$WORKER_IMAGE:sha-$GITHUB_SHA" . > "$RUNNER_TEMP/worker-build.log" 2>&1 &
+          worker=$!
+          api_status=0
+          docker build -f apps/api/Dockerfile \
+            --build-arg VITE_GLITCHTIP_DSN \
+            --build-arg VITE_OPENPANEL_API_URL \
+            --build-arg COMMIT_SHA="$GITHUB_SHA" \
+            -t "$API_IMAGE:sha-$GITHUB_SHA" . || api_status=$?
+          worker_status=0
+          wait "$worker" || worker_status=$?
+          echo "::group::The worker image's build (exit $worker_status)"
+          cat "$RUNNER_TEMP/worker-build.log"
+          echo "::endgroup::"
+          test "$api_status" = 0
+          test "$worker_status" = 0
 
       # The same sequence as production: app_migrator is provisioned by hand, the migrations create
       # app_web and app_worker, and each process logs in as its own member of one of them.
