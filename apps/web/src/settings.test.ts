@@ -5,8 +5,12 @@
 // sends its event only after the preferences are cleared. `app.test.ts` renders App and shows the
 // toast a reset and a currency change raise, but no test shows the one a disconnect raises. Nick
 // checks those at /app/settings in a real browser.
-import type { ChannelEntitlement, EntitlementsAnswer } from '@creator-analytics/api-types'
-import { describe, expect, test } from 'vitest'
+import type {
+  BlockRemovalPreviewAnswer,
+  ChannelEntitlement,
+  EntitlementsAnswer,
+} from '@creator-analytics/api-types'
+import { describe, expect, onTestFinished, test, vi } from 'vitest'
 import {
   cancelRemovalText,
   confirmRemovalText,
@@ -16,7 +20,12 @@ import {
   removalLineOf,
 } from './block-removal.ts'
 import { preferencesResetEvent } from './preferences.ts'
-import { grantedBlocksTextOf, proPurgeTextOf, proSlotsTextOf } from './pro-section.ts'
+import {
+  addBlockQuestionOf,
+  grantedBlocksTextOf,
+  proPurgeTextOf,
+  proSlotsTextOf,
+} from './pro-section.ts'
 import {
   channelsLoadingTextOf,
   consentGivenTextOf,
@@ -27,7 +36,6 @@ import {
   settingsOpenedEvent,
 } from './settings.ts'
 import {
-  addBlockQuestionOf,
   addBlockText,
   blockAddDeclinedEvent,
   blockAddedEvent,
@@ -301,6 +309,28 @@ describe('the strings of an add of a block (stillstats#22)', () => {
       end: question.includes('December 17, 2026'),
       annual: addBlockQuestionOf({ ...preview, plan: 'annual' }, 'en-US').includes(' a year?'),
     }).toEqual({ charge: true, tax: true, price: true, end: true, annual: true })
+  })
+
+  // The paid period's end is a moment Stripe names. In Los Angeles this one is still December 17,
+  // at 7 p.m., and in UTC already December 18.
+  test("the question and a removal's texts name the reader's own day the period ends on (stillstats#43)", () => {
+    vi.stubEnv('TZ', 'America/Los_Angeles')
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
+    const periodEnd = '2026-12-18T03:00:00.000Z'
+
+    const texts = [
+      addBlockQuestionOf({ ...preview, periodEnd }, 'en-US'),
+      removalLineOf({ blocks: 1, leave: 1, periodEnd } as BlockRemovalPreviewAnswer, 2, 'en-US'),
+      losesProTextOf(periodEnd, 'en-US'),
+      blockRemovedTextOf(periodEnd, 'en-US'),
+      pendingRemovalTextOf({ blocks: 1, endsAt: periodEnd }, 2, 'en-US'),
+    ]
+
+    expect(texts.map((text) => /December \d+/.exec(text)?.[0])).toEqual(
+      Array(5).fill('December 17'),
+    )
   })
 
   test('the toast names the slots the blocks now hold', () => {

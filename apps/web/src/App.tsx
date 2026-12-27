@@ -156,7 +156,6 @@ import {
 } from './settings.ts'
 import { yearReportLinkText } from './sidebar.ts'
 import {
-  addBlockQuestionOf,
   blockAddDeclinedEvent,
   blockAddedEvent,
   blockAddedTextOf,
@@ -1039,14 +1038,15 @@ export function App({
   }
 
   /**
-   * Adds a block once the user confirms the price and the prorated charge Stripe gave, then
+   * Adds a block once the user confirms the price and the prorated charge Stripe gave, in the
+   * question Settings passes, which loads with it, then
    * redraws Settings with the new slots, raises a toast and sends `block_added` with the blocks
    * after it. A payment the bank asks the user to authenticate sends
    * `block_add_needs_authentication` and goes to Stripe's page for it, as Checkout does, and the
    * block arrives once they pay. A declined card sends `block_add_declined`; both carry the blocks
    * the add tried to reach. A cancel, or any other refusal, which the alert explains, sends nothing.
    */
-  async function addBlock() {
+  async function addBlock(questionOf: (preview: BlockPreviewAnswer) => string) {
     const showError = alertOnFailure(addBlockAlert)
     const refusalTexts = {
       blocks_changed: blocksChangedText,
@@ -1058,7 +1058,7 @@ export function App({
       showError(refusalMessageOf(preview, 'Pro', refusalTexts))
       return
     }
-    if (!window.confirm(addBlockQuestionOf(preview))) return
+    if (!window.confirm(questionOf(preview))) return
     const added = await postBlock(preview)
     if ('url' in added) {
       track(blockAddNeedsAuthenticationEvent(preview.blocks))
@@ -1806,7 +1806,9 @@ export function App({
                           onSubscribe={(plan) => start(() => subscribe(plan))}
                           openingCheckout={openingCheckout}
                           onManage={() => start(openPortal)}
-                          onAddBlock={() => startBlockChange(addBlock, addBlockAlert)}
+                          onAddBlock={(questionOf) =>
+                            startBlockChange(() => addBlock(questionOf), addBlockAlert)
+                          }
                           blockChanging={blockChanging}
                           removal={removalPreview}
                           onRemoveBlock={() => start(removeBlock, removeBlockAlert)}

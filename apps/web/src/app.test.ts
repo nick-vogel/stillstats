@@ -163,6 +163,7 @@ import { saveAsNewLayoutText, saveLayoutText } from './layout-edit.ts'
 import { everythingSaved, layoutSavedOf, revenueOnlySaved } from './layout-seeds.ts'
 import { failedSaveNotice, toastCloseLabel } from './preferences.ts'
 import {
+  addBlockQuestionOf,
   grantedBlocksTextOf,
   pickChannelText,
   proPurgeTextOf,
@@ -204,7 +205,6 @@ import {
   yearReportLinkText,
 } from './sidebar.ts'
 import {
-  addBlockQuestionOf,
   addBlockText,
   blockAddedTextOf,
   blockKeptText,
