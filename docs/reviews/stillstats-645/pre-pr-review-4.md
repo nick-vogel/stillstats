@@ -104,3 +104,15 @@ node "$scratch/docs/reviews/stillstats-645/repro/slow-list.mjs"
 ## Verdict
 
 Block merge on finding 1. Zero CRITICAL, zero HIGH, one MEDIUM and zero LOW in this re-check. Review 2's deferred fake-expiration follow-up stays outside the fix scope.
+
+## Remediation: 2026-12-27
+
+| Finding    | Commit     | Proof                                                                                                                                                                                                                              | Verify verdict      |
+| ---------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| 1 (MEDIUM) | `7f984e18` | red to green: the hanging start's test, now run for a hang on the list and on the expiry, answered 200 for both before the fix. `repro/slow-list.mjs` exits 0. Letting the late start close, or answer its URL, turns the test red | proved by execution |
+
+## Approach decisions
+
+- **The turn is what may close.** A start that takes over after the wait takes the user's turn with it. The late one checks its turn once its list has returned, since only a list read after the takeover can hold the newer session, and again before it answers a URL.
+- **A late start with a paid subscription still records it.** It answers 409, as any start does. With none, it answers the existing error, and the user has the newer page.
+- **Two processes stay out of scope,** as the finding says. They share no turn, so at worst each closes the other's page. Two payable pages are never left.
