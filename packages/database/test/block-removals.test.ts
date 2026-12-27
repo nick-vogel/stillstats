@@ -85,6 +85,13 @@ function marksOf(web: WebDatabase, userId: string) {
   )
 }
 
+/** A disconnect: it ends the ownership at once, and the pick stays until the worker's deletion. */
+function disconnect(worker: WorkerDatabase, channelId: string) {
+  return worker.forChannel(channelId, (scope) =>
+    scope.sql.delete(memberships).where(eq(memberships.channelId, channelId)),
+  )
+}
+
 const removal = (leaving: string[]) => (scope: Scoped<'user'>) =>
   scheduleRemoval(scope, { schedule: 'sub_sched_removals', blocks: 1, leaving })
 
@@ -154,6 +161,36 @@ describe("schedule_block_removal and cancel_block_removal, the owner's pending b
 
     expect(cancelled).toEqual({ outcome: 'cancelled', schedule: 'sub_sched_removals' })
     expect(again).toEqual({ outcome: 'unchanged', schedule: null })
+    expect(await pendingOf(web, ownerId)).toEqual([{ schedule: null, quantity: null }])
+    expect(await marksOf(web, ownerId)).toEqual([])
+  })
+
+  test('a removal just after a disconnect of a picked channel goes through (stillstats#55)', async ({
+    web,
+    worker,
+  }) => {
+    const ids = await ownedChannels(web, worker, ownerId, 6)
+    await subscribe(web, ownerId)
+    await disconnect(worker, ids[0] ?? '')
+
+    const outcome = await web.asUser(ownerId, removal([ids[5] ?? '']))
+
+    expect(outcome).toBe('scheduled')
+    expect(await marksOf(web, ownerId)).toEqual([ids[5]])
+  })
+
+  test('a cancel just after a disconnect of a marked channel goes through (stillstats#55)', async ({
+    web,
+    worker,
+  }) => {
+    const ids = await ownedChannels(web, worker, ownerId, 6)
+    await subscribe(web, ownerId)
+    await web.asUser(ownerId, removal([ids[5] ?? '']))
+    await disconnect(worker, ids[5] ?? '')
+
+    const cancelled = await web.asUser(ownerId, cancelRemoval)
+
+    expect(cancelled).toEqual({ outcome: 'cancelled', schedule: 'sub_sched_removals' })
     expect(await pendingOf(web, ownerId)).toEqual([{ schedule: null, quantity: null }])
     expect(await marksOf(web, ownerId)).toEqual([])
   })
