@@ -22,25 +22,35 @@ export function morePagePills({ ask }: Pick<SurfaceOptions, 'ask'>) {
   let asking = false
   let notify: () => void = () => {}
 
-  return (changed: () => void): Release => {
-    // The latest asker's: an earlier navigation's pass has nothing left to place.
-    notify = changed
-    const stands = answeredAt !== undefined && Date.now() - answeredAt < signedInReadKeptMs
-    if (!asking && !stands) {
-      asking = true
-      void Promise.resolve()
-        .then(() => ask({ type: 'more-page-pills' }))
-        .catch(() => false)
-        .then((answer) => {
-          const wasOn = on
-          asking = false
-          answeredAt = Date.now()
-          on = answer
-          if (answer || wasOn) notify()
-        })
-    }
+  /** What the last answer allows now, asking for none. */
+  const state = (): Release => {
     if (!on) return 'off'
     return asking ? 'refreshing' : 'on'
+  }
+
+  return {
+    state,
+
+    /** What the last answer allows now, asking for a new one when there is none or it is too old. */
+    ask(changed: () => void): Release {
+      // The latest asker's: an earlier navigation's pass has nothing left to place.
+      notify = changed
+      const stands = answeredAt !== undefined && Date.now() - answeredAt < signedInReadKeptMs
+      if (!asking && !stands) {
+        asking = true
+        void Promise.resolve()
+          .then(() => ask({ type: 'more-page-pills' }))
+          .catch(() => false)
+          .then((answer) => {
+            const wasOn = on
+            asking = false
+            answeredAt = Date.now()
+            on = answer
+            if (answer || wasOn) notify()
+          })
+      }
+      return state()
+    },
   }
 }
 

@@ -1,5 +1,8 @@
 import {
+  hashtagGridIn,
+  hashtagTilesIn,
   homeFeedIn,
+  playlistVideosIn,
   searchResultsIn,
   searchTilesIn,
   searchVideoHrefIn,
@@ -20,15 +23,27 @@ import { noPills, type PublicPageReads, pillPlacer, publicPageReads } from './pu
 import type { PillLayout, PillSeparator } from './render.ts'
 import { videoIdOfLink } from './youtube-url.ts'
 
-/** The feed's pages: the home feed, search results, and the watch page, for its sidebar. */
-type FeedPage = '/' | '/results' | '/watch'
+/**
+ * The feed's pages: the home feed, search results, the watch page, for its sidebar, a playlist page
+ * and a hashtag page.
+ */
+type FeedPage = '/' | '/results' | '/watch' | '/playlist' | '/hashtag'
+
+/** A hashtag page on its tab of videos. Its Shorts tab, `/hashtag/<tag>/shorts`, is not one. */
+const hashtagPath = /^\/hashtag\/[^/]+\/?$/
 
 /** The feed's page `url` shows, or undefined for any other page on www.youtube.com and off it. */
 function feedPageOf(url: string): FeedPage | undefined {
   const page = new URL(url)
   if (page.origin !== 'https://www.youtube.com') return undefined
   const { pathname } = page
-  return pathname === '/' || pathname === '/results' || pathname === '/watch' ? pathname : undefined
+  if (hashtagPath.test(pathname)) return '/hashtag'
+  return pathname === '/' ||
+    pathname === '/results' ||
+    pathname === '/watch' ||
+    pathname === '/playlist'
+    ? pathname
+    : undefined
 }
 
 /**
@@ -53,12 +68,25 @@ interface FeedPageTiles {
   kinds: readonly FeedTiles[]
 }
 
+/** Whether every tile of `page` is unreleased: the feed is off there but while they are released. */
+const isUnreleased = (page: FeedPageTiles) => page.kinds.every(({ unreleased }) => unreleased)
+
 const lockups: FeedTiles = {
   tilesIn: videoTilesIn,
   hrefIn: videoHrefIn,
   viewCountIn,
   pillAfter: (viewCount) => viewCount,
   separator: 'space',
+  layout: 'inline',
+}
+
+/** A search result, and a hashtag page's tile, which has the same link and metadata line. */
+const searchResults: FeedTiles = {
+  tilesIn: searchTilesIn,
+  hrefIn: searchVideoHrefIn,
+  viewCountIn: searchViewCountIn,
+  pillAfter: (viewCount) => viewCount,
+  separator: 'dot',
   layout: 'inline',
 }
 
@@ -88,30 +116,28 @@ const tilesOf: Record<FeedPage, FeedPageTiles> = {
   },
   '/results': {
     container: searchResultsIn,
-    kinds: [
-      {
-        tilesIn: searchTilesIn,
-        hrefIn: searchVideoHrefIn,
-        viewCountIn: searchViewCountIn,
-        pillAfter: (viewCount) => viewCount,
-        separator: 'dot',
-        layout: 'inline',
-      },
-      shelfShorts,
-    ],
+    kinds: [searchResults, shelfShorts],
   },
-}
-
-/** The tile container of the feed page `url` shows, or null off the feed's pages. */
-function containerOf(document: Document, url: string): Element | null {
-  const page = feedPageOf(url)
-  return page ? tilesOf[page].container(document) : null
+  '/playlist': { container: playlistVideosIn, kinds: [{ ...lockups, unreleased: true }] },
+  '/hashtag': {
+    container: hashtagGridIn,
+    kinds: [{ ...searchResults, tilesIn: hashtagTilesIn, unreleased: true }],
+  },
 }
 
 /** A page the feed drew, by its URL and the navigation the pass placed for. */
 interface DrawnPage {
   url: string
   navigation: number
+}
+
+/** A tile a pass can match, as it read it. */
+interface Matched {
+  kind: FeedTiles
+  tile: Element
+  videoId: string
+  viewCount: Element
+  after: Element
 }
 
 const videoIdIn = (kind: FeedTiles, tile: Element): string | undefined => {
@@ -125,20 +151,20 @@ const feedPillsIn = (document: Document) => [
 ]
 
 /**
- * The home feed, search results and the watch page's sidebar on youtube.com: the engaged views pill
- * after YouTube's view count, in the sidebar on a row of its own under the view count's row, on each
- * tile whose video is among the creator's uploads
+ * The home feed, search results, a playlist's and a hashtag's page, and the watch page's sidebar on
+ * youtube.com: the engaged views pill after YouTube's view count, in the sidebar on a row of its
+ * own under the view count's row, on each tile whose video is among the creator's uploads
  * (`publicPageReads`). No tile id leaves the browser (ADR 0016), and no channel link decides
  * anything, so a sidebar tile, which carries none, gets its pill too. A Short in a Shorts shelf of
- * the search results gets one while the pill's new places are released (`morePagePills`); the other
- * tiles never wait for that answer, and a page's figure that did is timed from the pass that had it.
- * While an old answer is asked for again, the pills it drew on this page stand and no new one is
- * drawn on it.
- * Tiles YouTube adds as the creator scrolls are matched against the same read. A feed
- * with none of the creator's videos is `placed`, so `extension_surface_missing` keeps meaning its
- * container is not there. YouTube keeps the pages it showed before in the document, the sidebar
- * among them, so the feed's pills stand only in the container of the page the URL shows. The feed
- * never shows a line.
+ * the search results gets one while the pill's new places are released (`morePagePills`); a
+ * playlist's and a hashtag's page have the feed at all only while they are. The other tiles never
+ * wait for that answer, and a page's figure that did is timed from the pass that had it. While an
+ * old answer is asked for again, the pills it drew on this page stand and no new one is drawn on
+ * it. Tiles YouTube adds as the creator scrolls are matched against the same read. A feed with none
+ * of the creator's videos is `placed`, so `extension_surface_missing` keeps meaning its container
+ * is not there. YouTube keeps the pages it showed before in the document, the sidebar among them,
+ * so the feed's pills stand only in the container of the page the URL shows. The feed never shows a
+ * line.
  */
 export function feed(
   options: SurfaceOptions,
@@ -146,13 +172,26 @@ export function feed(
   released: MorePagePills = morePagePills(options),
 ): Surface {
   const placer = pillPlacer('feed')
-  /** The last page whose unreleased tiles a pass drew on an answer that stood. */
+  /** The last page whose unreleased tiles a pass placed on an answer that stood. */
   let drawnOn: DrawnPage | undefined
   /**
    * The same for a pass ahead of WXT's report, held until the URL leaves the page: that navigation
    * may never be reported, and the next one reported then takes its number.
    */
   let drawnAhead: DrawnPage | undefined
+
+  /**
+   * The feed's page `url` shows, or undefined off them and on one not released. While an old answer
+   * is asked for again, a page it opened stays on, and one the creator moves to waits.
+   */
+  const pageOf = (url: string): FeedPageTiles | undefined => {
+    const name = feedPageOf(url)
+    const page = name && tilesOf[name]
+    if (!page || !isUnreleased(page)) return page
+    const release = released.state()
+    const opened = drawnOn?.url === url || drawnAhead?.url === url
+    return release === 'on' || (release === 'refreshing' && opened) ? page : undefined
+  }
 
   /** Takes every feed pill down that is not on one of `kept`. */
   const takeDownAllBut = (document: Document, kept: ReadonlySet<Element>): void => {
@@ -165,47 +204,58 @@ export function feed(
 
   return {
     name: 'feed',
-    isOn: (url) => feedPageOf(url) !== undefined,
-    found: (document, url) => containerOf(document, url) !== null,
+    isOn: (url) => pageOf(url) !== undefined,
+    found: (document, url) => !!pageOf(url)?.container(document),
     // A move among the feed's pages leaves the feed on: the last page's pills go at once, before the
     // next page's read lands.
-    sweep(document) {
-      if (drawnAhead?.url !== document.URL) drawnAhead = undefined
-      const container = containerOf(document, document.URL)
+    sweep(document, passAgain) {
+      const url = document.URL
+      if (drawnAhead?.url !== url) drawnAhead = undefined
+      // The feed is off on a page not released, so no pass asks for it there.
+      const name = feedPageOf(url)
+      if (name && isUnreleased(tilesOf[name])) released.ask(passAgain)
+      const page = pageOf(url)
+      const container = page?.container(document)
       for (const host of feedPillsIn(document)) if (!container?.contains(host)) host.remove()
-      const page = feedPageOf(document.URL)
       if (!page || !container) return
-      for (const kind of tilesOf[page].kinds)
+      for (const kind of page.kinds)
         placer.takeDownRepointed(kind.tilesIn(container), (tile) => videoIdIn(kind, tile))
     },
     async place({ document, url, navigation, ahead, current, passAgain }) {
-      const isThis = (drawn: DrawnPage | undefined) =>
-        drawn?.url === url && drawn.navigation === navigation
-      const page = feedPageOf(url)
-      const container = containerOf(document, url)
+      if (drawnAhead?.url !== url) drawnAhead = undefined
+      const page = pageOf(url)
+      /** Asks for the release, and notes the page as one it opens while its answer stands. */
+      const askHere = (): void => {
+        if (released.ask(passAgain) !== 'on') return
+        if (ahead) drawnAhead = { url, navigation }
+        else drawnOn = { url, navigation }
+      }
+      /**
+       * Whether this pass may draw `tile`. An answer being replaced draws no new pill, and leaves up
+       * those this page already shows.
+       */
+      const mayDraw = ({ kind, tile, videoId }: Matched): boolean => {
+        const release = kind.unreleased ? released.state() : 'on'
+        const shownHere = [drawnOn, drawnAhead].some(
+          (drawn) => drawn?.url === url && drawn.navigation === navigation,
+        )
+        return (
+          release === 'on' || (release === 'refreshing' && shownHere && placer.holds(tile, videoId))
+        )
+      }
+      if (page && isUnreleased(page)) askHere()
+      const container = page?.container(document)
       if (!page || !container) return 'not-found'
-      const tiles = tilesOf[page].kinds.flatMap((kind) => {
+      const tiles = page.kinds.flatMap((kind) => {
         const matchable = kind.tilesIn(container).flatMap((tile) => {
           const videoId = videoIdIn(kind, tile)
           const viewCount = kind.viewCountIn(tile)
           const after = viewCount && kind.pillAfter(viewCount)
           return videoId && viewCount && after ? [{ kind, tile, videoId, viewCount, after }] : []
         })
-        if (!kind.unreleased) return matchable
-        // The release is asked only where the page has a tile it decides. The answer may come once
-        // the page has navigated or the watch has stopped, and then asks for no pass.
-        if (matchable.length === 0) return []
-        const release = released(() => {
-          if (current()) passAgain()
-        })
-        if (release === 'on') {
-          if (ahead) drawnAhead = { url, navigation }
-          else drawnOn = { url, navigation }
-        }
-        // An answer being replaced draws no new pill, and leaves up those this page already shows.
-        if (release === 'refreshing' && (isThis(drawnOn) || isThis(drawnAhead)))
-          return matchable.filter(({ tile, videoId }) => placer.holds(tile, videoId))
-        return release === 'on' ? matchable : []
+        // The release is asked only where the page has a tile it decides.
+        if (kind.unreleased && matchable.length > 0) askHere()
+        return matchable.filter(mayDraw)
       })
       // A feed with no id to match reads nothing.
       const { pills, fromCache, answered } =
@@ -213,7 +263,10 @@ export function feed(
       if (!current()) return cutFrom(fromCache)
       let repointed = 0
       const placed = new Set<Element>()
-      for (const { kind, tile, videoId, viewCount, after } of tiles) {
+      for (const matched of tiles) {
+        // A sweep may have asked for the release again during the read.
+        if (!mayDraw(matched)) continue
+        const { kind, tile, videoId, viewCount, after } = matched
         // A tile YouTube pointed at another video during the read is placed on the next pass.
         if (
           videoIdIn(kind, tile) !== videoId ||
