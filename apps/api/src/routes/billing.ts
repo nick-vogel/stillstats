@@ -186,9 +186,10 @@ export async function entitlementsAnswerOf(
  * `payment_action_required` with the invoice's hosted page as `url` for a payment the user must
  * authenticate, whose raise the webhook records once they pay. 409 `blocks_changed` for a count
  * other than one more than Stripe holds, and 409 `preview_expired` for a proration date after now
- * or before the paid period. Both are only for the user's own live paid subscription: a member of
- * a paid channel holds none, and a user without one is refused 409 `not_subscribed` and
- * subscribes through Checkout instead (stillstats#22).
+ * or before the paid period, or a second confirm while Stripe still runs another. Both are only
+ * for the user's own live paid subscription: a member of a paid channel holds none, and a user
+ * without one is refused 409 `not_subscribed` and subscribes through Checkout instead
+ * (stillstats#22).
  * GET /api/me/block-removal: what one block less means (stillstats#23): the blocks after it, the end
  * of the paid period, read from Stripe, when it takes effect, the user's Pro channels, the newest
  * picks first, and how many of them the slots left cannot hold. POST /api/me/block-removal
@@ -355,11 +356,13 @@ export function billingRoute(
     if (added.kind !== 'added') return refuse(c, added.kind)
     // Stripe's answer, recorded now through the webhook's own write and its own reading of the
     // subscription, so the raise, the fill of the new slots and each newly Pro channel's history
-    // download land before the answer. Stamped at the API's clock floored to the whole second,
-    // as Stripe stamps its events: the raise's own event then reads as no older and changes
-    // nothing, and an earlier one at the old quantity reads as older and takes nothing back.
+    // download land before the answer. Stamped with the second Stripe answered, by Stripe's clock,
+    // as its events are: the raise's own event then changes nothing, an earlier one at the old
+    // quantity reads as older and takes nothing back, and a later one, a cancellation say, still
+    // lands when this host's clock runs ahead (stillstats#40). Never before the news the row held
+    // when Stripe was asked, which this answer follows even where its second reads as earlier.
+    const at = new Date(Math.max(added.at.getTime(), block.updatedAt.getTime()))
     const recorded = await database.asAnonymous(async (tx) => {
-      const at = new Date(Math.floor(tx.now.getTime() / 1000) * 1000)
       const fields = subscriptionSnapshotOf(added.subscription, at)
       if (!fields) throw new Error(`Stripe's answer to the add of a block is not a Stillstats one`)
       await recordSubscription(tx, fields)

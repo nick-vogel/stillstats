@@ -470,6 +470,8 @@ export interface SeededSubscriptionFields {
   periodEnd?: Date
   /** Whether it is set to cancel at the period end, as the Portal's cancel sets it: false unless given. */
   cancelAtPeriodEnd?: boolean
+  /** Stripe's status of it: `active` unless given. */
+  status?: string
 }
 
 /**
@@ -487,6 +489,7 @@ export function seedStripeSubscription(
     quantity = 1,
     periodEnd = new Date('2026-12-17T12:00:00.000Z'),
     cancelAtPeriodEnd = false,
+    status = 'active',
   }: SeededSubscriptionFields,
 ): void {
   stripe.addSubscription({
@@ -500,5 +503,6 @@ export function seedStripeSubscription(
     price,
     quantity,
     cancelAtPeriodEnd,
+    status,
   })
 }

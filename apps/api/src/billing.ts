@@ -108,19 +108,23 @@ export interface Billing {
   /**
    * Raises the subscription's quantity to `blocks` and charges the proration from the preview's
    * `prorationDate` at once, under an idempotency key that names this add, and answers Stripe's
-   * subscription. The raise applies only once the charge is paid: a declined card voids the
-   * invoice, which discards the raise, and answers `payment_declined`; a payment that needs the
-   * customer to authenticate keeps the invoice and answers its hosted page, `payment_action_required`.
+   * subscription and `at`, the second Stripe answered by its own clock. A confirm Stripe answers
+   * with an earlier one's result answers the subscription as Stripe holds it now, or
+   * `blocks_changed` once it is no longer paid. The raise applies only once the charge is paid: a
+   * declined card voids the invoice, which discards the raise, and answers `payment_declined`; a
+   * payment that needs the customer to authenticate keeps the invoice and answers its hosted page,
+   * `payment_action_required`.
    * A `blocks` other than one more than Stripe holds answers `blocks_changed`, and a proration date
    * after now or before the paid period `preview_expired`; neither updates anything, so a second
-   * click or a stale tab never buys a block nobody previewed.
+   * click or a stale tab never buys a block nobody previewed. A second confirm while Stripe still
+   * runs another answers `preview_expired` too, since that one settles the price.
    */
   addBlock(block: {
     subscriptionId: string
     blocks: number
     prorationDate: number
   }): Promise<
-    | { kind: 'added'; subscription: Stripe.Subscription }
+    | { kind: 'added'; subscription: Stripe.Subscription; at: Date }
     | { kind: 'blocks_changed' }
     | { kind: 'removal_pending' }
     | { kind: 'preview_expired' }
@@ -394,11 +398,41 @@ export function createBilling({
     )
   }
 
-  async function releaseFinishedRemoval(scheduleId: string): Promise<boolean> {
-    const schedule = await stripe.subscriptionSchedules.retrieve(scheduleId)
+  /**
+   * The second Stripe answered, by its own clock, which its events are stamped with: the answer's
+   * Date header (RFC 9110, 6.6.1). Stripe documents none, so without a readable one it is this
+   * process's clock.
+   */
+  function answeredAt({ lastResponse }: Stripe.Response<unknown>): Date {
+    const stamped = Date.parse(lastResponse.headers.date ?? '')
+    const at = Number.isNaN(stamped) ? now().getTime() : stamped
+    return new Date(Math.floor(at / 1000) * 1000)
+  }
+
+  async function releaseIfFinished(schedule: Stripe.SubscriptionSchedule): Promise<boolean> {
     if (!isFinishedRemoval(schedule)) return false
-    await stripe.subscriptionSchedules.release(scheduleId)
+    await stripe.subscriptionSchedules.release(schedule.id)
     return true
+  }
+
+  async function releaseFinishedRemoval(scheduleId: string): Promise<boolean> {
+    return releaseIfFinished(await stripe.subscriptionSchedules.retrieve(scheduleId))
+  }
+
+  /**
+   * Whether the schedule a subscription was read with leaves it free to change: a finished removal,
+   * released here, or one released or completed since that read, by the webhook say.
+   */
+  async function clearSchedule(scheduleId: string): Promise<boolean> {
+    const isEnded = ({ status }: Stripe.SubscriptionSchedule) =>
+      status === 'released' || status === 'completed'
+    const schedule = await stripe.subscriptionSchedules.retrieve(scheduleId)
+    if (isEnded(schedule)) return true
+    return releaseIfFinished(schedule).catch(async (error: unknown) => {
+      const latest = await stripe.subscriptionSchedules.retrieve(scheduleId).catch(() => null)
+      if (latest && isEnded(latest)) return true
+      throw error
+    })
   }
 
   // docs.stripe.com/api/subscription_schedules/release, read 2026-11-27: a release is allowed
@@ -442,7 +476,7 @@ export function createBilling({
    */
   async function removableBlockOf(subscriptionId: string) {
     const block = await blockOf(subscriptionId)
-    if (block.schedule !== null && !(await releaseFinishedRemoval(block.schedule))) {
+    if (block.schedule !== null && !(await clearSchedule(block.schedule))) {
       return { kind: 'removal_pending' } as const
     }
     if (block.quantity <= 1) return { kind: 'last_block' } as const
@@ -461,10 +495,11 @@ export function createBilling({
    * `requires_payment_method` for a card error such as a decline, `requires_action` for a payment
    * the customer must authenticate. A decline voids the invoice at once, since "To cancel a
    * pending update, you need to void the invoice the update created", so it is never paid later
-   * for a block the user was told was not added; a void that fails throws, and Stripe voids the
-   * invoice itself once the update expires, within 23 hours. One that needs action keeps the
-   * invoice, which the user pays on its hosted page, and the webhook records the raise once Stripe
-   * applies it. Any other payment state throws, and voids nothing.
+   * for a block the user was told was not added; the same confirm sent twice can void it between
+   * two reads here, which is the same decline. A void that fails otherwise throws, and Stripe
+   * voids the invoice itself once the update expires, within 23 hours. One that needs action keeps
+   * the invoice, which the user pays on its hosted page, and the webhook records the raise once
+   * Stripe applies it. Any other payment state throws, and voids nothing.
    */
   async function pendingAddOf(subscription: Stripe.Subscription) {
     const { latest_invoice: latest } = subscription
@@ -488,10 +523,14 @@ export function createBilling({
       }
       return { kind: 'payment_action_required', url: invoice.hosted_invoice_url } as const
     }
+    const voidedSince = async () => (await stripe.invoices.retrieve(invoiceId)).status === 'void'
     if (status === 'requires_payment_method') {
-      await stripe.invoices.voidInvoice(invoiceId)
+      await stripe.invoices.voidInvoice(invoiceId).catch(async (error: unknown) => {
+        if (!(await voidedSince().catch(() => false))) throw error
+      })
       return { kind: 'payment_declined' } as const
     }
+    if (status === 'canceled' && (await voidedSince())) return { kind: 'payment_declined' } as const
     throw new Error(`The invoice ${invoiceId} of a pending add has a PaymentIntent ${status}`)
   }
 
@@ -767,7 +806,7 @@ export function createBilling({
       // schedule is attached", read 2026-11-27: a direct update "might be overwritten by the
       // subscription schedule when the next phase is entered", so no block is added while a
       // removal is pending. A finished one is released first.
-      if (block.schedule !== null && !(await releaseFinishedRemoval(block.schedule))) {
+      if (block.schedule !== null && !(await clearSchedule(block.schedule))) {
         return { kind: 'removal_pending' }
       }
       if (blocks !== block.quantity + 1) return { kind: 'blocks_changed' }
@@ -783,18 +822,40 @@ export function createBilling({
       // subscription, the preview's proration date and the count name one confirm, so a retry of
       // it, a network retry of stripe-node's included, is answered from Stripe's first, and an add
       // again after a decline, from a new preview, is a new attempt.
-      const subscription = await stripe.subscriptions.update(
-        subscriptionId,
-        {
-          items: [{ id: block.itemId, quantity: blocks }],
-          proration_behavior: 'always_invoice',
-          proration_date: prorationDate,
-          payment_behavior: 'pending_if_incomplete',
-        },
-        { idempotencyKey: `add-block-${subscriptionId}-${prorationDate}-${blocks}` },
-      )
-      if (subscription.pending_update === null) return { kind: 'added', subscription }
-      return pendingAddOf(subscription)
+      const subscription = await stripe.subscriptions
+        .update(
+          subscriptionId,
+          {
+            items: [{ id: block.itemId, quantity: blocks }],
+            proration_behavior: 'always_invoice',
+            proration_date: prorationDate,
+            payment_behavior: 'pending_if_incomplete',
+          },
+          { idempotencyKey: `add-block-${subscriptionId}-${prorationDate}-${blocks}` },
+        )
+        .catch((error: unknown) => {
+          // docs.stripe.com/error-codes, /error-low-level and /rate-limits, read 2026-12-27: Stripe
+          // answers 409 to a key another request still runs under, here the same confirm sent
+          // twice, and 429 `lock_timeout` while another request holds the subscription, here a
+          // confirm of another preview. It ran neither, and the other request settles the price.
+          const busy = ['idempotency_key_in_use', 'lock_timeout']
+          if (error instanceof Stripe.errors.StripeError && busy.includes(error.code ?? '')) {
+            return null
+          }
+          throw error
+        })
+      if (subscription === null) return { kind: 'preview_expired' }
+      if (subscription.pending_update !== null) return pendingAddOf(subscription)
+      if (subscription.lastResponse.headers['idempotent-replayed'] !== 'true') {
+        return { kind: 'added', subscription, at: answeredAt(subscription) }
+      }
+      // docs.stripe.com/error-low-level, read 2026-12-27: the header marks an earlier request's
+      // answer, whose subscription can be older than what the webhook has recorded since.
+      const current = await stripe.subscriptions.retrieve(subscriptionId)
+      if (current.status !== 'active' && current.status !== 'past_due') {
+        return { kind: 'blocks_changed' }
+      }
+      return { kind: 'added', subscription: current, at: answeredAt(current) }
     },
     async previewRemoval({ subscriptionId }) {
       const removable = await removableBlockOf(subscriptionId)

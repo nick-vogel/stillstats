@@ -1321,7 +1321,11 @@ export async function startFakeStripe(): Promise<FakeStripe> {
         })
       }
       if (replay) {
-        res.writeHead(replay.status, { 'content-type': 'application/json' })
+        // docs.stripe.com/error-low-level, read 2026-12-27: how a replay is told from a first answer.
+        res.writeHead(replay.status, {
+          'content-type': 'application/json',
+          'idempotent-replayed': 'true',
+        })
         res.end(replay.body)
         return
       }
