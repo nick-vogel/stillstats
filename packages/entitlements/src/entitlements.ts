@@ -8,10 +8,11 @@ import {
   proGrants,
   proPicks,
   type Scoped,
+  setting,
   type subscriptionPlans,
   userSubscriptions,
 } from '@creator-analytics/database'
-import { and, asc, desc, eq, notInArray, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, notInArray, type SQL, sql } from 'drizzle-orm'
 
 export type Tier = 'free' | 'paid'
 
@@ -492,7 +493,7 @@ const accountCancellationAlarmMs = 12 * hourMs
 export async function requestAccountCancellation(
   tx: Scoped<'user'>,
 ): Promise<{ cancellationId: string } | null> {
-  await lockSubscriptionOf(tx, tx.userId)
+  await lockSubscriptionOf(tx, setting('app.user_id'))
   const [live] = await tx.sql
     .select({ subscription: userSubscriptions.stripeSubscriptionId })
     .from(userSubscriptions)
@@ -514,7 +515,10 @@ export async function requestAccountCancellation(
  * Makes a deletion and an event that records the same user's subscription take turns, to the end of
  * the transaction: a user with no subscription yet has no row to lock.
  */
-async function lockSubscriptionOf(tx: Scoped<'user' | 'anonymous'>, userId: string): Promise<void> {
+async function lockSubscriptionOf(
+  tx: Scoped<'user' | 'anonymous'>,
+  userId: string | SQL,
+): Promise<void> {
   await tx.sql.execute(
     sql`select pg_advisory_xact_lock(hashtext('user_subscriptions'), hashtext(${userId}))`,
   )

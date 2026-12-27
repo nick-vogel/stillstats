@@ -1,12 +1,20 @@
+import { randomUUID } from 'node:crypto'
 import {
   accountCancellations,
+  type JobQueue,
   openWebDatabase,
   openWorkerDatabase,
 } from '@creator-analytics/database'
-import { migrationDatabase, noJobs } from '@creator-analytics/database/testing'
-import { recordSubscription, requestAccountCancellation } from '@creator-analytics/entitlements'
+import { migrationDatabase } from '@creator-analytics/database/testing'
+import {
+  pendDeletedAccountCancellation,
+  recordSubscription,
+  requestAccountCancellation,
+} from '@creator-analytics/entitlements'
 import { sql } from 'drizzle-orm'
 import { describe, expect, test } from 'vitest'
+
+const jobs: JobQueue = { send: async () => randomUUID(), count: async () => 0 }
 
 const dayMs = 24 * 60 * 60 * 1000
 const periodStart = new Date('2026-11-01T00:00:00.000Z')
@@ -25,17 +33,17 @@ describe('repro: webhook recording between requestAccountCancellation and delete
         ])
       })
       await db.asApp(async (pool) => {
-        const web = await openWebDatabase(pool, { jobs: noJobs, clock: () => tenDaysIn })
-        const worker = await openWorkerDatabase(pool, { jobs: noJobs, clock: () => tenDaysIn })
+        const web = await openWebDatabase(pool, { jobs, clock: () => tenDaysIn })
+        const worker = await openWorkerDatabase(pool, { jobs, clock: () => tenDaysIn })
 
         const afterRequestCancel = Promise.withResolvers<void>()
-        const webhookCommitted = Promise.withResolvers<void>()
 
         const delTx = web.asUser(userId, async (tx) => {
           const pended = await requestAccountCancellation(tx)
           expect(pended).toBeNull()
           afterRequestCancel.resolve()
-          await webhookCommitted.promise
+          // The remediation makes the webhook wait for this deletion, so it cannot commit first.
+          await new Promise((resolve) => setTimeout(resolve, 200))
           await tx.sql.execute(sql`delete from users where id = ${userId}`)
         })
 
@@ -54,8 +62,11 @@ describe('repro: webhook recording between requestAccountCancellation and delete
             eventCreated: tenDaysIn,
           }),
         )
-        webhookCommitted.resolve()
         await delTx
+        // As the webhook's own second step does for an event that finds no user.
+        if (outcome === 'no_user') {
+          await web.asAnonymous((tx) => pendDeletedAccountCancellation(tx, 'sub_repro_raced_paid'))
+        }
 
         const pended = await worker.asSystem((tx) => tx.sql.select().from(accountCancellations))
         expect({ outcome, pended: pended.map((row) => row.stripeSubscriptionId) }).toEqual({
