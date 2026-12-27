@@ -16,11 +16,12 @@ import {
 } from './pro.ts'
 import { seedUser } from './seed.ts'
 
-// stillstats#21: pick_pro_channel and unpick_pro_channel lock before they read, so two tabs picking the
-// last free slot at once leave one picked and the other refused. The harness's `test` runs every
-// scope as a savepoint on one connection, one at a time, so it cannot show two picks at once. This file opens the web and worker databases on a pool, as
-// the API and worker do, in a database of its own, so each scope is a transaction on a connection
-// of its own and two can run at once. Its setup commits, and the database is dropped at the end.
+// stillstats#21: pick_pro_channel and unpick_pro_channel lock before they read, so two tabs picking
+// the last free slot at once leave one picked and the other refused. The harness's `test` runs
+// every scope as a savepoint on one connection, one at a time, so it cannot show two picks at once.
+// This file opens the web and worker databases on a pool, as the API and worker do, in a database
+// of its own, so each scope is a transaction on a connection of its own and two can run at once.
+// Its setup commits, and the database is dropped at the end.
 //
 // Limits: which of two picks that arrive together takes the lock first is Postgres's choice, so
 // each test fixes the order: it holds the first pick's transaction open until the second is seen
