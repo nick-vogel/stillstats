@@ -128,3 +128,15 @@ None.
 ## Verdict
 
 **Not ready to open a PR as-is.** Fix Finding 1 (MEDIUM, capped) in `packages/reporter/src/scrub.ts` so middle-quoted Postgres refused-value patterns cannot be bypassed by internal quotes, `for "`, `not recognized`, or `: "`, verify the preserved repro turns green, and re-run the suite.
+
+## Remediation — 2026-12-27
+
+| Finding    | Commit                                                    | Proof                                                                                                                                                                   | Comments added                                               | Verify verdict      |
+| ---------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------- |
+| 1 (MEDIUM) | `5f49a59b` A refused value with quotes in it left partway | red→green: 8 new cases in `packages/reporter/src/scrub.test.ts`, 3 real `time zone` refusals in `apps/api/src/refused-values.test.ts`, and the preserved repro (6 of 6) | 5 lines on the rules, in place of 3, and 2 in the test table | proved by execution |
+
+## Approach decisions
+
+- Finding 1: the three rules of the brief, each read from the start of the message to its own last words and run before the rule for the messages that end with the value. Text after those last words is allowed when it holds no quote.
+- Finding 1, added to the brief: where a refusal is inside a longer text with other quotes, the end of the value is not certain, so all after its start goes. The old rule masked some of these, and the start-anchored rules alone would have let them through.
+- Finding 1: the rules took 1 ms or less on texts of about 140,000 characters that almost match, and the rule for the messages that end with the value 35 ms on 40,000.

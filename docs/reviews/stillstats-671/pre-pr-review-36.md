@@ -73,3 +73,14 @@ Handle the browser callback separately at `apps/api/src/app.ts:353`. Catch an un
 ## Verdict
 
 0 CRITICAL, 0 HIGH, 1 MEDIUM, 0 LOW. Finding 1 blocks merge until the callback returns the creator to the app and the preserved test passes.
+
+## Remediation — 2026-12-27
+
+| Finding    | Commit                                                                 | Proof                                                                                                                                                      | Comments added | Verify verdict      |
+| ---------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ------------------- |
+| 1 (MEDIUM) | `85047ba0` A late failure in sign-in left the creator on an error body | red→green: two cases of a new test in `apps/api/src/refused-values.test.ts` (an unexpected error, and a 500 of Better Auth's own), and the preserved repro | 2              | proved by execution |
+
+## Approach decisions
+
+- Finding 1: only the callback redirects, since the browser arrives there by itself. The two POST routes keep their 500, which the web app and the site read.
+- Finding 1: the callback always lands on `/app`, also for a sign-in begun on the upgrade screen, since its landing is inside Better Auth's state. The error's text never goes into the address.
