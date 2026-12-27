@@ -163,6 +163,24 @@ describe('an account deletion beside a payment or another deletion (stillstats#6
     })
   })
 
+  test('a deletion of a user whose subscription is already pended goes through, and sends no second job', async () => {
+    await scopes(async (web, worker) => {
+      await pay(web)
+      await database.asAdmin((setup) =>
+        setup.query(
+          'insert into account_cancellations (id, stripe_subscription_id, created_at) values ($1, $2, $3)',
+          [randomUUID(), `sub_${userId}`, now],
+        ),
+      )
+      sent = []
+
+      await deleteUser(web)
+
+      expect(await pendedOf(worker)).toEqual([`sub_${userId}`])
+      expect(sent).toEqual([])
+    })
+  })
+
   test('two deletions of a paid user at once both go through, and pend one cancellation', async () => {
     await scopes(async (web, worker) => {
       await pay(web)

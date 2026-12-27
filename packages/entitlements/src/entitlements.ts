@@ -485,9 +485,9 @@ const accountCancellationAlarmMs = 12 * hourMs
  * their account deletion (ADR 0022, ADR 0024), in the caller's transaction, before the user row
  * goes and takes the subscription row with it. The worker's job cancels it now and refunds the
  * unused part, and its alarm at 12 hours reports one still pending. Job data holds the
- * cancellation's uuid only. Null for a user with no live subscription, which pends nothing. It holds
- * the user's subscription lock to the end of the transaction, so call it right before the user row
- * goes, and after any call to Google.
+ * cancellation's uuid only. Null when it pends nothing: no live subscription, or one already
+ * pended. It holds the user's subscription lock to the end of the transaction, so call it right
+ * before the user row goes, and after any call to Google.
  */
 export async function requestAccountCancellation(
   tx: Scoped<'user'>,
@@ -501,9 +501,11 @@ export async function requestAccountCancellation(
   // The id is written here, not returned by the insert: the user scope may pend a cancellation and
   // read none back.
   const cancellationId = randomUUID()
-  await tx.sql
+  const { rowCount } = await tx.sql
     .insert(accountCancellations)
     .values({ id: cancellationId, stripeSubscriptionId: live.subscription, createdAt: tx.now })
+    .onConflictDoNothing()
+  if (!rowCount) return null
   await sendAccountCancellation(tx, cancellationId)
   return { cancellationId }
 }
