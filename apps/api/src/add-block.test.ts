@@ -8,7 +8,8 @@
 // backstop for a void that fails here. They run in one test transaction, so they cannot show the
 // webhook's event and the API's own record of the raise landing at once on two connections;
 // record_user_subscription takes the user's subscription row first, so they wait on each other in
-// production.
+// production. Nor can they show that Stripe answers an update of an `unpaid` subscription with that
+// status (stillstats#75): the fake answers whatever status the test seeded.
 import type {
   BlockAddAnswer,
   BlockPreviewAnswer,
@@ -17,7 +18,12 @@ import type {
   RefusalAnswer,
 } from '@creator-analytics/api-types'
 import { memberships, type WebDatabase, type WorkerDatabase } from '@creator-analytics/database'
-import { type FindJobs, type TestClock, test } from '@creator-analytics/database/testing'
+import {
+  type FindJobs,
+  grantBlocks,
+  type TestClock,
+  test,
+} from '@creator-analytics/database/testing'
 import type { FakeStripe } from '@creator-analytics/fake-stripe'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
@@ -682,6 +688,57 @@ describe('seam 1: the owner adds a block, usable at once (stillstats#22)', () =>
     await adding
 
     expect((await entitlementsOf(browser)).blocks).toBe(0)
+  })
+
+  test("an add Stripe answers as unpaid, ahead of the webhook's own event of it, ends the paid block as that event does: the channel past the granted slots is unpicked and gets its purge date (stillstats#75)", async ({
+    web,
+    clock,
+  }) => {
+    // Stripe's retries end after the Checkout, and the owner adds a block before that event lands.
+    const unpaidAt = new Date(Date.now() + 30_000)
+    const answeredAt = new Date(Math.floor(Date.now() / 1000) * 1000 + 60_000)
+    const api = await startApi(web, {
+      billing: testBilling,
+      stripeFront: inFrontOfStripe((_req, res) => {
+        res.setHeader('date', answeredAt.toUTCString())
+        return false
+      }),
+    })
+    const { browser, userId, owned, stripe } = await subscribedOwner(web, clock, api)
+    await grantBlocks(web, { email: owner.email, blocks: 1 })
+    expect(tiersOf(await entitlementsOf(browser), owned)).toEqual(owned.map(() => 'paid'))
+    stripe.addSubscription({
+      id: 'sub_test_stillstats',
+      customer: 'cus_test_stillstats',
+      status: 'unpaid',
+      periodStart: new Date(periodEnd.getTime() - 30 * 86_400_000),
+      periodEnd,
+      amountPaid: 600,
+      metadata: { stillstats_user_id: userId },
+      itemId: 'si_sub_test_stillstats',
+      price: keptPrice,
+    })
+
+    await addBlock(browser, { blocks: 2, prorationDate: nowSeconds() })
+    const late = await deliverStripeEvent(
+      api,
+      subscriptionUpdatedEvent({
+        userId,
+        status: 'unpaid',
+        price: keptPrice,
+        periodEnd,
+        created: unpaidAt,
+      }),
+    )
+    const answer = await entitlementsOf(browser)
+
+    expect(late.status).toBe(200)
+    expect(tiersOf(answer, owned)).toEqual(['paid', 'paid', 'paid', 'paid', 'free'])
+    const fifth = answer.channels.find(({ channelId }) => channelId === owned[4])
+    expect({ picked: fifth?.picked, purgeDate: fifth?.purgeDate }).toEqual({
+      picked: false,
+      purgeDate: new Date(answeredAt.getTime() + 30 * 86_400_000).toISOString(),
+    })
   })
 
   test('a second confirm of the same preview, as a second click sends, is refused with blocks_changed and buys nothing', async ({
