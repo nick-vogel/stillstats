@@ -13,7 +13,11 @@ import type {
   MeAnswer,
 } from '@creator-analytics/api-types'
 import type { WebDatabase } from '@creator-analytics/database'
-import { fillFreeSlot, requestAccountCancellation } from '@creator-analytics/entitlements'
+import {
+  fillFreeSlot,
+  pendDeletedAccountCancellation,
+  requestAccountCancellation,
+} from '@creator-analytics/entitlements'
 import type { EventRelay } from '@creator-analytics/event-relay'
 import type { Logger, Reporter } from '@creator-analytics/reporter'
 import {
@@ -373,11 +377,24 @@ export function createApi({
   // One transaction, as with a disconnect, for every channel the user held. Deleting the user
   // deletes its sessions, so the sign-out only clears the cookies. The user's live subscription is
   // pended for its cancellation and refund first, since deleting the user deletes its row (ADR 0024).
+  // Once the user is gone, Stripe is asked for what no row names: an open Checkout, which could
+  // still be paid, and one paid whose events have not landed.
   signedIn.delete('/me', async (c) => {
-    const { revokedAtGoogle } = await database.asUser(c.get('user').id, async (tx) => {
+    const userId = c.get('user').id
+    const { revokedAtGoogle } = await database.asUser(userId, async (tx) => {
       await requestAccountCancellation(tx)
       return accounts.deleteUser(tx)
     })
+    await billing?.endAccount(
+      userId,
+      (subscription) =>
+        database.asAnonymous((tx) => pendDeletedAccountCancellation(tx, subscription)),
+      (error) =>
+        reporter.report({
+          message: "A deleted account's Checkouts could not be closed at Stripe",
+          error,
+        }),
+    )
     const { headers } = await auth.api.signOut({ headers: c.req.raw.headers, returnHeaders: true })
     // The sign-out's cookies replace any the session check set, so a refreshed session cookie
     // never sits beside the one that clears it.

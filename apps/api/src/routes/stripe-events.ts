@@ -76,10 +76,11 @@ async function receiveTip(
  * channel with no owner, such as one deleted while its owner was on Stripe's page, reports to
  * GlitchTip with the session's or the subscription's ID only; but not a deleted subscription's,
  * since an account deletion cancels its subscription and Stripe then tells of it for a user
- * already gone. A live subscription other than a paid user's own, such as a second Checkout paid
- * in another tab, records nothing and reports the same way, since Stripe charges for it. When
- * the stored subscription is newer and not paid, an older paid event of another subscription
- * reports only if Stripe still shows it as live.
+ * already gone. A live one that names such a user is pended for its cancellation and refund too
+ * (`recordSubscription`). A live subscription other than a paid user's own, such as a second
+ * Checkout paid in another tab, records nothing and reports the same way, since Stripe charges for
+ * it. When the stored subscription is newer and not paid, an older paid event of another
+ * subscription reports only if Stripe still shows it as live.
  *
  * An event whose write turns the user's subscription paid sends the history download of each channel it
  * turned Pro in the same transaction (`recordSubscription`), so Pro's impressions and CTR do not

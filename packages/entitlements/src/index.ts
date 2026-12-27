@@ -21,6 +21,7 @@ export {
   type Plan,
   type ProAccount,
   type ProGrantRow,
+  pendDeletedAccountCancellation,
   pickProChannel,
   portalCustomerOf,
   proAccountOf,

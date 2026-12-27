@@ -501,13 +501,38 @@ export async function requestAccountCancellation(
   await tx.sql
     .insert(accountCancellations)
     .values({ id: cancellationId, stripeSubscriptionId: live.subscription, createdAt: tx.now })
+  await sendAccountCancellation(tx, cancellationId)
+  return { cancellationId }
+}
+
+/** Sends a pended cancellation's job now and its alarm at 12 hours, in the caller's transaction. */
+async function sendAccountCancellation(
+  tx: Scoped<'user' | 'anonymous'>,
+  cancellationId: string,
+): Promise<void> {
   await tx.enqueue('cancelAccountSubscription', { cancellationId }, { startAfter: tx.now })
   await tx.enqueue(
     'accountCancellationAlarm',
     { cancellationId },
     { startAfter: new Date(tx.now.getTime() + accountCancellationAlarmMs) },
   )
-  return { cancellationId }
+}
+
+/**
+ * Pends the cancellation of a live subscription Stripe holds for a user whose account is gone, such
+ * as one paid on a Checkout open at the deletion, through the pend_account_cancellation function
+ * (migration 0061), and sends the same job and alarm as the deletion does. One already pended is
+ * not pended twice, and one a user's row names is never pended.
+ */
+export async function pendDeletedAccountCancellation(
+  tx: Scoped<'anonymous'>,
+  subscription: string,
+): Promise<void> {
+  const cancellationId = randomUUID()
+  const result = await tx.sql.execute<{ pended: boolean }>(
+    sql`select pend_account_cancellation(${cancellationId}::uuid, ${subscription}, ${tx.now.toISOString()}::timestamptz) as pended`,
+  )
+  if (result.rows[0]?.pended) await sendAccountCancellation(tx, cancellationId)
 }
 
 /** What one Stripe event says of a user's subscription; a null is what it does not carry. */
@@ -557,6 +582,9 @@ const subscribedSlotSeconds = 10 * 60
  * canceled. A row that is not paid answers `late_other_subscription` for an older event that
  * says active or past due. Only Stripe can say whether that subscription has since ended.
  *
+ * A live subscription of a user who does not exist, such as one paid after their account's deletion,
+ * is pended for its cancellation and refund in the same transaction.
+ *
  * When the stored row turns paid, the function fills the user's free slots with their owned
  * channels in connection order and answers every channel that turned Pro; each one's
  * ensureReportingJob job is sent in the same transaction, so its history downloads now and not at
@@ -588,6 +616,16 @@ export async function recordSubscription(
   const [answer] = result.rows
   if (!answer?.outcome) throw new Error('record_user_subscription answered no outcome')
   await sendTurnedProDownloads(tx, answer.turned_pro ?? [])
+  // Only for a user the event names. A subscription made before blocks names a channel, whose owner
+  // can have disconnected it and still pay for their others. A null status is one not paid yet.
+  if (
+    answer.outcome === 'no_user' &&
+    userId !== null &&
+    status !== null &&
+    !endedStatuses.includes(status)
+  ) {
+    await pendDeletedAccountCancellation(tx, subscription)
+  }
   return answer.outcome
 }
 

@@ -510,6 +510,26 @@ describe('the Stripe canceller', () => {
     expect(stripe.refunds).toEqual([])
   })
 
+  test('a second cancellation of a subscription the first one refunded refunds nothing more (stillstats#671)', async ({
+    stripe,
+    canceller,
+  }) => {
+    stripe.addSubscription({
+      id: 'sub_pended_twice',
+      customer: 'cus_pended_twice',
+      periodStart,
+      periodEnd,
+      amountPaid: 700,
+    })
+    stripe.setNow(tenDaysIn)
+
+    await canceller.cancelAndRefund('sub_pended_twice', { cancellationId: randomUUID() })
+    await canceller.cancelAndRefund('sub_pended_twice', { cancellationId: randomUUID() })
+
+    expect(stripe.cancellations).toHaveLength(1)
+    expect(stripe.refunds.map((body) => body.get('amount'))).toEqual([unusedTwentyDays])
+  })
+
   test('a subscription Stripe already ended at its period end is not canceled again, and nothing is refunded', async ({
     stripe,
     canceller,

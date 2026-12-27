@@ -8,9 +8,9 @@ import Stripe from 'stripe'
 export interface SubscriptionCanceller {
   /**
    * Safe to run again from any point: a canceled subscription is not canceled again, and a
-   * refund this cancellation already made is not made again. The channel is a channel deletion's
-   * of the release before blocks, which the refund's metadata names; an account deletion names
-   * none.
+   * refund this or another cancellation of the subscription already made is not made again. The
+   * channel is a channel deletion's of the release before blocks, which the refund's metadata
+   * names; an account deletion names none.
    */
   cancelAndRefund(
     subscriptionId: string,
@@ -96,13 +96,15 @@ export function createStripeCanceller({
       }
 
       // Stripe keeps an idempotency key for 24 hours, and a cancellation can be retried after
-      // that, so the refund this cancellation made is looked for by its metadata first.
+      // that, so the refund this cancellation made is looked for by its metadata first. A refund of
+      // another cancellation of ours counts as made too: a late event of a deleted account's
+      // subscription can pend it again once the first cancellation is done (migration 0061).
       let refunded = 0
       for await (const refund of stripe.refunds.list({
         payment_intent: paymentIntent,
         limit: 100,
       })) {
-        if (refund.metadata?.[cancellationMetadataKey] === cancellationId) return
+        if (refund.metadata?.[cancellationMetadataKey]) return
         // docs.stripe.com/refunds ("Handle failed refunds" and "Cancel a refund") and
         // docs.stripe.com/api/refunds/object, read 2026-12-27: a refund whose status is `failed` or
         // `canceled` returned the money to the Stripe balance, so only other refunds lower what is
