@@ -152,3 +152,16 @@ Tests added: 2 · green against `$BASE`: 2 (expected, the branch changes no sour
 ## Verdict
 
 Ready to open a PR, with no MEDIUM or higher finding. Findings 1 to 3 are LOW and in #670's own scope (done-when 1 and 2), and each is a small test-only change, so fixing them in this branch before the PR is recommended over a follow-up.
+
+## Remediation — 2026-12-27
+
+| Finding | Commit                                                   | Proof                                                                                  | Comments added                                          | Verify verdict      |
+| ------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------- |
+| 1 (LOW) | `a6da5707` The second update never ran                   | red→green: the preserved repro, exit 1 before and 0 after                              | the `// Limits:` header, 3 lines, and the helper's note | proved by execution |
+| 2 (LOW) | `d816c076` No test held the constraint half of the guard | a new test, red on two updates in place of one with any 23505 counted as a taken email | the helper's note                                       | proved by execution |
+| 3 (LOW) | `f866881b` A false comment on the shared database        | read                                                                                   | 0, 1 deleted                                            | read                |
+
+## Approach decisions
+
+- Findings 1 and 2: one helper counts the updates of an anonymous scope and can fail one of them after its UPDATE has run in Postgres. The review's finding 3 also names the same line in other test files, which this branch does not touch.
+- The three fixes landed before the adversarial pass, so that pass reads the final tests.
