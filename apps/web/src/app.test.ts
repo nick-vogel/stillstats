@@ -163,6 +163,7 @@ import { saveAsNewLayoutText, saveLayoutText } from './layout-edit.ts'
 import { everythingSaved, layoutSavedOf, revenueOnlySaved } from './layout-seeds.ts'
 import { failedSaveNotice, toastCloseLabel } from './preferences.ts'
 import {
+  addBlockQuestionOf,
   grantedBlocksTextOf,
   pickChannelText,
   proPurgeTextOf,
@@ -204,7 +205,6 @@ import {
   yearReportLinkText,
 } from './sidebar.ts'
 import {
-  addBlockQuestionOf,
   addBlockText,
   blockAddedTextOf,
   blockKeptText,
@@ -15718,6 +15718,32 @@ describe('an ended channel and the Customer Portal (creator-analytics#787)', () 
         buttonsNamed(container, name).map(({ textContent }) => textContent),
       ),
     ).toEqual([subscribeTexts.monthly, subscribeTexts.annual])
+  })
+
+  test('the owner of an ended channel with a free granted slot keeps the "Open Settings" link, and no screen offers a purchase (stillstats#72)', async () => {
+    const upgradeItemsIn = (container: HTMLElement) =>
+      [...(sidebarIn(container)?.querySelectorAll('a') ?? [])].filter(
+        ({ textContent }) => textContent === upgradeLinkText,
+      ).length
+    const api = endedApi('owner')
+    const offered = await render('?window=last28')
+    const offers = upgradeItemsIn(offered.container)
+    offered.unmount()
+    api.entitlements = {
+      ...api.entitlements,
+      grants: [{ blocks: 1, endsAt: null }],
+      slotsInUse: 3,
+    }
+
+    const summary = await render('?window=last28')
+    const links = openSettingsLinksIn(summary.container).length
+    const granted = upgradeItemsIn(summary.container)
+    summary.unmount()
+    const upgrade = await render('upgrade')
+
+    expect({ offers, links, granted }).toEqual({ offers: 1, links: 1, granted: 0 })
+    expect(upgrade.container.querySelectorAll('.upgrade-feature').length).toBeGreaterThan(0)
+    expect(upgrade.container.querySelectorAll('.upgrade-plan')).toHaveLength(0)
   })
 
   test('another member of an ended channel sees the note on its purge date and no "Open Settings" link', async () => {

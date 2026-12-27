@@ -17,6 +17,7 @@ import { ListSelect } from './ListSelect.tsx'
 import { LoadingStatus, Placeholder } from './Placeholder.tsx'
 import { rpmAdsAndPremiumOnlyOf, usePreferences } from './preferences.ts'
 import {
+  addBlockQuestionOf,
   grantedBlocksTextOf,
   pickChannelText,
   proPurgeTextOf,
@@ -127,8 +128,8 @@ export function Settings({
   /** Checkout is opening: the subscribe buttons are disabled until the browser leaves for it. */
   openingCheckout: boolean
   onManage: () => void
-  /** Adds a block to the user's subscription, once the user confirms its price. */
-  onAddBlock: () => void
+  /** Adds a block to the user's subscription, once the user confirms the question on its price. */
+  onAddBlock: (questionOf: typeof addBlockQuestionOf) => void
   /**
    * A block's add, removal or keep is under way: "Add a block", "Remove the block" and "Keep the
    * block" are disabled until it lands, so a second click sends no second request.
@@ -303,7 +304,7 @@ export function Settings({
                   className="button"
                   type="button"
                   disabled={blockChanging}
-                  onClick={onAddBlock}
+                  onClick={() => onAddBlock(addBlockQuestionOf)}
                 >
                   {addBlockText}
                 </button>

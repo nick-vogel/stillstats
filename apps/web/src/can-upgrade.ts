@@ -1,5 +1,6 @@
 import type { EntitlementsAnswer } from '@creator-analytics/api-types'
 import { createContext, use } from 'react'
+import { slotsPerBlock, totalBlocksOf } from './subscribe.ts'
 
 /**
  * Whether the user may subscribe the channel on view to Pro, from the entitlements answer: only its
@@ -7,8 +8,8 @@ import { createContext, use } from 'react'
  * subscription (the channel entry's `canSubscribe`). False until the answer lands, with Pro not
  * offered (no billing settings), for a paid channel, for another member, for a free channel of
  * their own while their subscription is live (a slot of it is the way to Pro), and for a channel
- * the answer does not name. It decides the upgrade screen's pricing cards, the sidebar's "Upgrade"
- * item and an ended channel's "Open Settings" link.
+ * the answer does not name. It decides an ended channel's "Open Settings" link, and
+ * `upgradeOfferedFor` the offers of a purchase.
  */
 export function canUpgradeOf(
   entitlements: EntitlementsAnswer | null,
@@ -17,6 +18,22 @@ export function canUpgradeOf(
   if (!entitlements?.paidTierOffered || channelId === null) return false
   const entry = entitlements.channels.find((channel) => channel.channelId === channelId)
   return entry?.canSubscribe ?? false
+}
+
+/**
+ * Whether a purchase is offered for the channel on view: the user may subscribe it, and none of
+ * their granted slots is free, since a free one takes the channel for nothing (stillstats#72). It
+ * decides the upgrade screen's pricing cards and the sidebar's "Upgrade" item.
+ */
+export function upgradeOfferedFor(
+  entitlements: EntitlementsAnswer | null,
+  channelId: string | null,
+): boolean {
+  return (
+    canUpgradeOf(entitlements, channelId) &&
+    entitlements !== null &&
+    entitlements.slotsInUse >= totalBlocksOf(entitlements) * slotsPerBlock
+  )
 }
 
 /**
