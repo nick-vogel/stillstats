@@ -1,5 +1,5 @@
 // Limits: these tests cover the admin screen's strings, addresses and reads as values, the reads over
-// a stubbed `fetch`. app.test.ts renders the screen over the fake API, and the browser walk opens it
+// a stubbed `fetch`. app-*.test.ts renders the screen over the fake API, and the browser walk opens it
 // in Chrome. Every expected text is written out here, never taken from the module.
 import { type AdminFeedbackMessage, feedbackScreens } from '@creator-analytics/api-types'
 import { afterEach, describe, expect, test, vi } from 'vitest'

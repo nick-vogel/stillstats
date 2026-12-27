@@ -2,7 +2,7 @@
 // none shows that the event goes once each time the Settings screen opens (not again under
 // StrictMode, nor after a consent screen's Cancel), the focus on the heading, or the layout at 375
 // pixels wide. None shows the reset's confirmation, that a cancel sends nothing, or that the reset
-// sends its event only after the preferences are cleared. `app.test.ts` renders App and shows the
+// sends its event only after the preferences are cleared. `app-*.test.ts` renders App and shows the
 // toast a reset and a currency change raise, but no test shows the one a disconnect raises. Nick
 // checks those at /app/settings in a real browser.
 import type { ChannelEntitlement, EntitlementsAnswer } from '@creator-analytics/api-types'

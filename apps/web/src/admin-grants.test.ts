@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // Limits: these tests cover the Grants tab's strings and request as values, and render App in
-// happy-dom over the fake API (`fake-api.ts`) to drive the tab by its controls, as app.test.ts drives
+// happy-dom over the fake API (`fake-api.ts`) to drive the tab by its controls, as app-*.test.ts drives
 // the feedback tab. happy-dom evaluates no stylesheet and draws nothing, so no test here shows the
 // form's or the list's look, and its date input is a plain text field: no test shows Chrome's date
 // picker or that it hands over `YYYY-MM-DD`. Nick checks those at /app/admin/grants. Every expected

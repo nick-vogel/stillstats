@@ -27,11 +27,9 @@ jobs:
   # protection, skipping it here would deploy untested code.
   #
   # The suite runs in shards, which Vitest splits into equal file counts by the hash of each file's
-  # path, not by duration (Vitest 5.0.3, BaseSequencer.shard). On one runner `pnpm test` took 240
-  # to 367s over five PR runs before stillstats#142 (47022871819 and the four before it). Split as
-  # Vitest splits it, run 47022871819's 822s of summed file time falls 171 to 276s per shard in
-  # four. Shard 1 also lints and type checks (13 to 22s on those runs), so no third copy of the
-  # setup steps is needed.
+  # path, not by duration (Vitest 5.1.2, BaseSequencer.shard). A file runs on one worker, so the
+  # slowest file is the floor of its shard: split a test file that takes much over 30s here before
+  # adding shards. Shard 1 also lints and type checks.
   test:
     name: Shard ${{ matrix.shard }} of ${{ strategy.job-total }}
     if: github.event_name == 'pull_request'
@@ -41,7 +39,7 @@ jobs:
       # A failed shard leaves the others running, so one run reports every failing file.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     services:
       postgres:
         image: postgres:18-alpine

@@ -3358,7 +3358,7 @@ try {
   })
 
   // happy-dom cannot show these, so the walk does, in Chrome (the Limits at the top of
-  // apps/web/src/app.test.ts): a real press on the account row opens the menu, beside the
+  // apps/web/src/app-*.test.ts): a real press on the account row opens the menu, beside the
   // sidebar's account row, its bottom at the row's (creator-analytics#476, #531); a real arrow key
   // moves focus onto an item; a real Escape, then a real press on nothing, each close it with focus
   // back on the avatar; a real press on the wordmark closes it and reaches the wordmark; and a real
@@ -3602,7 +3602,7 @@ try {
   })
 
   // happy-dom cannot show these, so the walk does, in Chrome (the Limits at the top of
-  // apps/web/src/app.test.ts): the toast's centre is the screen's beside the open sidebar and the
+  // apps/web/src/app-*.test.ts): the toast's centre is the screen's beside the open sidebar and the
   // collapsed one at 1280px, and beside the open one past the 2560px screen stop
   // (creator-analytics#508); the toast sits fixed at the bottom of the screen, opaque and bordered,
   // and above the account menu's open popup where the two meet on a short, narrow screen; a real
@@ -4402,7 +4402,7 @@ try {
 
   // The launch chart on TanStack Charts (creator-analytics#371), on the channel screen in the first
   // 28 days after publish, where the sample's 10 newest videos draw 10 lines, most of them partial.
-  // happy-dom lays nothing out, so the library resolves no point there (apps/web/src/app.test.ts);
+  // happy-dom lays nothing out, so the library resolves no point there (apps/web/src/app-*.test.ts);
   // these steps show, in Chrome: a real pointer selects the nearest line and day, marks that
   // video's list row, and its leaving clears both; the nearest is by pixels in both directions, so
   // a point a day to the side beats a nearer day's column, and a partial line's last point stays
@@ -8395,7 +8395,7 @@ try {
   // its text alternative. A violation in a mode carries that mode's step name. Every sample upload
   // publishes on a day of its own, so the second marker is a single upload with its tooltip; should
   // a sample day ever yield a tile there, which has no tooltip of its own (its card opens on hover,
-  // creator-analytics#763), the tooltip check fails. app.test.ts opens a tile's card. Every plot
+  // creator-analytics#763), the tooltip check fails. app-*.test.ts opens a tile's card. Every plot
   // draws its upload day lines inside its box; with engaged views and RPM chosen in the address,
   // the aria-hidden row under the first plot sits between it and the second chart's heading with as
   // many markers, and the second chart keeps its 6rem plot; with engaged views alone there is one
@@ -8617,7 +8617,7 @@ try {
   // width markers on nearby days would overlap and join into tiles. Every sample upload publishes
   // on a day of its own, so any tile here is a join of nearby days. Once the row is scrolled to its
   // middle, at least one marker is a tile named "N uploads", no two markers' boxes overlap, and
-  // every marker sits inside the window. app.test.ts opens a joined tile's card.
+  // every marker sits inside the window. app-*.test.ts opens a joined tile's card.
   try {
     for (const mode of walkModes.filter(({ phone }) => phone)) {
       const suffix = `${mode.colorScheme === 'dark' ? ' in dark mode' : ''} at a phone width`

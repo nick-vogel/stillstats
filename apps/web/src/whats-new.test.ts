@@ -1,5 +1,5 @@
 // Limits: these tests cover a highlight's links as pure values. No test here renders the screen;
-// app.test.ts renders it over the fake API with the web app's fixture highlights, and the browser
+// app-*.test.ts renders it over the fake API with the web app's fixture highlights, and the browser
 // walk visits it in Chrome.
 import { describe, expect, test } from 'vitest'
 import { addressOf, routeOf } from './route.ts'
