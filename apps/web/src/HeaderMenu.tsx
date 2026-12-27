@@ -167,7 +167,7 @@ export function HeaderMenu({
                 ),
             )}
             {newTabLinks.map(({ text, icon: Icon, href, label, event }) => (
-              <li key={text} className="flex items-center">
+              <li key={text} className="relative">
                 <a
                   href={href}
                   target="_blank"
@@ -179,7 +179,7 @@ export function HeaderMenu({
                   {text}
                   <ExternalLink aria-hidden="true" className="sidebar-external-icon" />
                 </a>
-                {text === getMoreViewsText && <UploadLinkHelp layer="top" />}
+                {text === getMoreViewsText && <UploadLinkHelp layer="top" className="left-46" />}
               </li>
             ))}
           </ul>

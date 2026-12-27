@@ -177,10 +177,7 @@ export function ShortCard({ link }: { link: StudioLink }) {
         {link.text}
         <ExternalLink aria-hidden="true" className="short-card-icon" />
       </a>
-      <UploadLinkHelp
-        layer="page"
-        className="absolute! inset-y-0 left-[min(50%+4.5rem,100%-1.5rem)] my-auto!"
-      />
+      <UploadLinkHelp layer="page" className="left-[min(50%+4.5rem,100%-1.5rem)]" />
     </>
   )
 }

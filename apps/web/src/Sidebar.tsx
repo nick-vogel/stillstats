@@ -203,7 +203,7 @@ export function Sidebar({
           </SidebarMenuButton>
         </SidebarMenuItem>
         {newTabLinks.map(({ text, icon: Icon, href, label, event }) => (
-          <SidebarMenuItem key={text} className="flex items-center">
+          <SidebarMenuItem key={text} className="relative">
             <SidebarMenuButton
               tooltip={text}
               className="sidebar-tool"
@@ -221,7 +221,9 @@ export function Sidebar({
               <span>{text}</span>
               <ExternalLink aria-hidden="true" className="sidebar-external-icon" />
             </SidebarMenuButton>
-            {text === getMoreViewsText && !collapsed && <UploadLinkHelp layer="top" />}
+            {text === getMoreViewsText && !collapsed && (
+              <UploadLinkHelp layer="top" className="left-46" />
+            )}
           </SidebarMenuItem>
         ))}
       </SidebarMenu>
