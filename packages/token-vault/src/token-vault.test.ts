@@ -975,10 +975,11 @@ describe('the token vault', () => {
     const revoked = await readConnection(web, 'vault-user-a')
     const grant = await consent(web, vault, 'vault-user-a')
 
-    await web.asUser('vault-user-a', (tx) =>
+    const attached = await web.asUser('vault-user-a', (tx) =>
       vault.attach(tx, channelId, { grant, youtubeChannelId: 'UC-creator' }),
     )
 
+    expect(attached).toEqual({ ok: false, refusal: 'connection_revoked' })
     expect(await readConnection(web, 'vault-user-a')).toEqual(revoked)
   })
 
