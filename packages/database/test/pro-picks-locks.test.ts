@@ -209,7 +209,7 @@ describe('the locks of pick_pro_channel and unpick_pro_channel, on connections o
     {
       change: 'given to another owner',
       outcome: 'not_owner',
-      end: (scope: Scoped<'channel'>) => scope.sql.update(memberships).set({ role: 'member' }),
+      end: (scope: Scoped<'channel'>) => scope.sql.update(memberships).set({ role: sql`'member'` }),
     },
   ])(
     'a pick that waits while its channel is $change answers $outcome and picks nothing (stillstats#55)',
