@@ -31,16 +31,17 @@ export function followInPlace(
 export function RouteLink({
   route,
   navigate,
-  className,
   ariaLabel,
   ariaCurrent,
   onFollow,
   land,
-  children,
+  ...rest
 }: {
   route: Route
   navigate: Navigate
   className?: string
+  /** What hovering the link shows: its whole text, where the text can be cut short. */
+  title?: string
   /** The link's accessible name, when its text alone does not say where it goes. */
   ariaLabel?: string
   /** Marks the link to the screen on view. */
@@ -53,13 +54,11 @@ export function RouteLink({
 }) {
   return (
     <a
-      className={className}
+      {...rest}
       href={hrefOf(route)}
       aria-label={ariaLabel}
       aria-current={ariaCurrent}
       onClick={(event) => followInPlace(event, route, navigate, onFollow, land)}
-    >
-      {children}
-    </a>
+    />
   )
 }

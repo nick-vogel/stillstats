@@ -21,7 +21,7 @@ import {
   type VideoSort,
   videoWindowDays,
 } from '@creator-analytics/api-types'
-import { createElement, createRef, type ReactNode } from 'react'
+import { createElement, createRef, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { AudienceRetention } from './AudienceRetention.tsx'
@@ -44,6 +44,7 @@ import { metricChartsText } from './metric-charts.ts'
 import { NumbersTable } from './NumbersTable.tsx'
 import { newestAverageTextOf, newestHistoryAverageTextOf } from './newest-average.ts'
 import { MetricChartsPlaceholder } from './Placeholder.tsx'
+import { PublishDayTop } from './PublishDayTop.tsx'
 import { metricSetOf, PreferencesContext } from './preferences.ts'
 import { delayNoteOf, longDateOf } from './processing.ts'
 import { publishDayTopText } from './publish-day-top.ts'
@@ -57,6 +58,7 @@ import { SincePublishTable } from './SincePublishTable.tsx'
 import { StillstatsMark } from './StillstatsMark.tsx'
 import { SubscriberSplitFigures } from './SubscriberSplitFigures.tsx'
 import { Switch } from './Switch.tsx'
+import { TrafficSources } from './TrafficSources.tsx'
 import { UsStates } from './UsStates.tsx'
 import { uploadMarkersLabel } from './upload-markers.ts'
 import { VideoDetailScreen } from './VideoDetail.tsx'
@@ -315,7 +317,7 @@ describe('the countries section', () => {
       ...markup
         .slice(0, markup.indexOf('</ul>'))
         .matchAll(
-          /<li><span class="bars-name">([^<]*)<\/span><span class="bars-number">([^<]*)<\/span>/g,
+          /<li><span class="bars-name" title="[^"]*">([^<]*)<\/span><span class="bars-number">([^<]*)<\/span>/g,
         ),
     ].map(([, name, number]) => [name, number])
 
@@ -437,10 +439,40 @@ function barRowsOf(markup: string): string[][] {
     ...markup
       .slice(0, markup.indexOf('</ul>'))
       .matchAll(
-        /<li><span class="bars-name">([^<]*)<\/span><span class="bars-number">([^<]*)<\/span>/g,
+        /<li><span class="bars-name" title="[^"]*">([^<]*)<\/span><span class="bars-number">([^<]*)<\/span>/g,
       ),
   ].map(([, name, share]) => [name ?? '', share ?? ''])
 }
+
+// A name is cut short to one line where its column is narrower (`.bars-name`, app.css), so the
+// browser's own tooltip shows the whole of it on hover, whether or not this row is cut short.
+test('hovering a name in any bar list shows it in full (stillstats#748)', () => {
+  const title = 'A long title that is cut short in a narrow bar list'
+  const video = { id: 'a', title, publishedAt: '2026-09-01T15:00:00.000Z', engagedViews: 1600 }
+  const lists: Record<string, ReactElement> = {
+    countries: createElement(Countries, { countries: twelveCountries }),
+    states: createElement(UsStates, { usStates: twelveStates, format: 'all' }),
+    cities: createElement(Cities, { cities: twelveCities, format: 'all' }),
+    ages: createElement(AgeGroups, { ageGroups: [{ ageGroup: 'age18-24', viewerPercentage: 60 }] }),
+    genders: createElement(Genders, { genders: [{ gender: 'female', viewerPercentage: 60 }] }),
+    trafficSources: createElement(TrafficSources, {
+      sources: [{ type: 'YT_OTHER_PAGE', engagedViews: 5, views: 6 }],
+    }),
+    publishDay: createElement(PublishDayTop, {
+      videos: [video],
+      route: defaultRoute,
+      navigate: () => {},
+    }),
+  }
+
+  for (const [list, element] of Object.entries(lists)) {
+    const names = [...markupOf(element).matchAll(/<(?:a|span) class="bars-name"([^>]*)>([^<]*)</g)]
+    const hovered = names.map(([, attributes = '']) => / title="([^"]*)"/.exec(attributes)?.[1])
+
+    expect(names.length, list).toBeGreaterThan(0)
+    expect({ list, hovered }).toEqual({ list, hovered: names.map(([, , name]) => name) })
+  }
+})
 
 const signedInNote = 'These shares count only viewers who are signed in to YouTube.'
 
@@ -1365,11 +1397,13 @@ describe("the channel summary's place in a window after publish", () => {
 
     expect(markup).toContain(`<h2>${htmlOf(publishDayTopText.heading)}</h2>`)
     expect(markup).toMatch(
-      /<li><a class="bars-name" href="[^"]*videos\/a\?[^"]*">Upload a<\/a><span class="bars-number">1,600<\/span>/,
+      /<li><a class="bars-name" title="Upload a" href="[^"]*videos\/a\?[^"]*">Upload a<\/a><span class="bars-number">1,600<\/span>/,
     )
     // The bar name's class cuts it short to one line, as its place holds (creator-analytics#469,
     // #511).
-    expect(markup).toMatch(/<a class="bars-name" href="[^"]*videos\/b\?[^"]*">Upload b<\/a>/)
+    expect(markup).toMatch(
+      /<a class="bars-name" title="Upload b" href="[^"]*videos\/b\?[^"]*">Upload b<\/a>/,
+    )
     expect(markup).not.toContain('launch-chart')
     expect(markup).not.toContain('data-launch-position')
     expect(markup).not.toMatch(/#\d|\b\d+ of \d+\b/)

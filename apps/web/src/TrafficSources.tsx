@@ -22,7 +22,9 @@ export function TrafficSources({ sources }: { sources: TrafficSource[] }) {
       <ul className="bars">
         {bars.map(({ type, name, engagedViews, share, width }) => (
           <li key={type}>
-            <span className="bars-name">{name}</span>
+            <span className="bars-name" title={name}>
+              {name}
+            </span>
             <span className="bars-number">{numberWithShareOf(engagedViews, share)}</span>
             <Bar width={width} />
           </li>

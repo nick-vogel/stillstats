@@ -1005,6 +1005,24 @@
   border-radius: 0.25rem;
 }
 
+/* On a phone nothing hovers, so the line carries a tappable card's own sign, its border, which takes
+   the accent as a chosen card's does (stillstats issue 749). The box stands around the text, and
+   its margins take back what it adds, so the text and what is under it stay where they were. */
+@media (width < 40rem) {
+  .card-choose-detail {
+    margin: calc(-0.125rem - 1px) calc(-0.5rem - 1px);
+    padding: 0.125rem 0.5rem;
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+  }
+
+  .card-choose-detail[aria-pressed="true"] {
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+    text-decoration-line: none;
+  }
+}
+
 /* A card's note behind its info button (stillstats issue 255): the button ends the label's line, a
    1.5rem target whose negative block margin keeps it inside the line, so the card's head and its
    height stay as they are. It sits above a chooser label's stretched ::after, as the RPM line
@@ -3499,7 +3517,7 @@
 /* A bar's name keeps to one line, cut short with an ellipsis, in every bar list: a publish day
    title, as the launch chart card's titles are and as the list under the summary holds the full
    titles, and a country, US state, city, traffic source or any other name, which a screen reader
-   still hears whole. Its place shows before any name is known and holds one line, so a name that
+   still hears whole and hovering it shows whole (its `title`, stillstats issue 748). Its place shows before any name is known and holds one line, so a name that
    wrapped would make its row taller than its place and move what is under the bars: "South Georgia
    & South Sandwich Islands" took two lines in an Audience card at 320px to 1440px
    (creator-analytics issues 469 and 511). The name's column above may be narrower than the name,

@@ -25,7 +25,9 @@ function ViewerSharesSection({
           <ul className="bars">
             {bars.map(({ key, name, share, width }) => (
               <li key={key}>
-                <span className="bars-name">{name}</span>
+                <span className="bars-name" title={name}>
+                  {name}
+                </span>
                 <span className="bars-number">{share}</span>
                 <Bar width={width} />
               </li>
