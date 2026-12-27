@@ -152,3 +152,21 @@ Keep the minute example and add `expect(lengthTextOf(3723, 'ar-EG')).toBe('١:٠
 ## Verdict
 
 Three MEDIUM merge blockers (1 to 3), one LOW follow-up (4), zero HIGH and zero CRITICAL. Restore the missing coverage and rerun the proofs and ordinary suite before merge.
+
+## Remediation — 2026-12-27
+
+| Finding    | Commit                                              | Proof                                                                                      | Comments added | Verify verdict                  |
+| ---------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------ | -------------- | ------------------------------- |
+| 1 (MEDIUM) | `cbc0da33` stillstats#800 pre-PR review 3 finding 1 | red→green: `node docs/reviews/stillstats-800/repro/coverage.mjs report` (exit 1, then 0)   | 0              | proved by execution             |
+| 2 (MEDIUM) | `11295a1f` stillstats#800 pre-PR review 3 finding 2 | red→green: `node docs/reviews/stillstats-800/repro/coverage.mjs consent` (exit 1, then 0)  | 0              | proved by execution             |
+| 3 (MEDIUM) | `c1ceb37c` stillstats#800 pre-PR review 3 finding 3 | red→green: `node docs/reviews/stillstats-800/repro/coverage.mjs feedback` (exit 1, then 0) | 0              | proved by execution             |
+| 4 (LOW)    | deferred                                            | not run                                                                                    | 0              | below MEDIUM, outside this pass |
+
+With all three fixes in place, before they were committed, `pnpm lint` and `pnpm typecheck` were green. The full `pnpm test` (two shards, 356 files, 8,550 tests) had four failures, each a 5,000 ms test timeout in a file this pass did not change: `app-cards-and-layouts.test.ts`, `app-edit-mode.test.ts`, `phone-chart-options.test.ts` and `average-columns.test.ts` in `apps/web/src`. The machine's load average was about 62 on 14 cores just after the run, with other worktrees' suites running. A likely cause is that load, not measured. A rerun of those four files with the timeout unchanged passed all 156 tests. No single full run was green in this pass, so CI on the pushed head is the check for that. The local Node version was v26.3.0, above the project's range of v24.22.1 up to v25.
+
+No verify agent ran, since the findings are MEDIUM, their proofs were executed, and they touch only test files.
+
+## Approach decisions
+
+- Coverage the line removal lost comes back at the seam that failed the regression: the rendered report for the sponsor cutoff, the event helpers for the consent events, and the admin feedback screen's Done failure table for a refused save. No deleted unit test of `saveDone` returns.
+- Expected dates in the sponsor report's page tests are written out, never read from `sponsorDataThroughOf`.
