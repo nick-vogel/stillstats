@@ -24,6 +24,7 @@ import {
   subscriptionUpdatedEvent,
   testBilling,
 } from '../test/stripe.ts'
+import { createBilling } from './billing.ts'
 
 const leaver = { sub: '964729', email: 'checkout-leaver@example.com', name: 'A Leaver' }
 const stayer = { sub: '974729', email: 'checkout-stayer@example.com', name: 'A Stayer' }
@@ -164,6 +165,66 @@ describe('seam 1: an account deleted while its Checkout is open', () => {
         error: { statusCode: 500 },
       },
     ])
+  })
+
+  // Two of one user's Checkouts, one paid and one open, as two API processes can leave during a
+  // deploy: the fake opens the second itself, since this process would close the first. It is the
+  // newer one, which Stripe lists first.
+  async function openBesides(stripe: FakeStripe, userId: string): Promise<string> {
+    stripe.setNow(new Date(Date.now() + 2000))
+    const response = await fetch(`${stripe.origin}/v1/checkout/sessions`, {
+      method: 'POST',
+      body: new URLSearchParams({
+        mode: 'subscription',
+        'line_items[0][price]': testBilling.prices.monthly,
+        'line_items[0][quantity]': '1',
+        'metadata[stillstats_user_id]': userId,
+        success_url: 'https://stillstats.example/app/settings',
+      }),
+    })
+    return ((await response.json()) as { id: string }).id
+  }
+
+  test('a Checkout that Stripe does not close leaves the paid one pended, and is reported', async ({
+    web,
+    worker,
+  }) => {
+    const { api, stripe } = await startedApi(web)
+    const { browser, userId } = await ownerOf(web, api, leaver)
+    const paid = await openCheckout(browser)
+    await openBesides(stripe, userId)
+    pay(stripe, userId, paid, 'sub_paid')
+    stripe.failCheckoutExpiries(500)
+
+    expect((await deleteAccount(browser)).status).toBe(200)
+
+    expect(await subscriptionsPended(worker)).toEqual(['sub_paid'])
+    expect(api.reporter.reports).toMatchObject([{ error: { statusCode: 500 } }])
+  })
+
+  test('a subscription that cannot be pended leaves the open Checkout closed, and is reported', async ({
+    web,
+  }) => {
+    const { api, stripe } = await startedApi(web)
+    const { browser, userId } = await ownerOf(web, api, leaver)
+    const open = await openCheckout(browser)
+    pay(stripe, userId, await openBesides(stripe, userId), 'sub_paid')
+    const billing = createBilling({
+      settings: testBilling,
+      baseURL: api.origin,
+      stripeApi: stripe,
+    })
+    const failure = new Error('No database')
+    const reported: unknown[] = []
+
+    await billing.endAccount(
+      userId,
+      () => Promise.reject(failure),
+      (error) => reported.push(error),
+    )
+
+    expect(reported).toEqual([failure])
+    expect(pay(stripe, userId, open, 'sub_late')).toBe(false)
   })
 
   test('a deletion does not wait for a Stripe that hangs', async ({ web }) => {

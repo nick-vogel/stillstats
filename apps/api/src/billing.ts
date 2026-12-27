@@ -81,9 +81,9 @@ export interface Billing {
   /**
    * Ends the Checkouts of a user whose account is deleted: closes each open one, and calls `pend`
    * with the live subscription of each one paid, whose events may not have landed. It asks Stripe
-   * for the account's last sessions and never names the user. It never rejects, and a failure calls
-   * `reportFailure`. It resolves once done, or at the longest after the time a Checkout waits for
-   * the one before it, while the work goes on.
+   * for the account's last sessions and never names the user. It never rejects: a failure calls
+   * `reportFailure`, and one on a session leaves the others to go on. It resolves once done, or at
+   * the longest after the time a Checkout waits for the one before it, while the work goes on.
    */
   endAccount(
     userId: string,
@@ -689,11 +689,15 @@ export function createBilling({
       // process opens is the webhook's to pend, once it is paid.
       const ended = inTurn(userId, async () => {
         for (const session of await checkoutsOf(userId)) {
-          const paid =
-            session.status === 'open'
-              ? await closeCheckout(session.id)
-              : subscriptionPaidBy(session)
-          if (paid) await pend(paid.id)
+          try {
+            const paid =
+              session.status === 'open'
+                ? await closeCheckout(session.id)
+                : subscriptionPaidBy(session)
+            if (paid) await pend(paid.id)
+          } catch (error) {
+            reportFailure(error)
+          }
         }
       }).catch(reportFailure)
       await Promise.race([ended, delay(checkoutWaitMs, undefined, { ref: false })])
