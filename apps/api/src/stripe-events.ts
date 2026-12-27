@@ -337,3 +337,13 @@ export function subscriptionPaymentOf(event: Stripe.Event): SubscriptionPayment 
     currency: invoice.currency,
   }
 }
+
+/**
+ * The ID of the refund a verified event says failed, or null for any other event. Stripe takes a
+ * refund and can fail it later, up to 30 days on, such as for a closed card: the money comes back
+ * to the Stripe balance, and the customer has to be paid another way (docs.stripe.com/refunds,
+ * "Handle failed refunds", read 2026-12-26).
+ */
+export function failedRefundOf(event: Stripe.Event): string | null {
+  return event.type === 'refund.failed' ? event.data.object.id : null
+}

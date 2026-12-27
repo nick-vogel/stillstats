@@ -318,6 +318,26 @@ export function subscriptionDeletedEvent({
   )
 }
 
+/**
+ * The JSON body of an event of a refund, such as `refund.failed`, which Stripe sends when a refund
+ * it accepted never reached the customer (docs.stripe.com/refunds, "Handle failed refunds").
+ */
+export function refundEvent(
+  type: string,
+  { id, status }: { id: string; status: 'failed' | 'pending' | 'succeeded' },
+): string {
+  return eventOf(type, {
+    id,
+    object: 'refund',
+    amount: 467,
+    currency: 'usd',
+    status,
+    ...(status === 'failed' && { failure_reason: 'expired_or_canceled_card' }),
+    payment_intent: 'pi_test_stillstats',
+    metadata: {},
+  })
+}
+
 export interface InvoiceFields extends SubscriberFields {
   /** The invoice's ID, `in_test_` and the subscription's ID unless given. */
   id?: string
