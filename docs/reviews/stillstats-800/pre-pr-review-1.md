@@ -377,3 +377,14 @@ None.
 ## Verdict
 
 **Not ready to open a PR yet.** Fix the two branch-introduced **MEDIUM** findings first: restore the no-em-dash assertion for the phone video list disclosure label (Finding 1) and revert the unrequested `// Limits:` header edits in `video-step.test.ts` and `video-list.test.ts` (Finding 2). The two **LOW** findings (`chunkGateOf()` initial state and single-element `test.each` wrappers in `date-range-picker.test.ts`) are non-blocking and can be fixed in the same pass or tracked as follow-ups.
+
+## Remediation — 2026-12-27
+
+| Finding    | Commit                                              | Proof                                                                                                                                | Comments added                  | Verify verdict                  |
+| ---------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------- | ------------------------------- |
+| 1 (MEDIUM) | `d4a40f08` stillstats#800 pre-PR review 1 finding 1 | red→green: `node docs/reviews/stillstats-800/repro/phone-disclosure-emdash.mjs` (exit 1, then 0)                                     | 0                               | proved by execution             |
+| 2 (MEDIUM) | `0b4359f5` stillstats#800 pre-PR review 1 finding 2 | `git diff 0c0b1116 -- apps/web/src/video-step.test.ts` is empty, and the same diff of `video-list.test.ts` has no hunk in its header | 20 restored header lines, 0 new | proved by execution             |
+| 3 (LOW)    | deferred                                            | not run                                                                                                                              | 0                               | below MEDIUM, outside this pass |
+| 4 (LOW)    | deferred                                            | not run                                                                                                                              | 0                               | below MEDIUM, outside this pass |
+
+With both fixes in place, before they were committed, `pnpm lint`, `pnpm typecheck` and the full `pnpm test` (two shards, 356 files) were green. No verify agent ran, since both findings are MEDIUM, their proofs were executed, and they touch only test files.
