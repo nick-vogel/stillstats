@@ -59,7 +59,7 @@ import {
   yearsOnViewOf,
 } from '@creator-analytics/api-types'
 import { suiteFlags } from '@creator-analytics/api-types/testing'
-import { act, createElement, StrictMode } from 'react'
+import { act, createElement, Profiler, StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { vi } from 'vitest'
 import { App } from './App.tsx'
@@ -1547,6 +1547,11 @@ export interface RenderedApp {
   container: HTMLElement
   /** The address on view under the web app's base, path and query string. */
   address(): string
+  /**
+   * The app's text as each render from now on commits it, one entry a commit: a render the next one
+   * replaces at once is in it, which `container` no longer shows once `act` returns.
+   */
+  watchDraws(): string[]
   unmount(): void
 }
 
@@ -1562,15 +1567,20 @@ export async function renderApp(address = ''): Promise<RenderedApp> {
   const root = createRoot(container)
   // Read before the render, as main.tsx reads it.
   const clientSettings = await readClientSettings()
+  let draws: string[] | null = null
   await act(async () => {
     root.render(
       createElement(
         StrictMode,
         null,
         createElement(
-          CSPProvider,
-          { disableStyleElements: true },
-          createElement(App, { landingMessage: null, clientSettings }),
+          Profiler,
+          { id: 'app', onRender: () => draws?.push(container.textContent ?? '') },
+          createElement(
+            CSPProvider,
+            { disableStyleElements: true },
+            createElement(App, { landingMessage: null, clientSettings }),
+          ),
         ),
       ),
     )
@@ -1579,6 +1589,10 @@ export async function renderApp(address = ''): Promise<RenderedApp> {
   return {
     container,
     address: () => `${window.location.pathname.slice(1)}${window.location.search}`,
+    watchDraws() {
+      draws = []
+      return draws
+    },
     unmount() {
       act(() => root.unmount())
       container.remove()

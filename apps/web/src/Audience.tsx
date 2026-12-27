@@ -1,6 +1,6 @@
 import type { AudienceAnswer, RangeBounds } from '@creator-analytics/api-types'
 import { Fragment, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { latestOnly, readAnswer } from './api.ts'
+import { latestOnly, readAnswer, useRequestState } from './api.ts'
 import {
   type AudienceView,
   audienceHeading,
@@ -239,12 +239,11 @@ export function Audience({
   /** Whether `release_phone_controls` is on (stillstats#570), which App reads: off when absent. */
   phoneControls?: boolean
 }) {
-  const [view, setView] = useState<TimedAudienceView | null>(null)
   const query = audienceQueryOf(audienceRequestOf(route)).toString()
+  const [view, setView] = useRequestState<TimedAudienceView>(`${channelId}?${query}`)
 
   useEffect(() => {
     if (channelId === null) return
-    setView(null)
     return latestOnly(
       readAudience(channelId, query),
       (next) => {
@@ -257,7 +256,7 @@ export function Audience({
       },
       (message) => setView({ kind: 'refused', message }),
     )
-  }, [channelId, query, onBounds])
+  }, [channelId, query, onBounds, setView])
 
   // Timed once the render of each landed answer commits; a refusal has no freshness to send.
   useEffect(() => screenShown('/app/audience'), [])

@@ -610,7 +610,6 @@ export function ChannelSummaryFigures({
   markedBy: ListMark['by'] | null
   onMark: (videoId: string | null) => void
 }) {
-  const [read, setRead] = useState<SummaryRead | { kind: 'refused'; message: string } | null>(null)
   const channelId = channel === null ? null : channel.id
   const { window, range, format } = route
   const { saved, layoutKnown = true, confirmed, confirmedNow, settled } = usePreferences()
@@ -671,9 +670,8 @@ export function ChannelSummaryFigures({
     summary && channelId !== null
       ? `${channelId}?${summaryQueryOf(summary)}&currency=${currencyOf(saved)}`
       : ''
-  useViewInSavedCurrency(
+  const [read, setRead] = useViewInSavedCurrency<SummaryRead>(
     summary && channelId !== null ? () => readSummary(channelId, summary, readKey, sentWith) : null,
-    setRead,
     [channelId, window, range?.from, range?.to, format, visibility],
   )
   const compareShown = compare && confirmedCompare && !offPending
@@ -688,11 +686,12 @@ export function ChannelSummaryFigures({
   const refreshOwed =
     compareShown && read?.kind === 'read' && read.key === readKey && !answerCarriesChange
   // The refresh out, by the window and the offs landed it was owed for, and whether one is still
-  // owed and for which window, as the refresh finds them once the saves before it have settled.
+  // owed and for which window, as the refresh finds them once the saves before it have settled, with
+  // the setter of the read on view, since a refresh can land after the window was left and returned to.
   const refreshing = useRef<string | null>(null)
-  const refreshNow = useRef({ owed: refreshOwed, key: readKey })
+  const refreshNow = useRef({ owed: refreshOwed, key: readKey, setRead })
   useEffect(() => {
-    refreshNow.current = { owed: refreshOwed, key: readKey }
+    refreshNow.current = { owed: refreshOwed, key: readKey, setRead }
   })
   // An off does not cancel a refresh already sent, so an off that fails shows that refresh's change
   // rather than reading again; one not sent yet is not sent while the switch shows off.
@@ -718,7 +717,7 @@ export function ChannelSummaryFigures({
         !('refusal' in refreshed.body) &&
         !('error' in refreshed.body)
       ) {
-        setRead(refreshed)
+        refreshNow.current.setRead(refreshed)
       }
     })
   }, [refreshOwed, readKey, compareOffs.offsLanded, settled])
