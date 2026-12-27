@@ -1,7 +1,19 @@
-// Limits: these tests cover the choices the video list makes, as pure functions, so none renders the
-// list. `app-*.test.ts` renders App and holds the rendered list and its wiring to the launch chart.
-// None shows the layout at 375 pixels wide, or that a real double or triple click selects a row's
-// text rather than opening it: Nick checks those at /app in a real browser.
+// Limits: these tests cover the choices the video list makes, as pure functions. No test here
+// renders the screen, so none shows the table, the thumbnails, the empty box that keeps a row's
+// place when a video has no thumbnail or its thumbnail fails to load, the controls, what a screen
+// reader announces for a sorted heading, the muted "No data" in the Format cell of a video with no
+// format, the layout at 375 pixels wide, that a click on a row opens its video while the title
+// stays the row's one link and tab stop, that a real double or triple click selects a row's text
+// rather than opening it, that the column switches show and hide their columns, or that a narrow
+// screen shows views with its switch off. While a page is read, they show how many placeholder
+// rows the list holds and whether it holds the delay note's place, not their height, so not that
+// the page keeps its height; nor the region's aria-busy, nor what a screen reader announces for the
+// wait. Nor does any test run the wiring between the list and the launch chart, which App connects
+// and only effects and pointer events drive: the list reporting what it shows (`onShown`), a row's
+// pointer entering and leaving (`onRowHover`), and a line selected on the chart (`onMark`). They
+// hold the pure parts, which list a mark marks (`markedVideoOf`) and the marked row's class
+// (`listRowClassOf`), not that hovering a row accents its line, that selecting a line marks its row,
+// or that a row click and Back leaves no mark. Nick checks those at /app in a real browser.
 
 import type {
   ListedChannel,
