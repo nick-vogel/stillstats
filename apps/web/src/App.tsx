@@ -60,7 +60,13 @@ import {
 import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
 import { ConsentScreen } from './ConsentScreen.tsx'
 import { ControlsBar, useChannelBounds } from './ControlsBar.tsx'
-import { CanUpgradeContext, canUpgradeOf, channelPaidOf, historyReadableOf } from './can-upgrade.ts'
+import {
+  CanUpgradeContext,
+  canUpgradeOf,
+  channelPaidOf,
+  historyReadableOf,
+  upgradeOfferedFor,
+} from './can-upgrade.ts'
 import { channelTitleOf, selectedChannelOf } from './channel-picker.ts'
 import { summaryShownFor } from './channel-summary.ts'
 import { flagOf } from './client-settings.ts'
@@ -786,8 +792,8 @@ export function App({
   const metrics = metricSetOf(shownSaved)
   const studioLinkView = studioLinkViewOf(shownSaved)
   const shownChannelId = channelOnView ? channelOnView.id : null
-  // Whether the user may subscribe the channel on view: not until the entitlements answer lands.
-  const canUpgrade = canUpgradeOf(entitlements, shownChannelId)
+  // Whether the channel on view is offered a purchase: not until the entitlements answer lands.
+  const canUpgrade = upgradeOfferedFor(entitlements, shownChannelId)
   // The sidebar's "Upgrade" item, for the channel on view: its owner's while it is free and the
   // Pro is offered, until the item is hidden (creator-analytics#907). Its dismissal lives
   // only in the preferences, unlike the support prompt's, which the support answer carries too, so
@@ -1749,7 +1755,7 @@ export function App({
         // the page has its offset and the wordmark stays the same element once the session lands.
         <div className="signed-in-view" hidden={consentRequest !== null}>
           <PreferencesContext value={shownPreferences}>
-            <CanUpgradeContext value={canUpgrade}>
+            <CanUpgradeContext value={canUpgradeOf(entitlements, shownChannelId)}>
               {/* Open until the preferences read lands, and then as saved, while the screen still
                 waits for that read, so nothing with numbers moves. */}
               <SidebarProvider
