@@ -136,11 +136,11 @@ END FINDINGS
 
 ## Remediation — 2026-12-27
 
-| Finding    | Commit                                                       | Proof                                                                                                                    | Comments added | Verify verdict      |
-| ---------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ | -------------- | ------------------- |
-| 1 (MEDIUM) | `b1b8b7f6` no saved video ID started with a digit            | red→green: `sh docs/reviews/stillstats-794/repro/digit.sh`. The broken parsers passed 810 of 810, and now fail 63 of 812 | 0              | proved by execution |
+| Finding    | Commit                                                        | Proof                                                                                                                    | Comments added | Verify verdict      |
+| ---------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | -------------- | ------------------- |
+| 1 (MEDIUM) | `b1b8b7f6` no saved video ID started with a digit             | red→green: `sh docs/reviews/stillstats-794/repro/digit.sh`. The broken parsers passed 810 of 810, and now fail 63 of 812 | 0              | proved by execution |
 | 2 (MEDIUM) | `42b3884b` the country test passed on an order by total views | red→green: `sh docs/reviews/stillstats-794/repro/country.sh`. The broken sort passed 33 of 33, and now fails 1 of 33     | 0              | proved by execution |
-| 3 (LOW)    | not worked                                                   |                                                                                                                          |                | deferred            |
+| 3 (LOW)    | not worked                                                    |                                                                                                                          |                | deferred            |
 
 With both fixes in the tree and before either commit, on Node 24.22.1: `pnpm test` in two shards (8,903 passed and 2 expected failures), `pnpm lint`, `pnpm typecheck`, `pnpm test:tooling` (300) and `pnpm test:evals` (133) pass. Apart from the three ID swaps, each saved page is byte for byte what it was before the fix. `pnpm check:private` passes on the tree and on the range. The browser walk was not run.
 
