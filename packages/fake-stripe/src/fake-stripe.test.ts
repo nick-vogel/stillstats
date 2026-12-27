@@ -60,6 +60,7 @@ describe('fake Stripe SDK wire conformance', () => {
 
     // The list is newest first, in pages, from a creation time on; only an open session expires or
     // takes a payment, and neither leaves it a URL.
+    stripe.setNow(new Date((session.created + 1) * 1000))
     const second = await client.checkout.sessions.create({ mode: 'subscription' })
     const listed: string[] = []
     for await (const each of client.checkout.sessions.list({ limit: 1 })) listed.push(each.id)

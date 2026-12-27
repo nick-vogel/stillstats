@@ -545,7 +545,8 @@ export async function startFakeStripe(): Promise<FakeStripe> {
   }
 
   // docs.stripe.com/api/checkout/sessions/list and /expire, read 2026-12-27: the list is newest
-  // first, `created` filters it, and only an open session can be expired.
+  // first, `created` filters it, and only an open session can be expired. The docs give no order for
+  // two sessions of one second, so those come oldest first, for no caller to lean on their order.
   async function checkoutSessionRoute(
     res: ServerResponse,
     url: URL,
@@ -556,7 +557,9 @@ export async function startFakeStripe(): Promise<FakeStripe> {
       const since = Number(url.searchParams.get('created[gte]') ?? 0)
       const limit = Number(url.searchParams.get('limit') ?? 10)
       const after = url.searchParams.get('starting_after')
-      const all = heldSessions.filter(({ created }) => created >= since).reverse()
+      const all = heldSessions
+        .filter(({ created }) => created >= since)
+        .sort((a, b) => b.created - a.created)
       const start = after === null ? 0 : all.findIndex(({ id }) => id === after) + 1
       const data = all.slice(start, start + limit)
       return json(res, 200, {

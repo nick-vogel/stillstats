@@ -274,16 +274,18 @@ describe('seam 1: two open Checkouts never leave a user with two subscriptions (
     ])
   })
 
-  test('a Checkout opened while an earlier one closes the others stays open', async ({ web }) => {
+  test('a Checkout asked for while an earlier one closes the others stays open', async ({ web }) => {
     const { browser, userId, stripe } = await opened(web)
     const first = await sessionOf(await checkout(browser, 'monthly'))
-    let last = ''
-    stripe.beforeCheckoutExpiry(first, async () => {
-      last = await sessionOf(await checkout(browser, 'monthly'))
+    let asked: Promise<Response> | undefined
+    stripe.beforeCheckoutExpiry(first, () => {
+      asked = checkout(browser, 'monthly')
     })
 
     const second = await sessionOf(await checkout(browser, 'annual'))
 
+    if (!asked) throw new Error('The second Checkout closed nothing')
+    const last = await sessionOf(await asked)
     expect(
       [first, second, last].filter((session) => pay(stripe, userId, session, `sub_${session}`)),
     ).toEqual([last])
@@ -425,6 +427,37 @@ describe('seam 1: two open Checkouts never leave a user with two subscriptions (
       { subscription: 'sub_paid', status: 'active' },
     ])
     expect(pay(stripe, userId, 'cs_test_fake_2', 'sub_second')).toBe(false)
+  })
+
+  test('a Checkout whose card was declined does not stop the user from starting over', async ({
+    web,
+    clock,
+  }) => {
+    const { browser, userId, stripe } = await opened(web, clock)
+    clock.set(new Date())
+    stripe.setNow(clock.now())
+    const declined = await sessionOf(await checkout(browser, 'monthly'))
+    // docs.stripe.com/billing/subscriptions/overview, read 2026-12-27: an open session can hold an
+    // incomplete subscription, which ends when the session is expired.
+    stripe.addSubscription({
+      id: 'sub_declined',
+      customer: 'cus_sub_declined',
+      status: 'incomplete',
+      invoicePaid: false,
+      periodStart: clock.now(),
+      periodEnd: clock.now(),
+      amountPaid: 700,
+      metadata: { stillstats_user_id: userId },
+      price: testBilling.prices.monthly,
+    })
+    clock.advance(2 * 60 * 1000)
+    stripe.setNow(clock.now())
+
+    const again = await sessionOf(await checkout(browser, 'monthly'))
+
+    expect(await storedSubscriptions(web, userId)).toEqual([])
+    expect(pay(stripe, userId, declined, 'sub_declined')).toBe(false)
+    expect(pay(stripe, userId, again, 'sub_again')).toBe(true)
   })
 
   test("a user's subscription that ended days ago, and another user's live one, do not stop the user from subscribing", async ({

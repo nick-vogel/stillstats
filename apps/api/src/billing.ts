@@ -576,7 +576,8 @@ export function createBilling({
   /**
    * The user's live Pro subscriptions, however long ago they paid. docs.stripe.com/search, read
    * 2026-12-27: a payment of the last minute, or of the last hour in an outage, may be missing, and
-   * `checkoutsOf` finds that one.
+   * `checkoutsOf` finds that one. An incomplete one is left out: it is an open session's, which ends
+   * it when it closes, or a completed one's, which `checkoutsOf` finds.
    */
   async function liveSubscriptionsOf(userId: string): Promise<Stripe.Subscription[]> {
     const live: Stripe.Subscription[] = []
@@ -584,49 +585,67 @@ export function createBilling({
       query: `metadata['${userMetadataKey}']:'${userId}'`,
       limit: 100,
     })) {
-      if (!endedStatuses.includes(subscription.status)) live.push(subscription)
+      const { status } = subscription
+      if (status !== 'incomplete' && !endedStatuses.includes(status)) live.push(subscription)
     }
     return live
   }
 
+  // The last start each user has asked for, so two of one user never run at once in this process and
+  // close each other's session. Two processes, as during a deploy, still leave at most one open.
+  const starts = new Map<string, Promise<unknown>>()
+
+  async function inTurn<T>(userId: string, start: () => Promise<T>): Promise<T> {
+    const turn = (starts.get(userId) ?? Promise.resolve()).then(start, start)
+    starts.set(userId, turn)
+    try {
+      return await turn
+    } finally {
+      if (starts.get(userId) === turn) starts.delete(userId)
+    }
+  }
+
   return {
     settings,
-    async startCheckout({ userId, plan, customerId }) {
-      const metadata = { [userMetadataKey]: userId, plan }
-      // Managed Payments' parameters, from docs.stripe.com/payments/managed-payments/set-up and
-      // /update-checkout, checked 2026-11-17. It refuses a session that also sets automatic_tax,
-      // tax_id_collection, payment_method_types, payment_method_options,
-      // payment_method_configuration, subscription_data.default_tax_rates or invoice_settings,
-      // invoice_creation, shipping or any Connect parameter, so none of them is set here. No email
-      // or name: Stripe's page asks for them.
-      const created = await stripe.checkout.sessions.create({
-        mode: 'subscription',
-        // One block: a user buys their first block here, and changes the count in the app.
-        line_items: [{ price: settings.prices[plan], quantity: 1 }],
-        managed_payments: { enabled: true },
-        client_reference_id: userId,
-        metadata,
-        subscription_data: { metadata },
-        ...(customerId !== null && { customer: customerId }),
-        success_url: settingsPage,
-        cancel_url: settingsPage,
-      })
-      const [sessions, live] = await Promise.all([checkoutsOf(userId), liveSubscriptionsOf(userId)])
-      const paid = [...live, ...sessions.map(subscriptionPaidBy)]
-      // Only the older ones: a newer one is another request's, which closes this one in its turn, so
-      // the last session a user opened is never closed by an earlier request.
-      const older = sessions.slice(sessions.findIndex(({ id }) => id === created.id) + 1)
-      for (const session of older) {
-        if (session.status === 'open') paid.push(await closeCheckout(session.id))
-      }
-      const subscriptions = paid.filter((subscription) => subscription !== null)
-      if (subscriptions.length > 0) {
-        await closeCheckout(created.id)
-        return { kind: 'already_subscribed', subscriptions }
-      }
-      if (!created.url) throw new Error('Stripe answered a Checkout Session with no URL')
-      return { kind: 'open', url: created.url }
-    },
+    startCheckout: ({ userId, plan, customerId }) =>
+      inTurn(userId, async () => {
+        const metadata = { [userMetadataKey]: userId, plan }
+        // Managed Payments' parameters, from docs.stripe.com/payments/managed-payments/set-up and
+        // /update-checkout, checked 2026-11-17. It refuses a session that also sets automatic_tax,
+        // tax_id_collection, payment_method_types, payment_method_options,
+        // payment_method_configuration, subscription_data.default_tax_rates or invoice_settings,
+        // invoice_creation, shipping or any Connect parameter, so none of them is set here. No email
+        // or name: Stripe's page asks for them.
+        const created = await stripe.checkout.sessions.create({
+          mode: 'subscription',
+          // One block: a user buys their first block here, and changes the count in the app.
+          line_items: [{ price: settings.prices[plan], quantity: 1 }],
+          managed_payments: { enabled: true },
+          client_reference_id: userId,
+          metadata,
+          subscription_data: { metadata },
+          ...(customerId !== null && { customer: customerId }),
+          success_url: settingsPage,
+          cancel_url: settingsPage,
+        })
+        const [sessions, live] = await Promise.all([
+          checkoutsOf(userId),
+          liveSubscriptionsOf(userId),
+        ])
+        const paid = [...live, ...sessions.map(subscriptionPaidBy)]
+        for (const session of sessions) {
+          if (session.status === 'open' && session.id !== created.id) {
+            paid.push(await closeCheckout(session.id))
+          }
+        }
+        const subscriptions = paid.filter((subscription) => subscription !== null)
+        if (subscriptions.length > 0) {
+          await closeCheckout(created.id)
+          return { kind: 'already_subscribed', subscriptions }
+        }
+        if (!created.url) throw new Error('Stripe answered a Checkout Session with no URL')
+        return { kind: 'open', url: created.url }
+      }),
     async openPortal({ customerId }) {
       // docs.stripe.com/api/customer_portal/sessions/create, checked 2026-11-17, and `configuration`
       // 2026-11-27: the session opens on Stillstats' own configuration, never the account's
