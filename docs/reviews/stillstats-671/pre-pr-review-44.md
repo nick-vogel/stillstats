@@ -61,3 +61,9 @@ None beyond finding 1.
 ## Verdict
 
 Ready to open a PR with one optional documentation follow-up. Zero CRITICAL, HIGH or MEDIUM findings; one LOW. No blocking changes.
+
+## Remediation — 2026-12-27
+
+| Finding | Commit                          | Proof                                                                        | Comments added | Verify verdict |
+| ------- | ------------------------------- | ---------------------------------------------------------------------------- | -------------- | -------------- |
+| 1       | the commit that adds this table | read against the check's messages: only the ones that name a job hold a link | 0              | wording only   |
