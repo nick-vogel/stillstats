@@ -6260,11 +6260,18 @@ try {
   // indistinguishable from the page just outside the rounded line (stillstats#722).
   await walk('state: date range bar corners', async () => {
     try {
+      // On taller screens the Year report can fit without scrolling.
+      await send('Emulation.setDeviceMetricsOverride', {
+        ...viewport,
+        width: 768,
+        height: 600,
+        mobile: false,
+      })
       for (const mode of ['light', 'dark']) {
         await send('Emulation.setEmulatedMedia', {
           features: [{ name: 'prefers-color-scheme', value: mode }],
         })
-        for (const path of ['/app/', '/app/audience']) {
+        for (const path of ['/app/', '/app/audience', '/app/year-report']) {
           await send('Page.navigate', { url: stub.origin + path })
           await ready()
           for (const stuck of [false, true]) {
@@ -6284,7 +6291,7 @@ try {
               }
               const box = bar.getBoundingClientRect()
               if (${stuck} && box.top !== 0) throw new Error('The bar did not stick')
-              return { x: box.left - 4, y: box.top + scrollY, width: 8, height: 3, scale: 1 }
+              return { x: box.left - 4, y: box.top + scrollY, width: 8, height: 16, scale: 1 }
             })()`)) as { x: number; y: number; width: number; height: number; scale: number }
             const { data } = (await send('Page.captureScreenshot', { format: 'png', clip })) as {
               data: string
@@ -6295,9 +6302,10 @@ try {
               await image.decode()
               const paint = document.createElement('canvas').getContext('2d')
               paint.drawImage(image, 0, 0)
-              const pixel = x => paint.getImageData(Math.floor(x * image.width), 1, 1, 1).data
-              const outside = pixel(0.25)
-              return Math.max(...Array.from(pixel(0.75), (channel, i) => Math.abs(channel - outside[i])))
+              const pixel = (x, y = 1) => paint.getImageData(Math.floor(x * image.width), y, 1, 1).data
+              // The Year report has its own bar. Its solid square cover matches the panel inside.
+              const reference = ${path === '/app/year-report'} ? pixel(0.75, image.height - 1) : pixel(0.25)
+              return Math.max(...Array.from(pixel(0.75), (channel, i) => Math.abs(channel - reference[i])))
             })()`)) as number
             // Allow for the page's grain on the two sides of the corner.
             if (difference > 8) {
@@ -6309,6 +6317,7 @@ try {
         }
       }
     } finally {
+      await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
       await send('Emulation.setEmulatedMedia', {
         features: [{ name: 'prefers-color-scheme', value: 'light' }],
       })

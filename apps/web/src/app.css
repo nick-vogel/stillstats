@@ -1908,21 +1908,27 @@
   top: 0;
   z-index: 1;
   padding: calc(0.75rem + 1px) calc(1rem + 1px);
+  background: var(--bg);
 }
 
 /* The page and the square cover behind the rounded panel draw the same gradient and grain
    from the viewport's origin, even as the bar sticks. The range's two pseudo-elements paint
    behind the panel, clipped to the bar. The phone bar scrolls away and needs no cover. */
 @media screen {
-  body:has(.controls-bar:not(.controls-bar-phone)) {
+  /* The Year report has no date range to paint the cover. Keep its solid square fill. */
+  .controls-bar:has(> .controls-bar-range) {
     background: none;
   }
 
-  .controls-bar:not(.controls-bar-phone) {
+  body:has(.controls-bar:not(.controls-bar-phone) > .controls-bar-range) {
+    background: none;
+  }
+
+  .controls-bar:not(.controls-bar-phone):has(> .controls-bar-range) {
     clip-path: inset(0);
   }
 
-  body:has(.controls-bar:not(.controls-bar-phone))::after,
+  body:has(.controls-bar:not(.controls-bar-phone) > .controls-bar-range)::after,
   .controls-bar:not(.controls-bar-phone) > .controls-bar-range::before,
   .controls-bar:not(.controls-bar-phone) > .controls-bar-range::after {
     content: "";
@@ -1932,7 +1938,7 @@
     pointer-events: none;
   }
 
-  body:has(.controls-bar:not(.controls-bar-phone))::after,
+  body:has(.controls-bar:not(.controls-bar-phone) > .controls-bar-range)::after,
   .controls-bar:not(.controls-bar-phone) > .controls-bar-range::before {
     background: var(--page-background);
   }
