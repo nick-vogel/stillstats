@@ -1,5 +1,5 @@
 // Limits: these tests stand in for Google with packages/fake-google, which answers at once, so they
-// cannot show how long Google's real uploads read takes (5.0 s for a channel of about 390 uploads in
+// cannot show how long Google's real uploads read takes (5.0 s for a channel of a few hundred uploads in
 // the baseline, docs/performance/baseline.md) or how often a creator meets a kept list. The staging
 // cold-cache walk, rerun with the channel's cache aged past 6 hours, measures that, and Nick reading
 // his own channel on the deployed product shows the list it answers.
@@ -13,7 +13,6 @@ import { describe, expect } from 'vitest'
 import { channelsOf, connect, signIn, userIdOf } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 
-// Emails no other test file signs in with, so parallel files never deadlock on the email index.
 const creator = { sub: '3217001', email: 'kept-uploads@example.com', name: 'Kept Uploads' }
 
 const noonToday = new Date('2026-10-07T19:00:00Z')
@@ -43,10 +42,7 @@ async function connectedCreator(web: WebDatabase, api: StartedApi, uploads: Fake
 
 /** Holds every later YouTube API request until `release` is called. */
 function holdGoogle(api: StartedApi): { release(): void } {
-  let release!: () => void
-  const released = new Promise<void>((resolve) => {
-    release = resolve
-  })
+  const { promise: released, resolve: release } = Promise.withResolvers<void>()
   api.google.onYouTubeApiRequest(() => released)
   return {
     release() {

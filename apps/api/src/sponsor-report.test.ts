@@ -14,22 +14,14 @@ import {
   sponsorReportFigures,
   sponsorRevenueFigures,
 } from '@creator-analytics/api-types'
-import {
-  memberships,
-  reachHistory,
-  reachHistoryDays,
-  type WebDatabase,
-  type WorkerDatabase,
-} from '@creator-analytics/database'
+import { reachHistory, reachHistoryDays, type WorkerDatabase } from '@creator-analytics/database'
 import { subscribeOwner, test } from '@creator-analytics/database/testing'
 import type { FakeUpload, VideoNumbers } from '@creator-analytics/fake-google'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
-import { giveRevenueConsent, seedChannel, signIn, userIdOf } from '../test/flows.ts'
+import { addMember, giveRevenueConsent, seedChannel, signIn } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 
-// Emails no other test file signs in with. Test files run in parallel against one database, and
-// two files that sign in the same emails in a different order deadlock on the unique email index.
 const creator = { sub: '306956', email: 'sponsor-reporter@example.com', name: 'A Sponsor Reporter' }
 const otherCreator = {
   sub: '406956',
@@ -357,37 +349,31 @@ describe('seam 1: the sponsor report carries no revenue', () => {
 })
 
 describe('seam 1: the sponsor report refuses what it cannot answer', () => {
-  test.for(['impressionz', 'views,', ''])(
-    'figures=%s is refused with invalid_figure before any Google call',
-    async (figures, { web }) => {
+  test.for<[string, Record<string, string> | [string, string][]]>([
+    ['an unknown name', { figures: 'impressionz' }],
+    ['an empty name after a figure', { figures: 'views,' }],
+    ['no name', { figures: '' }],
+    [
+      'two figures parameters',
+      [
+        ['figures', 'views'],
+        ['figures', 'likes'],
+      ],
+    ],
+  ])(
+    'figures with %s is refused with invalid_figure before any Google call',
+    async ([, query], { web }) => {
       const api = await startApi(web)
       const { browser, channelId } = await connectedCreator(api, [upload()])
       const before = api.google.dataApiRequests.length
 
-      const refused = await sponsorReport(browser, channelId, 'video-1', { figures })
+      const refused = await sponsorReport(browser, channelId, 'video-1', query)
 
       expect(refused).toEqual({ status: 400, body: { error: 'invalid_figure' } })
       expect(api.google.dataApiRequests).toHaveLength(before)
       expect(api.google.analyticsRequests).toHaveLength(0)
     },
   )
-
-  test('figures sent twice is refused with invalid_figure before any Google call', async ({
-    web,
-  }) => {
-    const api = await startApi(web)
-    const { browser, channelId } = await connectedCreator(api, [upload()])
-    const before = api.google.dataApiRequests.length
-
-    const refused = await sponsorReport(browser, channelId, 'video-1', [
-      ['figures', 'views'],
-      ['figures', 'likes'],
-    ])
-
-    expect(refused).toEqual({ status: 400, body: { error: 'invalid_figure' } })
-    expect(api.google.dataApiRequests).toHaveLength(before)
-    expect(api.google.analyticsRequests).toHaveLength(0)
-  })
 
   test("a video id not among the channel's uploads gets video_not_found before any Analytics query", async ({
     web,
@@ -450,22 +436,6 @@ const twoUploads = [
     rangeMetrics: rangeMetricsOf([['2026-09-03', '2026-09-09', 20]]),
   }),
 ]
-
-/**
- * A membership with a role other than owner. The role column has no database check, so the test
- * inserts one as the worker would, as checkout.test.ts does.
- */
-async function addMember(
-  web: WebDatabase,
-  worker: WorkerDatabase,
-  channelId: string,
-  email: string,
-): Promise<void> {
-  const userId = await userIdOf(web, email)
-  await worker.forChannel(channelId, (scope) =>
-    scope.sql.insert(memberships).values({ channelId, userId, role: 'member' as 'owner' }),
-  )
-}
 
 describe("seam 1: the sponsor report's figure choice, stored for the channel", () => {
   test("a stored choice answers in report order, and the channel's next reports open with it, for any of its videos", async ({

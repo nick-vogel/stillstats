@@ -5,7 +5,7 @@ export interface ChannelSnippet {
   createdAt: string | null
   /** The channel's name on YouTube. */
   title: string | null
-  /** The channel's handle, such as `@nick_vogel`. Null for a channel without one. */
+  /** The channel's handle, such as `@sample_creator`. Null for a channel without one. */
   handle: string | null
   /**
    * The channel's subscriber total, `statistics.subscriberCount`, as YouTube gives it: rounded down

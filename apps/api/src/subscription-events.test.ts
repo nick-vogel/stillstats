@@ -28,6 +28,7 @@ import {
 import { type StartedApi, startApi } from '../test/start-api.ts'
 import {
   checkoutSessionEvent,
+  deliver,
   deliverStripeEvent,
   type SubscriptionCheckoutFields,
   stripeSignatureOf,
@@ -45,11 +46,6 @@ async function ownedChannel(web: WebDatabase, api: StartedApi) {
   const browser = await signIn(api, owner)
   const channelId = await seedChannel(api, browser, 'UC-subscriber')
   return { channelId, ownerId: await userIdOf(web, owner.email) }
-}
-
-async function deliver(api: StartedApi, body: string): Promise<void> {
-  const response = await deliverStripeEvent(api, body)
-  expect(response.status).toBe(200)
 }
 
 /** The owner's subscription row, as their scope reads it. */
@@ -579,7 +575,7 @@ async function blockOwnerWithChannels(
   await connect(other)
   const [held] = (await channelsOf(other)).channels
   if (!held) throw new Error('The connect flow connected no channel')
-  // A membership with a role other than owner, inserted as checkout.test.ts explains.
+  // A membership with a role other than owner, inserted as `addMember` explains.
   await worker.forChannel(held.id, (tx) =>
     tx.sql.insert(memberships).values({ channelId: held.id, userId, role: 'member' as 'owner' }),
   )

@@ -141,8 +141,8 @@ function publishDaysThrough(publishDays: PublishDays, today: string): Map<string
 /**
  * Each published video's own days of the window after publish, by video id, read concurrently over
  * the daily rows queries that cover every video's window. A video Google answers no day for is
- * absent. With `probeFirst` true (used for revenue reads), the first query runs before the rest so
- * a channel outside the YouTube Partner Program stops after one revenue call.
+ * absent. The first query runs before the rest, so an outage costs one query, and a channel outside
+ * the YouTube Partner Program one revenue query.
  */
 async function daysAfterPublish<Day extends { day: string }>(
   publishDays: PublishDays,
@@ -151,24 +151,17 @@ async function daysAfterPublish<Day extends { day: string }>(
   readBatch: (
     queries: VideoRangeRequest[],
   ) => Promise<readonly ReadResult<Record<string, Day[]>>[]>,
-  probeFirst = false,
 ): Promise<{ ok: true; byVideo: Map<string, Day[]> } | { ok: false; refusal: ReadRefusal }> {
   const publishedDays = publishDaysThrough(publishDays, today)
   const published = [...publishedDays].map(([videoId, publishDay]) => ({ videoId, publishDay }))
   const queries = dailyRowsQueriesOf(published, window, today)
-  if (queries.length === 0) return { ok: true, byVideo: new Map() }
-
-  let batches: readonly ReadResult<Record<string, Day[]>>[]
   const [firstQuery, ...restQueries] = queries
-  if (probeFirst && firstQuery && restQueries.length > 0) {
-    const [first] = await readBatch([firstQuery])
-    if (!first) return { ok: true, byVideo: new Map() }
-    if (!first.ok) return first
-    const rest = await readBatch(restQueries)
-    batches = [first, ...rest]
-  } else {
-    batches = await readBatch(queries)
-  }
+  if (!firstQuery) return { ok: true, byVideo: new Map() }
+
+  const [first] = await readBatch([firstQuery])
+  if (!first) return { ok: true, byVideo: new Map() }
+  if (!first.ok) return first
+  const batches = [first, ...(await readBatch(restQueries))]
 
   const byVideo = new Map<string, Day[]>()
   for (const batch of batches) {
@@ -216,13 +209,8 @@ async function metricsAfterPublish(
     }
   | { ok: false; refusal: ReadRefusal }
 > {
-  const days = await daysAfterPublish(
-    publishDays,
-    window,
-    today,
-    (queries) =>
-      readMany(queries.map((query) => ({ name: 'videoDailyRows' as const, request: query }))),
-    true,
+  const days = await daysAfterPublish(publishDays, window, today, (queries) =>
+    readMany(queries.map((query) => ({ name: 'videoDailyRows' as const, request: query }))),
   )
   if (!days.ok) return days
   const added = addedUp(days, (rows) => {
@@ -267,18 +255,13 @@ async function revenueAfterPublish(
   today: string,
   currency: RevenueCurrency,
 ): Promise<RevenueRead> {
-  const days = await daysAfterPublish(
-    publishDays,
-    window,
-    today,
-    (queries) =>
-      readMany(
-        queries.map((query) => ({
-          name: 'videoDailyRevenueRows' as const,
-          request: { ...query, currency },
-        })),
-      ),
-    true,
+  const days = await daysAfterPublish(publishDays, window, today, (queries) =>
+    readMany(
+      queries.map((query) => ({
+        name: 'videoDailyRevenueRows' as const,
+        request: { ...query, currency },
+      })),
+    ),
   )
   const revenue = addedUp(days, (rows) => {
     const sum = { ...noRevenue }
@@ -333,9 +316,6 @@ function isRevenueSortKey(key: VideoSortKey): boolean {
 }
 
 type VideoOrder = (a: VideoRow, b: VideoRow) => number
-
-// The list's default order, which the channel summary's uploads reuse.
-export { newestFirst }
 
 /**
  * A video's value for a metric sort. Its RPM is the revenue `rpmRevenueOf` counts per 1,000
@@ -453,9 +433,6 @@ function historyPartOf(
   rows: VideoRow[]
   answer: Pick<VideoListAnswer, 'history' | 'newestHistoryAverage'>
 } {
-  const countedByVideo = new Map(
-    [...publishDays].map(([videoId, publishDay]) => [videoId, countedDaysOf(span, publishDay)]),
-  )
   if (!history) return { rows, answer: {} }
   const average =
     'afterPublish' in span
@@ -473,7 +450,12 @@ function historyPartOf(
   return {
     rows: rows.map((video) => ({
       ...video,
-      ...videoReachOf(history, video.id, countedByVideo.get(video.id) ?? null, trafficSource),
+      ...videoReachOf(
+        history,
+        video.id,
+        countedDaysOf(span, publishDays.get(video.id) ?? null),
+        trafficSource,
+      ),
     })),
     answer: {
       history: { firstDay: history.firstDay, newestDay: history.newestDay },

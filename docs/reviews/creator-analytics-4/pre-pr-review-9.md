@@ -179,9 +179,9 @@ Received this run: one host, the new period's line linking `window=last7`. That 
 ```diff
  test.each([
 -  ['another period', () => fixtureUrl.replace(/period-quarter$/, 'period-week')],
--  ['another video', () => fixtureUrl.replace('NDha0z6zDA8', 'AAAAAAAAAAA')],
+-  ['another video', () => fixtureUrl.replace('ownvideo002', 'AAAAAAAAAAA')],
 +  ['another period', () => fixtureUrl.replace(/period-quarter$/, 'period-week'), ['last7']],
-+  ['another video', () => fixtureUrl.replace('NDha0z6zDA8', 'AAAAAAAAAAA'), []],
++  ['another video', () => fixtureUrl.replace('ownvideo002', 'AAAAAAAAAAA'), []],
  ])(
    'finding 1: a move to %s while Studio has not drawn the Views number leaves nothing of the page before',
 -  async (_, next) => {

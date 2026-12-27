@@ -48,9 +48,7 @@ function positiveIntOf(value: string | null): number | undefined {
 
 function pageSizeOfParam(value: string | null): PageSize | undefined {
   const parsed = positiveIntOf(value)
-  return parsed !== undefined && (pageSizes as readonly number[]).includes(parsed)
-    ? (parsed as PageSize)
-    : undefined
+  return isOneOf(pageSizes, parsed) ? parsed : undefined
 }
 
 /**
@@ -62,7 +60,7 @@ export function preloadUrlsFor(
   requestUrl: string,
   channel: ListedChannel,
   saved: Preferences,
-  historyEnabled = true,
+  historyEnabled: boolean,
 ): string[] {
   const url = new URL(requestUrl)
   const rawPath = url.pathname.startsWith(webAppPath)
@@ -82,28 +80,25 @@ export function preloadUrlsFor(
     if (!parsedRange.ok) return []
     window = 'custom'
     range = parsedRange.range
-  } else if (rawWindow !== null && isOneOf(videoWindows, rawWindow)) {
+  } else if (isOneOf(videoWindows, rawWindow)) {
     window = rawWindow
   }
 
   const rawFormat = search.get('format')
-  const format: VideoFormatFilter =
-    rawFormat !== null && isOneOf(videoFormatFilters, rawFormat) ? rawFormat : 'all'
+  const format: VideoFormatFilter = isOneOf(videoFormatFilters, rawFormat) ? rawFormat : 'all'
 
   // Channel screen (/app or /app/)
   if (path === '') {
     const rawVisibility = search.get('visibility')
-    const visibility: Visibility =
-      rawVisibility !== null && isOneOf(visibilities, rawVisibility)
-        ? rawVisibility
-        : (saved.visibility ?? 'public')
+    const visibility: Visibility = isOneOf(visibilities, rawVisibility)
+      ? rawVisibility
+      : (saved.visibility ?? 'public')
     const pageSize: PageSize = pageSizeOfParam(search.get('pageSize')) ?? saved.pageSize ?? 10
     const page = positiveIntOf(search.get('page')) ?? 1
     const rawSort = search.get('sort')
     const sort = rawSort ?? '-publishedAt'
     const rawTraffic = search.get('trafficSource')
-    const trafficSource =
-      rawTraffic !== null && isOneOf(reachTrafficSourceTypes, rawTraffic) ? rawTraffic : undefined
+    const trafficSource = isOneOf(reachTrafficSourceTypes, rawTraffic) ? rawTraffic : undefined
     const minImpressions = positiveIntOf(search.get('minImpressions'))
 
     const isAfterPublish = isOneOf(windowsAfterPublish, window)

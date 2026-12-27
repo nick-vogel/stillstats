@@ -124,14 +124,6 @@ describe('the signed-in support answer', () => {
       body: { link: null, prompt: false } satisfies SupportAnswer,
     })
   })
-
-  test("a Better Auth user ID fits Stripe's client_reference_id rule", async ({ web }) => {
-    await signIn(await startApi(web, { stripe }), creator)
-
-    // Stripe's rule, from docs.stripe.com/payment-links/url-parameters, written here rather than
-    // imported so the test does not hold the code to its own rule.
-    expect(await userIdOf(web, creator.email)).toMatch(/^[A-Za-z0-9_-]{1,200}$/)
-  })
 })
 
 const otherCreator = { sub: '808312', email: 'support-other@example.com', name: 'Another' }

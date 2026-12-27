@@ -2,13 +2,8 @@
 // tests show what the API asks Stripe for, not that Stripe or Managed Payments accepts it, and no
 // test reaches Stripe's page. Nick's walk of Pro on production (creator-analytics#791)
 // covers both.
-import type {
-  CheckoutStartAnswer,
-  EntitlementsAnswer,
-  RefusalAnswer,
-} from '@creator-analytics/api-types'
+import type { CheckoutStartAnswer, RefusalAnswer } from '@creator-analytics/api-types'
 import {
-  memberships,
   userSubscriptions,
   type WebDatabase,
   type WorkerDatabase,
@@ -17,11 +12,12 @@ import { test } from '@creator-analytics/database/testing'
 import { clearPurgeDate } from '@creator-analytics/entitlements'
 import type { FakeStripe } from '@creator-analytics/fake-stripe'
 import { describe, expect } from 'vitest'
-import { Browser } from '../test/browser.ts'
-import { seedChannel, signIn, userIdOf } from '../test/flows.ts'
+import type { Browser } from '../test/browser.ts'
+import { addMember, entitlementsOf, seedChannel, signIn, userIdOf } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 import {
   deliverStripeEvent,
+  fakeStripeOf,
   seedStripeSubscription,
   subscriptionCheckoutEvent,
   subscriptionCreatedEvent,
@@ -34,46 +30,14 @@ import { createBilling } from './billing.ts'
 const owner = { sub: '934729', email: 'checkout-owner@example.com', name: 'An Owner' }
 const member = { sub: '944729', email: 'checkout-member@example.com', name: 'A Member' }
 
-function fakeStripeOf(api: StartedApi): FakeStripe {
-  if (!api.fakeStripe) throw new Error('The test API started with Pro unset')
-  return api.fakeStripe
-}
-
 async function ownedChannel(api: StartedApi): Promise<{ browser: Browser; channelId: string }> {
   const browser = await signIn(api, owner)
   const channelId = await seedChannel(api, browser, 'UC-checkout')
   return { browser, channelId }
 }
 
-/**
- * A membership with a role other than owner. The role column has no database check, and the roles
- * an agency gives (#7) are not named yet, so the test inserts one as the worker would.
- */
-async function addMember(
-  web: WebDatabase,
-  worker: WorkerDatabase,
-  channelId: string,
-  email: string,
-): Promise<void> {
-  const userId = await userIdOf(web, email)
-  await worker.forChannel(channelId, (scope) =>
-    scope.sql.insert(memberships).values({ channelId, userId, role: 'member' as 'owner' }),
-  )
-}
-
 function checkout(browser: Browser, plan: unknown): Promise<Response> {
   return browser.postJson('/api/me/checkout', { plan })
-}
-
-/** The route of the release before blocks, kept for a tab opened before the deploy. */
-function channelCheckout(browser: Browser, channelId: string, plan: unknown): Promise<Response> {
-  return browser.postJson(`/api/channels/${channelId}/checkout`, { plan })
-}
-
-async function entitlementsOf(browser: Browser): Promise<EntitlementsAnswer> {
-  const response = await browser.fetch('/api/me/entitlements')
-  expect(response.status).toBe(200)
-  return (await response.json()) as EntitlementsAnswer
 }
 
 describe('seam 1: a user who owns a channel starts a Pro Checkout', () => {
@@ -831,90 +795,14 @@ describe('seam 1: two open Checkouts never leave a user with two subscriptions (
   })
 })
 
-// The channel's Checkout route of the release before blocks, kept for a tab opened before the
-// deploy: its tests keep their names, and open the user's Checkout.
-describe('seam 1: the owner starts a Pro Checkout', () => {
-  test("the owner of a free channel is sent to the user's Checkout, as the user route opens it", async ({
-    web,
-  }) => {
-    const api = await startApi(web, { billing: testBilling })
-    const { browser, channelId } = await ownedChannel(api)
-    const userId = await userIdOf(web, owner.email)
+test('with Pro unset, the Checkout route answers 404 as an unknown route does', async ({ web }) => {
+  const api = await startApi(web)
+  const { browser } = await ownedChannel(api)
 
-    const response = await channelCheckout(browser, channelId, 'monthly')
+  const response = await checkout(browser, 'monthly')
 
-    expect(response.status).toBe(200)
-    const [session] = fakeStripeOf(api).checkoutSessions.map((body) => Object.fromEntries(body))
-    expect(session).toMatchObject({
-      'line_items[0][quantity]': '1',
-      'metadata[stillstats_user_id]': userId,
-    })
-  })
-
-  test('a member who does not own the channel is refused with not_owner, and no Checkout opens', async ({
-    web,
-    worker,
-  }) => {
-    const api = await startApi(web, { billing: testBilling })
-    const { channelId } = await ownedChannel(api)
-    const browser = await signIn(api, member)
-    await addMember(web, worker, channelId, member.email)
-
-    const response = await channelCheckout(browser, channelId, 'monthly')
-
-    expect(response.status).toBe(403)
-    expect(await response.json()).toEqual({ refusal: 'not_owner' } satisfies RefusalAnswer)
-    expect(fakeStripeOf(api).checkoutSessions).toEqual([])
-  })
-
-  test('a signed-in user who holds no membership to the channel is refused with not_connected', async ({
-    web,
-  }) => {
-    const api = await startApi(web, { billing: testBilling })
-    const { channelId } = await ownedChannel(api)
-    const browser = await signIn(api, member)
-
-    const response = await channelCheckout(browser, channelId, 'monthly')
-
-    expect(response.status).toBe(404)
-    expect(await response.json()).toEqual({ refusal: 'not_connected' } satisfies RefusalAnswer)
-    expect(fakeStripeOf(api).checkoutSessions).toEqual([])
-  })
-
-  test('a signed-out visitor is refused with 401, and no Checkout opens', async ({ web }) => {
-    const api = await startApi(web, { billing: testBilling })
-    const { channelId } = await ownedChannel(api)
-
-    const response = await channelCheckout(new Browser(api.origin), channelId, 'monthly')
-
-    expect(response.status).toBe(401)
-    expect(fakeStripeOf(api).checkoutSessions).toEqual([])
-  })
-
-  test('with Pro unset, the Checkout route answers 404 as an unknown route does', async ({
-    web,
-  }) => {
-    const api = await startApi(web)
-    const { browser, channelId } = await ownedChannel(api)
-
-    const response = await channelCheckout(browser, channelId, 'monthly')
-
-    expect(response.status).toBe(404)
-    expect(await response.json()).toEqual({ error: 'not_found' })
-  })
-
-  test('a paid channel is refused with already_subscribed, so its owner is not charged twice', async ({
-    web,
-  }) => {
-    const api = await startApi(web, { billing: testBilling })
-    const { browser, channelId } = await ownedChannel(api)
-    await deliverStripeEvent(api, subscriptionCheckoutEvent({ channelId }))
-
-    const response = await channelCheckout(browser, channelId, 'monthly')
-
-    expect(response.status).toBe(409)
-    expect(await response.json()).toEqual({ refusal: 'already_subscribed' } satisfies RefusalAnswer)
-  })
+  expect(response.status).toBe(404)
+  expect(await response.json()).toEqual({ error: 'not_found' })
 })
 
 const freeAnswer = { blocks: 0, grants: [], slotsInUse: 0 }

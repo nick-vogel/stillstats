@@ -303,12 +303,12 @@ describe("the collapsed sidebar's channel icon", () => {
     const channel: ListedChannel = {
       id: 'c-1',
       youtubeChannelId: 'UC1234567890',
-      title: 'Nick Vogel',
-      handle: '@nick_vogel',
+      title: 'Example Creator',
+      handle: '@example_creator',
       revenueConsentedAt: null,
     }
 
-    expect(channelIconLabelOf(channel)).toBe(`${pickerLabel}: Nick Vogel (@nick_vogel)`)
+    expect(channelIconLabelOf(channel)).toBe(`${pickerLabel}: Example Creator (@example_creator)`)
     expect(channelIconLabelOf({ ...channel, title: null })).toBe(`${pickerLabel}: UC1234567890`)
   })
 })

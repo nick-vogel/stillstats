@@ -16,7 +16,7 @@ import type { Browser } from '../test/browser.ts'
 import { seedChannel, signIn, userIdOf } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 import {
-  deliverStripeEvent,
+  deliver,
   seedStripeSubscription,
   subscriptionCheckoutEvent,
   subscriptionCreatedEvent,
@@ -56,10 +56,6 @@ function pay(stripe: FakeStripe, userId: string, session: string, subscription: 
 
 function deleteAccount(browser: Browser): Promise<Response> {
   return browser.fetch('/api/me', { method: 'DELETE' })
-}
-
-async function deliver(api: StartedApi, body: string): Promise<void> {
-  expect((await deliverStripeEvent(api, body)).status).toBe(200)
 }
 
 function pendedOf(worker: WorkerDatabase) {

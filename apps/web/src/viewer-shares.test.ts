@@ -35,11 +35,11 @@ describe('the age bars', () => {
 
   test("show Google's own share as a whole percent, not re-normalized over the rows answered", () => {
     const bars = ageGroupBarsOf([
-      { ageGroup: 'age18-24', viewerPercentage: 31.4 },
+      { ageGroup: 'age18-24', viewerPercentage: 27.4 },
       { ageGroup: 'age25-34', viewerPercentage: 20 },
     ])
 
-    expect(bars.map(({ share }) => share)).toEqual(['31%', '20%'])
+    expect(bars.map(({ share }) => share)).toEqual(['27%', '20%'])
   })
 
   test('measure each bar against the longest bar shown', () => {
@@ -69,13 +69,13 @@ describe('the gender bars', () => {
   test("label each of Google's genders, in the order Female, Male, Self-described", () => {
     const bars = genderBarsOf([
       { gender: 'user_specified', viewerPercentage: 0.4 },
-      { gender: 'male', viewerPercentage: 81.2 },
-      { gender: 'female', viewerPercentage: 18.4 },
+      { gender: 'male', viewerPercentage: 62.4 },
+      { gender: 'female', viewerPercentage: 37.2 },
     ])
 
     expect(bars.map(({ name, share }) => [name, share])).toEqual([
-      ['Female', '18%'],
-      ['Male', '81%'],
+      ['Female', '37%'],
+      ['Male', '62%'],
       ['Self-described', '<1%'],
     ])
   })

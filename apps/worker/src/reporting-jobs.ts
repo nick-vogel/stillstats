@@ -1,6 +1,6 @@
 import {
-  connectionRoster,
   connections,
+  enqueueForRoster,
   type JobData,
   jobDataOf,
   type Scoped,
@@ -35,13 +35,7 @@ export function ensureReportingJobData(data: JobData): {
  * (`recordSubscription`).
  */
 export async function enqueueReportingJobs(tx: Scoped<'system'>): Promise<void> {
-  for (const { channelId } of await connectionRoster(tx)) {
-    await tx.enqueue(
-      'ensureReportingJob',
-      { channelId },
-      { throttle: { key: channelId, seconds: daySeconds } },
-    )
-  }
+  await enqueueForRoster(tx, 'ensureReportingJob')
 }
 
 /**

@@ -15,7 +15,6 @@ import type { Browser } from '../test/browser.ts'
 import { channelsOf, connect, seedChannel, signIn } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 
-// Emails no other test file signs in with, as video-detail.test.ts explains.
 const creator = { sub: '951001', email: 'curve-reader@example.com', name: 'A Curve Reader' }
 const otherCreator = {
   sub: '951002',

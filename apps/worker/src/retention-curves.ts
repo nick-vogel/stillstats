@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
+import { utcDayOf } from '@creator-analytics/api-types'
 import {
-  connectionRoster,
+  enqueueForRoster,
   type JobData,
   jobDataOf,
   retentionCurveReads,
@@ -27,9 +28,9 @@ const dailyAgeMs = 28 * dayMs
 const monthlyReadAgeMs = 30 * dayMs
 /**
  * The fewest curves one run may read, one Analytics query each, so a channel's backfill spreads
- * across days: a channel of 390 uploads fills in 4.
+ * across days: a channel of 400 uploads fills in 4.
  */
-export const curveReadsPerRun = 100
+const curveReadsPerRun = 100
 
 /**
  * How many reads in a row Google may fail before the run gives up on a group of videos, the recent
@@ -50,23 +51,13 @@ export function retentionCurveRefreshData(data: JobData) {
  * that day sends none twice.
  */
 export async function enqueueRetentionCurveRefreshes(tx: Scoped<'system'>): Promise<void> {
-  for (const { channelId } of await connectionRoster(tx)) {
-    await tx.enqueue(
-      'retentionCurveRefresh',
-      { channelId },
-      { throttle: { key: channelId, seconds: daySeconds } },
-    )
-  }
+  await enqueueForRoster(tx, 'retentionCurveRefresh')
 }
 
 interface Candidate {
   videoId: string
   publishedAt: Date
   lastReadAt: Date | null
-}
-
-function utcDayOf(time: Date): string {
-  return time.toISOString().slice(0, 10)
 }
 
 function isYoung(candidate: Candidate, now: Date): boolean {

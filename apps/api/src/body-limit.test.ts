@@ -10,7 +10,6 @@ import { signIn } from '../test/flows.ts'
 import { startApi } from '../test/start-api.ts'
 import { deliverStripeEvent, testStripe } from '../test/stripe.ts'
 
-// An email no other test file signs in with: test files run in parallel against one database.
 const creator = { sub: '718204', email: 'body-limit@example.com', name: 'A Creator' }
 
 const kilobyte = 1024

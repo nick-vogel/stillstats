@@ -301,7 +301,7 @@ describe("the sponsor report's print page", () => {
     const { container } = await render('videos/video-1/sponsor-report')
 
     const report = reportOf(container)
-    expect(report.textContent).toContain('Nick Vogel (@nick_vogel)')
+    expect(report.textContent).toContain('Example Creator (@example_creator)')
     expect(report.querySelector('h1')?.textContent).toBe('A video')
     expect(report.querySelector('.sponsor-report-thumbnail')).not.toBeNull()
     expect(report.textContent).toContain(sponsorPublishedOf(fakeSponsorReport.video))

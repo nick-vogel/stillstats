@@ -10,10 +10,9 @@ import {
   sentTransactions,
 } from '@creator-analytics/reporter/testing'
 import { afterAll, beforeAll, expect } from 'vitest'
-import { channelsOf, connect, signIn } from '../test/flows.ts'
+import { seedChannel, signIn } from '../test/flows.ts'
 import { startApi } from '../test/start-api.ts'
 
-// Emails no other test file signs in with, as video-list.test.ts explains.
 const creator = { sub: '1052002', email: 'untraced-reader@example.com', name: 'An Untraced Reader' }
 
 const { envelopes, transport } = recordingTransport()
@@ -35,14 +34,11 @@ test('with no trace sample rate set, a signed-in read sends no trace, as before'
 }) => {
   const api = await startApi(web)
   const browser = await signIn(api, creator)
-  api.google.pickChannel('UC-untraced-reader-chann')
   api.google.setChannel('UC-untraced-reader-chann', {
     createdAt: '2019-03-01T06:00:00Z',
     uploads: [],
   })
-  await connect(browser)
-  const { channels } = await channelsOf(browser)
-  const channelId = channels[0]?.id
+  const channelId = await seedChannel(api, browser, 'UC-untraced-reader-chann')
 
   const response = await browser.fetch(`/api/channels/${channelId}/summary?window=last28`)
   await flushErrorTracking()
