@@ -133,3 +133,26 @@ END FINDINGS
 ## Verdict
 
 0 CRITICAL, 0 HIGH, 2 MEDIUM and 1 LOW. Findings 1 and 2 block merge under #794's requirement to retain regression coverage. Finding 3 is a follow-up.
+
+## Remediation — 2026-12-27
+
+| Finding    | Commit                                                       | Proof                                                                                                                    | Comments added | Verify verdict      |
+| ---------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ | -------------- | ------------------- |
+| 1 (MEDIUM) | `b1b8b7f6` no saved video ID started with a digit            | red→green: `sh docs/reviews/stillstats-794/repro/digit.sh`. The broken parsers passed 810 of 810, and now fail 63 of 812 | 0              | proved by execution |
+| 2 (MEDIUM) | `42b3884b` the country test passed on an order by total views | red→green: `sh docs/reviews/stillstats-794/repro/country.sh`. The broken sort passed 33 of 33, and now fails 1 of 33     | 0              | proved by execution |
+| 3 (LOW)    | not worked                                                   |                                                                                                                          |                | deferred            |
+
+With both fixes in the tree and before either commit, on Node 24.22.1: `pnpm test` in two shards (8,903 passed and 2 expected failures), `pnpm lint`, `pnpm typecheck`, `pnpm test:tooling` (300) and `pnpm test:evals` (133) pass. Apart from the three ID swaps, each saved page is byte for byte what it was before the fix. `pnpm check:private` passes on the tree and on the range. The browser walk was not run.
+
+### Known regressions, deferred
+
+None.
+
+### Rework briefs
+
+None.
+
+## Approach decisions
+
+- Leading digit in a sample ID: one mixed-case sample in each of the watch, Shorts and Studio families, the same ID on every page that repeats it, as the README does for the hyphen and the underscore (`apps/extension/test/fixtures/youtube/README.md`).
+- Sort order in a fixture: the row that ranks lower on the primary key has the higher secondary value, as the Mumbai row does for cities in `apps/api/src/audience.test.ts`.
