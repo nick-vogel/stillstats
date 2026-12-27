@@ -22,6 +22,25 @@ async function started(): Promise<{ stripe: FakeStripe; client: Stripe }> {
 }
 
 describe('fake Stripe SDK wire conformance', () => {
+  test('a search finds a subscription by its metadata, once a minute has passed since it was made', async () => {
+    const { stripe, client } = await started()
+    stripe.addSubscription({
+      id: 'sub_fake',
+      customer: 'cus_fake',
+      periodStart,
+      periodEnd,
+      amountPaid: 700,
+      metadata: { user: 'user-1' },
+    })
+    const found = async (user: string) =>
+      (await client.subscriptions.search({ query: `metadata['user']:'${user}'` })).data
+
+    expect(await found('user-1')).toEqual([])
+    stripe.setNow(new Date(Date.now() + 61_000))
+    expect(await found('user-1')).toMatchObject([{ id: 'sub_fake' }])
+    expect(await found('user-2')).toEqual([])
+  })
+
   test('Checkout Session, Customer Portal, and idempotency key replay/conflict match stripe-node expectations', async () => {
     const { stripe, client } = await started()
     stripe.addSubscription({

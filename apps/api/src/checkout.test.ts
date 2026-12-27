@@ -404,6 +404,58 @@ describe('seam 1: two open Checkouts never leave a user with two subscriptions (
     expect(pay(stripe, userId, again, 'sub_again')).toBe(true)
   })
 
+  test('a Checkout paid days ago whose events never landed is recorded and refused with already_subscribed', async ({
+    web,
+    clock,
+  }) => {
+    const { browser, userId, stripe } = await opened(web, clock)
+    clock.set(new Date())
+    stripe.setNow(clock.now())
+    const paid = await sessionOf(await checkout(browser, 'monthly'))
+    pay(stripe, userId, paid, 'sub_paid', clock.now())
+    clock.advance(72 * 60 * 60 * 1000)
+    stripe.setNow(clock.now())
+
+    const response = await checkout(browser, 'monthly')
+
+    expect(response.status).toBe(409)
+    expect(await storedSubscriptions(web, userId)).toEqual([
+      { subscription: 'sub_paid', status: 'active' },
+    ])
+    expect(pay(stripe, userId, 'cs_test_fake_2', 'sub_second')).toBe(false)
+  })
+
+  test("a user's subscription that ended days ago, and another user's live one, do not stop the user from subscribing", async ({
+    web,
+    clock,
+  }) => {
+    const { browser, userId, stripe } = await opened(web, clock)
+    clock.set(new Date())
+    stripe.setNow(clock.now())
+    const endedAt = clock.now()
+    for (const { id, user, ended } of [
+      { id: 'sub_ended', user: userId, ended: { status: 'canceled', endedAt } as const },
+      { id: 'sub_other', user: 'another-user', ended: {} },
+    ]) {
+      stripe.addSubscription({
+        id,
+        customer: `cus_${id}`,
+        periodStart: endedAt,
+        periodEnd: endedAt,
+        amountPaid: 700,
+        metadata: { stillstats_user_id: user },
+        price: testBilling.prices.monthly,
+        ...ended,
+      })
+    }
+    clock.advance(72 * 60 * 60 * 1000)
+    stripe.setNow(clock.now())
+
+    const answered = await sessionOf(await checkout(browser, 'monthly'))
+
+    expect(pay(stripe, userId, answered, 'sub_again')).toBe(true)
+  })
+
   test('an open Checkout Stripe will not close gives the user no second one', async ({ web }) => {
     const { browser, stripe } = await opened(web)
     await sessionOf(await checkout(browser, 'monthly'))

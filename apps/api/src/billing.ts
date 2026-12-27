@@ -262,7 +262,7 @@ const defaultPriceTimeoutMs = 3_000
 const priceFailureMs = 60_000
 
 // How far back a user's Checkout Sessions are read. An open one is at most 24 hours old, when
-// Stripe expires it, and one paid at its last minute has a day more for its event to land.
+// Stripe expires it, and one paid at its last minute has a day more to become searchable.
 const checkoutWindowMs = 48 * 60 * 60 * 1000
 
 // The least time an open Checkout Session has left for it to be answered again, so no one starts to
@@ -582,6 +582,22 @@ export function createBilling({
     return sessions
   }
 
+  /**
+   * The user's live Pro subscriptions, however long ago they paid. docs.stripe.com/search, read
+   * 2026-12-27: a payment of the last minute, or of the last hour in an outage, may be missing, and
+   * `checkoutsOf` finds that one.
+   */
+  async function liveSubscriptionsOf(userId: string): Promise<Stripe.Subscription[]> {
+    const live: Stripe.Subscription[] = []
+    for await (const subscription of stripe.subscriptions.search({
+      query: `metadata['${userMetadataKey}']:'${userId}'`,
+      limit: 100,
+    })) {
+      if (!endedStatuses.includes(subscription.status)) live.push(subscription)
+    }
+    return live
+  }
+
   return {
     settings,
     async startCheckout({ userId, plan, customerId }) {
@@ -605,8 +621,11 @@ export function createBilling({
         success_url: settingsPage,
         cancel_url: settingsPage,
       })
-      const sessions = await checkoutsOf(userId)
-      const subscriptions = sessions.flatMap((session) => subscriptionPaidBy(session) ?? [])
+      const [sessions, live] = await Promise.all([checkoutsOf(userId), liveSubscriptionsOf(userId)])
+      const subscriptions = [
+        ...live,
+        ...sessions.flatMap((session) => subscriptionPaidBy(session) ?? []),
+      ]
       const open = sessions.filter(({ status }) => status === 'open')
       // The newest session is the user's last click, and says which price. Of its open sessions the
       // oldest stays, which a click before this one may already have sent the user to.

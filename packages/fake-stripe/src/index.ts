@@ -253,6 +253,8 @@ interface HeldCheckoutSession {
 
 interface HeldSubscription {
   id: string
+  /** When the server took it, which is when search starts to index it. */
+  addedAt: number
   customer: string
   status: string
   canceledAt: number | null
@@ -583,6 +585,25 @@ export async function startFakeStripe(): Promise<FakeStripe> {
       session.status = 'expired'
     }
     json(res, 200, checkoutSessionObject(session, expands(url.searchParams, 'subscription')))
+  }
+
+  // docs.stripe.com/search, read 2026-12-27: a subscription is searchable "in under 1 minute", so one
+  // added in the last minute is left out. Only a match on one metadata value is answered.
+  function searchSubscriptions(url: URL, res: ServerResponse) {
+    const query = url.searchParams.get('query') ?? ''
+    const [, key = '', value] = /^metadata\['([^']+)'\]:'([^']*)'$/.exec(query) ?? []
+    if (value === undefined) return stripeError(res, 400, `The query ${query} is not supported`)
+    const indexedBy = seconds(now ?? new Date()) - 60
+    const data = [...subscriptions.values()].filter(
+      ({ addedAt, metadata }) => addedAt <= indexedBy && metadata[key] === value,
+    )
+    json(res, 200, {
+      object: 'search_result',
+      data: data.map((each) => subscriptionObject(each)),
+      has_more: false,
+      next_page: null,
+      url: '/v1/subscriptions/search',
+    })
   }
 
   function createPortalSession(body: URLSearchParams, res: ServerResponse) {
@@ -1199,6 +1220,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
         url: '/v1/refunds',
       })
     }
+    if (route === 'GET /v1/subscriptions/search') return searchSubscriptions(url, res)
     const subscriptionId = /^\/v1\/subscriptions\/([^/]+)$/.exec(url.pathname)?.[1]
     if (subscriptionId && ['GET', 'POST', 'DELETE'].includes(req.method ?? '')) {
       const subscription = subscriptions.get(subscriptionId)
@@ -1375,6 +1397,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
       })
       subscriptions.set(id, {
         id,
+        addedAt: seconds(now ?? new Date()),
         customer,
         status,
         canceledAt: canceledAt ? seconds(canceledAt) : null,
