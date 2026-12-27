@@ -353,6 +353,19 @@ describe('the Grants tab (stillstats#24)', () => {
     expect(grantsIn(container)).toHaveLength(2)
   })
 
+  test('"Remove" on a grant another tab already removed drops its row and asks for no other try (stillstats#50)', async () => {
+    const api = adminApi()
+    const { container } = await render('admin/grants')
+    api.adminGrants = grants().slice(1)
+
+    await click(buttonNamed(container, 'Remove'))
+
+    expect.soft(alertsIn(container)).not.toContain('The grant was not removed. Try again.')
+    expect(grantsIn(container).map((fields) => fields[0])).toEqual([
+      ['Email', 'friend@example.com'],
+    ])
+  })
+
   test('with no grant, says so', async () => {
     const api = adminApi()
     api.adminGrants = []

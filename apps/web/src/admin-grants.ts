@@ -114,12 +114,19 @@ export async function createAdminGrant(request: AdminGrantRequest): Promise<Admi
   }
 }
 
-/** Deletes a grant, and answers the list after it, or the alert. */
+/**
+ * Deletes a grant, and answers the list after it, or the alert. A grant already gone, removed in
+ * another tab or ended by its job, answers 404, so the list is read again without it.
+ */
 export async function removeAdminGrant(id: string): Promise<AdminGrantsChange> {
   try {
     const response = await fetch(`${adminGrantsPath}/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     })
+    if (response.status === 404) {
+      const view = await readAdminGrants()
+      if (view.kind === 'list') return { ok: true, grants: view.grants }
+    }
     if (!response.ok) return { ok: false, alert: removeFailedText }
     const { grants } = (await response.json()) as AdminGrantsAnswer
     return { ok: true, grants }
