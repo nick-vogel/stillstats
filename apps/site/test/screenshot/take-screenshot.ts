@@ -17,17 +17,21 @@
 // Chrome encodes the WebP itself. The protocol's definition calls `quality` "jpeg only", but
 // Chromium's page_handler.cc passes it to its WebP encoder too, with 80 as the default.
 import { spawn } from 'node:child_process'
-import { realpathSync } from 'node:fs'
+import { readFileSync, realpathSync } from 'node:fs'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { type Layout, layoutFormatVersion } from '@creator-analytics/api-types'
 import { readReleaseContent } from '@creator-analytics/releases'
 import { startStubApi } from './stub-api.ts'
 
 const viewport = { width: 1280, height: 1232, deviceScaleFactor: 1.5 }
 const webpQuality = 90
 const output = fileURLToPath(new URL('../../public/app-screenshot.webp', import.meta.url))
+const productionFlagsPath = fileURLToPath(
+  new URL('../../../api/flags/production.json', import.meta.url),
+)
 const repositoryRoot = fileURLToPath(new URL('../../../../', import.meta.url))
 const chromePath =
   process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
@@ -189,13 +193,42 @@ async function capture(origin: string): Promise<Buffer> {
 }
 
 /**
+ * The homepage screenshot's layout: six metric cards in two rows of three above the charts card,
+ * a layout a creator can set up in the app's own layout editor (stillstats#730).
+ */
+export const screenshotLayout: Layout = {
+  version: layoutFormatVersion,
+  cards: [
+    { type: 'engagedViews', width: 4 },
+    { type: 'watchTime', width: 4 },
+    { type: 'revenue', width: 4 },
+    { type: 'views', width: 4 },
+    { type: 'subscribersGained', width: 4 },
+    { type: 'averageViewDuration', width: 4 },
+    { type: 'charts', width: 12 },
+  ],
+  audience: true,
+  retention: true,
+}
+
+/**
  * The stub options the screenshot capture runs with: the newest highlighted release in
  * `contentRoot` as `whatsNewMarker`, so a retake never shows the "What's new" banner whatever
- * highlights later releases add (stillstats#729).
+ * highlights later releases add (stillstats#729), production's feature flags, and the six-card
+ * screenshot layout (stillstats#730).
  */
-export function screenshotStubOptions(contentRoot?: string): { whatsNewMarker?: string } {
+export function screenshotStubOptions(contentRoot?: string): {
+  whatsNewMarker?: string
+  flags: Record<string, boolean>
+  layout: Layout
+} {
   const newest = readReleaseContent(contentRoot).highlights[0]?.release
-  return newest === undefined ? {} : { whatsNewMarker: newest }
+  const flags = JSON.parse(readFileSync(productionFlagsPath, 'utf8')) as Record<string, boolean>
+  return {
+    ...(newest === undefined ? {} : { whatsNewMarker: newest }),
+    flags,
+    layout: screenshotLayout,
+  }
 }
 
 const isMain =
