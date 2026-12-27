@@ -77,6 +77,7 @@ import {
   signInPathOf,
 } from './consent.ts'
 import { EditLayoutBar } from './EditLayoutBar.tsx'
+import { sendFeedbackText } from './feedback.ts'
 import { Header } from './Header.tsx'
 import { LayoutDialog, useEditOffered } from './LayoutDialog.tsx'
 import { type LayoutNameAnswer, LayoutNameDialog } from './LayoutNameDialog.tsx'
@@ -130,10 +131,12 @@ import {
   viewPreferenceOf,
   writeQueue,
 } from './preferences.ts'
+import { RouteLink } from './RouteLink.tsx'
 import { refusalMessageOf } from './refusals.ts'
 import {
   addressOf,
   revertAddressAfterFailedSave,
+  routeToFeedback,
   routeToList,
   routeToUpgrade,
   routeWithControl,
@@ -996,13 +999,17 @@ export function App({
     track(proChannelSelectedEvent(totalBlocksOf(answer)))
   }
 
-  /** Takes the channel out of Pro once the user confirms, and redraws Settings from the answer. */
+  /**
+   * Takes the channel out of Pro once the user confirms, and redraws Settings from the answer. An
+   * accepted unpick sends `pro_channel_unselected` with the user's blocks, as a pick does.
+   */
   async function unpickChannel(channelId: string) {
     if (!window.confirm(unpickWarning)) return
     const answer = await changeProPick(channelId, 'DELETE')
     if ('refusal' in answer) throw new Error(`The API refused the unpick: ${answer.refusal}`)
     clearAlertFrom(proPickAlertOf(channelId))
     setEntitlements(answer)
+    track({ name: 'pro_channel_unselected', blocks: totalBlocksOf(answer) })
   }
 
   /**
@@ -1081,7 +1088,10 @@ export function App({
     showSuccess(blockRemovedTextOf(preview.periodEnd))
   }
 
-  /** Undoes the pending removal, redraws Settings from the answer and raises a toast; no event. */
+  /**
+   * Undoes the pending removal, redraws Settings from the answer, raises a toast and sends
+   * `block_removal_kept` with the paid blocks the user keeps. A refusal sends nothing.
+   */
   async function keepBlock() {
     const showError = alertOnFailure(removeBlockAlert)
     const answer = await deleteBlockRemoval()
@@ -1092,6 +1102,7 @@ export function App({
     }
     clearAlertFrom(removeBlockAlert)
     setEntitlements(answer)
+    track({ name: 'block_removal_kept', blocks: answer.blocks })
     showSuccess(blockKeptText)
   }
 
@@ -1827,6 +1838,11 @@ export function App({
                         >
                           Connect a channel
                         </button>
+                        <p>
+                          <RouteLink route={routeToFeedback(route)} navigate={navigate}>
+                            {sendFeedbackText}
+                          </RouteLink>
+                        </p>
                       </>
                     ) : screenShown && route.upgrade ? (
                       <Suspense fallback={null}>
