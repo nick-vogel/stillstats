@@ -39,7 +39,7 @@ The application and test changes span `apps/api/src/revenue-consent-race.test.ts
 
 ## Confirmed Issues
 
-### 1. The consent race suite omits the required manual check (LOW)
+### 1. The consent race suite omits the required manual check — LOW
 
 - **Location:** `apps/api/src/revenue-consent-race.test.ts:1-4`
 - **Attribution:** Introduced. The file is absent from `git show 220741bf:apps/api/src/revenue-consent-race.test.ts`. The path-specific `git log -S'Google is the fake Google server'` identifies `a1d039fe` (stillstats#804 say when added scopes were not stored, and refund a user once).
