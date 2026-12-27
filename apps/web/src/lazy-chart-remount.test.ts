@@ -15,39 +15,15 @@ import { PreferencesContext } from './preferences.ts'
 import { defaultRoute, type Navigate, type Route } from './route.ts'
 import type { SummaryPlaceList } from './video-list.ts'
 
-const chunk = vi.hoisted(() => {
-  /** A lazy chunk held back until `release`, and how many charts of it have mounted. */
-  function gateOf() {
-    let pending = true
-    let release = () => {}
-    let blocker = Promise.resolve()
-    const gate = {
-      mounts: 0,
-      isPending: () => pending,
-      promise: () => blocker,
-      reset() {
-        pending = true
-        gate.mounts = 0
-        blocker = new Promise<void>((resolve) => {
-          release = resolve
-        })
-      },
-      release() {
-        pending = false
-        release()
-      },
-    }
-    gate.reset()
-    return gate
-  }
-  return gateOf()
-})
+const chunk = await vi.hoisted(async () => (await import('./chunk-gate.ts')).chunkGateOf())
+/** How many charts of the chunk have mounted. */
+let mounts = 0
 
 vi.mock('./LaunchChart.tsx', () => ({
   LaunchChart: ({ markedVideoId }: { markedVideoId: string | null }) => {
     if (chunk.isPending()) use(chunk.promise())
     useEffect(() => {
-      chunk.mounts += 1
+      mounts += 1
     }, [])
     return createElement('div', { 'data-testid': 'launch-chart' }, markedVideoId ?? 'none')
   },
@@ -72,6 +48,7 @@ const answer = {
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   chunk.reset()
+  mounts = 0
   document.body.innerHTML = ''
 })
 
@@ -128,13 +105,13 @@ describe('the lazy launch chart after its chunk lands', () => {
     await act(async () => chunk.release())
     const shown = host.querySelector('[data-testid="launch-chart"]')
     expect(shown?.textContent).toBe('none')
-    expect(chunk.mounts).toBe(1)
+    expect(mounts).toBe(1)
 
     await act(async () => render(route, 'v-1'))
     const marked = host.querySelector('[data-testid="launch-chart"]')
     expect(marked?.textContent).toBe('v-1')
     expect(marked).toBe(shown)
-    expect(chunk.mounts).toBe(1)
+    expect(mounts).toBe(1)
     root.unmount()
   })
 })

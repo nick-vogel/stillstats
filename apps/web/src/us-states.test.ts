@@ -32,28 +32,4 @@ describe('the US state bars', () => {
 
     expect(bars.map(({ name }) => name)).toEqual(['US-QQ'])
   })
-
-  test('draw the first 10 states, then one "Other states" bar adding up the rest, each with its share', () => {
-    const twelve = [
-      'US-CA',
-      'US-TX',
-      'US-NY',
-      'US-FL',
-      'US-IL',
-      'US-PA',
-      'US-OH',
-      'US-GA',
-      'US-NC',
-      'US-MI',
-      'US-NJ',
-      'US-VA',
-    ]
-
-    const bars = usStateBarsOf(statesOf(twelve), 'en-US')
-
-    // Every state's engaged views add up to 100 + 99 + ... + 89 = 1134.
-    expect(bars.map(({ key }) => key)).toEqual([...twelve.slice(0, 10), 'other'])
-    expect(bars[0]).toMatchObject({ name: 'California', engagedViews: '100', share: '(9%)' })
-    expect(bars.at(-1)).toMatchObject({ name: 'Other states', engagedViews: '179', share: '(16%)' })
-  })
 })

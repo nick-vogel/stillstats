@@ -12,7 +12,7 @@ export interface Release {
   date: string
   /** One line, the release page's description. */
   summary: string
-  /** Whether the release removes something, which no rollback may go back past. */
+  /** Whether older code may not fit the release's schema or data, so no rollback goes back past it. */
   removes: boolean
   /** The names of the highlights it includes, as the note lists them. */
   highlights: string[]

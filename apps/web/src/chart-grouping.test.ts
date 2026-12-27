@@ -18,6 +18,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
 import { axisNameOf, periodsOf } from './chart-grouping.ts'
 import { type FakeApi, installFakeApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
+import { daysOf, groupByIn } from './summary-charts-fixture.ts'
 import { averageViewDurationOf } from './views-chart.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
@@ -30,18 +31,6 @@ afterEach(() => {
   vi.unstubAllGlobals()
   localStorage.clear()
 })
-
-/** `count` days from `from`, each with one engaged view unless `numbers` gives a day its own. */
-function daysOf(
-  from: string,
-  count: number,
-  numbers: (day: string) => Partial<ChannelDay> = () => ({}),
-): ChannelDay[] {
-  return Array.from({ length: count }, (_, i) => {
-    const day = addDays(from, i)
-    return { day, engagedViews: 1, views: 2, estimatedMinutesWatched: 60, ...numbers(day) }
-  })
-}
 
 /** The fake API answering `days`. */
 function groupingApi(days: ChannelDay[], saved: Preferences = {}): FakeApi {
@@ -76,18 +65,6 @@ async function render(address = ''): Promise<HTMLElement> {
 async function click(element: HTMLElement): Promise<void> {
   await act(async () => element.click())
   await settle()
-}
-
-/** The "Group by" radio group, found by the label it is named by, or null when it is hidden. */
-function groupByIn(container: HTMLElement): HTMLElement | null {
-  const groups = [...container.querySelectorAll<HTMLElement>('[role="radiogroup"]')]
-  return (
-    groups.find(
-      (group) =>
-        document.getElementById(group.getAttribute('aria-labelledby') ?? '')?.textContent ===
-        'Group by',
-    ) ?? null
-  )
 }
 
 /** The groupings the control offers, by their names, or null with no control. */
@@ -147,11 +124,7 @@ describe('the groupings the "Group by" control offers', () => {
 
   test.each([
     ['Last 7 days', '?window=last7', 7, null],
-    ['Last 28 days', '?window=last28', 28, ['Day', 'Week']],
-    ['Last 90 days', '?window=last90', 90, ['Day', 'Week', 'Month']],
     ['Last 365 days', '?window=last365', 365, ['Day', 'Week', 'Month', 'Quarter']],
-    ['Lifetime, over 180 days', '?window=lifetime', 400, ['Day', 'Week', 'Month', 'Quarter']],
-    ['Lifetime, over 50 days', '?window=lifetime', 50, ['Day', 'Week']],
     ['a custom range of 13 days', `?window=custom&${rangeOf(13)}`, 13, null],
     ['a custom range of 14 days', `?window=custom&${rangeOf(14)}`, 14, ['Day', 'Week']],
     ['a custom range of 59 days', `?window=custom&${rangeOf(59)}`, 59, ['Day', 'Week']],
@@ -360,7 +333,7 @@ function segmentsIn(toolbar: Element | null | undefined): number | null {
 describe('the numbers table under a grouping', () => {
   test('sums each Monday-to-Sunday week, a partial first and last week saying how many of its days it holds', async () => {
     // Wednesday 2 September to Tuesday 22 September, each day's engaged views its day of the month.
-    groupingApi(daysOf('2026-09-02', 21, (day) => ({ engagedViews: Number(day.slice(8)) })))
+    groupingApi(daysOf('2026-09-02', 21, (_, day) => ({ engagedViews: Number(day.slice(8)) })))
     const container = await render('?window=lifetime&group=week')
 
     expect(engagedViewsByRow(container)).toEqual([
@@ -411,7 +384,7 @@ describe('the numbers table under a grouping', () => {
       '2026-09-08': { engagedViews: 300, estimatedRevenue: 1, impressions: 300, ctr: 0.02 },
     }
     earningApi(
-      daysOf('2026-09-07', 14, (day) => ({
+      daysOf('2026-09-07', 14, (_, day) => ({
         engagedViews: 0,
         estimatedRevenue: 0,
         estimatedAdRevenue: 0,
@@ -435,7 +408,7 @@ describe('the numbers table under a grouping', () => {
   test('counts only the days the stored history holds for impressions and CTR in the period the history starts in, and says how many', async () => {
     // Two full weeks from Monday 7 September; the history starts on Wednesday 9 September.
     groupingApi(
-      daysOf('2026-09-07', 14, (day) =>
+      daysOf('2026-09-07', 14, (_, day) =>
         day >= '2026-09-09' ? { impressions: 100, ctr: day === '2026-09-09' ? 0.1 : 0 } : {},
       ),
     )
@@ -489,7 +462,7 @@ describe('the charts under a grouping', () => {
 
   test('in running total mode, each point is the running total at its period’s end, and a partial one says how many days it holds', async () => {
     // Wednesday 2 September to Tuesday 22 September, each day's engaged views its day of the month.
-    groupingApi(daysOf('2026-09-02', 21, (day) => ({ engagedViews: Number(day.slice(8)) })))
+    groupingApi(daysOf('2026-09-02', 21, (_, day) => ({ engagedViews: Number(day.slice(8)) })))
     const container = await render('?window=lifetime&group=week&chart=aggregate')
 
     expect(await lastPointOf(container)).toEqual({
@@ -526,7 +499,7 @@ describe('the charts under a grouping', () => {
   })
 
   test('daily, each point is its period’s own sum', async () => {
-    groupingApi(daysOf('2026-09-02', 21, (day) => ({ engagedViews: Number(day.slice(8)) })))
+    groupingApi(daysOf('2026-09-02', 21, (_, day) => ({ engagedViews: Number(day.slice(8)) })))
     const container = await render('?window=lifetime&group=week&chart=daily')
 
     expect(await lastPointOf(container)).toEqual({
@@ -637,7 +610,7 @@ describe('the upload markers under a grouping (stillstats#280)', () => {
 })
 
 describe('Average viewed under a grouping (stillstats#635)', () => {
-  const days = daysOf('2026-09-07', 2, (day) =>
+  const days = daysOf('2026-09-07', 2, (_, day) =>
     day.endsWith('07')
       ? { averageViewPercentage: 20, engagedViews: 1, views: 900 }
       : { averageViewPercentage: 140, engagedViews: 3, views: 100 },

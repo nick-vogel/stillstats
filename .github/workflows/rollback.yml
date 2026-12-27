@@ -44,7 +44,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The release content is read at the newest release tag, so it holds every release note
-      # production may have run, and no remove release newer than the target is missed.
+      # production may have run, and no newer note that says `removes: true` is missed.
       - name: Check that the run is from the newest release tag
         run: |
           newest="$(git ls-remote --tags --refs origin \
@@ -61,7 +61,7 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # The target must have an app release note, and no newer app release may remove something.
+      # The target must have an app release note, and no newer one may say `removes: true`.
       # The command prints a version= line.
       - name: Check the rollback against the release notes
         id: rule
@@ -92,7 +92,7 @@ jobs:
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
 
   # No migration runs: the schema stays at the newest release's, which every migration keeps
-  # working for older images, and the rollback check refuses to go back past a remove release.
+  # working for older images, and the rollback check refuses to go back past `removes: true`.
   rollback:
     name: Roll production back through Dokploy
     needs: [check]

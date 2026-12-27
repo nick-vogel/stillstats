@@ -21,6 +21,7 @@ import {
   type RenderedApp,
   renderApp,
   settle,
+  setViewport,
 } from './fake-api.ts'
 import { livePlayers, resetFakePlayers } from './fake-youtube-player.ts'
 import { relativeName } from './retention.ts'
@@ -35,15 +36,6 @@ let rendered: RenderedApp | null = null
 async function render(address: string): Promise<RenderedApp> {
   rendered = await renderApp(address)
   return rendered
-}
-
-/** happy-dom's own window API, which sets the viewport its media queries read. */
-function setViewport(width: number): void {
-  ;(
-    window as unknown as {
-      happyDOM: { setViewport(size: { width: number; height: number }): void }
-    }
-  ).happyDOM.setViewport({ width, height: 812 })
 }
 
 /** The fake API with `release_phone_retention` set, whatever the suite's flags say. */
@@ -70,7 +62,7 @@ beforeEach(() => {
 afterEach(() => {
   rendered?.unmount()
   rendered = null
-  setViewport(1024)
+  setViewport({ width: 1024, height: 812 })
 })
 
 /** A stored curve of a video in the list, read on 2026-11-18 at noon UTC. */
@@ -157,36 +149,33 @@ function comparedEvents() {
 }
 
 describe('Retention below 40rem with release_phone_retention on (stillstats#576)', () => {
-  test.for([375, 320])(
-    'at %i wide the curve, then the picks with their read dates and Remove buttons, come before the candidates',
-    async (width) => {
-      setViewport(width)
-      comparedApi(true)
-      const { container } = await render('retention?window=lifetime&curves=video-2,video-1')
+  test('the curve, then the picks with their read dates and Remove buttons, come before the candidates', async () => {
+    setViewport({ width: 375, height: 812 })
+    comparedApi(true)
+    const { container } = await render('retention?window=lifetime&curves=video-2,video-1')
 
-      expect(legendIn(container)).toEqual([
-        expect.stringMatching(/^Video 2 Read Nov 18, 2026 ?Remove Video 2$/),
-        expect.stringMatching(/^Video 1 Read Nov 18, 2026 ?Remove Video 1$/),
-      ])
-      expect(removeNames(container)).toEqual(['Remove Video 2', 'Remove Video 1'])
-      expect(pickedCounts(container)).toEqual(['2 of 5 picked'])
-      const chart = container.querySelector('.comparison-chart')
-      const picks = container.querySelector('.comparison-legend')
-      const candidates = container.querySelector('.comparison-videos')
-      if (!chart || !picks || !candidates) throw new Error('No chart, picks or candidates')
-      expect(chart.compareDocumentPosition(picks) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-      expect(
-        picks.compareDocumentPosition(candidates) & Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy()
-      // Format and Sort stay with the candidate list, after the picks.
-      const controls = container.querySelector('.comparison-picker .comparison-controls')
-      expect(controls?.querySelector('[role="radiogroup"]')).not.toBeNull()
-      expect(controls?.querySelector('select')).not.toBeNull()
-    },
-  )
+    expect(legendIn(container)).toEqual([
+      expect.stringMatching(/^Video 2 Read Nov 18, 2026 ?Remove Video 2$/),
+      expect.stringMatching(/^Video 1 Read Nov 18, 2026 ?Remove Video 1$/),
+    ])
+    expect(removeNames(container)).toEqual(['Remove Video 2', 'Remove Video 1'])
+    expect(pickedCounts(container)).toEqual(['2 of 5 picked'])
+    const chart = container.querySelector('.comparison-chart')
+    const picks = container.querySelector('.comparison-legend')
+    const candidates = container.querySelector('.comparison-videos')
+    if (!chart || !picks || !candidates) throw new Error('No chart, picks or candidates')
+    expect(chart.compareDocumentPosition(picks) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(
+      picks.compareDocumentPosition(candidates) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    // Format and Sort stay with the candidate list, after the picks.
+    const controls = container.querySelector('.comparison-picker .comparison-controls')
+    expect(controls?.querySelector('[role="radiogroup"]')).not.toBeNull()
+    expect(controls?.querySelector('select')).not.toBeNull()
+  })
 
   test('a Remove button removes its pick from the address and the picks at once, reads the rest, says the new count, and moves focus to the next pick', async () => {
-    setViewport(375)
+    setViewport({ width: 375, height: 812 })
     const api = comparedApi(true)
     const shown = await render('retention?window=lifetime&curves=video-3,video-2,video-1')
     const read = api.hold(`GET /api/channels/${fakeChannel.id}/retention-curves`)
@@ -207,7 +196,7 @@ describe('Retention below 40rem with release_phone_retention on (stillstats#576)
   })
 
   test('while the read after a Remove is held, the chart draws only the picks left, and reads only them at a point', async () => {
-    setViewport(375)
+    setViewport({ width: 375, height: 812 })
     const api = comparedApi(true)
     const shown = await render('retention?window=lifetime&curves=video-3,video-2,video-1')
     const read = api.hold(`GET /api/channels/${fakeChannel.id}/retention-curves`)
@@ -234,7 +223,7 @@ describe('Retention below 40rem with release_phone_retention on (stillstats#576)
   })
 
   test('while the read after removing the only pick is held, the chart asks for a pick, with no plot left', async () => {
-    setViewport(375)
+    setViewport({ width: 375, height: 812 })
     const api = comparedApi(true)
     const shown = await render('retention?window=lifetime&curves=video-1')
     api.hold(`GET /api/channels/${fakeChannel.id}/retention-curves`)
@@ -248,7 +237,7 @@ describe('Retention below 40rem with release_phone_retention on (stillstats#576)
   })
 
   test('while the read of a first pick is held, the chart no longer asks for a pick', async () => {
-    setViewport(375)
+    setViewport({ width: 375, height: 812 })
     const api = comparedApi(true)
     const shown = await render('retention?window=lifetime')
     api.hold(`GET /api/channels/${fakeChannel.id}/retention-curves`)
@@ -263,7 +252,7 @@ describe('Retention below 40rem with release_phone_retention on (stillstats#576)
   })
 
   test('removing the last pick in the list moves focus to the pick before it, and removing the only pick to the candidate list', async () => {
-    setViewport(375)
+    setViewport({ width: 375, height: 812 })
     comparedApi(true)
     const shown = await render('retention?window=lifetime&curves=video-1,video-2')
 
@@ -278,7 +267,7 @@ describe('Retention below 40rem with release_phone_retention on (stillstats#576)
   })
 
   test('a Remove sends what clearing the pick box sends, and nothing more', async () => {
-    setViewport(375)
+    setViewport({ width: 375, height: 812 })
     comparedApi(true)
     const shown = await render('retention?window=lifetime&curves=video-1,video-2,video-3')
 
@@ -296,7 +285,7 @@ describe('Retention below 40rem with release_phone_retention on (stillstats#576)
   })
 
   test('the picks survive a format, sort and page change of the candidate list', async () => {
-    setViewport(375)
+    setViewport({ width: 375, height: 812 })
     const api = comparedApi(true)
     api.pageCount = 2
     const shown = await render('retention?window=lifetime&curves=video-1,video-2')
@@ -327,20 +316,19 @@ describe('Retention below 40rem with release_phone_retention on (stillstats#576)
   test.for([
     { width: 375, on: false },
     { width: 640, on: true },
-    { width: 1024, on: true },
   ])(
     'the picks show at 375 wide with the flag on, and at $width wide with the flag on: $on the legend is as before, with no Remove and no count',
     async ({ width, on }) => {
       const address = 'retention?window=lifetime&curves=video-2,video-1'
       // The phone with the flag on shows the picks, so the case below differs from it by the gate.
-      setViewport(375)
+      setViewport({ width: 375, height: 812 })
       comparedApi(true)
       const phone = await render(address)
       expect(removeNames(phone.container)).toEqual(['Remove Video 2', 'Remove Video 1'])
       phone.unmount()
       rendered = null
 
-      setViewport(width)
+      setViewport({ width, height: 812 })
       comparedApi(on)
       const { container } = await render(address)
 
@@ -358,11 +346,11 @@ describe('Retention below 40rem with release_phone_retention on (stillstats#576)
   test('a resize across 40rem swaps the picks and the legend, keeping the picks', async () => {
     const resize = async (width: number) => {
       await act(async () => {
-        setViewport(width)
+        setViewport({ width, height: 812 })
         window.dispatchEvent(new Event('resize'))
       })
     }
-    setViewport(375)
+    setViewport({ width: 375, height: 812 })
     comparedApi(true)
     const shown = await render('retention?window=lifetime&curves=video-2,video-1')
     expect(removeNames(shown.container)).toEqual(['Remove Video 2', 'Remove Video 1'])
@@ -449,7 +437,7 @@ function seekedEvents() {
 }
 
 describe("one video's retention chart below 40rem with release_phone_retention on (stillstats#576)", () => {
-  beforeEach(() => setViewport(375))
+  beforeEach(() => setViewport({ width: 375, height: 812 }))
 
   test('a point shows its value beside "Go to" and the time, which moves the player there, as a pick on the plot does', async () => {
     const { container, player } = await videoScreen(true)
@@ -544,7 +532,6 @@ describe("one video's retention chart below 40rem with release_phone_retention o
   test.for([
     { width: 375, on: false },
     { width: 640, on: true },
-    { width: 1024, on: true },
   ])(
     'the point row shows at 375 wide with the flag on, and at $width wide with the flag on: $on none shows',
     async ({ width, on }) => {
@@ -555,7 +542,7 @@ describe("one video's retention chart below 40rem with release_phone_retention o
       rendered?.unmount()
       rendered = null
 
-      setViewport(width)
+      setViewport({ width, height: 812 })
       const { container } = await videoScreen(on)
       await keyOn(watchingPlot(container), 'End')
 

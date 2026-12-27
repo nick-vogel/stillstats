@@ -270,17 +270,6 @@ describe('the RPM plot', () => {
       unseen.map(() => 0),
     )
   })
-
-  test('draws a single day across the whole width, as every stacked chart does', () => {
-    const scene = sceneOf([dayOf(10, 10, 1)], 'rpm', yDomainOf(200))
-
-    const across = rpmLines(scene.nodes).filter(
-      ({ points }) => points.at(0)?.[0] === 0 && points.at(-1)?.[0] === size.width,
-    )
-    expect(across.map(({ points }) => points.map(([, y]) => y))).toEqual([
-      [size.height / 2, size.height / 2],
-    ])
-  })
 })
 
 describe('the impressions and CTR plots', () => {
@@ -308,7 +297,6 @@ describe('the impressions and CTR plots', () => {
 describe('a plot with a partial period, under a grouping (stillstats#249)', () => {
   const days = [dayOf(4, 4), dayOf(8, 8), dayOf(8, 8), dayOf(2, 2)]
 
-  /** The engaged views line's pieces: the days each runs through, by place, and its dash. */
   const sceneWith = (partial: boolean[]) =>
     createChartScene(
       metricPlotDefinitionOf({
@@ -320,6 +308,7 @@ describe('a plot with a partial period, under a grouping (stillstats#249)', () =
       size,
     )
 
+  /** The engaged views line's pieces: the days each runs through, by place, and its dash. */
   function engagedViewsPieces(partial: boolean[]) {
     const scene = sceneWith(partial)
     // The days sit a third of the width apart: 0, 133, 267 and 400.

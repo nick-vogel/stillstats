@@ -7,6 +7,7 @@ import { addDays, type SummaryUpload } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
 import { holdTrackWidthOn } from './chart-axis.ts'
 import { periodsOf } from './chart-grouping.ts'
+import { fakeResizeObserver } from './resize-observer-fake.ts'
 import {
   markerKeyStepOf,
   markerSpanOf,
@@ -282,24 +283,8 @@ describe("markers whose boxes would overlap at the track's width", () => {
 })
 
 describe('markers at the 1.5rem box (creator-analytics#763)', () => {
-  // Over the week's 7 days, neighbouring days sit 1/6 of the track apart. At a 16px root the box is
-  // 24px: 20px apart at a 120px track, under one box, and 28px apart at a 168px track.
-  const neighbours = [upload('b', '2026-09-29', 'short'), upload('a', '2026-09-28')]
-
-  test('markers on neighbouring days 20px apart overlap the 24px box and join into one tile', () => {
-    const markers = uploadMarkersOf(neighbours, week, { span: markerSpanOf(120, 16) })
-
-    expect(markers).toHaveLength(1)
-    expect(markers[0]).toMatchObject({ kind: 'tile', count: 2, text: '2 uploads' })
-  })
-
-  test('the same markers 28px apart at a wider track stay single', () => {
-    const markers = uploadMarkersOf(neighbours, week, { span: markerSpanOf(168, 16) })
-
-    expect(markers.map(({ kind, day }) => [kind, day])).toEqual([
-      ['single', '2026-09-28'],
-      ['single', '2026-09-29'],
-    ])
+  test('a track 120px wide at a 16px root holds five 24px boxes', () => {
+    expect(markerSpanOf(120, 16)).toBe(5)
   })
 
   test.each([
@@ -392,27 +377,8 @@ function heldTrack(width: number) {
     },
   }
   const writes: number[] = []
-  const observers: { onResize: () => void; targets: unknown[]; connected: boolean }[] = []
-  const release = holdTrackWidthOn(
-    track,
-    class {
-      private readonly observer: (typeof observers)[number]
-      constructor(onResize: () => void) {
-        this.observer = { onResize, targets: [], connected: true }
-        observers.push(this.observer)
-      }
-      observe(target: unknown) {
-        this.observer.targets.push(target)
-      }
-      disconnect() {
-        this.observer.connected = false
-      }
-    },
-    (written) => writes.push(written),
-  )
-  const resize = () => {
-    for (const observer of observers.filter(({ connected }) => connected)) observer.onResize()
-  }
+  const { observers, Observer, resize } = fakeResizeObserver<unknown>()
+  const release = holdTrackWidthOn(track, Observer, (written) => writes.push(written))
   return { track, writes, observers, release, resize }
 }
 

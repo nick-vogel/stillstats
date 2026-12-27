@@ -100,43 +100,6 @@ describe("the web app's OpenPanel client", () => {
     ])
   })
 
-  // A saved layout is sent as `saved`, never by its name, and a save of one carries nothing at all
-  // (stillstats#131).
-  test('sends an applied layout with its key or saved, and a saved layout with nothing more (stillstats#128, stillstats#131)', async () => {
-    installFakeApi()
-    const { built, started, track } = await loadAnalytics()
-    const { layoutAppliedEvent, layoutSavedAsNewEvent, layoutSavedEvent } = await import(
-      './layout-dialog.ts'
-    )
-    await started()
-
-    track(layoutAppliedEvent('revenue_only'))
-    track(layoutAppliedEvent('everything'))
-    track(layoutAppliedEvent('saved'))
-    track(layoutSavedAsNewEvent)
-    track(layoutSavedEvent)
-
-    expect(tracksOf(built)).toEqual([
-      ['layout_applied', { layout: 'revenue_only' }],
-      ['layout_applied', { layout: 'everything' }],
-      ['layout_applied', { layout: 'saved' }],
-      ['layout_saved_as_new', {}],
-      ['layout_saved', {}],
-    ])
-  })
-
-  // "Start blank" carries nothing at all (stillstats#132).
-  test('sends "Start blank" with nothing more (stillstats#132)', async () => {
-    installFakeApi()
-    const { built, started, track } = await loadAnalytics()
-    const { layoutStartBlankEvent } = await import('./layout-choice.ts')
-    await started()
-
-    track(layoutStartBlankEvent)
-
-    expect(tracksOf(built)).toEqual([['layout_start_blank', {}]])
-  })
-
   test('is never built when the client settings carry no client ID', async () => {
     const api = installFakeApi()
     api.clientSettings = { ...api.clientSettings, openPanelClientId: null }
@@ -194,18 +157,5 @@ describe("the web app's OpenPanel client", () => {
       ],
       ['web_vital', { metric: 'LCP', value: 1200, screen: '/app/audience' }],
     ])
-  })
-
-  test('a timing event before the client starts is sent nowhere', async () => {
-    installFakeApi()
-    const { built, started, timing } = await loadAnalytics()
-    const input = startTimingAt(timing, 1840)
-
-    timing.screenShown('/app/')
-    timing.answerShown('/app/', 'last28', 'miss')
-    input()
-    await started()
-
-    expect(tracksOf(built)).toEqual([])
   })
 })

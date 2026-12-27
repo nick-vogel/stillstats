@@ -102,6 +102,8 @@ import {
 import { themeCopyKey } from './theme.ts'
 import { bannerLabel } from './whats-new.ts'
 
+export { setViewport } from './fake-api.ts'
+
 /** The app on view, or null with none. */
 export let rendered: RenderedApp | null = null
 
@@ -257,7 +259,7 @@ export function comboboxesNamed(container: HTMLElement, name: string): HTMLSelec
 }
 
 export async function choose(container: HTMLElement, label: string, value: string): Promise<void> {
-  if (label === 'Date range' && (await choosePickerWindow(container, value))) return
+  if (label === 'Date range') return choosePickerWindow(container, value)
   const select = selectNamed(container, label)
   await act(async () => {
     select.value = value
@@ -448,13 +450,6 @@ export async function pointer(target: Element, type: string, relatedTarget: Elem
       new PointerEvent(type, { bubbles: true, pointerType: 'mouse', relatedTarget }),
     )
   })
-}
-
-/** happy-dom's own window API, which sets the viewport its media queries read. */
-export function setViewport(viewport: { width: number; height: number }): void {
-  ;(
-    window as unknown as { happyDOM: { setViewport(size: typeof viewport): void } }
-  ).happyDOM.setViewport(viewport)
 }
 
 /**

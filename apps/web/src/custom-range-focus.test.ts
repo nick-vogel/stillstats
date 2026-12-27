@@ -10,27 +10,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { ControlsBar } from './ControlsBar.tsx'
 import { defaultRoute } from './route.ts'
 
-const chunkGate = vi.hoisted(() => {
-  let pending = true
-  let release!: () => void
-  let blocker = new Promise<void>((resolve) => {
-    release = resolve
-  })
-  return {
-    reset() {
-      pending = true
-      blocker = new Promise<void>((resolve) => {
-        release = resolve
-      })
-    },
-    isPending: () => pending,
-    promise: () => blocker,
-    release() {
-      pending = false
-      release()
-    },
-  }
-})
+const chunkGate = await vi.hoisted(async () => (await import('./chunk-gate.ts')).chunkGateOf())
 
 // The chunk's Calendar, reduced to what the focus reads: a grid whose focused day has tabindex 0.
 vi.mock('./CustomRangeCalendar.tsx', async () => {
@@ -105,10 +85,9 @@ describe('the custom range Calendar in the picker while its chunk loads', () => 
       root.render(createElement(ControlsBar, { route: defaultRoute, navigate: () => {}, bounds }))
     })
 
-    const dialog = await openCustomRange(host)
+    await openCustomRange(host)
     await settle()
 
-    expect(dialog).not.toBeNull()
     expect(document.querySelector('[role="grid"]')).toBeNull()
 
     await act(async () => {

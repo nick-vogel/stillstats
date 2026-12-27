@@ -1,5 +1,6 @@
+import { openPanelOptionsFrom, openPanelSettingNames } from '@creator-analytics/event-relay'
 import { deploymentOf, packageContentRoot, readReleaseContent } from '@creator-analytics/releases'
-import { tracesSampleRateOf } from '@creator-analytics/reporter'
+import { type Reporter, tracesSampleRateOf } from '@creator-analytics/reporter'
 import { billingSettingsOf } from './billing.ts'
 import { cloudflareAccessSettingsOf } from './cloudflare-access.ts'
 import { flagsOfEnvironment } from './flags.ts'
@@ -41,4 +42,22 @@ export function readApiRuntimeConfig(
     flags,
     accessSettings,
   }
+}
+
+/**
+ * The event relay's settings, or none with a report that names the unset ones. The API starts
+ * without them, since missing analytics must not take the product down.
+ */
+export function readOpenPanelOptions(
+  env: Readonly<Record<string, string | undefined>>,
+  reporter: Reporter,
+) {
+  const options = openPanelOptionsFrom(env)
+  if (!options) {
+    const missing = openPanelSettingNames.filter((name) => !env[name])
+    reporter.report({
+      message: `The API sends no extension or revenue event to OpenPanel. Not set: ${missing.join(', ')}`,
+    })
+  }
+  return options
 }

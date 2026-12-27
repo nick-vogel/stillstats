@@ -6,9 +6,15 @@ import { once } from 'node:events'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { fixtureContentRoot } from '@creator-analytics/releases/testing'
+import { recordingReporter } from '@creator-analytics/reporter'
 import { startFakeGlitchTip } from '@creator-analytics/reporter/testing'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
-import { readApiBootConfig, readApiRuntimeConfig, requiredEnv } from './server-config.ts'
+import {
+  readApiBootConfig,
+  readApiRuntimeConfig,
+  readOpenPanelOptions,
+  requiredEnv,
+} from './server-config.ts'
 
 const entry = fileURLToPath(new URL('./server.ts', import.meta.url))
 
@@ -41,16 +47,20 @@ async function startWith(
   }
 }
 
-/** Starts the API with `env`, and gives its exit code and the first event it sent to GlitchTip. */
+/** Starts the API with `env`, and gives its exit code and the events it sent to GlitchTip, oldest first. */
 async function reportOf(signal: AbortSignal, env: Record<string, string>) {
   const glitchTip = await startFakeGlitchTip()
   try {
     const { code } = await startWith(signal, { ...env, GLITCHTIP_DSN: glitchTip.dsn })
-    return { code, event: glitchTip.events()[0] }
+    return { code, events: glitchTip.events() }
   } finally {
     await glitchTip.close()
   }
 }
+
+/** The event that reports an error with the message `value`. */
+const eventOf = (events: Awaited<ReturnType<typeof reportOf>>['events'], value: string) =>
+  events.find(({ exception }) => exception?.values?.some((error) => error.value === value))
 
 function startConfigWith(env: Record<string, string>) {
   const boot = readApiBootConfig(env)
@@ -65,6 +75,18 @@ const emailSettings = {
   FEEDBACK_EMAIL_FROM: 'feedback@stillstats.com',
   FEEDBACK_EMAIL_TO: 'nick@example.com',
 }
+
+const openPanelSettings = {
+  OPENPANEL_API_URL: 'https://openpanel.example.com/api',
+  OPENPANEL_CLIENT_ID: 'a-test-write-client-id',
+  OPENPANEL_CLIENT_SECRET: 'a-test-write-client-secret',
+}
+type OpenPanelSetting = keyof typeof openPanelSettings
+const openPanelNames = Object.keys(openPanelSettings) as OpenPanelSetting[]
+
+/** The OpenPanel settings each report names, one list for each report. */
+const namedIn = (messages: readonly string[]) =>
+  messages.map((message) => openPanelNames.filter((name) => message.includes(name)))
 
 const stagingAccess = {
   CLOUDFLARE_ACCESS_TEAM_DOMAIN: 'example.cloudflareaccess.com',
@@ -144,6 +166,33 @@ describe('the API at start', () => {
     ).toThrow('DATABASE_URL is not set')
   })
 
+  test.for([
+    ['none of the three set', {}, openPanelNames],
+    ...openPanelNames.flatMap((name) => [
+      [`all but ${name}`, { ...openPanelSettings, [name]: undefined }, [name]] as const,
+      [`an empty ${name}`, { ...openPanelSettings, [name]: '' }, [name]] as const,
+    ]),
+  ] as const)(
+    'with %s for OpenPanel, relays nothing and reports once which settings are missing',
+    ([, env, missing]) => {
+      const reporter = recordingReporter()
+
+      expect(readOpenPanelOptions(env, reporter)).toBeUndefined()
+      expect(namedIn(reporter.reports.map(({ message }) => message))).toEqual([missing])
+    },
+  )
+
+  test('with all three OpenPanel settings, gives them to the relay and reports nothing', () => {
+    const reporter = recordingReporter()
+
+    expect(readOpenPanelOptions(openPanelSettings, reporter)).toEqual({
+      apiUrl: 'https://openpanel.example.com/api',
+      clientId: 'a-test-write-client-id',
+      clientSecret: 'a-test-write-client-secret',
+    })
+    expect(reporter.reports).toEqual([])
+  })
+
   // Each start takes the better part of a second of CPU, so on a busy machine one can outlast a
   // test's own time limit. The servers start here instead, and the tests read what each reported.
   describe('its entry process', () => {
@@ -169,23 +218,27 @@ describe('the API at start', () => {
     afterAll(() => run.abort())
 
     test('reports an error with its environment and version as the release', () => {
-      const { code, event } = withoutDatabase
+      const { code, events } = withoutDatabase
+      const event = eventOf(events, 'DATABASE_URL is not set')
       expect(code).not.toBe(0)
-      expect(event?.exception?.values?.map(({ value }) => value)).toContain(
-        'DATABASE_URL is not set',
-      )
       expect({ environment: event?.environment, release: event?.release }).toEqual({
         environment: 'staging',
         release: '2026.11.9.1',
       })
     })
 
+    test('with no OpenPanel setting, reports the three missing ones to GlitchTip once', () => {
+      const messages = withoutDatabase.events.flatMap(({ message }) => message ?? [])
+      expect(namedIn(messages)).toEqual([openPanelNames])
+    })
+
     test('reports a post-init runtime config error to GlitchTip', () => {
-      const { code, event } = withHalfOfStripe
-      expect(code).not.toBe(0)
-      expect(event?.exception?.values?.map(({ value }) => value)).toContain(
+      const { code, events } = withHalfOfStripe
+      const event = eventOf(
+        events,
         'Set all three of STRIPE_SECRET_KEY, STRIPE_PRICE_MONTHLY and STRIPE_PRICE_ANNUAL, or none',
       )
+      expect(code).not.toBe(0)
       expect({ environment: event?.environment, release: event?.release }).toEqual({
         environment: 'production',
         release: '2026.11.9.1',

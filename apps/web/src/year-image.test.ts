@@ -19,7 +19,7 @@ import {
   yearImageFileOf,
   yearImageOf,
 } from './year-image.ts'
-import { answer, dollars, running, totals, whole } from './year-image-fixture.ts'
+import { answer, dollars, earned, running, totals, whole } from './year-image-fixture.ts'
 import { yearCardsOf } from './year-report.ts'
 
 const fourYears: [YearTotals, ...YearTotals[]] = [totals(12), totals(15), totals(6), totals(3)]
@@ -309,12 +309,6 @@ describe('what the picture says (stillstats#688)', () => {
   })
 
   describe('RPM (stillstats#698)', () => {
-    const earned = (total: number, ads: number, premium: number): YearRevenue => ({
-      currency: 'USD',
-      estimatedRevenue: total,
-      estimatedAdRevenue: ads,
-      estimatedRedPartnerRevenue: premium,
-    })
     const rpmIn = (
       years: [YearTotals, ...YearTotals[]],
       { adsAndPremiumOnly = false, locale = 'en-US' } = {},

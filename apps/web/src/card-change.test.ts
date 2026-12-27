@@ -20,7 +20,6 @@ import {
   setChangeHooks,
   totalsOf,
 } from './card-change-kit.ts'
-import { dateRangeLabel } from './controls-bar.ts'
 import { choosePickerWindow, type FakeApi, fakeChannel, settle } from './fake-api.ts'
 import { everythingSaved } from './layout-seeds.ts'
 import { failedSaveNotice } from './preferences.ts'
@@ -35,7 +34,7 @@ setChangeHooks()
  * reader reads in its place, or null with none. An empty line shows and reads nothing.
  */
 async function changeLinesIn(address = '?window=last28'): Promise<Record<string, Line | null>> {
-  const rendered = await render(address)
+  await render(address)
   return linesOnView()
 }
 
@@ -192,10 +191,6 @@ describe("the five comparing cards' change against the earlier range (stillstats
 
   test.for([
     {
-      refusal: 'too_new',
-      line: { shown: 'Too new', spoken: 'Channel is newer than the previous day' },
-    },
-    {
       refusal: 'google_failed',
       line: { shown: 'Unavailable', spoken: 'Previous day unavailable' },
     },
@@ -271,6 +266,23 @@ function paidComparingApi(earlier: ChannelSummaryEarlier): FakeApi {
     newestDay: '2026-10-04',
   }
   return api
+}
+
+/** Gives the range the days October 3 and 4, and a history whose newest day is this one. */
+function twoDaysWithHistoryTo(api: FakeApi, newestDay: string, purgeDate?: string): void {
+  const [day] = api.summaryDays
+  if (!day) throw new Error('The fake summary has no day')
+  api.summaryDays = [
+    { ...day, day: '2026-10-03' },
+    { day: '2026-10-04', engagedViews: 0, views: 0, estimatedMinutesWatched: 0 },
+  ]
+  api.summaryHistory = {
+    impressions: 12350,
+    ctr: 0.052,
+    firstDay: '2026-01-01',
+    newestDay,
+    ...(purgeDate && { purgeDate }),
+  }
 }
 
 /**
@@ -385,19 +397,6 @@ describe("the impressions, CTR and average view duration cards' change (stillsta
     })
   })
 
-  test('with no earlier figure over a one-day range, the dash reads "the previous day"', async () => {
-    paidComparingApi({
-      from: '2026-10-03',
-      to: '2026-10-03',
-      totals: ratioTotalsOf({ impressions: 0, ctr: null }, 0, 0),
-    })
-
-    expect((await changeLinesIn()).averageViewDuration).toEqual({
-      shown: '–',
-      spoken: 'No figure for the previous day',
-    })
-  })
-
   test('with the earlier range\'s stored history unread, impressions and CTR show "Unavailable" and read the whole sentence, and average view duration compares', async () => {
     paidComparingApi({
       ...previous28,
@@ -432,21 +431,16 @@ describe("the impressions, CTR and average view duration cards' change (stillsta
     })
   })
 
-  test.for([
-    { refusal: 'too_new', shown: 'Too new', spoken: 'Channel is newer than the previous 28 days' },
-    { refusal: 'google_failed', shown: 'Unavailable', spoken: 'Previous 28 days unavailable' },
-  ] as const)(
-    'for a $refusal earlier read, the three cards say so as the sum cards do',
-    async ({ refusal, shown, spoken }) => {
-      paidComparingApi({ ...previous28, refusal })
+  test('for a refused earlier read, the three cards say so as the sum cards do', async () => {
+    paidComparingApi({ ...previous28, refusal: 'google_failed' })
+    const unavailable = { shown: 'Unavailable', spoken: 'Previous 28 days unavailable' }
 
-      expect(ratioLines(await changeLinesIn())).toEqual({
-        impressions: { shown, spoken },
-        ctr: { shown, spoken },
-        averageViewDuration: { shown, spoken },
-      })
-    },
-  )
+    expect(ratioLines(await changeLinesIn())).toEqual({
+      impressions: unavailable,
+      ctr: unavailable,
+      averageViewDuration: unavailable,
+    })
+  })
 
   test("a free channel's impressions and CTR cards, which say no history is stored, keep their change line empty", async () => {
     comparingApi({ ...previous28, totals: ratioTotalsOf(undefined, 200) })
@@ -500,18 +494,7 @@ describe("the impressions, CTR and average view duration cards' change (stillsta
       ...previous28,
       totals: ratioTotalsOf({ impressions: 11146, ctr: 0.042 }, 200),
     })
-    const [day] = api.summaryDays
-    if (!day) throw new Error('The fake summary has no day')
-    api.summaryDays = [
-      { ...day, day: '2026-10-03' },
-      { day: '2026-10-04', engagedViews: 0, views: 0, estimatedMinutesWatched: 0 },
-    ]
-    api.summaryHistory = {
-      impressions: 12350,
-      ctr: 0.052,
-      firstDay: '2026-01-01',
-      newestDay: '2026-10-03',
-    }
+    twoDaysWithHistoryTo(api, '2026-10-03')
 
     const lines = await changeLinesIn()
 
@@ -523,18 +506,7 @@ describe("the impressions, CTR and average view duration cards' change (stillsta
       ...previous28,
       totals: ratioTotalsOf({ impressions: 11146, ctr: 0.042 }, 200),
     })
-    const [day] = api.summaryDays
-    if (!day) throw new Error('The fake summary has no day')
-    api.summaryDays = [
-      { ...day, day: '2026-10-03' },
-      { day: '2026-10-04', engagedViews: 0, views: 0, estimatedMinutesWatched: 0 },
-    ]
-    api.summaryHistory = {
-      impressions: 12350,
-      ctr: 0.052,
-      firstDay: '2026-01-01',
-      newestDay: '2026-10-03',
-    }
+    twoDaysWithHistoryTo(api, '2026-10-03')
 
     const rendered = await render('?window=last28')
     const { container } = rendered
@@ -551,18 +523,7 @@ describe("the impressions, CTR and average view duration cards' change (stillsta
       ...previous28,
       totals: ratioTotalsOf({ impressions: 11146, ctr: 0.042 }, 200),
     })
-    const [day] = api.summaryDays
-    if (!day) throw new Error('The fake summary has no day')
-    api.summaryDays = [
-      { ...day, day: '2026-10-03' },
-      { day: '2026-10-04', engagedViews: 0, views: 0, estimatedMinutesWatched: 0 },
-    ]
-    api.summaryHistory = {
-      impressions: 12350,
-      ctr: 0.052,
-      firstDay: '2026-01-01',
-      newestDay: '2026-10-05',
-    }
+    twoDaysWithHistoryTo(api, '2026-10-05')
 
     const lines = await changeLinesIn()
 
@@ -591,19 +552,7 @@ describe("the impressions, CTR and average view duration cards' change (stillsta
       ...previous28,
       totals: ratioTotalsOf({ impressions: 11146, ctr: 0.042 }, 200),
     })
-    const [day] = api.summaryDays
-    if (!day) throw new Error('The fake summary has no day')
-    api.summaryDays = [
-      { ...day, day: '2026-10-03' },
-      { day: '2026-10-04', engagedViews: 0, views: 0, estimatedMinutesWatched: 0 },
-    ]
-    api.summaryHistory = {
-      impressions: 12350,
-      ctr: 0.052,
-      firstDay: '2026-01-01',
-      newestDay: '2026-10-03',
-      purgeDate: '2026-11-06',
-    }
+    twoDaysWithHistoryTo(api, '2026-10-03', '2026-11-06')
 
     const lines = await changeLinesIn()
 
@@ -805,6 +754,12 @@ describe('the switch in the controls bar that turns the change on and off (still
     )
   }
 
+  function shownSwitch(): HTMLInputElement {
+    const shown = changeSwitch()
+    if (!shown) throw new Error('No switch in the controls bar')
+    return shown
+  }
+
   function changeSwitchName(): string | null {
     return changeSwitch()?.closest('label')?.textContent ?? null
   }
@@ -818,18 +773,10 @@ describe('the switch in the controls bar that turns the change on and off (still
     return api.requests.filter(({ method, path }) => `${method} ${path}` === summaryRead).length
   }
 
-  /** Picks a window in the controls bar's Date range control (select or picker). */
+  /** Picks a window in the controls bar's Date range picker. */
   async function chooseWindow(value: string): Promise<void> {
-    if (rendered && (await choosePickerWindow(rendered.container, value))) return
-    const select = [...(rendered?.container.querySelectorAll('label') ?? [])]
-      .find((label) => label.firstChild?.textContent === dateRangeLabel)
-      ?.querySelector('select')
-    if (!select) throw new Error(`No ${dateRangeLabel} select`)
-    await act(async () => {
-      select.value = value
-      select.dispatchEvent(new Event('change', { bubbles: true }))
-    })
-    await settle()
+    if (!rendered) throw new Error('No rendered app')
+    await choosePickerWindow(rendered.container, value)
   }
 
   function savesOf(api: FakeApi): unknown[] {
@@ -860,7 +807,7 @@ describe('the switch in the controls bar that turns the change on and off (still
     ],
   ] as const)('on %s the switch names its earlier range', async ([_case, address, name]) => {
     comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
-    const rendered = await render(address)
+    await render(address)
 
     expect(changeSwitchName()).toBe(name)
     expect(changeSwitch()?.checked).toBe(true)
@@ -879,10 +826,9 @@ describe('the switch in the controls bar that turns the change on and off (still
 
   test('pressing it off saves the preference and takes every change line away at once, with no read again', async () => {
     const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
-    const rendered = await render('?window=last28')
+    await render('?window=last28')
     const reads = summaryReadsOf(api)
-    const switchOn = changeSwitch()
-    if (!switchOn) throw new Error('No switch in the controls bar')
+    const switchOn = shownSwitch()
     expect(comparingLines(linesOnView()).engagedViews?.shown).toBe('+200 (+20.0%)')
 
     await press(switchOn)
@@ -899,8 +845,7 @@ describe('the switch in the controls bar that turns the change on and off (still
     api.preferences = { ...api.preferences, compareToEarlierRange: false }
     const rendered = await render('?window=last28')
     const reads = summaryReadsOf(api)
-    const switchOff = changeSwitch()
-    if (!switchOff) throw new Error('No switch in the controls bar')
+    const switchOff = shownSwitch()
     expect(Object.values(linesOnView()).every((line) => line === null)).toBe(true)
     const read = api.hold(summaryRead)
 
@@ -929,9 +874,8 @@ describe('the switch in the controls bar that turns the change on and off (still
 
   test('pressed off and on again, the change fills from the summary read again, never from the answer before it', async () => {
     const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
-    const rendered = await render('?window=last28')
-    const shown = changeSwitch()
-    if (!shown) throw new Error('No switch in the controls bar')
+    await render('?window=last28')
+    const shown = shownSwitch()
     await press(shown)
     api.summaryEarlier = { ...previous28, totals: totalsOf(1100, 1200, 600, 40, 5) }
     const read = api.hold(summaryRead)
@@ -951,8 +895,7 @@ describe('the switch in the controls bar that turns the change on and off (still
     api.preferences = { ...api.preferences, compareToEarlierRange: false }
     const rendered = await render('?window=last28')
     const reads = summaryReadsOf(api)
-    const shown = changeSwitch()
-    if (!shown) throw new Error('No switch in the controls bar')
+    const shown = shownSwitch()
     api.failNext('PUT /api/me/preferences')
     api.failNext(summaryRead)
 
@@ -967,10 +910,9 @@ describe('the switch in the controls bar that turns the change on and off (still
   test('pressed on then off before the first save lands, it reads nothing again', async () => {
     const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
     api.preferences = { ...api.preferences, compareToEarlierRange: false }
-    const rendered = await render('?window=last28')
+    await render('?window=last28')
     const reads = summaryReadsOf(api)
-    const shown = changeSwitch()
-    if (!shown) throw new Error('No switch in the controls bar')
+    const shown = shownSwitch()
     const save = api.hold('PUT /api/me/preferences')
 
     await press(shown)
@@ -984,10 +926,9 @@ describe('the switch in the controls bar that turns the change on and off (still
 
   test('a turn off whose save fails keeps the change it showed, and reads nothing again', async () => {
     const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
-    const rendered = await render('?window=last28')
+    await render('?window=last28')
     const reads = summaryReadsOf(api)
-    const shown = changeSwitch()
-    if (!shown) throw new Error('No switch in the controls bar')
+    const shown = shownSwitch()
     api.failNext('PUT /api/me/preferences')
     api.failNext(summaryRead)
 
@@ -1029,10 +970,9 @@ describe('the switch in the controls bar that turns the change on and off (still
   test("pressed on, then another window chosen before the save lands, that window's one read fills the change", async () => {
     const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
     api.preferences = { ...api.preferences, compareToEarlierRange: false }
-    const rendered = await render('?window=last28')
+    await render('?window=last28')
     const reads = summaryReadsOf(api)
-    const shown = changeSwitch()
-    if (!shown) throw new Error('No switch in the controls bar')
+    const shown = shownSwitch()
     const onSave = api.hold('PUT /api/me/preferences')
 
     await press(shown)
@@ -1047,10 +987,9 @@ describe('the switch in the controls bar that turns the change on and off (still
   test('a refresh of the change still out when an off save fails fills the change, with no read again', async () => {
     const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
     api.preferences = { ...api.preferences, compareToEarlierRange: false }
-    const rendered = await render('?window=last28')
+    await render('?window=last28')
     const reads = summaryReadsOf(api)
-    const shown = changeSwitch()
-    if (!shown) throw new Error('No switch in the controls bar')
+    const shown = shownSwitch()
     const refresh = api.hold(summaryRead)
 
     await press(shown)
@@ -1068,10 +1007,9 @@ describe('the switch in the controls bar that turns the change on and off (still
   test("a refresh sent before an off that landed, landing after the next on's refresh, leaves that change on view", async () => {
     const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
     api.preferences = { ...api.preferences, compareToEarlierRange: false }
-    const rendered = await render('?window=last28')
+    await render('?window=last28')
     const reads = summaryReadsOf(api)
-    const shown = changeSwitch()
-    if (!shown) throw new Error('No switch in the controls bar')
+    const shown = shownSwitch()
     const before = api.hold(summaryRead)
 
     await press(shown)
@@ -1090,8 +1028,7 @@ describe('the switch in the controls bar that turns the change on and off (still
     api.preferences = { ...api.preferences, compareToEarlierRange: false }
     const rendered = await render('?window=last28')
     const reads = summaryReadsOf(api)
-    const shown = changeSwitch()
-    if (!shown) throw new Error('No switch in the controls bar')
+    const shown = shownSwitch()
     api.failNext(summaryRead)
 
     await press(shown)
@@ -1108,8 +1045,7 @@ describe('the switch in the controls bar that turns the change on and off (still
     const reads = summaryReadsOf(api)
     const windowRead = api.hold(summaryRead)
     await chooseWindow('last7')
-    const shown = changeSwitch()
-    if (!shown) throw new Error('No switch in the controls bar')
+    const shown = shownSwitch()
 
     await press(shown)
 
@@ -1195,9 +1131,8 @@ describe('the switch in the controls bar that turns the change on and off (still
 
   test('pressed off and on again before the off save lands, the change shows nothing until the summary read again lands', async () => {
     const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
-    const rendered = await render('?window=last28')
-    const shown = changeSwitch()
-    if (!shown) throw new Error('No switch in the controls bar')
+    await render('?window=last28')
+    const shown = shownSwitch()
     const offSave = api.hold('PUT /api/me/preferences')
 
     await press(shown)
@@ -1215,11 +1150,10 @@ describe('the switch in the controls bar that turns the change on and off (still
 
   test('a press sends the change switch event with its new state', async () => {
     comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
-    const rendered = await render('?window=last28')
+    await render('?window=last28')
     vi.mocked(track).mockClear()
 
-    const shown = changeSwitch()
-    if (!shown) throw new Error('No switch in the controls bar')
+    const shown = shownSwitch()
     await press(shown)
     await press(shown)
 

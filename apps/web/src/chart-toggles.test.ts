@@ -19,11 +19,28 @@ import {
 import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
-import { type FakeApi, installFakeApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
+import {
+  click,
+  type FakeApi,
+  installFakeApi,
+  type RenderedApp,
+  renderApp,
+  settle,
+  setViewport,
+} from './fake-api.ts'
 import { layoutItemText } from './layout-dialog.ts'
 import { editBarLabel, editDoneText } from './layout-edit.ts'
 import { revenueOnlySaved } from './layout-seeds.ts'
 import { sidebarLabel } from './sidebar.ts'
+import {
+  chartIn,
+  headingsIn,
+  headingTogglesIn,
+  lastSaveOf,
+  press,
+  pressedIn,
+  toggleNamed,
+} from './summary-charts-fixture.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
@@ -36,12 +53,6 @@ afterEach(() => {
   vi.mocked(track).mockClear()
   localStorage.clear()
 })
-
-function setViewport(viewport: { width: number; height: number }): void {
-  ;(
-    window as unknown as { happyDOM: { setViewport(size: typeof viewport): void } }
-  ).happyDOM.setViewport(viewport)
-}
 
 /** The fake API with the preferences `saved`. */
 function togglesApi(saved: Preferences = {}): FakeApi {
@@ -94,36 +105,6 @@ async function render(address = ''): Promise<HTMLElement> {
   return rendered.container
 }
 
-async function click(element: HTMLElement): Promise<void> {
-  await act(async () => element.click())
-  await settle()
-}
-
-function headingsIn(container: HTMLElement): (string | null)[] {
-  return [...container.querySelectorAll('.metric-chart h2')].map(({ textContent }) => textContent)
-}
-
-/** The card toggle named `name`: a card's label, or the RPM line, whose text starts "RPM". */
-function toggleNamed(container: HTMLElement, name: string): HTMLButtonElement | null {
-  return (
-    [
-      ...container.querySelectorAll<HTMLButtonElement>(
-        '.summary-grid button.card-choose, .summary-grid button.card-choose-detail',
-      ),
-    ].find(({ textContent }) => textContent === name || textContent?.startsWith(`${name}:`)) ?? null
-  )
-}
-
-function pressedIn(container: HTMLElement, name: string): string | null | undefined {
-  return toggleNamed(container, name)?.getAttribute('aria-pressed')
-}
-
-async function press(container: HTMLElement, name: string): Promise<void> {
-  const toggle = toggleNamed(container, name)
-  if (!toggle) throw new Error(`No toggle named ${name}`)
-  await click(toggle)
-}
-
 /** The charts card heading's toggle named `name`, which never changes with its state. */
 function headingToggleNamed(container: HTMLElement, name: string): HTMLButtonElement | null {
   return (
@@ -131,13 +112,6 @@ function headingToggleNamed(container: HTMLElement, name: string): HTMLButtonEle
       ({ textContent }) => textContent === name,
     ) ?? null
   )
-}
-
-/** The charts card heading's toggles, by name and `aria-pressed`, in order. */
-function headingTogglesIn(container: HTMLElement): [string | null, string | null][] {
-  return [
-    ...container.querySelectorAll<HTMLButtonElement>('.metric-charts .chart-toggles button'),
-  ].map((button) => [button.textContent, button.getAttribute('aria-pressed')])
 }
 
 async function pressHeading(container: HTMLElement, name: string): Promise<void> {
@@ -155,10 +129,12 @@ function notificationTexts(): string[] {
     .filter(Boolean)
 }
 
-function lastSaveOf(api: FakeApi): unknown {
-  return api.requests
-    .filter(({ method, path }) => `${method} ${path}` === 'PUT /api/me/preferences')
-    .at(-1)?.body
+/** `api` with one upload in the range, whose markers the charts draw. */
+function withUpload(api: FakeApi): FakeApi {
+  api.summaryUploads = [
+    { id: 'video-1', title: 'A video', publishDay: '2026-10-03', format: 'video' },
+  ]
+  return api
 }
 
 describe('the cards toggle a stack of charts (stillstats#290)', () => {
@@ -223,14 +199,6 @@ describe('the cards toggle a stack of charts (stillstats#290)', () => {
     expect(container.querySelector('button.card-choose, button.card-choose-detail')).toBeNull()
   })
 
-  test('a saved choice of revenue and RPM on a channel without revenue shows engaged views alone', async () => {
-    togglesApi({ chartChoice: ['revenue', 'rpm'], chartCard: 'revenue' })
-    const container = await render()
-
-    expect(headingsIn(container)).toEqual(['Engaged views and views'])
-    expect(pressedIn(container, 'Engaged views')).toBe('true')
-  })
-
   // stillstats#351: the default shown in place of a choice this channel cannot draw is pressed and
   // unavailable, and a press on it changes nothing.
   test('a saved choice of revenue and RPM on a channel without revenue shows engaged views as a pressed, disabled toggle, which a press leaves as it is', async () => {
@@ -238,6 +206,7 @@ describe('the cards toggle a stack of charts (stillstats#290)', () => {
     const container = await render()
     const heading = headingToggleNamed(container, 'Engaged views and views')
 
+    expect(headingsIn(container)).toEqual(['Engaged views and views'])
     expect(pressedIn(container, 'Engaged views')).toBe('true')
     expect(toggleNamed(container, 'Engaged views')?.getAttribute('aria-disabled')).toBe('true')
     expect(heading?.getAttribute('aria-pressed')).toBe('true')
@@ -276,14 +245,6 @@ describe('the cards toggle a stack of charts (stillstats#290)', () => {
     expect(lastSaveOf(api)).toMatchObject({ chartChoice: ['watchTime', 'revenue'] })
     expect(rendered?.address()).toBe('?card=watchTime,revenue')
     expect(pressedIn(container, 'Engaged views')).toBe('false')
-  })
-
-  test('Revenue only with nothing saved shows the revenue chart, its label pressed', async () => {
-    paidApi(revenueOnlySaved)
-    const container = await render()
-
-    expect(headingsIn(container)).toEqual(['Estimated revenue'])
-    expect(pressedIn(container, 'Estimated revenue')).toBe('true')
   })
 
   test('a press saves the set, writes the address and sends chart_toggled on, and a second press sends it off', async () => {
@@ -361,11 +322,9 @@ describe('the cards toggle a stack of charts (stillstats#290)', () => {
  * the `keys` pressed on its focused plot: ArrowRight once is the first day.
  */
 async function hoverOf(container: HTMLElement, heading: string, keys: string[]): Promise<string> {
-  const chart = [...container.querySelectorAll<HTMLElement>('.metric-chart')].find(
-    (one) => one.querySelector('h2')?.textContent === heading,
-  )
-  const plot = chart?.querySelector<HTMLElement>('.chart-plot')
-  if (!chart || !plot) throw new Error(`No chart headed ${heading}`)
+  const chart = chartIn(container, heading)
+  const plot = chart.querySelector<HTMLElement>('.chart-plot')
+  if (!plot) throw new Error(`No plot in the chart headed ${heading}`)
   await act(async () => plot.focus())
   for (const key of keys) {
     await act(async () => {
@@ -378,10 +337,7 @@ async function hoverOf(container: HTMLElement, heading: string, keys: string[]):
 }
 
 function legendIn(container: HTMLElement, heading: string): string[] | null {
-  const chart = [...container.querySelectorAll<HTMLElement>('.metric-chart')].find(
-    (one) => one.querySelector('h2')?.textContent === heading,
-  )
-  const legend = chart?.querySelector('.views-chart-legend')
+  const legend = chartIn(container, heading).querySelector('.views-chart-legend')
   return legend
     ? [...legend.querySelectorAll('li')].map(({ textContent }) => textContent ?? '')
     : null
@@ -540,24 +496,16 @@ function orderedApi(saved: Preferences = {}): FakeApi {
   return api
 }
 
-function chartHeaded(container: HTMLElement, heading: string): HTMLElement | null {
-  return (
-    [...container.querySelectorAll<HTMLElement>('.metric-chart')].find(
-      (one) => one.querySelector('h2')?.textContent === heading,
-    ) ?? null
-  )
-}
-
 /** The chart's scale labels, top then bottom. */
 function scaleLabelsIn(container: HTMLElement, heading: string): (string | null)[] {
-  return [...(chartHeaded(container, heading)?.querySelectorAll('.chart-label') ?? [])].map(
+  return [...chartIn(container, heading).querySelectorAll('.chart-label')].map(
     ({ textContent }) => textContent,
   )
 }
 
 /** The notes under the chart's heading. */
 function chartNotesIn(container: HTMLElement, heading: string): (string | null)[] {
-  return [...(chartHeaded(container, heading)?.querySelectorAll('p.note') ?? [])].map(
+  return [...chartIn(container, heading).querySelectorAll('p.note')].map(
     ({ textContent }) => textContent,
   )
 }
@@ -748,13 +696,6 @@ describe("the charts card's empty state (stillstats#291)", () => {
     }
   }
 
-  function withUpload(api: FakeApi): FakeApi {
-    api.summaryUploads = [
-      { id: 'video-1', title: 'A video', publishDay: '2026-10-03', format: 'video' },
-    ]
-    return api
-  }
-
   test('a press on the only chart shown saves the empty set and shows the toggles and the line, with no modes, plot, axis or upload markers', async () => {
     const api = withUpload(paidApi())
     const container = await render()
@@ -842,13 +783,6 @@ describe('the upload markers sit under the first chart shown (stillstats#334)', 
     return { parts, lined }
   }
 
-  function withUpload(api: FakeApi): FakeApi {
-    api.summaryUploads = [
-      { id: 'video-1', title: 'A video', publishDay: '2026-10-03', format: 'video' },
-    ]
-    return api
-  }
-
   test('in Revenue only, the marker row sits under the axis below the revenue chart, which draws the upload day line', async () => {
     withUpload(paidApi(revenueOnlySaved))
     const container = await render()
@@ -881,8 +815,8 @@ describe('the upload markers sit under the first chart shown (stillstats#334)', 
 })
 
 // The placeholder holds what the landed charts take, so nothing moves when the numbers land: the
-// chart places, with no engaged views legend, as the summary's engaged views chart lands without
-// one (stillstats#293), and the upload marker rows (stillstats#290 review pass 1). happy-dom lays nothing out, so these count the places, and the browser walk measures them.
+// chart places, the engaged views legend and the upload marker rows (stillstats#290 review pass 1).
+// happy-dom lays nothing out, so these count the places, and the browser walk measures them.
 describe('the summary placeholder holds the places the landed charts take', () => {
   /** The charts' places held while the summary is read, then the landed charts', by their parts. */
   async function heldThenLanded(api: FakeApi, address = '') {
@@ -1024,10 +958,7 @@ describe('the summary placeholder holds the places the landed charts take', () =
   })
 
   test('a saved choice of revenue and RPM on a channel without revenue consent holds engaged views alone, as it lands', async () => {
-    const api = togglesApi({ chartChoice: ['revenue', 'rpm'], chartCard: 'revenue' })
-    api.summaryUploads = [
-      { id: 'video-1', title: 'A video', publishDay: '2026-10-03', format: 'video' },
-    ]
+    const api = withUpload(togglesApi({ chartChoice: ['revenue', 'rpm'], chartCard: 'revenue' }))
 
     const { held, landed } = await heldThenLanded(api)
 
@@ -1038,23 +969,16 @@ describe('the summary placeholder holds the places the landed charts take', () =
   // stillstats#481: the engaged views chart lands with its legend, so its place holds the legend's,
   // in a layout without the views card too.
   test('nothing saved holds engaged views with its legend, as it lands, in Everything and in a layout without the views card', async () => {
-    const withUpload = (saved: Preferences) => {
-      const api = togglesApi(saved)
-      api.summaryUploads = [
-        { id: 'video-1', title: 'A video', publishDay: '2026-10-03', format: 'video' },
-      ]
-      return api
-    }
     const everything = appliedCopyOf('everything')
     const withoutViews = {
       ...everything,
       cards: everything.cards.filter(({ type }) => type !== 'views'),
     }
 
-    const nothingSaved = await heldThenLanded(withUpload({}))
+    const nothingSaved = await heldThenLanded(withUpload(togglesApi({})))
     rendered?.unmount()
     rendered = null
-    const noViewsCard = await heldThenLanded(withUpload({ layout: withoutViews }))
+    const noViewsCard = await heldThenLanded(withUpload(togglesApi({ layout: withoutViews })))
 
     for (const { held, landed } of [nothingSaved, noViewsCard]) {
       expect(landed).toEqual({ charts: 1, legends: 1, markerRows: 1, toggleRows: 1, emptyLines: 0 })
@@ -1063,10 +987,7 @@ describe('the summary placeholder holds the places the landed charts take', () =
   })
 
   test('a saved choice of engaged views and views holds both charts, as they land (stillstats#293)', async () => {
-    const api = togglesApi({ chartChoice: ['engagedViews', 'views'] })
-    api.summaryUploads = [
-      { id: 'video-1', title: 'A video', publishDay: '2026-10-03', format: 'video' },
-    ]
+    const api = withUpload(togglesApi({ chartChoice: ['engagedViews', 'views'] }))
 
     const { held, landed } = await heldThenLanded(api)
 
@@ -1117,10 +1038,7 @@ describe('the summary placeholder holds the places the landed charts take', () =
 
     rendered?.unmount()
     rendered = null
-    const api = paidApi(revenueOnlySaved)
-    api.summaryUploads = [
-      { id: 'video-1', title: 'A video', publishDay: '2026-10-03', format: 'video' },
-    ]
+    const api = withUpload(paidApi(revenueOnlySaved))
     const consented = await heldThenLanded(api)
 
     expect(consented.emptyCells.landed).toEqual([])
@@ -1143,9 +1061,7 @@ describe('the summary placeholder holds the places the landed charts take', () =
       layout: reorderedLayout,
       chartChoice: ['engagedViews', 'watchTime', 'revenue'],
     })
-    api.summaryUploads = [
-      { id: 'video-1', title: 'A video', publishDay: '2026-10-03', format: 'video' },
-    ]
+    withUpload(api)
 
     const { held, landed, controls } = await heldThenLanded(api)
 
@@ -1156,10 +1072,7 @@ describe('the summary placeholder holds the places the landed charts take', () =
   })
 
   test('the saved empty set holds the toggle row and the empty line, as it lands (stillstats#291)', async () => {
-    const api = paidApi({ chartChoice: [] })
-    api.summaryUploads = [
-      { id: 'video-1', title: 'A video', publishDay: '2026-10-03', format: 'video' },
-    ]
+    const api = withUpload(paidApi({ chartChoice: [] }))
 
     const { held, landed } = await heldThenLanded(api)
 

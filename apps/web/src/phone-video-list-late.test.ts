@@ -4,7 +4,7 @@
 
 import { act, createElement, use } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { pickerApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
+import { pickerApi, type RenderedApp, renderApp, settle, setViewport } from './fake-api.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
@@ -21,13 +21,6 @@ vi.mock(import('./PhoneVideoList.tsx'), async (original) => {
 })
 
 let rendered: RenderedApp | null = null
-
-function setViewport(size: { width: number; height: number }): void {
-  const happyWindow = window as unknown as {
-    happyDOM?: { setViewport: (next: { width: number; height: number }) => void }
-  }
-  happyWindow.happyDOM?.setViewport(size)
-}
 
 beforeEach(() => {
   arrived = new Promise((resolve) => {

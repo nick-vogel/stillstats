@@ -20,6 +20,11 @@ export function openToggletips(): { name: string | null; texts: (string | null)[
   }))
 }
 
+/** How many times `text` shows in the document. */
+export function timesShown(text: string): number {
+  return (document.body.textContent ?? '').split(text).length - 1
+}
+
 export async function click(element: HTMLElement): Promise<void> {
   await act(async () => element.click())
   await settle()

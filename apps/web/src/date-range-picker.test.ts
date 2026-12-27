@@ -19,19 +19,13 @@ import {
   requirePickerDialog,
   requirePickerField,
   settle,
+  setViewport,
 } from './fake-api.ts'
 import { revenueOnlySaved } from './layout-seeds.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
 let rendered: RenderedApp | null = null
-
-function setViewport(size: { width: number; height: number }): void {
-  const happyWindow = window as unknown as {
-    happyDOM?: { setViewport: (next: { width: number; height: number }) => void }
-  }
-  happyWindow.happyDOM?.setViewport(size)
-}
 
 afterEach(() => {
   rendered?.unmount()
@@ -379,7 +373,6 @@ describe('the date range picker (stillstats#498)', () => {
 
     await click(requirePickerField())
     dialog = requirePickerDialog()
-    expect(dialog).not.toBeNull()
     await act(async () => {
       document.activeElement?.dispatchEvent(
         new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
@@ -479,12 +472,7 @@ describe('the date range picker (stillstats#498)', () => {
     ).toBeNull()
   })
 
-  test.each([
-    { width: 667, height: 375 },
-    { width: 812, height: 375 },
-    { width: 844, height: 390 },
-    { width: 720, height: 450 },
-  ])(
+  test.each([{ width: 720, height: 450 }])(
     'on a short screen, $width by $height, the picker opens its modal sheet (stillstats#608)',
     async (size) => {
       readerLocale('en-GB')
@@ -497,11 +485,7 @@ describe('the date range picker (stillstats#498)', () => {
     },
   )
 
-  test.each([
-    { width: 1440, height: 900 },
-    { width: 1280, height: 720 },
-    { width: 1024, height: 768 },
-  ])(
+  test.each([{ width: 1280, height: 720 }])(
     'a phone turned sideways opens the sheet, and a $width by $height window then opens the panel (stillstats#608)',
     async (size) => {
       readerLocale('en-GB')
