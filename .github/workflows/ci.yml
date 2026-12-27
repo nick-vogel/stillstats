@@ -26,12 +26,9 @@ jobs:
   # merges, so the merge commit's code is the code the pull request tested. Without that branch
   # protection, skipping it here would deploy untested code.
   #
-  # The suite runs in shards, which Vitest splits into equal file counts by the hash of each file's
-  # path, not by duration (Vitest 5.0.3, BaseSequencer.shard). On one runner `pnpm test` took 240
-  # to 367s over five PR runs before stillstats#142 (47022871819 and the four before it). Split as
-  # Vitest splits it, run 47022871819's 822s of summed file time falls 171 to 276s per shard in
-  # four. Shard 1 also lints and type checks (13 to 22s on those runs), so no third copy of the
-  # setup steps is needed.
+  # The suite runs in shards, balanced by each file's time on a CI runner
+  # (scripts/lib/shard-by-duration.mjs). A file runs on one worker, so the slowest file is the floor
+  # of its shard: split a test file that takes much over 30s here before adding shards.
   test:
     name: Shard ${{ matrix.shard }} of ${{ strategy.job-total }}
     if: github.event_name == 'pull_request'
@@ -41,18 +38,7 @@ jobs:
       # A failed shard leaves the others running, so one run reports every failing file.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
-    services:
-      postgres:
-        image: postgres:18-alpine
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     env:
       FONTS_TOKEN_SET: ${{ secrets.STILLSTATS_FONTS_TOKEN != '' }}
       # A superuser for the test setup. Tests on the database harness connect as a non-owner role;
@@ -60,6 +46,19 @@ jobs:
       TEST_DATABASE_ADMIN_URL: postgres://postgres:postgres@localhost:5432/postgres
       VITEST_MAX_WORKERS: "4"
     steps:
+      # Postgres starts beside the setup steps, and the step that needs it waits for it. A service
+      # container holds the job's first step until its health check passes, 15s at the median. The
+      # settings are the ones packages/database/test/global-setup.ts gives its own container: the
+      # data lives as long as the job, so nothing is lost by not flushing it.
+      - &start_postgres
+        name: Start Postgres
+        run: |
+          (
+            for _ in 1 2 3; do docker pull --quiet postgres:18-alpine && break; sleep 2; done
+            docker run --detach --name postgres --publish 5432:5432 \
+              --env POSTGRES_PASSWORD=postgres postgres:18-alpine \
+              -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+          ) > "$RUNNER_TEMP/postgres.log" 2>&1 < /dev/null &
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -82,12 +81,22 @@ jobs:
           node packages/visual-system/src/fetch-fonts-cli.ts --from "$GITHUB_WORKSPACE/.stillstats-fonts"
           rm -rf .stillstats-fonts
       - run: pnpm install --frozen-lockfile
-      - run: pnpm lint
-        if: matrix.shard == 1
-      - run: pnpm typecheck
-        if: matrix.shard == 1
       # The API's tests serve the built site and web app (apps/api/src/server.ts, siteRoot and webRoot).
       - run: pnpm build
+      # Over TCP, which the image's first-start setup server does not answer.
+      - &wait_for_postgres
+        name: Wait for Postgres
+        run: |
+          for _ in $(seq 120); do
+            if docker exec postgres pg_isready --quiet --host 127.0.0.1 --username postgres 2> /dev/null; then
+              exit 0
+            fi
+            sleep 0.5
+          done
+          cat "$RUNNER_TEMP/postgres.log"
+          docker logs postgres || true
+          echo "::error::Postgres did not answer within 60 seconds"
+          exit 1
       - run: pnpm test --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
   # The production-values check (docs/deploy.md, Feature flags). It fails when a values file names
@@ -106,22 +115,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
-    services:
-      postgres:
-        image: postgres:18-alpine
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
       TEST_DATABASE_ADMIN_URL: postgres://postgres:postgres@localhost:5432/postgres
       VITEST_MAX_WORKERS: "4"
     steps:
+      - *start_postgres
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -148,6 +147,7 @@ jobs:
       # The API's tests serve the built site and web app (apps/api/src/server.ts, siteRoot and webRoot).
       - run: pnpm build
         if: steps.production.outputs.differs == 'true'
+      - *wait_for_postgres
       # Only apps/api, apps/web, and apps/site (through startApi) read STILLSTATS_SUITE_FLAGS
       # (packages/api-types tests the flag parser itself in the shards), so scoping this re-run
       # avoids re-running extension, worker, and package suites independent of flag values.
@@ -155,10 +155,11 @@ jobs:
         if: steps.production.outputs.differs == 'true'
         run: pnpm test apps/api apps/web apps/site --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
-  # Non-app tooling suites split out of default `pnpm test` (scripts, Biome lint plugin fixtures,
-  # and eval graders). None need Postgres or `pnpm build`, and all feed the required `check` job.
+  # Lint, the type check, and the non-app tooling suites split out of default `pnpm test` (scripts,
+  # Biome lint plugin fixtures, and eval graders). None need Postgres or `pnpm build`, and all feed
+  # the required `check` job.
   tooling:
-    name: Scripts, lint rules and eval graders
+    name: Lint, types, scripts and eval graders
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -172,6 +173,8 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
       - run: pnpm test:tooling
       - run: pnpm test:evals
 
@@ -215,17 +218,6 @@ jobs:
     permissions:
       contents: read
       packages: write
-    services:
-      postgres:
-        image: postgres:18-alpine
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     env:
       FONTS_TOKEN_SET: ${{ secrets.STILLSTATS_FONTS_TOKEN != '' }}
       SUPERUSER_URL: postgres://postgres:postgres@localhost:5432/postgres
@@ -234,6 +226,7 @@ jobs:
       WEB_URL: postgres://smoke_web:smoke_web@localhost:5432/creator_analytics
       WORKER_URL: postgres://smoke_worker:smoke_worker@localhost:5432/creator_analytics
     steps:
+      - *start_postgres
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -283,6 +276,7 @@ jobs:
           docker build -f apps/worker/Dockerfile
           -t "$WORKER_IMAGE:sha-$GITHUB_SHA" .
 
+      - *wait_for_postgres
       # The same sequence as production: app_migrator is provisioned by hand, the migrations create
       # app_web and app_worker, and each process logs in as its own member of one of them.
       - name: Provision the migration role

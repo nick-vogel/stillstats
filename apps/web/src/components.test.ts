@@ -1492,7 +1492,7 @@ describe("a list row's launch chart swatch", () => {
   const swatchOf = (markup: string) => markup.match(/<svg [^>]*class="launch-swatch"[^>]*>/g)
 
   // Which rows get a position, and in which windows, is the list's, held through the rendered
-  // list in app.test.ts.
+  // list in app-*.test.ts.
   test('shows before the title, in its position, hidden from assistive technology, and not without a position', () => {
     const markup = rowOf(3)
 
