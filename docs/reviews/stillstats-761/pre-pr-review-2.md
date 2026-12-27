@@ -245,3 +245,15 @@ return (
 
 - **Merge blocker:** Finding 1 (MEDIUM, introduced) — clear `drawnOn` when leaving its page/navigation so returning to a previously opened playlist or hashtag URL after the flag expires does not emit `extension_surface_missing` while the refresh is out and answers `false`.
 - **Follow-ups:** Finding 2 (LOW, pre-existing, exposed) and Finding 3 (LOW, pre-existing, untouched).
+
+## Remediation — 2026-12-26
+
+| Finding    | Commit                                                                                                                  | Proof                                                                                                                                                                                    | Comments added              | Verify verdict                                   |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- | ------------------------------------------------ |
+| 1 (MEDIUM) | `e581b5ab` Coming back to a playlist or hashtag page could report its tiles missing while the flag was being turned off | red→green: one new test on both pages in `feed.test.ts`, `adversarial-return-missing.test.ts` by the brief's command, and `return.test.ts` of review 1, whose finding 1 this also closes | one constraint in `feed.ts` | fixed, proved by execution                       |
+| 2, 3 (LOW) | none                                                                                                                    | none                                                                                                                                                                                     | 0                           | left as they are, and listed in the pull request |
+
+## Approach decisions
+
+- A pass drops the record of any other visit, by URL and navigation number, before it asks whether the feed is on. A pass ahead of WXT's report keeps the reported page's record, so a detour that WXT never reports takes nothing from the page the creator comes back to.
+- The brief's second clearing, in the sweep, was left out. A return always runs a pass before the watch judges a page missing, and that pass drops the record.
