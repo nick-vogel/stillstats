@@ -22,6 +22,7 @@ import { longRangeOf } from './processing.ts'
 import { timeLabelOf } from './retention.ts'
 import { wrappableMoneyTextOf } from './revenue.ts'
 import { isCalendarWindow } from './route.ts'
+import { dayTextOf } from './utc-format.ts'
 import { watchHoursTextOf } from './watch-hours.ts'
 
 // Every text here is approved by Nick word for word on 2026-12-07, in stillstats#248 and
@@ -156,11 +157,7 @@ export function changeSwitchDatesOf(
  * calendar.
  */
 function dateTextOf(day: string, options: Intl.DateTimeFormatOptions, locale?: string): string {
-  return new Intl.DateTimeFormat(locale, {
-    ...options,
-    calendar: 'gregory',
-    timeZone: 'UTC',
-  }).format(new Date(`${day}T00:00:00Z`))
+  return dayTextOf(day, { ...options, calendar: 'gregory' }, locale)
 }
 
 /**

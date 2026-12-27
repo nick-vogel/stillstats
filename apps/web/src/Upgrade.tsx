@@ -197,7 +197,7 @@ export function Upgrade({
   /** Null while the channels or the preferences are read. */
   channelId: string | null
   route: Route
-  /** Whether the user may subscribe the channel: its owner, while it is free and Pro is offered. */
+  /** Whether a purchase is offered for the channel, as `upgradeOfferedFor` says. */
   canUpgrade: boolean
   onSubscribe: (plan: BillingPlan) => void
   /** Checkout is opening: the subscribe buttons are disabled until the browser leaves for it. */
