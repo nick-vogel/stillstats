@@ -30,7 +30,7 @@ const fixture = readFileSync(
 )
 /** The first line of each fixture records the Studio URL it was saved from. */
 const fixtureUrl = /^<!-- (\S+) /.exec(fixture)?.[1] ?? ''
-const _channelId = 'UC8mOjhMBTyPPScCF9vYtwFg'
+const _channelId = 'UCsampleOwnChannel00001x'
 
 /** Puts the saved Content list in the jsdom document, as Chrome drew it. */
 function loadContentList(): void {

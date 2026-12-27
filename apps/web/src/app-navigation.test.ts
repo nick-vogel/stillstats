@@ -1403,9 +1403,9 @@ describe('the sidebar from 48rem (creator-analytics#476)', () => {
       const { container } = await render()
       const picker = sidebarPickerIn(container)
 
-      expect(linesOf(picker)).toEqual(['@nick_vogel', 'Nick Vogel'])
+      expect(linesOf(picker)).toEqual(['@example_creator', 'Example Creator'])
       expect(accessibleNameOf(picker, true)).toBe(channelIconLabelOf(fakeChannel))
-      expect(accessibleNameOf(picker, true)).toBe('Channel: Nick Vogel (@nick_vogel)')
+      expect(accessibleNameOf(picker, true)).toBe('Channel: Example Creator (@example_creator)')
     })
 
     test('no Channel label shows above the button', async () => {
@@ -1428,7 +1428,7 @@ describe('the sidebar from 48rem (creator-analytics#476)', () => {
 
       expect(sidebarPickerIn(container).getAttribute('aria-expanded')).toBe('true')
       expect(pickerOptions().map(linesOf)).toEqual([
-        ['@nick_vogel', 'Nick Vogel'],
+        ['@example_creator', 'Example Creator'],
         ['@second_channel', 'Second channel'],
       ])
     })
@@ -1455,7 +1455,7 @@ describe('the sidebar from 48rem (creator-analytics#476)', () => {
       api.channels = [{ ...fakeChannel, handle: null }, second]
       const { container } = await render()
 
-      expect(linesOf(sidebarPickerIn(container))).toEqual(['Nick Vogel'])
+      expect(linesOf(sidebarPickerIn(container))).toEqual(['Example Creator'])
     })
 
     test('a channel with no title shows its YouTube channel id alone, on one line', async () => {

@@ -1,5 +1,5 @@
 // Limits: these tests stand in for Google with packages/fake-google, which answers at once, so they
-// cannot show how long Google's real uploads read takes (5.0 s for a channel of about 390 uploads in
+// cannot show how long Google's real uploads read takes (5.0 s for a channel of a few hundred uploads in
 // the baseline, docs/performance/baseline.md) or how often a creator meets a kept list. The staging
 // cold-cache walk, rerun with the channel's cache aged past 6 hours, measures that, and Nick reading
 // his own channel on the deployed product shows the list it answers.

@@ -14,7 +14,7 @@ import { memoryHold, nextTask, signedIn } from './testing.ts'
 const videosRequest = {
   type: 'read-videos',
   youtubeChannelId: 'UC123',
-  ids: ['NDha0z6zDA8'],
+  ids: ['ownvideo002'],
   window: 'lifetime',
 } as const satisfies BackgroundRequest
 
@@ -39,7 +39,7 @@ const popup = { url: 'chrome-extension://stillstats-test/popup.html' }
 const studioTab = { url: 'https://studio.youtube.com/channel/UC123/videos' }
 
 /** A public page surface's sender. */
-const youtubeTab = { url: 'https://www.youtube.com/channel/UC8mOjhMBTyPPScCF9vYtwFg/videos' }
+const youtubeTab = { url: 'https://www.youtube.com/channel/UCsampleOwnChannel00001x/videos' }
 
 /** An install event with nothing held, for the tests about other requests. */
 const nothingHeld = { sendOn: async () => {} }
@@ -94,7 +94,7 @@ describe('a request whose answer rejects still gets its failed answer, so no ask
     ['read-channels', { type: 'read-channels' }, { state: 'failed' }],
     [
       'read-videos',
-      { type: 'read-videos', youtubeChannelId: 'UC123', ids: ['NDha0z6zDA8'], window: 'lifetime' },
+      { type: 'read-videos', youtubeChannelId: 'UC123', ids: ['ownvideo002'], window: 'lifetime' },
       { state: 'failed' },
     ],
     ['read-uploads', uploadsRequest, { state: 'failed' }],

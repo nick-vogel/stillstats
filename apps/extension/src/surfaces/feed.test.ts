@@ -49,13 +49,13 @@ import {
 } from './testing.ts'
 import { surfaceText } from './text.ts'
 
-const channelId = 'UC8mOjhMBTyPPScCF9vYtwFg'
+const channelId = 'UCsampleOwnChannel00001x'
 
 const nick: ListedChannel = {
   id: 'channel-1',
   youtubeChannelId: channelId,
-  title: 'Nick Vogel',
-  handle: '@nick_vogel',
+  title: 'Sample Creator',
+  handle: '@sample_creator',
   revenueConsentedAt: null,
 }
 const someoneElse: ListedChannel = {
@@ -66,25 +66,25 @@ const someoneElse: ListedChannel = {
   revenueConsentedAt: null,
 }
 
-/** Two of `@bashbunni`'s videos in the home feed save, answered as the creator's. */
-const homeMine = ['j3QaHCS3KB0', 'XkAsmjwE8h4']
-/** The live tile in the home feed save, "35 watching": no view count. */
-const liveId = 'T5TOxGIDUos'
-/** The search save's results from `/@nick_vogel`. */
+/** Two of `@samplechannel03`'s videos in the home feed save, answered as the creator's. */
+const homeMine = ['homefeed003', 'homefeed004']
+/** The live tile in the home feed save, "57 watching": no view count. */
+const liveId = 'homefeed016'
+/** The search save's results from `/@sample_creator`. */
 const searchMine = [
-  'NDha0z6zDA8',
-  'Lr-jezF6_D8',
-  'YZ8MdtxvqiM',
-  '1UtweOH5cgY',
-  '9jFRn7jp8E4',
-  'Mzjtul0G5T4',
-  'PgS5VschX3Y',
+  'ownvideo002',
+  'own-vid-079',
+  'ownvideo006',
+  'ownvideo080',
+  'ownvideo003',
+  'ownvideo004',
+  'ownvideo081',
 ]
 /** The creator's Shorts in the search save's Shorts shelves: those the saved Shorts tab holds too. */
 const onShortsTab = new Set(savedVideoIds('channel-shorts'))
 const shelfMine = savedVideoIds('search').filter((id) => onShortsTab.has(id))
 /** The creator's videos among the watch page save's sidebar, none of which carries a channel link. */
-const sidebarMine = ['YZ8MdtxvqiM', 'Mzjtul0G5T4', 'HTLu3CX1Ysw']
+const sidebarMine = ['ownvideo006', 'ownvideo004', 'ownvideo005']
 
 const isPlaylist = (tile: Element) =>
   tile.querySelector('yt-collection-thumbnail-view-model, yt-collections-stack') !== null
@@ -482,13 +482,13 @@ describe('search results', () => {
 
   test("a result whose channel link is the creator's but whose video is not among the uploads shows no pill, and one whose link names another channel but whose video is among them shows it", async () => {
     const [left, ...rest] = searchMine
-    const theirs = 'lyAOXO5TcZw'
+    const theirs = 'searchvd016'
 
     await showPage({ uploads: mine([...rest, theirs]) })
 
     expect(pilledIds(searchResults()).sort()).toEqual([...rest, theirs].sort())
     const leftTile = searchResults().find((tile) => tileId(tile) === left) as Element
-    expect(leftTile.querySelector('a[href="/@nick_vogel"]')).not.toBeNull()
+    expect(leftTile.querySelector('a[href="/@sample_creator"]')).not.toBeNull()
     expect(pillHostsIn(leftTile)).toEqual([])
   })
 })
@@ -1497,7 +1497,7 @@ describe('no pill', () => {
 })
 
 describe('leaving and moving', () => {
-  test.each([`/channel/${channelId}/videos`, '/shorts/h1jr1K82xuQ', '/feed/subscriptions'])(
+  test.each([`/channel/${channelId}/videos`, '/shorts/ownshort001', '/feed/subscriptions'])(
     'a move from the home feed to %s takes the pills down, the feed being off there',
     async (path) => {
       await showPage({ uploads: mine(homeMine) })

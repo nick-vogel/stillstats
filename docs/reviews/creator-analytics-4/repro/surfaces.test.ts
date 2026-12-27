@@ -22,7 +22,7 @@ const fixture = readFileSync(
   'utf8',
 )
 const fixtureUrl = /^<!-- (\S+) /.exec(fixture)?.[1] ?? ''
-const channelId = 'UC8mOjhMBTyPPScCF9vYtwFg'
+const channelId = 'UCsampleOwnChannel00001x'
 
 function loadContentList(): void {
   const page = new DOMParser().parseFromString(fixture, 'text/html')

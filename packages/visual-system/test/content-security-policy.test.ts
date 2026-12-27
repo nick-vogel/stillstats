@@ -35,14 +35,14 @@ describe("the content security policy of the site's pages and the web app's page
   })
 
   test("loads a public video's thumbnail from i.ytimg.com", () => {
-    expect(hostSourcesAdmit(imageSources, 'https://i.ytimg.com/vi/ANIQ6TTkj70/mqdefault.jpg')).toBe(
+    expect(hostSourcesAdmit(imageSources, 'https://i.ytimg.com/vi/samplevid01/mqdefault.jpg')).toBe(
       true,
     )
   })
 
   test("loads a private or unlisted video's signed thumbnail from a numbered ytimg.com host", () => {
     const signed =
-      'https://i9.ytimg.com/vi/ANIQ6TTkj70/mqdefault.jpg?sqp=CJzDoNYG&rs=AOn4CLBuWfYLg_1SQ8ETBSwiLMovE1oP1Q'
+      'https://i9.ytimg.com/vi/samplevid01/mqdefault.jpg?sqp=CJsample&rs=AOn4CLsample_signature_0000000001'
 
     expect(hostSourcesAdmit(imageSources, signed)).toBe(true)
   })

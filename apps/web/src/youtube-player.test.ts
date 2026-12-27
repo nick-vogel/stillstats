@@ -66,7 +66,7 @@ async function apiLoaded(): Promise<void> {
   await Promise.resolve()
 }
 
-const options = { videoId: 'ANIQ6TTkj70', startSeconds: 0, frameTitle: 'Video player: How I edit' }
+const options = { videoId: 'samplevid01', startSeconds: 0, frameTitle: 'Video player: How I edit' }
 
 // happy-dom loads neither the script nor the frame's page. This quiets the script's refusal;
 // happy-dom logs the frame's refusal whatever its settings.
@@ -112,7 +112,7 @@ describe('the YouTube player boundary', () => {
     const source = new URL(frame?.src ?? '')
 
     expect(source.origin).toBe('https://www.youtube-nocookie.com')
-    expect(source.pathname).toBe('/embed/ANIQ6TTkj70')
+    expect(source.pathname).toBe('/embed/samplevid01')
     expect(source.searchParams.get('enablejsapi')).toBe('1')
     expect(source.searchParams.get('origin')).toBe(window.location.origin)
   })
@@ -178,7 +178,7 @@ describe('the YouTube player boundary', () => {
     player.cue('Zs1p7d0vbuQ', 0, 'Video player: What I use')
     const beforeReady = shown()
     players[0]?.events.onReady()
-    player.cue('ANIQ6TTkj70', 0, 'Video player: How I edit')
+    player.cue('samplevid01', 0, 'Video player: How I edit')
 
     expect([beforeTheApi, beforeReady, shown()]).toEqual([
       '/embed/b0xQUOtGl0A?start=12',
@@ -298,7 +298,7 @@ describe('the YouTube player boundary', () => {
     expect(beforeReady).toEqual([0, 0])
     expect(box.querySelector('iframe')?.src).toBe(source)
     expect(youtube?.cueVideoById.mock.calls).toEqual([
-      [{ videoId: 'ANIQ6TTkj70', startSeconds: 95 }],
+      [{ videoId: 'samplevid01', startSeconds: 95 }],
     ])
     expect(youtube?.seekTo).not.toHaveBeenCalled()
   })
