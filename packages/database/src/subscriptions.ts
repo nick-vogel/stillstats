@@ -217,6 +217,15 @@ export const proPicks = pgTable(
       'all',
       sql`(${isScopeUser(t.userId)} or ${t.channelId} in ${userOwnedChannelIds})`,
     ),
+    // A new pick is of a channel the user owns (stillstats#55). An update keeps the wider rule: a
+    // block removal's schedule and cancel mark every pick of the user, and a disconnected channel's
+    // pick, owned by no one, stays until the worker deletes the channel.
+    pgPolicy('pro_picks_pro_pick_insert_owned', {
+      as: 'restrictive',
+      for: 'insert',
+      to: proPickRole,
+      withCheck: sql`${t.channelId} in ${userOwnedChannelIds}`,
+    }),
     // A grant's creation fills the user's free slots, as a turn to paid does.
     proGrantPolicy('pro_picks', 'all'),
   ],

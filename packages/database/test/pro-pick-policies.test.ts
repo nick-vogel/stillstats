@@ -23,6 +23,8 @@ const channel = {
   picked: randomUUID(),
   /** The owner's, with the pick of an earlier owner, the other user. */
   takenOver: randomUUID(),
+  /** The owner's, with no pick and no pro_ends row. */
+  free: randomUUID(),
   /** The other user's, which the owner holds as a member, with a pro_ends row. */
   held: randomUUID(),
   /** The other user's, picked by the other user, with a pro_ends row. */
@@ -53,6 +55,7 @@ async function seed(client: pg.PoolClient) {
   const membership = 'insert into memberships (user_id, channel_id, role) values ($1, $2, $3)'
   await client.query(membership, [owner, channel.picked, 'owner'])
   await client.query(membership, [owner, channel.takenOver, 'owner'])
+  await client.query(membership, [owner, channel.free, 'owner'])
   await client.query(membership, [other, channel.held, 'owner'])
   await client.query(membership, [owner, channel.held, 'member'])
   await client.query(membership, [other, channel.others, 'owner'])
@@ -138,6 +141,7 @@ describe("app_pro_pick's policies, which the owner's pick and unpick run under (
       memberships: sorted([
         `${channel.picked} ${owner}`,
         `${channel.takenOver} ${owner}`,
+        `${channel.free} ${owner}`,
         `${channel.held} ${owner}`,
       ]),
       subscriptions: [owner],
@@ -182,6 +186,29 @@ describe("app_pro_pick's policies, which the owner's pick and unpick run under (
       pickOfHeld: 'new row violates row-level security policy for table "pro_picks"',
       pickOfStranger: 'new row violates row-level security policy for table "pro_picks"',
       endOfStranger: 'new row violates row-level security policy for table "pro_ends"',
+    })
+  })
+
+  test('the user scope picks a channel only where the user owns it, and an update moves no pick to another channel (stillstats#55)', async () => {
+    const written = await asProPick({ kind: 'user', userId: owner }, async (client) => {
+      const pick = 'insert into pro_picks (channel_id, user_id, picked_at) values ($1, $2, now())'
+      return {
+        held: await refusalOf(client, pick, [channel.held, owner]),
+        stranger: await refusalOf(client, pick, [channel.stranger, owner]),
+        owned: await refusalOf(client, pick, [channel.free, owner]),
+        moved: await refusalOf(
+          client,
+          'update pro_picks set channel_id = $1 where channel_id = $2',
+          [channel.held, channel.picked],
+        ),
+      }
+    })
+
+    expect(written).toEqual({
+      held: expect.stringContaining('row-level security policy'),
+      stranger: expect.stringContaining('row-level security policy'),
+      owned: undefined,
+      moved: 'permission denied for table pro_picks',
     })
   })
 
