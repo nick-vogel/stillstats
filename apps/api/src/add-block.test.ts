@@ -117,6 +117,8 @@ const inFrontOfStripe =
         ...(req.method === 'POST' && { body: Buffer.concat(chunks) }),
       })
       const body = await passed.text()
+      const replayed = passed.headers.get('idempotent-replayed')
+      if (replayed) res.setHeader('idempotent-replayed', replayed)
       res.writeHead(passed.status, { 'content-type': 'application/json' }).end(body)
     })
     server.listen(0, '127.0.0.1')
@@ -129,6 +131,8 @@ const inFrontOfStripe =
     return { host: '127.0.0.1', port, protocol: 'http' as const }
   }
 
+const subscriptionPath = /^\/v1\/subscriptions\/[^/]+$/
+
 /**
  * Holds the first subscription update until `release`, and answers a second one meanwhile as Stripe
  * answers a key still in use: 409 `idempotency_key_in_use` (docs.stripe.com/error-low-level and
@@ -140,7 +144,7 @@ function heldFirstUpdate() {
   const released = Promise.withResolvers<void>()
   let first = true
   const start = inFrontOfStripe(async (req, res) => {
-    if (req.method !== 'POST' || !/^\/v1\/subscriptions\/[^/]+$/.test(req.url ?? '')) return false
+    if (req.method !== 'POST' || !subscriptionPath.test(req.url ?? '')) return false
     if (first) {
       first = false
       held.resolve()
@@ -155,6 +159,36 @@ function heldFirstUpdate() {
     return true
   })
   return { start, held: held.promise, release: () => released.resolve() }
+}
+
+/**
+ * Lets two confirms both read the subscription before either raises it, and holds the second's
+ * update until `release`, so Stripe answers it as the first one's replay, dated `answeredAt`.
+ */
+function heldReplay() {
+  const bothRead = Promise.withResolvers<void>()
+  const released = Promise.withResolvers<void>()
+  let reads = 0
+  let updates = 0
+  let date: string | undefined
+  const start = inFrontOfStripe(async (req, res) => {
+    if (!subscriptionPath.test(req.url ?? '')) return false
+    if (req.method === 'GET') {
+      reads += 1
+      if (reads === 2) bothRead.resolve()
+      await bothRead.promise
+    } else {
+      updates += 1
+      if (updates === 2) await released.promise
+    }
+    if (date) res.setHeader('date', date)
+    return false
+  })
+  const release = (answeredAt: Date) => {
+    date = answeredAt.toUTCString()
+    released.resolve()
+  }
+  return { start, release }
 }
 
 /** The invoices the fake Stripe server holds for the test's subscription, newest first. */
@@ -547,23 +581,35 @@ describe('seam 1: the owner adds a block, usable at once (stillstats#22)', () =>
 
   test('two confirms of the same preview at once buy one block when Stripe answers the second as the first (stillstats#42)', async ({
     web,
+    findJobs,
     clock,
   }) => {
-    const api = await startApi(web, { billing: testBilling })
-    const { browser, stripe } = await subscribedOwner(web, clock, api)
+    const front = heldReplay()
+    const api = await startApi(web, { billing: testBilling, stripeFront: front.start })
+    const { browser, stripe, owned } = await subscribedOwner(web, clock, api)
+    const fifth = owned[4] ?? ''
+    const downloadsBefore = (await downloadsOf(findJobs, fifth)).length
     const confirm = { blocks: 2, prorationDate: nowSeconds() }
 
-    const answers = await Promise.all([addBlock(browser, confirm), addBlock(browser, confirm)])
+    const adding = [addBlock(browser, confirm), addBlock(browser, confirm)]
+    await Promise.race(adding)
+    front.release(new Date())
+    const answers = await Promise.all(adding)
 
-    expect(answers.map(({ status }) => status)).toContain(200)
-    for (const answer of answers) {
-      expect(await answer.json()).toEqual(
-        answer.status === 200 ? { blocks: 2 } : { refusal: 'blocks_changed' },
-      )
-    }
+    expect(answers.map(({ status }) => status)).toEqual([200, 200])
+    expect(await Promise.all(answers.map((answer) => answer.json()))).toEqual([
+      { blocks: 2 },
+      { blocks: 2 },
+    ])
+    const updates = stripe.requests.filter(
+      ({ method, path }) => method === 'POST' && subscriptionPath.test(path),
+    )
+    expect(updates).toHaveLength(2)
+    expect(new Set(updates.map(({ idempotencyKey }) => idempotencyKey)).size).toBe(1)
     expect(stripe.subscriptionUpdates).toHaveLength(1)
     expect(await stripeQuantityOf(stripe)).toBe(2)
     expect((await entitlementsOf(browser)).blocks).toBe(2)
+    expect(await downloadsOf(findJobs, fifth)).toHaveLength(downloadsBefore + 1)
   })
 
   test('a Stripe failure on the update answers 500 and records nothing', async ({ web, clock }) => {
