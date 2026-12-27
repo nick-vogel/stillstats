@@ -3,7 +3,7 @@ import { sql } from 'drizzle-orm'
 import type pg from 'pg'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { openWebDatabase, openWorkerDatabase } from '../src/open.ts'
-import { channels, memberships, proEnds } from '../src/schema.ts'
+import { channels, memberships, proEnds, proPicks } from '../src/schema.ts'
 import type { Scoped, WebDatabase, WorkerDatabase } from '../src/scopes.ts'
 import { type MigrationDatabase, migrationDatabase, noJobs } from './migration-database.ts'
 import {
@@ -374,14 +374,32 @@ async function freeWithChannels(
   return { ownerId, ids }
 }
 
+type Hold = <T>(answer: T) => Promise<T>
+const atOnce: Hold = (answer) => Promise.resolve(answer)
+
+/** The user's first subscription, of one block, held open by `hold`. */
+const subscribeFirst = ({ web }: Databases, ownerId: string, hold: Hold) =>
+  web.asAnonymous(async (scope) =>
+    hold(
+      await recordUserSubscription(scope, {
+        userId: ownerId,
+        customer: `cus_${ownerId}`,
+        subscription: `sub_${ownerId}`,
+        plan: 'monthly',
+        status: 'active',
+        periodEnd: null,
+        quantity: 1,
+        eventCreated: now,
+      }),
+    ),
+  )
+
 describe('two firsts of a user with no subscription row and no grant, at once (stillstats#49, stillstats#60)', () => {
-  type Hold = <T>(answer: T) => Promise<T>
   type First = (
     databases: Databases,
     ownerId: string,
     hold: Hold,
   ) => Promise<{ outcome?: string | undefined; turnedPro: string[] }>
-  const atOnce: Hold = (answer) => Promise.resolve(answer)
 
   const grant: First = ({ web }, ownerId, hold) =>
     web.asAdmin('locks-admin', async (scope) => {
@@ -391,22 +409,6 @@ describe('two firsts of a user with no subscription row and no grant, at once (s
       return hold({ outcome: rows[0]?.outcome, turnedPro: rows[0]?.turned_pro ?? [] })
     })
 
-  const subscription: First = ({ web }, ownerId, hold) =>
-    web.asAnonymous(async (scope) =>
-      hold(
-        await recordUserSubscription(scope, {
-          userId: ownerId,
-          customer: `cus_${ownerId}`,
-          subscription: `sub_${ownerId}`,
-          plan: 'monthly',
-          status: 'active',
-          periodEnd: null,
-          quantity: 1,
-          eventCreated: now,
-        }),
-      ),
-    )
-
   const grantCall = '%create_pro_grant(%'
   const subscriptionCall = '%record_user_subscription(%'
 
@@ -415,10 +417,10 @@ describe('two firsts of a user with no subscription row and no grant, at once (s
     {
       name: 'a grant, then a subscription',
       first: grant,
-      second: subscription,
+      second: subscribeFirst,
       call: subscriptionCall,
     },
-    { name: 'a subscription, then a grant', first: subscription, second: grant, call: grantCall },
+    { name: 'a subscription, then a grant', first: subscribeFirst, second: grant, call: grantCall },
   ])(
     '$name: the second waits, and turns the next 4 channels Pro',
     async ({ first, second, call }) => {
@@ -439,4 +441,56 @@ describe('two firsts of a user with no subscription row and no grant, at once (s
       })
     },
   )
+})
+
+describe("a granted user's first subscription, still open (stillstats#60)", () => {
+  const purgeAfter = new Date(now.getTime() + 30 * dayMs)
+
+  test('a grant that ends then waits for it, and takes out the channels past the paid slots', async () => {
+    await withDatabases(async (databases) => {
+      const { ownerId, ids, grantId } = await grantedWithChannels(databases, 8, 4)
+
+      const answers = await holding(
+        databases.pool,
+        (hold) => subscribeFirst(databases, ownerId, hold),
+        () => databases.web.asAdmin('locks-admin', (scope) => endGrant(scope, grantId, purgeAfter)),
+        '%end_pro_grant(%',
+      )
+
+      expect(answers).toMatchObject({ first: { outcome: 'recorded' }, second: 'ended' })
+      expect(await proStatesOf(databases, ownerId, ids)).toEqual([
+        ...Array(4).fill(true),
+        ...Array(4).fill(false),
+      ])
+      expect(await purgesOf(databases, ownerId, ids)).toEqual([
+        ...Array(4).fill(null),
+        ...Array(4).fill(purgeAfter),
+      ])
+      const picks = await databases.web.asUser(ownerId, (scope) =>
+        scope.sql.select({ channelId: proPicks.channelId }).from(proPicks),
+      )
+      expect(picks.map(({ channelId }) => channelId).sort()).toEqual(ids.slice(0, 4).sort())
+    })
+  })
+
+  test('a pick of a channel connected since then waits for it, and takes a paid slot', async () => {
+    await withDatabases(async (databases) => {
+      const { ownerId, ids } = await grantedWithChannels(databases, 4, 4)
+      let fifth = ''
+
+      const answers = await holding(
+        databases.pool,
+        (hold) =>
+          subscribeFirst(databases, ownerId, async (answer) => {
+            fifth = await connectChannel(databases, ownerId, 0)
+            return hold(answer)
+          }),
+        () => databases.web.asUser(ownerId, (scope) => pickChannel(scope, fifth)),
+        '%pro_channel(%',
+      )
+
+      expect(answers.second).toEqual({ outcome: 'picked', turnedPro: [fifth] })
+      expect(await proStatesOf(databases, ownerId, [...ids, fifth])).toEqual(Array(5).fill(true))
+    })
+  })
 })

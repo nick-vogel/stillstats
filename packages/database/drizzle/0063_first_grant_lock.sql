@@ -1,7 +1,9 @@
--- stillstats#49 and stillstats#60: a user with no subscription row and no grant gives a first grant
--- and a first subscription no row to lock, so two at once each counted the other's capacity as 0.
--- Both take the user's advisory lock first. Account deletion takes the same one
--- (requestAccountCancellation in packages/entitlements).
+-- stillstats#49 and stillstats#60: a user with no subscription row gives a first subscription no row
+-- to lock, so a grant, a grant's end or a pick made beside it read the user as not subscribed.
+-- Each now takes the user's advisory lock before it reads, as account deletion does
+-- (requestAccountCancellation in packages/entitlements). unpick_pro_channel and the block removals
+-- need no such lock: the first keeps no read from before its locks, and the others act only on a
+-- subscription already recorded.
 CREATE OR REPLACE FUNCTION create_pro_grant(
   grantee_email text,
   granted integer,
@@ -105,6 +107,153 @@ BEGIN
     WHERE rank > capacity
   );
   outcome := 'granted';
+END
+$$;--> statement-breakpoint
+CREATE OR REPLACE FUNCTION end_pro_grant(ended_grant uuid, ends_purge_after timestamptz, OUT outcome text)
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $$
+DECLARE
+  paid_statuses constant text[] := array['active', 'past_due'];
+  purge_window constant interval := interval '720 hours';
+  slots_per_block constant integer := 4;
+  user_key text;
+  stored user_subscriptions%ROWTYPE;
+  ending pro_grants%ROWTYPE;
+  capacity_before integer;
+  capacity_after integer;
+BEGIN
+  IF nullif(current_setting('app.scope', true), '') IS DISTINCT FROM 'admin'
+    AND nullif(current_setting('app.scope', true), '') IS DISTINCT FROM 'system' THEN
+    RAISE EXCEPTION 'end_pro_grant runs only in the admin and system scopes';
+  END IF;
+
+  SELECT g.user_id INTO user_key FROM pro_grants g WHERE g.id = ended_grant;
+  IF user_key IS NULL THEN
+    outcome := 'no_grant';
+    RETURN;
+  END IF;
+
+  PERFORM pg_advisory_xact_lock(hashtext('user_subscriptions'), hashtext(user_key));
+  SELECT * INTO stored FROM user_subscriptions WHERE user_id = user_key FOR UPDATE;
+  PERFORM 1 FROM pro_grants WHERE user_id = user_key ORDER BY id FOR UPDATE;
+  PERFORM 1 FROM pro_picks WHERE user_id = user_key ORDER BY channel_id FOR UPDATE;
+
+  -- A removal and an end of the same grant at once: the second finds it gone once the first ends.
+  SELECT * INTO ending FROM pro_grants WHERE id = ended_grant;
+  IF NOT FOUND THEN
+    outcome := 'no_grant';
+    RETURN;
+  END IF;
+
+  capacity_before := slots_per_block * granted_blocks(user_key);
+  IF stored.user_id IS NOT NULL AND stored.status = ANY (paid_statuses) THEN
+    capacity_before := capacity_before + slots_per_block * stored.quantity;
+  END IF;
+  capacity_after := capacity_before - slots_per_block * ending.blocks;
+
+  INSERT INTO pro_ends (channel_id, ended_at, purge_after)
+    SELECT channel_id, ends_purge_after - purge_window, ends_purge_after
+    FROM (
+      SELECT p.channel_id,
+        row_number() OVER (ORDER BY p.picked_at, o.created_at, p.channel_id) AS rank
+      FROM pro_picks p
+        JOIN memberships o ON o.channel_id = p.channel_id AND o.user_id = p.user_id
+          AND o.role = 'owner'
+      WHERE p.user_id = user_key
+    ) counted
+    WHERE rank > capacity_after AND rank <= capacity_before
+    ORDER BY channel_id
+  ON CONFLICT (channel_id) DO UPDATE
+    SET ended_at = excluded.ended_at, purge_after = excluded.purge_after;
+  IF capacity_after > 0 THEN
+    DELETE FROM pro_picks
+    WHERE user_id = user_key AND channel_id IN (
+      SELECT channel_id
+      FROM (
+        SELECT p.channel_id,
+          row_number() OVER (ORDER BY p.picked_at, o.created_at, p.channel_id) AS rank
+        FROM pro_picks p
+          JOIN memberships o ON o.channel_id = p.channel_id AND o.user_id = p.user_id
+            AND o.role = 'owner'
+        WHERE p.user_id = user_key
+      ) counted
+      WHERE rank > capacity_after
+    );
+  END IF;
+
+  DELETE FROM pro_grants WHERE id = ended_grant;
+  outcome := 'ended';
+END
+$$;--> statement-breakpoint
+CREATE OR REPLACE FUNCTION pick_pro_channel(picked_channel uuid, OUT outcome text, OUT turned_pro uuid[])
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $$
+DECLARE
+  paid_statuses constant text[] := array['active', 'past_due'];
+  slots_per_block constant integer := 4;
+  user_key constant text := nullif(current_setting('app.user_id', true), '');
+  picked_at_now constant timestamptz :=
+    coalesce(nullif(current_setting('app.now', true), '')::timestamptz, now());
+  held_role text;
+  stored user_subscriptions%ROWTYPE;
+  capacity integer;
+  counting integer;
+BEGIN
+  IF nullif(current_setting('app.scope', true), '') IS DISTINCT FROM 'user' OR user_key IS NULL THEN
+    RAISE EXCEPTION 'pick_pro_channel runs only in the user scope';
+  END IF;
+  turned_pro := array[]::uuid[];
+  PERFORM pg_advisory_xact_lock(hashtext('user_subscriptions'), hashtext(user_key));
+
+  SELECT m.role INTO held_role FROM memberships m
+    WHERE m.channel_id = picked_channel AND m.user_id = user_key;
+  IF NOT FOUND THEN
+    outcome := 'not_connected';
+    RETURN;
+  END IF;
+  IF held_role <> 'owner' THEN
+    outcome := 'not_owner';
+    RETURN;
+  END IF;
+
+  SELECT * INTO stored FROM user_subscriptions WHERE user_id = user_key FOR UPDATE;
+  PERFORM 1 FROM pro_grants WHERE user_id = user_key ORDER BY id FOR UPDATE;
+  PERFORM 1 FROM pro_picks WHERE user_id = user_key ORDER BY channel_id FOR UPDATE;
+
+  IF EXISTS (
+    SELECT 1 FROM pro_picks p WHERE p.channel_id = picked_channel AND p.user_id = user_key
+  ) THEN
+    outcome := 'unchanged';
+    RETURN;
+  END IF;
+  capacity := slots_per_block * granted_blocks(user_key);
+  IF stored.user_id IS NOT NULL AND stored.status = ANY (paid_statuses) THEN
+    capacity := capacity + slots_per_block * stored.quantity;
+  END IF;
+  SELECT count(*) INTO counting FROM pro_picks p
+    JOIN memberships o ON o.channel_id = p.channel_id AND o.user_id = p.user_id
+      AND o.role = 'owner'
+  WHERE p.user_id = user_key;
+  IF counting >= capacity THEN
+    outcome := 'no_free_slot';
+    RETURN;
+  END IF;
+
+  INSERT INTO pro_picks (channel_id, user_id, picked_at)
+  VALUES (picked_channel, user_key, picked_at_now)
+  ON CONFLICT (channel_id) DO UPDATE
+    SET user_id = excluded.user_id, picked_at = excluded.picked_at;
+  IF pro_state(picked_channel) THEN
+    DELETE FROM pro_ends WHERE channel_id = picked_channel;
+    turned_pro := array[picked_channel];
+  END IF;
+  outcome := 'picked';
 END
 $$;--> statement-breakpoint
 -- Drop and create, as in 0059 and 0060: a call waiting on the migration lock fails, and Stripe
