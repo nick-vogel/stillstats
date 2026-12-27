@@ -10,6 +10,11 @@ export {
 } from './read-release-content.ts'
 export { checkRollback, type RollbackCheck, rollbackFor } from './rollback-check.ts'
 export {
+  checkStagingMigration,
+  checkStagingMigrationJson,
+  type StagingMigrationCheck,
+} from './staging-migration-check.ts'
+export {
   checkReleaseTag,
   type ReleaseForTag,
   type ReleaseTagCheck,
