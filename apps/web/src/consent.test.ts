@@ -14,7 +14,7 @@ import {
 describe("the signed-out screen's consent text", () => {
   test('carries the same paragraphs as the connection consent screen', () => {
     expect(signedOutConsent.paragraphs).toEqual(consentScreens.connection.paragraphs)
-    expect(signedOutConsent.paragraphs).toHaveLength(5)
+    expect(signedOutConsent.paragraphs).toHaveLength(6)
   })
 
   test('signing in records consent_screen_continued with connection, and nothing about the user', () => {

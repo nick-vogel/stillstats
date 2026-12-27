@@ -755,13 +755,30 @@ test("each audience retention chart's explanation is a caption under its chart a
   ])
 })
 
-test("while the video's detail is read, the audience retention section holds only its heading's place above the charts' places", () => {
+test("while the video's detail is read, the audience retention section holds only its heading's place and the player's space above the charts' places, each with its caption's (stillstats#747)", () => {
   const markup = markupOf(createElement(AudienceRetention, { retention: null, player: null }))
-  const places = [...markup.matchAll(/class="placeholder placeholder-([a-z-]+)"/g)].map(
-    ([, shape]) => shape,
-  )
+  const places = [
+    ...markup.matchAll(
+      /class="(?:placeholder placeholder-|)([a-z-]+)(?: placeholder| placeholder-note)?"/g,
+    ),
+  ]
+    .map(([, shape]) => shape)
+    .filter(
+      (shape) =>
+        !['video-detail-section', 'retention-body', 'retention-pair'].includes(shape ?? ''),
+    )
 
-  expect(places).toEqual(['heading', 'chart', 'axis', 'line', 'line', 'chart', 'axis', 'line'])
+  expect(places).toEqual([
+    'heading',
+    'video-player-place',
+    'chart',
+    'axis',
+    'retention-caption',
+    'retention-subheader',
+    'chart',
+    'axis',
+    'retention-caption',
+  ])
 })
 
 // creator-analytics#337: each chart's slider and its live region read its values, so the pair
