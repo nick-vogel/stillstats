@@ -36,15 +36,15 @@ const readPended = (scope: Scoped<ScopeKind>) => scope.sql.select().from(account
 
 const ownerId = 'cancellation-owner'
 
-/** The owner's paid subscription, as Stripe's event records it. */
-const subscriptionOf = (subscription: string) => ({
+/** The owner's paid subscription, as an event of Stripe's created now records it. */
+const subscriptionOf = (subscription: string, eventCreated: Date) => ({
   userId: ownerId,
   customer: 'cus_test_owner',
   subscription,
   plan: 'monthly' as const,
   status: 'active',
   periodEnd: null,
-  eventCreated: pendedAt,
+  eventCreated,
 })
 
 describe('pend_account_cancellation, the pending cancellation of a user already gone (stillstats#671)', () => {
@@ -67,7 +67,7 @@ describe('pend_account_cancellation, the pending cancellation of a user already 
   test('never pends a subscription a user holds', async ({ web, worker }) => {
     await seedChannel(web, worker, ownerId)
     await web.asAnonymous((scope) =>
-      recordUserSubscription(scope, subscriptionOf('sub_test_owned')),
+      recordUserSubscription(scope, subscriptionOf('sub_test_owned', scope.now)),
     )
 
     expect(await web.asAnonymous(pend('sub_test_owned'))).toBe(false)
@@ -170,7 +170,7 @@ describe('migration 0061 and the images that run before it (stillstats#671)', ()
       const worker = await openWorkerDatabase(pool, { jobs: noJobs, clock })
       const own = randomUUID()
       await web.asAnonymous((scope) =>
-        recordUserSubscription(scope, subscriptionOf('sub_test_own')),
+        recordUserSubscription(scope, subscriptionOf('sub_test_own', scope.now)),
       )
 
       await web.asUser(ownerId, (scope) =>
