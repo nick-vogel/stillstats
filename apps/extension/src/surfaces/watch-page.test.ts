@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// @vitest-environment-options {"url": "https://www.youtube.com/watch?v=9SvyFna2XGM"}
+// @vitest-environment-options {"url": "https://www.youtube.com/watch?v=ownvideo001"}
 // Limits: jsdom lays nothing out and the fixture carries none of YouTube's stylesheets, so these
 // tests see whether the watch page gets the engaged views pill, what it says and is named, and that
 // it is the next sibling of the view count under the title in YouTube's markup, that it opens with
@@ -39,9 +39,9 @@ import {
 import { surfaceText } from './text.ts'
 import { watchPageSurface } from './watch-page.ts'
 
-const channelId = 'UC8mOjhMBTyPPScCF9vYtwFg'
+const channelId = 'UCsampleOwnChannel00001x'
 /** The video the fixture was saved playing, one of the creator's. */
-const savedId = '9SvyFna2XGM'
+const savedId = 'ownvideo001'
 /** Eleven characters, like a YouTube id, unlike any id in the fixture: another of the creator's. */
 const nextId = 'nextVideo01'
 /** Another channel's video, not among the creator's uploads. */
@@ -52,8 +52,8 @@ const myUploads = [savedId, nextId]
 const nick: ListedChannel = {
   id: 'channel-1',
   youtubeChannelId: channelId,
-  title: 'Nick Vogel',
-  handle: '@nick_vogel',
+  title: 'Sample Creator',
+  handle: '@sample_creator',
   revenueConsentedAt: null,
 }
 const someoneElse: ListedChannel = {
@@ -468,7 +468,9 @@ describe('an in-page move', () => {
     await vi.advanceTimersByTimeAsync(passEveryMs)
     await youtubeChanges()
 
-    expect(ownerLinks().every((link) => link.getAttribute('href') === '/@nick_vogel')).toBe(true)
+    expect(ownerLinks().every((link) => link.getAttribute('href') === '/@sample_creator')).toBe(
+      true,
+    )
     expect(hosts()).toEqual([])
     expect(drawn).toEqual(['334K engaged views'])
 

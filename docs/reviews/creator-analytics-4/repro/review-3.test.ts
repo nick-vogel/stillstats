@@ -130,7 +130,7 @@ test('finding 1: a row Studio points at another video while a read is in flight 
 test("finding 2: a card whose format read failed asks for its comparison row again once a line's time has passed", async () => {
   const url = load('dashboard.html')
   const card: VideoRow = {
-    ...videoOf('NDha0z6zDA8', 1234),
+    ...videoOf('ownvideo002', 1234),
     format: 'video',
     engagedViewsByDay: [1234, 0],
   }
@@ -186,7 +186,7 @@ test('finding 3: a Content list tab Studio draws with no rows keeps no engaged v
   ).toBeGreaterThan(1)
 
   // The creator opens the Live tab, which has no uploads: Studio keeps the list and its headings.
-  url = `https://studio.youtube.com/channel/UC8mOjhMBTyPPScCF9vYtwFg/videos/live`
+  url = `https://studio.youtube.com/channel/UCsampleOwnChannel00001x/videos/live`
   watcher.navigated(url)
   for (const row of studioRows()) row.remove()
   await vi.advanceTimersByTimeAsync(3 * giveUpAfterMs)

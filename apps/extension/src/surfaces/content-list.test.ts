@@ -62,7 +62,7 @@ const fixture = readFileSync(
 )
 /** The first line of each fixture records the Studio URL it was saved from. */
 const fixtureUrl = /^<!-- (\S+) /.exec(fixture)?.[1] ?? ''
-const channelId = 'UC8mOjhMBTyPPScCF9vYtwFg'
+const channelId = 'UCsampleOwnChannel00001x'
 
 let parsedFixtureRoot: HTMLElement | undefined
 

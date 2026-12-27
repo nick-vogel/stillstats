@@ -9,9 +9,9 @@ import { uploadsAskedIn, uploadsOf, videoIdsSentIn } from './testing.ts'
 
 const nick: ListedChannel = {
   id: 'channel-1',
-  youtubeChannelId: 'UC8mOjhMBTyPPScCF9vYtwFg',
-  title: 'Nick Vogel',
-  handle: '@nick_vogel',
+  youtubeChannelId: 'UCsampleOwnChannel00001x',
+  title: 'Sample Creator',
+  handle: '@sample_creator',
   revenueConsentedAt: null,
 }
 const other: ListedChannel = {

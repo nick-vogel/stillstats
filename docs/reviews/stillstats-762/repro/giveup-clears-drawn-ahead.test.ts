@@ -22,12 +22,12 @@ import {
   studioChanges,
 } from '../../../../apps/extension/src/surfaces/testing.ts'
 
-const channelId = 'UC8mOjhMBTyPPScCF9vYtwFg'
+const channelId = 'UCsampleOwnChannel00001x'
 const nick: ListedChannel = {
   id: 'channel-1',
   youtubeChannelId: channelId,
-  title: 'Nick Vogel',
-  handle: '@nick_vogel',
+  title: 'Sample Creator',
+  handle: '@sample_creator',
   revenueConsentedAt: null,
 }
 const onShortsTab = new Set(savedVideoIds('channel-shorts'))

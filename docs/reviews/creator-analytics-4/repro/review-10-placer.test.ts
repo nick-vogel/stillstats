@@ -77,7 +77,7 @@ function harness() {
       after: header,
       ...(standsOn ? { standsOn } : {}),
       root: document,
-      youtubeChannelId: 'UC8mOjhMBTyPPScCF9vYtwFg',
+      youtubeChannelId: 'UCsampleOwnChannel00001x',
       videoId,
       window: 'lifetime',
       current: () => true,

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// @vitest-environment-options {"url": "https://www.youtube.com/channel/UC8mOjhMBTyPPScCF9vYtwFg/videos"}
+// @vitest-environment-options {"url": "https://www.youtube.com/channel/UCsampleOwnChannel00001x/videos"}
 // Limits: jsdom has no real `runtime.onMessage`, so this runs `youtube.content.ts`'s own `main` in a
 // real WXT context over a fake extension runtime: the background's asks answered by a fake, and its
 // messages delivered by hand. It cannot see that Chrome and Firefox deliver the message to an open
@@ -20,9 +20,9 @@ import { youtubeAccessRemovedMessage } from './youtube-access.ts'
 
 const nick: ListedChannel = {
   id: 'channel-1',
-  youtubeChannelId: 'UC8mOjhMBTyPPScCF9vYtwFg',
-  title: 'Nick Vogel',
-  handle: '@nick_vogel',
+  youtubeChannelId: 'UCsampleOwnChannel00001x',
+  title: 'Sample Creator',
+  handle: '@sample_creator',
   revenueConsentedAt: null,
 }
 

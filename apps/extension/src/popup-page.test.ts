@@ -15,7 +15,7 @@ function background(): AskBackground {
     request.type === 'read-channels'
       ? {
           state: 'signed-in',
-          channels: [listedChannel({ title: 'Nick Vogel', handle: '@nick_vogel' })],
+          channels: [listedChannel({ title: 'Sample Creator', handle: '@sample_creator' })],
         }
       : true) as AskBackground
 }
@@ -125,7 +125,7 @@ test('withheld access shows the access prompt, and a granted request shows the c
   await settle()
 
   expect(root.textContent).toBe(
-    `Signed in to StillstatsYour channelsNick Vogel (@nick_vogel)Open StillstatsSend feedback${toggleText}`,
+    `Signed in to StillstatsYour channelsSample Creator (@sample_creator)Open StillstatsSend feedback${toggleText}`,
   )
 })
 
@@ -396,7 +396,7 @@ describe('the "Send feedback" link (creator-analytics#751)', () => {
   }
 
   test.each([
-    ['with channels', [listedChannel({ title: 'Nick Vogel', handle: '@nick_vogel' })]],
+    ['with channels', [listedChannel({ title: 'Sample Creator', handle: '@sample_creator' })]],
     ['with no channel', []],
   ])(
     'signed in %s, opens the feedback form named as the extension in a new tab, and asks for its event once per click',

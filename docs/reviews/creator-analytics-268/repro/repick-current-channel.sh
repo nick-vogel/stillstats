@@ -25,7 +25,7 @@ cat > "$dir/repick.snippet" <<'TS'
       const shown = await render(`?channel=${fakeChannel.id}&page=2`)
       const before = shown.address()
 
-      await pickInSidebar(shown.container, 'Nick Vogel')
+      await pickInSidebar(shown.container, 'Sample Creator')
 
       expect(shown.address()).toBe(before)
     })

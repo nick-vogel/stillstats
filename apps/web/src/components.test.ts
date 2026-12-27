@@ -126,8 +126,8 @@ function settingsOf(channels: ListedChannel[] | null, channelsFailed = false) {
 const channel: ListedChannel = {
   id: 'c-1',
   youtubeChannelId: 'UC1234567890',
-  title: 'Nick Vogel',
-  handle: '@nick_vogel',
+  title: 'Example Creator',
+  handle: '@example_creator',
   revenueConsentedAt: null,
 }
 
@@ -149,7 +149,7 @@ describe('the Settings screen', () => {
 
   test("names each channel by its name on YouTube alone, linked to the channel's page there", () => {
     expect(settingsOf([channel])).toContain(
-      '<a class="channel-name" href="https://www.youtube.com/channel/UC1234567890">Nick Vogel</a>',
+      '<a class="channel-name" href="https://www.youtube.com/channel/UC1234567890">Example Creator</a>',
     )
   })
 
@@ -483,16 +483,16 @@ describe('the age section', () => {
       createElement(AgeGroups, {
         ageGroups: [
           { ageGroup: 'age65-', viewerPercentage: 2.1 },
-          { ageGroup: 'age18-24', viewerPercentage: 31.4 },
-          { ageGroup: 'age25-34', viewerPercentage: 40.3 },
+          { ageGroup: 'age18-24', viewerPercentage: 27.4 },
+          { ageGroup: 'age25-34', viewerPercentage: 44.3 },
         ],
       }),
     )
 
     expect(markup).toContain('<h2>Age (share of signed-in viewers)</h2>')
     expect(barRowsOf(markup)).toEqual([
-      ['18 to 24', '31%'],
-      ['25 to 34', '40%'],
+      ['18 to 24', '27%'],
+      ['25 to 34', '44%'],
       ['65 and over', '2%'],
     ])
     expect(markup).not.toContain('class="note"')
@@ -509,9 +509,9 @@ describe('the age section', () => {
 
 describe('the gender section', () => {
   const genders = [
-    { gender: 'male', viewerPercentage: 81.2 },
+    { gender: 'male', viewerPercentage: 62.4 },
     { gender: 'user_specified', viewerPercentage: 0.4 },
-    { gender: 'female', viewerPercentage: 18.4 },
+    { gender: 'female', viewerPercentage: 37.2 },
   ]
 
   test('shows under "Gender (share of signed-in viewers)" Female, Male and Self-described, each with its share', () => {
@@ -519,8 +519,8 @@ describe('the gender section', () => {
 
     expect(markup).toContain('<h2>Gender (share of signed-in viewers)</h2>')
     expect(barRowsOf(markup)).toEqual([
-      ['Female', '18%'],
-      ['Male', '81%'],
+      ['Female', '37%'],
+      ['Male', '62%'],
       // "<1%", as the markup escapes its "<".
       ['Self-described', '&lt;1%'],
     ])

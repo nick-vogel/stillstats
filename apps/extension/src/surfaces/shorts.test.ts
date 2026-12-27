@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// @vitest-environment-options {"url": "https://www.youtube.com/channel/UC8mOjhMBTyPPScCF9vYtwFg/shorts"}
+// @vitest-environment-options {"url": "https://www.youtube.com/channel/UCsampleOwnChannel00001x/shorts"}
 // Limits: jsdom lays nothing out and the fixtures carry none of YouTube's stylesheets, so these
 // tests see which Shorts get the engaged views pill, what it says and is named, and that it is the
 // next sibling of a tile's view count or of the player's channel bar in YouTube's markup, that it
@@ -46,10 +46,10 @@ import {
 } from './testing.ts'
 import { surfaceText } from './text.ts'
 
-const channelId = 'UC8mOjhMBTyPPScCF9vYtwFg'
+const channelId = 'UCsampleOwnChannel00001x'
 const tabUrl = `/channel/${channelId}/shorts`
 /** The Short the player fixture was saved playing, one of the creator's. */
-const savedShort = 'h1jr1K82xuQ'
+const savedShort = 'ownshort001'
 /** Eleven characters, like a YouTube id, unlike any id in the fixtures: another of the creator's. */
 const nextShort = 'nextShort01'
 /** Another channel's Short, not among the creator's uploads. */
@@ -58,8 +58,8 @@ const elsewhereShort = 'elsewhere01'
 const nick: ListedChannel = {
   id: 'channel-1',
   youtubeChannelId: channelId,
-  title: 'Nick Vogel',
-  handle: '@nick_vogel',
+  title: 'Sample Creator',
+  handle: '@sample_creator',
   revenueConsentedAt: null,
 }
 const someoneElse: ListedChannel = {
@@ -346,7 +346,7 @@ describe("the creator's Shorts tab", () => {
   })
 
   test('the tab reached at its handle URL shows the pills', async () => {
-    load('channel-shorts', '/@nick_vogel/shorts')
+    load('channel-shorts', '/@sample_creator/shorts')
 
     await showPage()
 
@@ -504,7 +504,7 @@ describe("the creator's Shorts tab", () => {
       },
     })
 
-    urlMovesTo('/@nick_vogel/videos')
+    urlMovesTo('/@sample_creator/videos')
     await vi.advanceTimersByTimeAsync(passEveryMs)
     held.release()
     await vi.advanceTimersByTimeAsync(giveUpAfterMs)
@@ -661,7 +661,7 @@ describe('an in-page move between Shorts', () => {
     await youtubeChanges()
 
     expect(
-      channelNameLinks().every((link) => link.getAttribute('href')?.startsWith('/@nick_vogel')),
+      channelNameLinks().every((link) => link.getAttribute('href')?.startsWith('/@sample_creator')),
     ).toBe(true)
     expect(hosts()).toEqual([])
     expect(drawn).toEqual(['334K engaged views'])
@@ -691,7 +691,7 @@ describe('an in-page move between Shorts', () => {
       expect(hosts()).toEqual([])
       expect(drawn).toEqual([])
 
-      overlayNames('/@nick_vogel')
+      overlayNames('/@sample_creator')
       await vi.advanceTimersByTimeAsync(passEveryMs * 4)
 
       expect(pillUnderChannelName()?.text).toBe('12K engaged views')
@@ -713,7 +713,7 @@ describe('an in-page move between Shorts', () => {
     overlayNames('/@someone_else')
     await showPage({ answer: byId })
 
-    overlayNames('/@nick_vogel')
+    overlayNames('/@sample_creator')
     await vi.advanceTimersByTimeAsync(passEveryMs * 2)
     urlMovesTo(`/shorts/${nextShort}`)
     await vi.advanceTimersByTimeAsync(passEveryMs * 4)
@@ -783,7 +783,7 @@ describe('an in-page move between Shorts', () => {
       expect(hosts()).toEqual([])
       expect(drawn).toEqual([])
 
-      overlayNames('/@nick_vogel')
+      overlayNames('/@sample_creator')
       await vi.advanceTimersByTimeAsync(passEveryMs * 4)
 
       expect(pillUnderChannelName()?.text).toBe('12K engaged views')
@@ -813,7 +813,7 @@ describe('an in-page move between Shorts', () => {
         overlayNames('/@someone_else')
         await showPage({ channels, answer: byId })
 
-        overlayNames('/@nick_vogel')
+        overlayNames('/@sample_creator')
         await vi.advanceTimersByTimeAsync(passEveryMs * 2)
         await moveTo(`/shorts/${nextShort}`)
 
@@ -878,7 +878,7 @@ describe('an in-page move between Shorts', () => {
         load('shorts-player', `/shorts/${elsewhereShort}`)
         overlayNames('/@someone_else')
         await showPage({ channels, answer: byId })
-        overlayNames('/@nick_vogel')
+        overlayNames('/@sample_creator')
         await vi.advanceTimersByTimeAsync(passEveryMs * 2)
         await moveTo(`/shorts/${nextShort}`)
         expect(pillUnderChannelName()?.text).toBe('12K engaged views')
@@ -938,10 +938,10 @@ describe('a move between the Shorts tab and the player', () => {
 
 describe('off the Shorts tab and the player', () => {
   test.each([
-    ['the Shorts tab', 'channel-shorts', '/@nick_vogel/videos'],
-    ['the Shorts tab', 'channel-shorts', '/watch?v=9SvyFna2XGM'],
-    ['the player', 'shorts-player', '/@nick_vogel/videos'],
-    ['the player', 'shorts-player', '/watch?v=9SvyFna2XGM'],
+    ['the Shorts tab', 'channel-shorts', '/@sample_creator/videos'],
+    ['the Shorts tab', 'channel-shorts', '/watch?v=ownvideo001'],
+    ['the player', 'shorts-player', '/@sample_creator/videos'],
+    ['the player', 'shorts-player', '/watch?v=ownvideo001'],
   ] as const)('a move from %s to %s takes the pills down', async (_, name, to) => {
     load(name)
     await showPage()

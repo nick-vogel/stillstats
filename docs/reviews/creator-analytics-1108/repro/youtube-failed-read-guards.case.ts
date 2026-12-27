@@ -39,13 +39,13 @@ import {
 } from '../../../../apps/extension/src/surfaces/testing.ts'
 import { watchPageSurface } from '../../../../apps/extension/src/surfaces/watch-page.ts'
 
-const nickId = 'UC8mOjhMBTyPPScCF9vYtwFg'
+const nickId = 'UCsampleOwnChannel00001x'
 const otherChId = 'UCaaaaaaaaaaaaaaaaaaaaaa'
 const nick: ListedChannel = {
   id: 'channel-1',
   youtubeChannelId: nickId,
-  title: 'Nick Vogel',
-  handle: '@nick_vogel',
+  title: 'Sample Creator',
+  handle: '@sample_creator',
   revenueConsentedAt: null,
 }
 const otherCh: ListedChannel = {
@@ -121,9 +121,9 @@ describe('repro: the five YouTube failed-read guards are observable with two hel
   test('WP-guard: watch_page', async () => {
     const events = await runTwoChannelFailedReadRedraw({
       page: 'watch',
-      url: '/watch?v=9SvyFna2XGM',
+      url: '/watch?v=ownvideo001',
       surface: watchPageSurface,
-      uploadsOnRetry: ['9SvyFna2XGM'],
+      uploadsOnRetry: ['ownvideo001'],
       redraw: () => {
         const meta = document.querySelector(
           'ytd-watch-flexy:not([hidden]) ytd-watch-metadata',
@@ -156,9 +156,9 @@ describe('repro: the five YouTube failed-read guards are observable with two hel
   test('SH-player-guard: shorts player', async () => {
     const events = await runTwoChannelFailedReadRedraw({
       page: 'shorts-player',
-      url: '/shorts/h1jr1K82xuQ',
+      url: '/shorts/ownshort001',
       surface: shorts,
-      uploadsOnRetry: ['h1jr1K82xuQ'],
+      uploadsOnRetry: ['ownshort001'],
       redraw: () => {
         const player = shortsPlayerIn(document) as Element
         const bar = shortsChannelBarIn(player) as Element

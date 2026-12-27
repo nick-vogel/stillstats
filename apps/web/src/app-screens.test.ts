@@ -1327,7 +1327,7 @@ describe('the Audience screen', () => {
   test("on view, shows the answer's US states and cities under their headings, after the countries", async () => {
     const api = installFakeApi()
     api.usStates = [
-      { code: 'US-CA', engagedViews: 557, views: 800 },
+      { code: 'US-CA', engagedViews: 680, views: 940 },
       { code: 'US-DC', engagedViews: 120, views: 150 },
     ]
     api.cities = [
@@ -1390,12 +1390,12 @@ describe('the Audience screen', () => {
   test("on view, shows the answer's age groups and genders under their headings", async () => {
     const api = installFakeApi()
     api.ageGroups = [
-      { ageGroup: 'age25-34', viewerPercentage: 40.3 },
-      { ageGroup: 'age18-24', viewerPercentage: 31.4 },
+      { ageGroup: 'age25-34', viewerPercentage: 44.3 },
+      { ageGroup: 'age18-24', viewerPercentage: 27.4 },
     ]
     api.genders = [
-      { gender: 'male', viewerPercentage: 81.6 },
-      { gender: 'female', viewerPercentage: 18.4 },
+      { gender: 'male', viewerPercentage: 62.8 },
+      { gender: 'female', viewerPercentage: 37.2 },
     ]
     const { container } = await render('audience')
 

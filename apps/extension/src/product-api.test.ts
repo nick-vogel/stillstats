@@ -11,8 +11,8 @@ const origin = 'https://stillstats.example'
 const channel: ListedChannel = {
   id: 'channel-1',
   youtubeChannelId: 'UC123',
-  title: 'Nick Vogel',
-  handle: '@nick_vogel',
+  title: 'Sample Creator',
+  handle: '@sample_creator',
   revenueConsentedAt: null,
 }
 
@@ -348,8 +348,8 @@ const studioChannelId = 'UC123'
 const videoAnswer: VideoListAnswer = {
   videos: [
     {
-      id: 'NDha0z6zDA8',
-      title: 'Payload Local API',
+      id: 'ownvideo002',
+      title: 'Sample video 2',
       thumbnailUrl: null,
       thumbnails: [],
       durationSeconds: null,
@@ -380,7 +380,7 @@ const videosReply = () => Response.json(videoAnswer)
 
 const cardRead: VideosQuery = {
   youtubeChannelId: studioChannelId,
-  ids: ['NDha0z6zDA8'],
+  ids: ['ownvideo002'],
   window: 'lifetime',
 }
 
@@ -390,10 +390,10 @@ describe('reading videos for a Studio channel', () => {
     const api = fakeApi(Response.json({ channels: [other, channel] }), videosReply())
     const product = createProductApi({ origin, fetch: api.fetch, now: clock().now })
 
-    await product.readVideos({ ...cardRead, ids: ['NDha0z6zDA8', 'abcdefghijk'] })
+    await product.readVideos({ ...cardRead, ids: ['ownvideo002', 'abcdefghijk'] })
 
     expect(api.requests[1]).toMatchObject({
-      url: `${origin}/api/channels/channel-1/videos?ids=NDha0z6zDA8%2Cabcdefghijk&window=lifetime`,
+      url: `${origin}/api/channels/channel-1/videos?ids=ownvideo002%2Cabcdefghijk&window=lifetime`,
       method: 'GET',
       credentials: 'include',
     })
@@ -559,8 +559,8 @@ describe('reading videos for a Studio channel', () => {
 
     expect(api.requests.map(({ url }) => url)).toEqual([
       `${origin}/api/channels`,
-      `${origin}/api/channels/channel-1/videos?ids=NDha0z6zDA8&window=lifetime`,
-      `${origin}/api/channels/channel-2/videos?ids=NDha0z6zDA8&window=lifetime`,
+      `${origin}/api/channels/channel-1/videos?ids=ownvideo002&window=lifetime`,
+      `${origin}/api/channels/channel-2/videos?ids=ownvideo002&window=lifetime`,
     ])
     expect(read).toMatchObject({ state: 'read', channelId: 'channel-2' })
   })
@@ -574,7 +574,7 @@ describe('reading videos for a Studio channel', () => {
 
     expect(api.requests.map(({ url }) => url)).toEqual([
       `${origin}/api/channels`,
-      `${origin}/api/channels/channel-1/videos?ids=NDha0z6zDA8&window=lifetime`,
+      `${origin}/api/channels/channel-1/videos?ids=ownvideo002&window=lifetime`,
       `${origin}/api/channels/channel-1/videos?ids=abcdefghijk&window=lifetime`,
     ])
   })
@@ -624,7 +624,7 @@ describe("reading a format's newest uploads", () => {
 
     expect(api.requests.map(({ url }) => url)).toEqual([
       `${origin}/api/channels`,
-      `${origin}/api/channels/channel-1/videos?ids=NDha0z6zDA8&window=lifetime`,
+      `${origin}/api/channels/channel-1/videos?ids=ownvideo002&window=lifetime`,
       `${origin}/api/channels/channel-1/videos?window=lifetime&format=short&pageSize=10&visibility=public&sort=-publishedAt`,
     ])
     expect(read).toEqual({ state: 'read', channelId: 'channel-1', answer: shorts })
@@ -682,7 +682,7 @@ describe("reading a channel's uploads for the public pages", () => {
     `${origin}/api/channels/channel-1/videos?window=lifetime&format=all&visibility=all&includeScheduled=true&sort=-publishedAt&pageSize=50&page=${page}`
 
   test('the read asks every upload of the channel, lifetime, any format and visibility, scheduled ones included, newest first, in pages of 50', async () => {
-    const api = fakeApi(channelsReply(), pageReply(1, 1, ['NDha0z6zDA8']))
+    const api = fakeApi(channelsReply(), pageReply(1, 1, ['ownvideo002']))
     const product = createProductApi({ origin, fetch: api.fetch, now: clock().now })
 
     await product.readUploads(studioChannelId)

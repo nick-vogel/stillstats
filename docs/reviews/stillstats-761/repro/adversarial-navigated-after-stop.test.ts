@@ -12,12 +12,12 @@ import {
 import { loadYouTubePage } from '../../../../apps/extension/src/surfaces/saved-pages.ts'
 import { eventsIn, fakeYouTubeBackground } from '../../../../apps/extension/src/surfaces/testing.ts'
 
-const channelId = 'UC8mOjhMBTyPPScCF9vYtwFg'
+const channelId = 'UCsampleOwnChannel00001x'
 const nick: ListedChannel = {
   id: 'channel-1',
   youtubeChannelId: channelId,
-  title: 'Nick Vogel',
-  handle: '@nick_vogel',
+  title: 'Sample Creator',
+  handle: '@sample_creator',
   revenueConsentedAt: null,
 }
 const playlistIds = ['playlist001', 'playlist010', 'playlist029']

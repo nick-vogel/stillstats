@@ -30,8 +30,8 @@ const fixtureUrl = /^<!-- (\S+) /.exec(fixture)?.[1] ?? ''
 const pageUrl = (period: string) => fixtureUrl.replace(/period-quarter$/, period)
 
 const pageVideo: VideoRow = {
-  id: 'NDha0z6zDA8',
-  title: 'Payload Local API: Query Your Data Without Fetch',
+  id: 'ownvideo002',
+  title: 'Sample video 2',
   thumbnailUrl: null,
   thumbnails: [],
   durationSeconds: null,
@@ -226,8 +226,8 @@ describe("a video's analytics page against the saved Overview tab", () => {
       expect(readsAsked()).toEqual([
         {
           type: 'read-videos',
-          youtubeChannelId: 'UC8mOjhMBTyPPScCF9vYtwFg',
-          ids: ['NDha0z6zDA8'],
+          youtubeChannelId: 'UCsampleOwnChannel00001x',
+          ids: ['ownvideo002'],
           window,
         },
       ])
@@ -253,8 +253,8 @@ describe("a video's analytics page against the saved Overview tab", () => {
       expect(readsAsked()).toEqual([
         {
           type: 'read-videos',
-          youtubeChannelId: 'UC8mOjhMBTyPPScCF9vYtwFg',
-          ids: ['NDha0z6zDA8'],
+          youtubeChannelId: 'UCsampleOwnChannel00001x',
+          ids: ['ownvideo002'],
           window: 'lifetime',
         },
       ])
@@ -458,14 +458,14 @@ describe("a video's analytics page against the saved Overview tab", () => {
 
   test.each([
     ['another period', () => pageUrl('period-week')],
-    ['another video', () => fixtureUrl.replace('NDha0z6zDA8', 'AAAAAAAAAAA')],
+    ['another video', () => fixtureUrl.replace('ownvideo002', 'AAAAAAAAAAA')],
   ])(
     "a move to %s that redraws Studio's whole key metric card takes the page before's line and link down while the new read is out",
     async (_, next) => {
       // Studio's card as Studio draws it, with nothing of the extension's in it.
       const freshCard = studioCard()?.cloneNode(true)
       await showPageFor(giveUpAfterMs, firstReadThenHeld())
-      expect(viewInStillstats()?.getAttribute('href')).toMatch(/NDha0z6zDA8\?.*window=last90$/)
+      expect(viewInStillstats()?.getAttribute('href')).toMatch(/ownvideo002\?.*window=last90$/)
 
       if (!(freshCard instanceof Element)) throw new Error('the fixture has no key metric card')
       studioCard()?.replaceWith(freshCard)
@@ -482,7 +482,7 @@ describe("a video's analytics page against the saved Overview tab", () => {
     // The new period's own answer draws its line, which needs no Views number, and no figure.
     ['another period', () => pageUrl('period-week'), ['last7']],
     // The answer lacks the new video, so it draws nothing.
-    ['another video', () => fixtureUrl.replace('NDha0z6zDA8', 'AAAAAAAAAAA'), []],
+    ['another video', () => fixtureUrl.replace('ownvideo002', 'AAAAAAAAAAA'), []],
   ])(
     "a move to %s while Studio has not drawn the Views number leaves nothing of the page before's figure or line",
     async (_, next, linesOpening) => {
@@ -515,16 +515,16 @@ describe("a video's analytics page against the saved Overview tab", () => {
 })
 
 test.each([
-  ['the dashboard', 'https://studio.youtube.com/channel/UC8mOjhMBTyPPScCF9vYtwFg'],
+  ['the dashboard', 'https://studio.youtube.com/channel/UCsampleOwnChannel00001x'],
   [
     "the analytics page's Advanced mode",
-    'https://studio.youtube.com/video/NDha0z6zDA8/analytics/tab-overview/period-quarter/explore',
+    'https://studio.youtube.com/video/ownvideo002/analytics/tab-overview/period-quarter/explore',
   ],
   [
     "the analytics page's Reach tab",
-    'https://studio.youtube.com/video/NDha0z6zDA8/analytics/tab-reach_viewers/period-quarter',
+    'https://studio.youtube.com/video/ownvideo002/analytics/tab-reach_viewers/period-quarter',
   ],
-  ["the video's details", 'https://studio.youtube.com/video/NDha0z6zDA8/edit'],
+  ["the video's details", 'https://studio.youtube.com/video/ownvideo002/edit'],
 ])('%s looks for no analytics figure and reports nothing', async (_, at) => {
   await showPage(answerWith([pageVideo]), at)
 
@@ -538,7 +538,7 @@ describe("the line's link to the video's detail screen in the web app", () => {
 
     const link = viewInStillstats()
     expect(link?.getAttribute('href')).toBe(
-      `${origin}/app/videos/NDha0z6zDA8?channel=channel-1&window=last90`,
+      `${origin}/app/videos/ownvideo002?channel=channel-1&window=last90`,
     )
     expect(link?.target).toBe('_blank')
     expect(link?.rel.split(' ')).toContain('noopener')
@@ -548,7 +548,7 @@ describe("the line's link to the video's detail screen in the web app", () => {
     await showPage(answerWith([pageVideo]), pageUrl('period-lifetime'))
 
     expect(viewInStillstats()?.getAttribute('href')).toBe(
-      `${origin}/app/videos/NDha0z6zDA8?channel=channel-1&window=lifetime`,
+      `${origin}/app/videos/ownvideo002?channel=channel-1&window=lifetime`,
     )
   })
 
@@ -739,7 +739,7 @@ describe('the shared states on the analytics page', () => {
       'Data from Stillstats as of 7 Oct. View this video in Stillstats.',
     )
     expect(viewInStillstats()?.getAttribute('href')).toBe(
-      `${origin}/app/videos/NDha0z6zDA8?channel=channel-1&window=last90`,
+      `${origin}/app/videos/ownvideo002?channel=channel-1&window=last90`,
     )
     expect(readsAsked()).toHaveLength(1)
     expect(eventsAsked()).toEqual([{ name: 'extension_surface_missing', surface: 'analytics' }])
