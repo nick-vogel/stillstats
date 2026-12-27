@@ -294,13 +294,13 @@ function SummaryFiguresView({
   const purgeNote = view.purgeNote && (
     <p className="note">
       {view.purgeNote}
-      {/* The owner of an ended channel, which is free, alone may subscribe it again, on Settings'
-          plan buttons. */}
+      {/* Only an owner who can subscribe sees the link: Settings' plan buttons are where they put
+          the channel back on Pro. */}
       {canUpgrade && (
         <>
           {' '}
           <RouteLink route={routeToSettings(route)} navigate={navigate}>
-            {endedText.subscribeAgain}
+            {endedText.openSettings}
           </RouteLink>
         </>
       )}

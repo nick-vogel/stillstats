@@ -27,7 +27,7 @@ afterEach(() => {
 const currencyNote = revenueText.currencyNote
 const noFormatNote = "YouTube ties $0.50 of this channel's revenue to no video or format."
 const historyNote = 'In this range, impressions and click-through rate run to October 4, 2026.'
-const purgeNote = `Your subscription has ended. This history is deleted on ${longDateOf('2026-12-17')}.`
+const purgeNote = `This channel is no longer on Pro. This history is deleted on ${longDateOf('2026-12-17')}.`
 const cardNotes = [currencyNote, noFormatNote, historyNote]
 
 /**
@@ -280,14 +280,14 @@ describe("the summary's notes on their cards (stillstats#255)", () => {
     })
   })
 
-  test('the purge note and its subscribe-again link follow the numbers table, shown with no press, and no notes row shows', async () => {
+  test('the purge note and its "Open Settings" link follow the numbers table, shown with no press, and no notes row shows', async () => {
     everyNoteApi()
     const container = await render()
     const note = purgeNoteIn(container)
     const link = [...note.querySelectorAll('a')].find(
-      ({ textContent }) => textContent === 'Subscribe again',
+      ({ textContent }) => textContent === 'Open Settings',
     )
-    if (!link) throw new Error('No subscribe-again link in the purge note')
+    if (!link) throw new Error('No "Open Settings" link in the purge note')
 
     expect(inDocumentOrder([gridChild(container, 'numbersTable'), note])).toBe(true)
     expect(container.querySelector('.summary-grid')?.contains(note)).toBe(false)

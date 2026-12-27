@@ -21,17 +21,20 @@ export const videoHistoryText = {
   averageCtr: 'Newest uploads, CTR',
 }
 
-// Drafted for creator-analytics#787.
+// Drafted for creator-analytics#787, and worded again in stillstats#54, for a channel its owner took
+// out of a block and one whose granted block ended: neither had a subscription end. Every string
+// here was approved by Nick word for word in stillstats#54.
 export const endedText = {
   /** The note under an ended channel's history, with the day it is deleted on. */
-  purgeNote: (date: string) => `Your subscription has ended. This history is deleted on ${date}.`, // approved by Nick word for word on 2026-11-19
-  /** The action after it, which goes to Settings' subscribe buttons. */
-  subscribeAgain: 'Subscribe again', // approved by Nick word for word on 2026-11-19
+  purgeNote: (date: string) =>
+    `This channel is no longer on Pro. This history is deleted on ${date}.`,
+  /** The link after it. */
+  openSettings: 'Open Settings',
 }
 
 /**
- * The note on an ended channel's history: that its subscription has ended, and the day the history
- * is deleted on. Null for a history with no purge date, a paid channel's.
+ * The note on an ended channel's history: that the channel is no longer on Pro, and the day the
+ * history is deleted on. Null for a history with no purge date, a paid channel's.
  */
 export function purgeNoteOf(history: ChannelHistory, locale?: string): string | null {
   return history.purgeDate === undefined

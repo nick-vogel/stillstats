@@ -73,7 +73,7 @@ import {
 } from './since-publish.ts'
 import { sponsorReportText } from './sponsor-report.ts'
 import { historyKnownFor, rememberHistoryOf } from './stored-history.ts'
-import { editInStudioText, editLinkOf } from './studio-links.ts'
+import { editInStudioText, editLinkOf } from './studio-edit-link.ts'
 import { Thumbnail } from './Thumbnail.tsx'
 import { TrafficSourceReach, TrafficSources } from './TrafficSources.tsx'
 import { detailThumbnailSizes } from './thumbnail.ts'
