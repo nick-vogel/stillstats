@@ -104,8 +104,8 @@ export interface FakeStripe {
   /** Runs the action once, before the next list of Checkout Sessions is read. */
   beforeCheckoutList(action: () => unknown): void
   /**
-   * The clock a Checkout Session, a cancellation and a schedule's release are stamped with: system
-   * time until a test sets it.
+   * The clock a Checkout Session, a cancellation, a schedule's release and each answer's Date
+   * header are stamped with: system time until a test sets it.
    */
   setNow(now: Date): void
   /** Every later Checkout Session creation answers this HTTP status with a Stripe error. */
@@ -1314,6 +1314,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
   const replays = new Map<string, { route: string; params: string; status: number; body: string }>()
 
   const server = createServer((req, res) => {
+    if (now !== null) res.setHeader('date', now.toUTCString())
     const url = new URL(req.url ?? '/', 'http://fake')
     const header = req.headers['idempotency-key']
     const idempotencyKey = typeof header === 'string' ? header : null

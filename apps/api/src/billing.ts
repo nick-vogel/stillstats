@@ -446,8 +446,7 @@ export function createBilling({
   const isLive = ({ status }: Stripe.SubscriptionSchedule) =>
     status === 'not_started' || status === 'active'
 
-  // A schedule already released, by a keep whose record
-  // was then lost, or ended, is kept as it is, so the retry clears the record.
+  // A schedule released already, or ended, is left as it is.
   async function releaseRemoval(scheduleId: string): Promise<void> {
     const schedule = await stripe.subscriptionSchedules.retrieve(scheduleId)
     if (isLive(schedule)) {
@@ -971,6 +970,7 @@ export function createBilling({
         if (!current) throw new Error(`Stripe's schedule ${created.id} carries no phase`)
         const kept = settingsOf(current)
         const { trial_end: trialEnd } = current
+        const stripeNow = answeredAt(created).getTime()
         await stripe.subscriptionSchedules.update(
           created.id,
           {
@@ -983,8 +983,7 @@ export function createBilling({
                 end_date: current.end_date,
                 items: [{ price: block.priceId, quantity: block.quantity, ...kept.item }],
                 ...kept.phase,
-                ...(trialEnd !== null &&
-                  trialEnd * 1000 > now().getTime() && { trial_end: trialEnd }),
+                ...(trialEnd !== null && trialEnd * 1000 > stripeNow && { trial_end: trialEnd }),
               },
               {
                 items: [{ price: block.priceId, quantity: blocks, ...kept.item }],

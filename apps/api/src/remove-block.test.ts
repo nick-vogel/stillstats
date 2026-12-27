@@ -284,16 +284,18 @@ describe('seam 1: the owner removes a block at the period end (stillstats#23)', 
   })
 
   test.for([
-    { trial: 'a trial that still runs', daysAfterNow: 1 },
-    { trial: 'a trial that has ended', daysAfterNow: -1 },
+    { trial: 'a trial that still runs', secondsLeft: 10, clockAhead: 15 },
+    { trial: 'a trial that has ended', secondsLeft: -10, clockAhead: -15 },
   ])(
-    "a removal passes the subscription's discounts, tax rates and $trial back to Stripe as far as they still count, and the phase of the cut keeps the discounts and tax rates (stillstats#48)",
-    async ({ daysAfterNow }, { web, clock }) => {
-      const now = new Date(periodEnd.getTime() - 5 * 86_400_000)
+    "a removal passes the subscription's discounts, tax rates and $trial back to Stripe as far as they still count by Stripe's clock, and the phase of the cut keeps the discounts and tax rates (stillstats#48)",
+    async ({ secondsLeft, clockAhead }, { web, clock }) => {
+      const stripeNow = new Date(periodEnd.getTime() - 5 * 86_400_000)
+      const now = new Date(stripeNow.getTime() + clockAhead * 1000)
       const api = await startApi(web, { billing: testBilling, clock: () => now })
       const { browser, userId, owned, stripe } = await subscribedOwner(web, clock, api)
+      stripe.setNow(stripeNow)
       const reused = { coupon: null, discount: 'di_reused', promotion_code: null }
-      const trialEnd = now.getTime() / 1000 + daysAfterNow * 86_400
+      const trialEnd = stripeNow.getTime() / 1000 + secondsLeft
       seedStripeSubscription(stripe, {
         userId,
         price: keptPrice,
@@ -336,7 +338,7 @@ describe('seam 1: the owner removes a block at the period end (stillstats#23)', 
         ),
       ).toEqual({
         ...kept(0),
-        ...(daysAfterNow > 0 && { 'phases[0][trial_end]': String(trialEnd) }),
+        ...(secondsLeft > 0 && { 'phases[0][trial_end]': String(trialEnd) }),
         ...kept(1),
       })
     },
