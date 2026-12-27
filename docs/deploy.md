@@ -6,9 +6,9 @@ A merge to `main` deploys staging, and a published GitHub release deploys produc
 
 `.github/workflows/ci.yml` runs these jobs:
 
-1. `test` runs `pnpm test` in eight shards, on the pull request only. Each shard runs `pnpm build` first, and shard 1 also runs `pnpm lint` and `pnpm typecheck`.
+1. `test` runs `pnpm test` in eight shards, on the pull request only. Each shard runs `pnpm build` first.
 2. `flag-values` ("Production flag values") is [the production-values check](#feature-flags), in six shards, on the pull request only.
-3. `tooling` ("Scripts, lint rules and eval graders") runs `pnpm test:tooling` and `pnpm test:evals`, on the pull request only.
+3. `tooling` ("Lint, types, scripts and eval graders") runs `pnpm lint`, `pnpm typecheck`, `pnpm test:tooling` and `pnpm test:evals`, on the pull request only.
 4. `check` ("Lint, type check and test") passes only when every shard of `test` and of `flag-values`, and `tooling`, passed, on the pull request only. It is the check the branch protection names, because a matrix reports one check per shard.
 5. `images` builds the API image (`apps/api/Dockerfile`, which also builds `apps/site` and `apps/web`) and the worker image (`apps/worker/Dockerfile`), smoke-runs them, and pushes them to GHCR tagged `sha-<commit>`.
 6. `migrate-staging` runs the migrations against the staging database as the migration role, from the image just pushed, in the `staging` Environment.
