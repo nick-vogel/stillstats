@@ -349,7 +349,7 @@ const videoAnswer: VideoListAnswer = {
   videos: [
     {
       id: 'ownvideo002',
-      title: 'Payload Local API',
+      title: 'Sample video 2',
       thumbnailUrl: null,
       thumbnails: [],
       durationSeconds: null,
