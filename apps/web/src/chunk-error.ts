@@ -12,26 +12,18 @@ interface ReloadStorage {
 }
 
 /**
- * The page's `sessionStorage`, reached on each call so a browser that throws on the reach itself
+ * Reaches the page's `sessionStorage` on each call, so a browser that throws on the reach itself
  * (when site data is blocked) throws where `readTimestamp` and `writeTimestamp` catch it rather
  * than aborting startup. Precedent: `pageStorage` in `theme.ts`.
  */
-const pageSessionStorage: ReloadStorage = {
-  getItem: (key) => (typeof sessionStorage === 'undefined' ? null : sessionStorage.getItem(key)),
-  setItem: (key, value) => {
-    if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(key, value)
-  },
-}
+const pageSessionStorage = (): ReloadStorage => sessionStorage
 
-function readTimestamp(storage: ReloadStorage | undefined): number | null {
-  if (!storage) return null
+/** The time of the last reload, or 0 when the storage holds none or cannot be read. */
+function readTimestamp(storage: () => ReloadStorage): number {
   try {
-    const raw = storage.getItem(reloadGuardKey)
-    if (!raw) return null
-    const parsed = Number(raw)
-    return Number.isFinite(parsed) ? parsed : null
+    return Number(storage().getItem(reloadGuardKey))
   } catch {
-    return null
+    return 0
   }
 }
 
@@ -39,20 +31,17 @@ function readTimestamp(storage: ReloadStorage | undefined): number | null {
  * Stores the time of the reload, and answers whether the next page load will read it. Storage can
  * be full, or blocked by the browser.
  */
-function writeTimestamp(storage: ReloadStorage | undefined, timestamp: number): boolean {
-  if (!storage) return false
+function writeTimestamp(storage: () => ReloadStorage, timestamp: number): boolean {
   try {
-    storage.setItem(reloadGuardKey, String(timestamp))
-  } catch {
-    return false
-  }
+    storage().setItem(reloadGuardKey, String(timestamp))
+  } catch {}
   return readTimestamp(storage) === timestamp
 }
 
 /** Whether a reload, the page's own or the creator's, loaded this page. */
 function pageLoadedByReload(): boolean {
-  const [navigation] = performance.getEntriesByType('navigation')
-  return navigation !== undefined && (navigation as PerformanceNavigationTiming).type === 'reload'
+  const [navigation] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
+  return navigation?.type === 'reload'
 }
 
 /** Whether the page is on its way out, reloading for a missing chunk. */
@@ -71,6 +60,14 @@ export function unlessReloading<Args extends unknown[]>(
   }
 }
 
+/** The errors Vite met loading a file the handler below left to the screen's boundary. */
+const missingChunkErrors = new Set<unknown>()
+
+/** Whether a caught error comes from a missing chunk, which a newer deploy removes, not a render. */
+export function isMissingChunk(error: unknown): boolean {
+  return reloading || missingChunkErrors.has(error)
+}
+
 /**
  * Listens for Vite's `vite:preloadError` event when an open tab requests a chunk hash removed by a
  * newer deploy. Reloads the page at most once inside `guardWindowMs` so the tab fetches the new
@@ -80,30 +77,26 @@ export function unlessReloading<Args extends unknown[]>(
  * nothing to stop it.
  */
 export function installPreloadErrorHandler({
-  target = typeof window === 'undefined' ? undefined : window,
+  target = window,
   storage = pageSessionStorage,
   reload = () => window.location.reload(),
-  now = () => Date.now(),
+  now = Date.now,
   guardWindowMs = defaultGuardWindowMs,
   loadedByReload = pageLoadedByReload,
 }: {
-  target?: PreloadErrorTarget | undefined
-  storage?: ReloadStorage | undefined
+  target?: PreloadErrorTarget
+  storage?: () => ReloadStorage
   reload?: () => void
   now?: () => number
   guardWindowMs?: number
   loadedByReload?: () => boolean
 } = {}): () => void {
-  if (!target) return () => {}
-  let reloadedInMemory = false
-  const listener: EventListener = (event) => {
+  const listener: EventListener = (event: Event & { payload?: unknown }) => {
+    // Vite rejects the import with this same error when the event is not prevented.
+    missingChunkErrors.add(event.payload)
     const currentTime = now()
-    const lastReload = readTimestamp(storage)
-    if (reloadedInMemory || (lastReload !== null && currentTime - lastReload < guardWindowMs)) {
-      return
-    }
+    if (reloading || currentTime - readTimestamp(storage) < guardWindowMs) return
     if (!writeTimestamp(storage, currentTime) && loadedByReload()) return
-    reloadedInMemory = true
     event.preventDefault()
     reloading = true
     reload()
