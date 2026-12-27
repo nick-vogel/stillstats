@@ -904,6 +904,12 @@ describe('the conversion selector', () => {
 
   it('starts at luminance on a fresh initialToolState', () => {
     assert.equal(initialToolState().conversion, 'luminance')
+    toolReducer(initialToolState(), { type: 'conversion-selected', conversion: 'red' })
+    assert.equal(
+      initialToolState().conversion,
+      'luminance',
+      'a fresh load remembered the last conversion',
+    )
   })
 })
 
@@ -916,6 +922,8 @@ describe('the New badge toggle (#63)', () => {
 
   it('starts on show on a fresh initialToolState', () => {
     assert.equal(initialToolState().newBadge, 'show')
+    toolReducer(initialToolState(), { type: 'new-badge-selected', newBadge: 'hide' })
+    assert.equal(initialToolState().newBadge, 'show', 'a fresh load remembered the last toggle')
   })
 
   it('changes the toggle and NOTHING else on new-badge-selected', () => {
