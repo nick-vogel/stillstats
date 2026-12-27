@@ -1245,6 +1245,7 @@ describe('the admin feedback screen (creator-analytics#583)', () => {
 
   test.for([
     ['a refusal', 'status'],
+    ['an unknown message', { status: 404, body: { error: 'not_found' } }],
     ['a dropped connection', 'network'],
   ] as const)('on %s, a "Done" change keeps the old state and alerts', async ([, how]) => {
     const api = installFakeApi()
