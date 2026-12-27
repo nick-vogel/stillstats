@@ -535,7 +535,12 @@ export interface SubscriptionFields {
   eventCreated: Date
 }
 
-export type RecordedSubscription = 'recorded' | 'unchanged' | 'no_user' | 'other_subscription'
+export type RecordedSubscription =
+  | 'recorded'
+  | 'unchanged'
+  | 'no_user'
+  | 'other_subscription'
+  | 'late_other_subscription'
 
 // The short throttle per channel of the shape agreed on #1034. It is not what stops a repeated or
 // a late delivery from sending a second download: record_user_subscription reports the channels it
@@ -545,12 +550,12 @@ const subscribedSlotSeconds = 10 * 60
 
 /**
  * Records what a Stripe event says of the user's subscription, through the
- * record_user_subscription function (migration 0041), the one write the anonymous scope makes to
- * a user's subscription, its picks and their pro_ends rows: `unchanged` for an event that adds
- * nothing, such as a repeated delivery, an event older than the newest the row holds, or a late
- * event of an ended or an old subscription, `no_user` for a user that does not exist or a legacy
- * channel with no owner, and `other_subscription` for a live subscription other than the stored
- * one of a paid user, which it never records.
+ * record_user_subscription function (migrations 0041 and 0060). It answers `recorded` for a
+ * write, `unchanged` for a repeat or an event that adds nothing, and `no_user` for a missing
+ * user or a legacy channel with no owner. Two answers leave the row alone and tell the webhook
+ * about another subscription. A paid row answers `other_subscription` unless the event says
+ * canceled. A row that is not paid answers `late_other_subscription` for an older event that
+ * says active or past due. Only Stripe can say whether that subscription has since ended.
  *
  * When the stored row turns paid, the function fills the user's free slots with their owned
  * channels in connection order and answers every channel that turned Pro; each one's

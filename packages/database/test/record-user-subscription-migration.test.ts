@@ -11,17 +11,15 @@ import { type MigrationDatabase, migrationDatabase, noJobs } from './migration-d
 import { recordUserSubscription } from './pro.ts'
 import { seedUser } from './seed.ts'
 
-// stillstats#643 and stillstats#51: migration 0059 drops and creates record_user_subscription in
-// one transaction. It keeps the function's signature, owner, settings, volatility and grants, so
+// stillstats#643, stillstats#644 and stillstats#51: 0059 and 0060 each drop and create
+// record_user_subscription in one transaction. Both keep the signature, owner, settings and grants, so
 // the running API image keeps calling it during and after the deploy. Any call waiting on the
 // migration's lock rejects on commit instead of resuming with the old body, so Stripe delivers the
 // event again to the new body.
 
 const clock = () => new Date('2027-01-01T12:00:00.000Z')
-const migrationFile = join(
-  import.meta.dirname,
-  '../drizzle/0059_older_other_subscription_event.sql',
-)
+const migration59 = '0059_older_other_subscription_event'
+const migration60 = '0060_late_other_subscription'
 
 interface FunctionMetadata {
   args: string
@@ -76,7 +74,7 @@ async function waitForLock(
   return false
 }
 
-describe('migration 0059 keeps record_user_subscription metadata and running-API shape (stillstats#643)', () => {
+describe('migrations from 0059 keep record_user_subscription metadata and running-API shape (stillstats#643)', () => {
   let database: MigrationDatabase
   let before: FunctionMetadata
   let after: FunctionMetadata
@@ -215,11 +213,15 @@ describe('migration 0059 keeps record_user_subscription metadata and running-API
   }, 60_000)
 })
 
-describe('migration 0059 deploy window under a migration lock (stillstats#51)', () => {
+describe.for([
+  { previous: '0058_year_report_metrics_rpm', migration: migration59 },
+  { previous: migration59, migration: migration60 },
+])('$migration under a migration lock (stillstats#51)', ({ previous, migration }) => {
+  const migrationFile = join(import.meta.dirname, '../drizzle', `${migration}.sql`)
   let database: MigrationDatabase
 
   beforeAll(async () => {
-    database = await migrationDatabase('record_sub_deploy_window', '0058_year_report_metrics_rpm')
+    database = await migrationDatabase('record_sub_deploy_window', previous)
   }, 60_000)
 
   afterAll(async () => {
@@ -240,6 +242,7 @@ describe('migration 0059 deploy window under a migration lock (stillstats#51)', 
       eventCreated: new Date('2027-01-01T12:00:00.000Z'),
     }
 
+    const before = await database.asAdmin(readFunctionMetadata)
     const statements = readFileSync(migrationFile, 'utf8')
       .split('--> statement-breakpoint')
       .map((statement) => statement.trim())
@@ -292,6 +295,7 @@ describe('migration 0059 deploy window under a migration lock (stillstats#51)', 
           inTransaction = false
 
           const firstAttempt = await waitingCall
+          expect(await database.asAdmin(readFunctionMetadata)).toEqual(before)
           expect(waited).toBe(true)
           expect(firstAttempt).toMatchObject({
             ok: false,

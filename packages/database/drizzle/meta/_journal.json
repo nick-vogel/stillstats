@@ -421,6 +421,13 @@
       "when": 1798358934128,
       "tag": "0059_older_other_subscription_event",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1798362058294,
+      "tag": "0060_late_other_subscription",
+      "breakpoints": true
     }
   ]
 }
