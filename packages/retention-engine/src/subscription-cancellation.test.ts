@@ -181,6 +181,67 @@ describe('seam 2: an account deletion cancels its subscription, and a channel de
     expect(await pendingCancellations(scene)).toEqual([])
   })
 
+  test('an account deletion whose invoice is already partly refunded finishes on its first run and refunds only what is left', async ({
+    web,
+    worker,
+    clock,
+    stripe,
+    retention,
+    findJobs,
+    reporter,
+  }) => {
+    const scene = { web, worker, clock, stripe, retention, findJobs }
+    const { paymentIntent } = await paidOwner(scene, 'cancel-owner')
+    stripe.addRefund({ paymentIntent: paymentIntent ?? '', amount: 500 })
+
+    const { cancellationJobs } = await accountDeleted(scene, 'cancel-owner')
+    for (const data of cancellationJobs) await runCancellation(scene, data)
+
+    expect(stripe.refunds.map((body) => Number(body.get('amount')))).toEqual([200])
+    expect(stripe.refunds.map((body) => body.get('payment_intent'))).toEqual([paymentIntent])
+    expect(await pendingCancellations(scene)).toEqual([])
+    expect(reporter.reports).toEqual([])
+  })
+
+  test('a failure while reading a second page of refunds sends no refund, keeps the pending row for the alarm, and recovers on retry', async ({
+    web,
+    worker,
+    clock,
+    stripe,
+    retention,
+    findJobs,
+    reporter,
+  }) => {
+    const scene = { web, worker, clock, stripe, retention, findJobs }
+    const { paymentIntent } = await paidOwner(scene, 'cancel-owner')
+    for (let i = 0; i < 101; i += 1) {
+      stripe.addRefund({ paymentIntent: paymentIntent ?? '', amount: 3 })
+    }
+    stripe.failLaterRefundPages(503)
+    const { cancellationId = '' } = await accountDeleted(scene, 'cancel-owner')
+    const data = { cancellationId }
+
+    await expect(runCancellation(scene, data)).rejects.toThrow()
+    expect(
+      stripe.requests.filter(({ method, path }) => method === 'POST' && path === '/v1/refunds'),
+    ).toEqual([])
+    expect(await pendingCancellations(scene)).toHaveLength(1)
+
+    await worker.asSystem((tx) => retention.accountCancellationAlarm(tx, data))
+    expect(reporter.reports).toEqual([
+      {
+        message: 'A subscription cancellation is still pending 12 hours after its account deletion',
+        context: { cancellationId },
+      },
+    ])
+
+    stripe.failLaterRefundPages(null)
+    await runCancellation(scene, data)
+
+    expect(stripe.refunds.map((body) => Number(body.get('amount')))).toEqual([397])
+    expect(await pendingCancellations(scene)).toEqual([])
+  })
+
   for (const [reason, cause] of [
     ['google_revocation', 'a revocation'],
     ['in_app_revocation', 'a disconnect'],
@@ -419,6 +480,36 @@ describe('the Stripe canceller', () => {
     expect(stripe.refunds).toHaveLength(1)
   })
 
+  test('a retry recognizes an earlier refund of the same cancellation on a second page and sends no second refund', async ({
+    stripe,
+    canceller,
+  }) => {
+    const { paymentIntent } = stripe.addSubscription({
+      id: 'sub_match_page_two',
+      customer: 'cus_match_page_two',
+      periodStart,
+      periodEnd,
+      amountPaid: 700,
+    })
+    const cancellation = { cancellationId: randomUUID() }
+    stripe.addRefund({
+      paymentIntent: paymentIntent ?? '',
+      amount: 100,
+      metadata: { stillstats_cancellation_id: cancellation.cancellationId },
+    })
+    for (let i = 0; i < 100; i += 1) {
+      stripe.addRefund({ paymentIntent: paymentIntent ?? '', amount: 1 })
+    }
+    stripe.setNow(tenDaysIn)
+
+    await canceller.cancelAndRefund('sub_match_page_two', cancellation)
+
+    expect(
+      stripe.requests.filter(({ method, path }) => method === 'POST' && path === '/v1/refunds'),
+    ).toEqual([])
+    expect(stripe.refunds).toEqual([])
+  })
+
   test('a subscription Stripe already ended at its period end is not canceled again, and nothing is refunded', async ({
     stripe,
     canceller,
@@ -498,6 +589,114 @@ describe('the Stripe canceller', () => {
 
     expect(stripe.cancellations).toHaveLength(1)
     expect(stripe.refunds).toEqual([])
+  })
+
+  test('an earlier partial refund that leaves room keeps the refund at the full unused share', async ({
+    stripe,
+    canceller,
+  }) => {
+    const { paymentIntent } = stripe.addSubscription({
+      id: 'sub_small_partial',
+      customer: 'cus_small_partial',
+      periodStart,
+      periodEnd,
+      amountPaid: 700,
+    })
+    stripe.addRefund({ paymentIntent: paymentIntent ?? '', amount: 100 })
+    stripe.setNow(tenDaysIn)
+
+    await canceller.cancelAndRefund('sub_small_partial', { cancellationId: randomUUID() })
+
+    expect(stripe.refunds.map((body) => Number(body.get('amount')))).toEqual([467])
+  })
+
+  test('earlier partial refunds spanning more than one page are all counted in the cap', async ({
+    stripe,
+    canceller,
+  }) => {
+    const { paymentIntent } = stripe.addSubscription({
+      id: 'sub_second_page',
+      customer: 'cus_second_page',
+      periodStart,
+      periodEnd,
+      amountPaid: 700,
+    })
+    for (let i = 0; i < 101; i += 1) {
+      stripe.addRefund({ paymentIntent: paymentIntent ?? '', amount: 3 })
+    }
+    stripe.setNow(tenDaysIn)
+
+    await canceller.cancelAndRefund('sub_second_page', { cancellationId: randomUUID() })
+
+    expect(stripe.refunds.map((body) => Number(body.get('amount')))).toEqual([397])
+  })
+
+  test('an invoice already refunded in full asks for no refund and finishes the cancellation', async ({
+    stripe,
+    canceller,
+  }) => {
+    const { paymentIntent } = stripe.addSubscription({
+      id: 'sub_fully_refunded',
+      customer: 'cus_fully_refunded',
+      periodStart,
+      periodEnd,
+      amountPaid: 700,
+    })
+    stripe.addRefund({ paymentIntent: paymentIntent ?? '', amount: 700 })
+    stripe.setNow(tenDaysIn)
+
+    await canceller.cancelAndRefund('sub_fully_refunded', { cancellationId: randomUUID() })
+
+    expect(stripe.cancellations).toHaveLength(1)
+    expect(stripe.refunds.map((body) => Number(body.get('amount')))).toEqual([])
+    expect(
+      stripe.requests.filter(({ method, path }) => method === 'POST' && path === '/v1/refunds'),
+    ).toEqual([])
+  })
+
+  test('an earlier refund that failed or was canceled does not lower what is left', async ({
+    stripe,
+    canceller,
+  }) => {
+    const { paymentIntent } = stripe.addSubscription({
+      id: 'sub_failed_refund',
+      customer: 'cus_failed_refund',
+      periodStart,
+      periodEnd,
+      amountPaid: 700,
+    })
+    stripe.addRefund({ paymentIntent: paymentIntent ?? '', amount: 300, status: 'failed' })
+    stripe.addRefund({ paymentIntent: paymentIntent ?? '', amount: 300, status: 'canceled' })
+    stripe.setNow(tenDaysIn)
+
+    await canceller.cancelAndRefund('sub_failed_refund', { cancellationId: randomUUID() })
+
+    expect(stripe.refunds.map((body) => Number(body.get('amount')))).toEqual([467])
+  })
+
+  test('a retry after a failed refund attempt still succeeds when a partial refund was made by hand in between, and refunds once', async ({
+    stripe,
+    canceller,
+  }) => {
+    const { paymentIntent } = stripe.addSubscription({
+      id: 'sub_retry_partial',
+      customer: 'cus_retry_partial',
+      periodStart,
+      periodEnd,
+      amountPaid: 700,
+    })
+    stripe.setNow(tenDaysIn)
+    stripe.failRefunds(500)
+    const cancellation = { cancellationId: randomUUID() }
+
+    await expect(canceller.cancelAndRefund('sub_retry_partial', cancellation)).rejects.toThrow()
+    stripe.addRefund({ paymentIntent: paymentIntent ?? '', amount: 500 })
+    stripe.failRefunds(null)
+    await canceller.cancelAndRefund('sub_retry_partial', cancellation)
+    await canceller.cancelAndRefund('sub_retry_partial', cancellation)
+
+    expect(stripe.cancellations).toHaveLength(1)
+    expect(stripe.refunds.map((body) => Number(body.get('amount')))).toEqual([200])
   })
 })
 
