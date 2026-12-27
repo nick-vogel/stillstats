@@ -14,7 +14,6 @@ import {
   type CSSProperties,
   type ReactNode,
   type RefObject,
-  useCallback,
   useEffect,
   useRef,
   useState,
@@ -24,7 +23,7 @@ import { track } from './analytics.ts'
 import { readAnswer } from './api.ts'
 import { holdBarHeightOn } from './bar-height.ts'
 import { Cards } from './Cards.tsx'
-import { ControlsBar, useChannelBounds } from './ControlsBar.tsx'
+import { ControlsBar } from './ControlsBar.tsx'
 import { useChartToggles } from './chart-choice.ts'
 import { boundsOf } from './custom-range.ts'
 import { Figures } from './Figures.tsx'
@@ -93,7 +92,6 @@ import {
   type VideoDetailView,
   videoDetailQueryOf,
   videoDetailViewOf,
-  viewOfVideo,
   watchOnYouTubeText,
   youtubeWatchUrlOf,
 } from './video-detail.ts'
@@ -716,7 +714,7 @@ export function VideoDetail({
   navigate,
   onGiveRevenueConsent,
   phoneControls = false,
-  channelBounds = null,
+  channelBounds,
   onBounds,
   historyReadable = null,
   phoneRetention = false,
@@ -732,13 +730,13 @@ export function VideoDetail({
    */
   phoneControls?: boolean | undefined
   /**
-   * The bounds App holds for the channel on view, from its last answer on the channel screen, or
-   * none. The bar takes them until the screen's own answer lands, so a video opened from the list
-   * decides its processed line as it will once it lands (stillstats#398).
+   * The bounds App holds for the channel on view, from its last answer on any screen, this one's
+   * included, or none. The bar takes them, so a video opened from the list decides its processed
+   * line as it will once it lands (stillstats#398).
    */
-  channelBounds?: RangeBounds | null
+  channelBounds: RangeBounds | null
   /** Takes the bounds of each landed answer for the channel on view. */
-  onBounds?: ((bounds: RangeBounds) => void) | undefined
+  onBounds: (bounds: RangeBounds) => void
   /**
    * Whether the channel's stored history may be read (`historyReadableOf`), or null while the page
    * does not know, as outside App: the placeholder then holds no history card's place.
@@ -748,8 +746,6 @@ export function VideoDetail({
   phoneRetention?: boolean | undefined
 }) {
   const channelId = channel === null ? null : channel.id
-  const [held, setHeld] = useState<{ channelId: string; view: VideoDetailView } | null>(null)
-  const view = held?.channelId === channelId ? viewOfVideo(held.view, video) : null
   const opened = useRef<string | null>(null)
   // The video a step is opening, whose arrival sends no `video_detail_opened`: the next open clears
   // it, so a later arrival by Back or Forward counts.
@@ -775,27 +771,14 @@ export function VideoDetail({
     if (!wasStepped) track({ name: 'video_detail_opened' })
   }, [video, channelId])
 
-  const setView = useCallback(
-    (next: VideoDetailView | null) =>
-      setHeld(next && channelId !== null ? { channelId, view: next } : null),
-    [channelId],
-  )
-  useViewInSavedCurrency(
+  const [view] = useViewInSavedCurrency<VideoDetailView>(
     channelId === null ? null : () => readVideoDetail(channelId, video, route),
-    setView,
     [channelId, video, route.window, route.range?.from, route.range?.to],
   )
 
-  // The bar's bounds stay those of the channel's last landed detail while the next one is read, and
-  // are App's for the channel until the first one lands.
-  const [landedBounds, takeBounds] = useChannelBounds(channelId)
-  const bounds = landedBounds ?? channelBounds
   useEffect(() => {
-    if (view?.kind !== 'detail' || channelId === null) return
-    const landed = boundsOf(view.answer)
-    takeBounds(landed)
-    onBounds?.(landed)
-  }, [view, channelId, takeBounds, onBounds])
+    if (view?.kind === 'detail') onBounds(boundsOf(view.answer))
+  }, [view, onBounds])
   // The channel's stored history, which the next placeholder reads (`historyKnownFor`).
   useEffect(() => {
     if (view?.kind !== 'detail' || channelId === null) return
@@ -859,7 +842,7 @@ export function VideoDetail({
       <ControlsBar
         route={route}
         navigate={navigate}
-        bounds={bounds}
+        bounds={channelBounds}
         ref={bar}
         processedLine
         phoneControls={phoneControls}

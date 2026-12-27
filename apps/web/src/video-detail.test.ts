@@ -18,7 +18,6 @@ import {
   headlineOf,
   videoDetailQueryOf,
   videoDetailViewOf,
-  viewOfVideo,
   youtubeWatchUrlOf,
 } from './video-detail.ts'
 
@@ -69,15 +68,6 @@ describe('the detail screen for the API answer', () => {
       kind: 'refused',
       message: 'This video is not on this channel.',
     })
-  })
-})
-
-describe("the detail the screen shows for the address's video", () => {
-  test("is never another video's, as on the first render after a step, before the next read starts", () => {
-    const shown = { kind: 'detail', answer } as const
-
-    expect(viewOfVideo(shown, 'another-video')).toBeNull()
-    expect(viewOfVideo(shown, answer.video.id)).toBe(shown)
   })
 })
 
