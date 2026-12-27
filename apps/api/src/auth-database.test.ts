@@ -108,7 +108,8 @@ describe('anonymousScopeAdapter user updates', () => {
     web,
   }) => {
     await seedUsers(web, [firstUser])
-    const adapter = anonymousScopeAdapter(web)({})
+    const watched = watchAnonymousUpdates(web)
+    const adapter = anonymousScopeAdapter(watched.web)({})
 
     // Postgres refuses a NUL byte in text (22021). A second try without the email would write the
     // new name and succeed.
@@ -125,6 +126,7 @@ describe('anonymousScopeAdapter user updates', () => {
 
     await expect(updating).rejects.toThrow()
     expect(postgresCodeOf(caught)).toBe('22021')
+    expect(watched.updates()).toBe(1)
     expect(await storedUser(web, firstUser.id)).toEqual({
       name: firstUser.name,
       email: firstUser.email,
