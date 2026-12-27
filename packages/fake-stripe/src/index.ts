@@ -101,6 +101,8 @@ export interface FakeStripe {
   completeCheckout(sessionId: string, subscriptionId: string): boolean
   /** Runs the action once, before the session's next expiry is handled, as a request that lands first. */
   beforeCheckoutExpiry(sessionId: string, action: () => unknown): void
+  /** Runs the action once, before the next list of Checkout Sessions is read. */
+  beforeCheckoutList(action: () => unknown): void
   /**
    * The clock a Checkout Session, a cancellation and a schedule's release are stamped with: system
    * time until a test sets it.
@@ -501,6 +503,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
   let now: Date | null = null
   const heldSessions: HeldCheckoutSession[] = []
   const beforeExpiry = new Map<string, () => unknown>()
+  let beforeList: (() => unknown) | null = null
   let objectCount = 0
   let origin = ''
   const nextId = (prefix: string) => `${prefix}_fake_${++objectCount}`
@@ -554,6 +557,9 @@ export async function startFakeStripe(): Promise<FakeStripe> {
     action: 'list' | 'retrieve' | 'expire',
   ) {
     if (action === 'list') {
+      const act = beforeList
+      beforeList = null
+      await act?.()
       const since = Number(url.searchParams.get('created[gte]') ?? 0)
       const limit = Number(url.searchParams.get('limit') ?? 10)
       const after = url.searchParams.get('starting_after')
@@ -1468,6 +1474,9 @@ export async function startFakeStripe(): Promise<FakeStripe> {
     },
     beforeCheckoutExpiry(sessionId, action) {
       beforeExpiry.set(sessionId, action)
+    },
+    beforeCheckoutList(action) {
+      beforeList = action
     },
     failCheckout(status) {
       checkoutFailure = status

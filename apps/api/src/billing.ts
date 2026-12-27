@@ -66,7 +66,7 @@ export interface Billing {
    * subscriptions (stillstats#645). The customer is the user's earlier one, or null for a user who
    * never subscribed. When Stripe holds a live subscription of theirs, which no event may have said
    * yet, it answers those subscriptions and closes the new session too. A session Stripe neither
-   * closes nor calls paid throws.
+   * closes nor calls paid throws, and so does a start that a later one of the user took over from.
    */
   startCheckout(checkout: {
     userId: string
@@ -600,26 +600,35 @@ export function createBilling({
   }
 
   // The last start each user has asked for, so two of one user never run at once in this process and
-  // close each other's session. Two that do, in two processes or past the wait, still leave at most
-  // one open.
+  // close each other's session. Two processes, as during a deploy, still leave at most one open.
   const starts = new Map<string, Promise<unknown>>()
+  // The start of each user that may close sessions: one that ran past the wait loses it to the next.
+  const running = new Map<string, symbol>()
 
-  async function inTurn<T>(userId: string, start: () => Promise<T>): Promise<T> {
+  async function inTurn<T>(
+    userId: string,
+    start: (mayClose: () => boolean) => Promise<T>,
+  ): Promise<T> {
+    const own = Symbol(userId)
     const earlier = starts.get(userId)?.catch(() => {})
     const waited = earlier && Promise.race([earlier, delay(checkoutWaitMs, null, { ref: false })])
-    const turn = (waited ?? Promise.resolve()).then(start)
+    const turn = (waited ?? Promise.resolve()).then(() => {
+      running.set(userId, own)
+      return start(() => running.get(userId) === own)
+    })
     starts.set(userId, turn)
     try {
       return await turn
     } finally {
       if (starts.get(userId) === turn) starts.delete(userId)
+      if (running.get(userId) === own) running.delete(userId)
     }
   }
 
   return {
     settings,
     startCheckout: ({ userId, plan, customerId }) =>
-      inTurn(userId, async () => {
+      inTurn(userId, async (mayClose) => {
         const metadata = { [userMetadataKey]: userId, plan }
         // Managed Payments' parameters, from docs.stripe.com/payments/managed-payments/set-up and
         // /update-checkout, checked 2026-11-17. It refuses a session that also sets automatic_tax,
@@ -644,15 +653,19 @@ export function createBilling({
           liveSubscriptionsOf(userId),
         ])
         const paid = [...live, ...sessions.map(subscriptionPaidBy)]
-        for (const session of sessions) {
-          if (session.status === 'open' && session.id !== created.id) {
-            paid.push(await closeCheckout(session.id))
-          }
+        // The list of a start that lost its turn can hold the session of the one that took over.
+        const others = mayClose() ? sessions.filter(({ id }) => id !== created.id) : []
+        for (const session of others) {
+          if (session.status === 'open') paid.push(await closeCheckout(session.id))
         }
         const subscriptions = paid.filter((subscription) => subscription !== null)
         if (subscriptions.length > 0) {
           await closeCheckout(created.id)
           return { kind: 'already_subscribed', subscriptions }
+        }
+        if (!mayClose()) {
+          await closeCheckout(created.id)
+          throw new Error('A later Checkout of the same user took over')
         }
         if (!created.url) throw new Error('Stripe answered a Checkout Session with no URL')
         return { kind: 'open', url: created.url }

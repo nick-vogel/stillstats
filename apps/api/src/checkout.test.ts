@@ -316,28 +316,37 @@ describe('seam 1: two open Checkouts never leave a user with two subscriptions (
     expect(next).toMatchObject({ status: 'fulfilled', value: { kind: 'open' } })
   })
 
-  test('a Checkout Stripe leaves hanging does not hold up the next one', async ({ web }) => {
-    const api = await startApi(web, { billing: testBilling, checkoutWaitMs: 50 })
-    const { browser } = await ownedChannel(api)
-    const userId = await userIdOf(web, owner.email)
-    const stripe = fakeStripeOf(api)
-    const first = await sessionOf(await checkout(browser, 'monthly'))
-    const [reached, hanging] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
-    stripe.beforeCheckoutExpiry(first, () => {
-      reached.resolve()
-      return hanging.promise
-    })
-    const held = checkout(browser, 'annual')
-    await reached.promise
+  test.for(['list', 'expiry'] as const)(
+    'a Checkout Stripe leaves hanging on its %s does not hold up the next one, and closes nothing and opens nothing once that one took over',
+    async (step, { web }) => {
+      const api = await startApi(web, { billing: testBilling, checkoutWaitMs: 50 })
+      const { browser } = await ownedChannel(api)
+      const userId = await userIdOf(web, owner.email)
+      const stripe = fakeStripeOf(api)
+      const first = await sessionOf(await checkout(browser, 'monthly'))
+      const [reached, hanging] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+      const hang = () => {
+        reached.resolve()
+        return hanging.promise
+      }
+      if (step === 'list') stripe.beforeCheckoutList(hang)
+      else stripe.beforeCheckoutExpiry(first, hang)
+      const held = checkout(browser, 'annual')
+      await reached.promise
 
-    const last = await sessionOf(await checkout(browser, 'monthly'))
+      const last = await sessionOf(await checkout(browser, 'monthly'))
 
-    hanging.resolve()
-    const second = await sessionOf(await held)
-    expect(
-      [first, second, last].filter((session) => pay(stripe, userId, session, `sub_${session}`)),
-    ).toEqual([last])
-  })
+      hanging.resolve()
+      const late = await held
+      expect(late.status).toBe(500)
+      expect(await late.text()).not.toContain('/c/pay/')
+      expect(
+        [first, 'cs_test_fake_2', last].filter((session) =>
+          pay(stripe, userId, session, `sub_${session}`),
+        ),
+      ).toEqual([last])
+    },
+  )
 
   test("another user's open Checkout, and a tip's, stay open", async ({ web }) => {
     const { api, browser, userId, stripe } = await opened(web)
