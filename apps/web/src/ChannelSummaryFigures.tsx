@@ -686,9 +686,13 @@ export function ChannelSummaryFigures({
   const refreshOwed =
     compareShown && read?.kind === 'read' && read.key === readKey && !answerCarriesChange
   // The refresh out, by the window and the offs landed it was owed for, and whether one is still
-  // owed and for which window, as the refresh finds them once the saves before it have settled, with
-  // the setter of the read on view, since a refresh can land after the window was left and returned to.
-  const refreshing = useRef<string | null>(null)
+  // owed and for which window, as the refresh finds them once the saves before it have settled. Each
+  // holds the setter of its read, which tells a window from the same one left and returned to.
+  const refreshing = useRef<{
+    key: string
+    offsLanded: number
+    setRead: typeof setRead
+  } | null>(null)
   const refreshNow = useRef({ owed: refreshOwed, key: readKey, setRead })
   useEffect(() => {
     refreshNow.current = { owed: refreshOwed, key: readKey, setRead }
@@ -698,29 +702,42 @@ export function ChannelSummaryFigures({
   // biome-ignore lint/correctness/useExhaustiveDependencies: `readKey` names the channel and query the refresh reads
   useEffect(() => {
     if (!refreshOwed || !summary || channelId === null) return
-    const owedFor = `${readKey}#${compareOffs.offsLanded}`
-    if (refreshing.current === owedFor) return
-    refreshing.current = owedFor
+    const refresh = { key: readKey, offsLanded: compareOffs.offsLanded, setRead }
+    const out = refreshing.current
+    if (
+      out?.key === refresh.key &&
+      out.offsLanded === refresh.offsLanded &&
+      out.setRead === refresh.setRead
+    ) {
+      return
+    }
+    refreshing.current = refresh
     void settled().then(async () => {
-      if (!refreshNow.current.owed || refreshNow.current.key !== readKey) {
-        if (refreshing.current === owedFor) refreshing.current = null
+      if (
+        !refreshNow.current.owed ||
+        refreshNow.current.key !== readKey ||
+        refreshNow.current.setRead !== setRead
+      ) {
+        if (refreshing.current === refresh) refreshing.current = null
         return
       }
       const refreshed = await readSummary(channelId, summary, readKey, sentWith)
-      if (refreshing.current === owedFor) refreshing.current = null
+      if (refreshing.current === refresh) refreshing.current = null
       // A refusal or an error arrives as the answer (`readAnswer`), so only a summary replaces the
-      // one on view, only for the window still on view, and only if no off has landed since it was
-      // sent: such an answer cannot show the change, and a later refresh's may already be on view.
+      // one on view, only for the window still on view and not left since, and only if no off has
+      // landed since it was sent: such an answer cannot show the change, and a later refresh's may
+      // already be on view.
       if (
         refreshed.key === refreshNow.current.key &&
+        refreshNow.current.setRead === setRead &&
         refreshed.offsLanded === offsLandedNow.current &&
         !('refusal' in refreshed.body) &&
         !('error' in refreshed.body)
       ) {
-        refreshNow.current.setRead(refreshed)
+        setRead(refreshed)
       }
     })
-  }, [refreshOwed, readKey, compareOffs.offsLanded, settled])
+  }, [refreshOwed, readKey, compareOffs.offsLanded, settled, setRead])
   const view = useMemo<SummaryView | null>(
     () =>
       read?.kind === 'read'

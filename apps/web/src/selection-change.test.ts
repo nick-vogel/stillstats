@@ -187,9 +187,9 @@ test("a step to another video draws no figure of the video before it in any rend
   expect(rendered.container.textContent).toContain('Subscribers gained7')
 })
 
-test("the summary's refresh for the change, landing after its window was left and returned to, keeps the figures on view", async () => {
-  api.preferences = { ...api.preferences, compareToEarlierRange: false }
-  api.summaryEarlier = {
+describe("the summary's refresh for the change, still out when its window was left and returned to", () => {
+  const summaryRead = `GET ${channelPath}/summary`
+  const earlier: FakeApi['summaryEarlier'] = {
     from: '2026-08-10',
     to: '2026-09-06',
     totals: {
@@ -201,22 +201,90 @@ test("the summary's refresh for the change, landing after its window was left an
       revenue: { estimatedRevenue: 5, currency: 'USD' },
     },
   }
-  const figure = 'Subscribers gained46'
-  const summary = gateOn(`${channelPath}/summary`)
-  rendered = await renderApp('?window=last28')
-  const compare = [...rendered.container.querySelectorAll('label')]
-    .find(({ textContent }) => textContent?.startsWith('Compare to the previous'))
-    ?.querySelector('input')
-  if (!compare) throw new Error('No change switch')
-  summary.reads = 'held'
-  await act(async () => compare.click())
-  await settle()
-  summary.reads = 'answered'
-  await goTo('?window=last7')
-  await goTo('?window=last28')
-  expect(rendered.container.textContent).toContain(figure)
 
-  await summary.releaseLast()
+  /** The subscriber totals the summary's cards show, which tell its answers apart. */
+  function totalsOnView(app: RenderedApp): string[] {
+    return app.container.textContent?.match(/Subscribers45\d/g) ?? []
+  }
 
-  expect(rendered.container.textContent).toContain(figure)
+  function summaryReads(): number {
+    return api.requests.filter(({ method, path }) => `${method} ${path}` === summaryRead).length
+  }
+
+  async function pressChangeSwitch(app: RenderedApp): Promise<void> {
+    const compare = [...app.container.querySelectorAll('label')]
+      .find(({ textContent }) => textContent?.startsWith('Compare to the previous'))
+      ?.querySelector('input')
+    if (!compare) throw new Error('No change switch')
+    await act(async () => compare.click())
+    await settle()
+  }
+
+  /** The Last 28 days on view with 456 subscribers, and its refresh for the change held with them. */
+  async function withRefreshOut() {
+    api.preferences = { ...api.preferences, compareToEarlierRange: false }
+    api.summaryEarlier = earlier
+    api.summarySubscriberTotal = 456
+    const app = await renderApp('?window=last28')
+    rendered = app
+    expect(totalsOnView(app)).toEqual(['Subscribers456'])
+    const refresh = api.hold(summaryRead, { answerAt: 'request' })
+    await pressChangeSwitch(app)
+    api.summarySubscriberTotal = 457
+    return { app, refresh }
+  }
+
+  test("leaves the placeholder until the return's own read lands", async () => {
+    const { app, refresh } = await withRefreshOut()
+    await goTo('?window=last7')
+    const returning = api.hold(summaryRead)
+    await goTo('?window=last28')
+    expect(totalsOnView(app)).toEqual([])
+
+    await act(async () => refresh.release())
+    await settle()
+    expect(totalsOnView(app)).toEqual([])
+
+    await act(async () => returning.release())
+    await settle()
+    expect(totalsOnView(app)).toEqual(['Subscribers457'])
+  })
+
+  test("leaves the figures of the return's own read on view", async () => {
+    const { app, refresh } = await withRefreshOut()
+    await goTo('?window=last7')
+    await goTo('?window=last28')
+    expect(totalsOnView(app)).toEqual(['Subscribers457'])
+
+    await act(async () => refresh.release())
+    await settle()
+
+    expect(totalsOnView(app)).toEqual(['Subscribers457'])
+  })
+
+  test('neither stands in for the refresh the return owes, nor has it sent twice', async () => {
+    const { app, refresh } = await withRefreshOut()
+    await goTo('?window=last7')
+    await pressChangeSwitch(app)
+    await goTo('?window=last28')
+    const reads = summaryReads()
+    api.summarySubscriberTotal = 458
+    const returnRefresh = api.hold(summaryRead, { answerAt: 'request' })
+    await pressChangeSwitch(app)
+    expect(summaryReads()).toBe(reads + 1)
+
+    await act(async () => refresh.release())
+    await settle()
+    expect(totalsOnView(app)).toEqual(['Subscribers457'])
+
+    // An off that fails owes the refresh again, which the one still out answers.
+    api.failNext('PUT /api/me/preferences')
+    await pressChangeSwitch(app)
+    expect(summaryReads()).toBe(reads + 1)
+
+    await act(async () => returnRefresh.release())
+    await settle()
+    expect(totalsOnView(app)).toEqual(['Subscribers458'])
+    expect(summaryReads()).toBe(reads + 1)
+  })
 })
