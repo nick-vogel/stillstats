@@ -306,7 +306,7 @@ A page on www.youtube.com that anyone can open, as distinct from Studio.
 _Avoid_: Front end, the main site
 
 **Surface**:
-One of the places where the extension shows a figure: three in YouTube Studio, the latest video card (`card`), the Content list (`content_list`) and a video's analytics page (`analytics`), and four on public pages, the channel's Videos, Live and Home tabs (`channel_page`), the view count under a watch page's title (`watch_page`), the home feed, search results and the watch page's sidebar (`feed`), and the channel's Shorts tab and the Shorts player (`shorts`). The popup is not a surface: it shows no figure and sits outside Studio and the public pages.
+One of the places where the extension shows a figure: three in YouTube Studio, the latest video card (`card`), the Content list (`content_list`) and a video's analytics page (`analytics`), and four on public pages, the channel's Videos, Live and Home tabs (`channel_page`), the view count under a watch page's title (`watch_page`), the home feed, search results with their Shorts shelves, and the watch page's sidebar (`feed`), and the channel's Shorts tab and the Shorts player (`shorts`). The popup is not a surface: it shows no figure and sits outside Studio and the public pages.
 _Avoid_: Widget, panel (for a surface), injection, overlay
 
 **Engaged views pill**:

@@ -54,6 +54,7 @@ test('a usage-event request settles the event it carries', async () => {
     },
     hostAccess: async () => true,
     youtubeAccess: async () => true,
+    morePagePills: async () => false,
     settle: async (event) => {
       settled.push(event)
       return true
@@ -84,6 +85,7 @@ describe('a request whose answer rejects still gets its failed answer, so no ask
     productApi: { readChannels: rejected, readVideos: rejected, readUploads: rejected },
     hostAccess: async () => true,
     youtubeAccess: rejected,
+    morePagePills: rejected,
     settle: rejected,
     installEvent: nothingHeld,
   })
@@ -98,6 +100,7 @@ describe('a request whose answer rejects still gets its failed answer, so no ask
     ['read-uploads', uploadsRequest, { state: 'failed' }],
     ['usage-event', { type: 'usage-event', event: { name: 'extension_installed' } }, false],
     ['youtube-access', { type: 'youtube-access' }, false],
+    ['more-page-pills', { type: 'more-page-pills' }, false],
   ]
 
   test.each(failures)('%s answers its failed value', async (_, request, failed) => {
@@ -119,6 +122,7 @@ describe('the access line state', () => {
       },
       hostAccess: async () => false,
       youtubeAccess: async () => true,
+      morePagePills: async () => false,
       settle: async () => true,
       installEvent: nothingHeld,
     })
@@ -140,6 +144,7 @@ describe('the access line state', () => {
       },
       hostAccess: async () => false,
       youtubeAccess: async () => true,
+      morePagePills: async () => false,
       settle: async () => true,
       installEvent: nothingHeld,
     })
@@ -157,6 +162,7 @@ describe('the access line state', () => {
       },
       hostAccess: async () => true,
       youtubeAccess: async () => true,
+      morePagePills: async () => false,
       settle: async () => true,
       installEvent: nothingHeld,
     })
@@ -173,6 +179,7 @@ describe('the access line state', () => {
       },
       hostAccess: () => Promise.reject(new Error('No permission data')),
       youtubeAccess: async () => true,
+      morePagePills: async () => false,
       settle: async () => true,
       installEvent: nothingHeld,
     })
@@ -210,6 +217,7 @@ describe('a held install event', () => {
       },
       hostAccess,
       youtubeAccess: async () => true,
+      morePagePills: async () => false,
       settle: async () => true,
       installEvent,
     })
@@ -302,6 +310,7 @@ describe('a www.youtube.com tab is answered only while YouTube access is granted
       },
       hostAccess: async () => true,
       youtubeAccess,
+      morePagePills: async () => false,
       settle: async (event) => {
         settled.push(event)
         return true
@@ -404,5 +413,44 @@ describe('a www.youtube.com tab is answered only while YouTube access is granted
     expect(await answer(usageEvent, youtubeTab)).toBe(false)
 
     expect(asked).toEqual([])
+  })
+})
+
+describe("whether the pill's new places on www.youtube.com are released", () => {
+  /** A background whose flag reads on, counting its reads. */
+  function backgroundWith({ hostAccess = true, youtubeAccess = true } = {}) {
+    let reads = 0
+    const answer = backgroundAnswerer({
+      productApi: {
+        readChannels: async () => signedIn,
+        readVideos: async () => ({ state: 'signed-out' }),
+        readUploads: async () => uploadsRead,
+      },
+      hostAccess: async () => hostAccess,
+      youtubeAccess: async () => youtubeAccess,
+      morePagePills: async () => {
+        reads += 1
+        return true
+      },
+      settle: async () => true,
+      installEvent: nothingHeld,
+    })
+    return { answer, reads: () => reads }
+  }
+
+  test("a www.youtube.com tab hears the flag's value", async () => {
+    const { answer } = backgroundWith()
+
+    expect(await answer({ type: 'more-page-pills' }, youtubeTab)).toBe(true)
+  })
+
+  test.each([
+    ['host access to stillstats.com', { hostAccess: false }],
+    ['YouTube access', { youtubeAccess: false }],
+  ])('without %s it is off, and the flag is not read', async (_, access) => {
+    const { answer, reads } = backgroundWith(access)
+
+    expect(await answer({ type: 'more-page-pills' }, youtubeTab)).toBe(false)
+    expect(reads()).toBe(0)
   })
 })
