@@ -161,3 +161,10 @@ Tests added: 18 (13 in `apps/api/src/delete-user-checkout.test.ts`, 4 in `packag
 ## Verdict
 
 **Not ready to open a PR yet.** Fix Finding 1 (MEDIUM, `endAccount` aborting remaining Checkout sessions on the first session error) with its regression tests before opening the PR. Finding 2 (LOW, comment wrapping) can land alongside it or be left.
+
+## Remediation — 2026-12-27
+
+| Finding    | Commit                                                                 | Proof                                                                                                                                                                                                                 | Comments added                                              | Verify verdict                                |
+| ---------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | --------------------------------------------- |
+| 1 (MEDIUM) | `e2115348` Close or pend each Checkout of a deleted account on its own | red→green: two tests in `apps/api/src/delete-user-checkout.test.ts`, one with a newer open Checkout that fails to close and one with a newer paid one that fails to pend, and `repro/end-account-partial-failure.mjs` | 6 lines, the doc comment of `endAccount` and the tests' own | fixed, proved by execution                    |
+| 2 (LOW)    | none                                                                   | none                                                                                                                                                                                                                  | 0                                                           | left as it is, and listed in the pull request |
