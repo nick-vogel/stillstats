@@ -546,16 +546,19 @@ export function createBilling({
   /**
    * Closes the open session, and answers the live subscription of one the user paid meanwhile.
    * docs.stripe.com/api/checkout/sessions/expire, read 2026-12-27: only an open session expires, and
-   * no one can complete it after. So a refused expiry is read again, and one still open throws.
+   * no one can complete it after. So a refused expiry is read again, and one still open, or that
+   * cannot be read, throws the refusal.
    */
   async function closeCheckout(sessionId: string): Promise<Stripe.Subscription | null> {
     try {
       await stripe.checkout.sessions.expire(sessionId)
       return null
     } catch (error) {
-      const session = await stripe.checkout.sessions.retrieve(sessionId, {
-        expand: ['subscription'],
-      })
+      const session = await stripe.checkout.sessions
+        .retrieve(sessionId, { expand: ['subscription'] })
+        .catch(() => {
+          throw error
+        })
       if (session.status === 'open') throw error
       return subscriptionPaidBy(session)
     }

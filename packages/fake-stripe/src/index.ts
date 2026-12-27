@@ -110,6 +110,8 @@ export interface FakeStripe {
   failCheckout(status: number): void
   /** Every later expiry of a Checkout Session answers this HTTP status with a Stripe error; null ends it. */
   failCheckoutExpiries(status: number | null): void
+  /** Every later read of one Checkout Session answers this HTTP status with a Stripe error; null ends it. */
+  failCheckoutReads(status: number | null): void
   /** Every later refund request answers this HTTP status with a Stripe error; null ends it. */
   failRefunds(status: number | null): void
   /** Every later refund list page after the first answers this HTTP status with a Stripe error; null ends it. */
@@ -485,6 +487,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
   const prices = new Map<string, Required<FakePrice>>()
   let checkoutFailure: number | null = null
   let expiryFailure: number | null = null
+  let checkoutReadFailure: number | null = null
   let refundFailure: number | null = null
   let laterRefundPageFailure: number | null = null
   let updateFailure: number | null = null
@@ -565,6 +568,9 @@ export async function startFakeStripe(): Promise<FakeStripe> {
     }
     if (action === 'expire' && expiryFailure !== null) {
       return stripeError(res, expiryFailure, 'The fake Stripe server failed this expiry')
+    }
+    if (action === 'retrieve' && checkoutReadFailure !== null) {
+      return stripeError(res, checkoutReadFailure, 'The fake Stripe server failed this read')
     }
     const session = heldSessions.find(({ id }) => id === sessionId)
     if (!session) return stripeError(res, 404, `No such checkout.session: '${sessionId}'`)
@@ -1441,6 +1447,9 @@ export async function startFakeStripe(): Promise<FakeStripe> {
     },
     failCheckoutExpiries(status) {
       expiryFailure = status
+    },
+    failCheckoutReads(status) {
+      checkoutReadFailure = status
     },
     failRefunds(status) {
       refundFailure = status

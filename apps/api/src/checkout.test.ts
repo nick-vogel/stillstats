@@ -394,6 +394,29 @@ describe('seam 1: two open Checkouts never leave a user with two subscriptions (
     expect(await response.text()).not.toContain('/c/pay/')
   })
 
+  test("a Checkout Stripe neither closes nor reads gives no second one and reports the refused close, and a payment's events still land", async ({
+    web,
+  }) => {
+    const { api, browser, userId, stripe } = await opened(web)
+    const first = await sessionOf(await checkout(browser, 'monthly'))
+    stripe.failCheckoutExpiries(500)
+    stripe.failCheckoutReads(503)
+
+    const response = await checkout(browser, 'annual')
+
+    expect(response.status).toBe(500)
+    expect(await response.text()).not.toContain('/c/pay/')
+    expect(api.reporter.reports.map(({ error }) => error)).toMatchObject([{ statusCode: 500 }])
+    expect(pay(stripe, userId, first, 'sub_paid')).toBe(true)
+    await deliverStripeEvent(
+      api,
+      subscriptionCreatedEvent({ userId, subscription: 'sub_paid', customer: 'cus_sub_paid' }),
+    )
+    expect(await storedSubscriptions(web, userId)).toEqual([
+      { subscription: 'sub_paid', status: 'active' },
+    ])
+  })
+
   test('a Checkout at a price no longer sold is closed, not answered again', async ({ web }) => {
     const { browser, userId, stripe } = await opened(web)
     const earlier = await fetch(`${stripe.origin}/v1/checkout/sessions`, {
