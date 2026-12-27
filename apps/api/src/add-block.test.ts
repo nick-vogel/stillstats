@@ -635,7 +635,8 @@ describe('seam 1: the owner adds a block, usable at once (stillstats#22)', () =>
     web,
     clock,
   }) => {
-    const recorded = new Date(Math.floor(Date.now() / 1000) * 1000)
+    // A minute ahead, so no event of the setup below is stamped later, however long it takes.
+    const recorded = new Date(Math.floor(Date.now() / 1000) * 1000 + 60_000)
     const api = await startApi(web, {
       billing: testBilling,
       stripeFront: inFrontOfStripe((_req, res) => {
