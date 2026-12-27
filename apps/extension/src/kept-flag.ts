@@ -3,9 +3,9 @@ import { indexedDbStore } from './indexed-db.ts'
 import { signedInReadKeptMs } from './kept.ts'
 
 /**
- * How long the background keeps a flag's answer, so a www.youtube.com page asks the API for it at
- * most once an hour, however many tabs are open. It is also how late a flag's change can reach a
- * browser that already runs the extension, a flag turned off included.
+ * How long the background keeps a flag's answer, so an answer is asked of the API at most once an
+ * hour, however many tabs are open. A flag's change, a flag turned off included, reaches a tab at
+ * its first ask after that: a tab asks as it draws a page, never on a timer.
  */
 export const flagKeptMs = 60 * 60_000
 

@@ -603,6 +603,116 @@ describe('the Shorts shelves of search results', () => {
     expect(pilledIds(searchResults())).toHaveLength(7)
   })
 
+  describe('once the last answer is too old to draw on', () => {
+    /** Answers the flag on, then holds each later ask until the test answers it. */
+    function heldRefresh() {
+      let asks = 0
+      let answer: ((on: boolean | Error) => void) | undefined
+      return {
+        morePagePills: () => {
+          asks += 1
+          if (asks === 1) return true
+          return new Promise<boolean>((resolve, reject) => {
+            answer = (on) => (on instanceof Error ? reject(on) : resolve(on))
+          })
+        },
+        /** Answers the ask that is out, with no change of YouTube's after it. */
+        async answered(on: boolean | Error) {
+          if (!answer) throw new Error('No ask for the flag is out')
+          answer(on)
+          answer = undefined
+          await vi.advanceTimersByTimeAsync(passEveryMs)
+        },
+      }
+    }
+    const newSearch = '/results?search_query=payload+cms'
+
+    test.each([
+      ['off', false],
+      ['with no answer', new Error('Extension context invalidated.')],
+    ])(
+      "a new search shows none of the Shorts' pills, those the last one left included, and its refresh coming back %s reports none shown",
+      async (_, refreshed) => {
+        const flag = heldRefresh()
+        await showPage({ uploads: mine(shelfMine), morePagePills: flag.morePagePills })
+        expect(pilledShorts()).toEqual(shelfMine)
+        await vi.advanceTimersByTimeAsync(signedInReadKeptMs)
+
+        urlMovesTo(newSearch)
+        await vi.advanceTimersByTimeAsync(passEveryMs)
+        expect(flagAsks()).toHaveLength(2)
+        expect(pilledShorts()).toEqual([])
+
+        await flag.answered(refreshed)
+        await vi.advanceTimersByTimeAsync(giveUpAfterMs)
+        expect(pilledShorts()).toEqual([])
+        expect(events()).toEqual([shownOn('feed', { fromCache: false })])
+      },
+    )
+
+    test("a new search shows the Shorts' pills once its refresh comes back on again, with no change of YouTube's", async () => {
+      const flag = heldRefresh()
+      await showPage({ uploads: mine(shelfMine), morePagePills: flag.morePagePills })
+      await vi.advanceTimersByTimeAsync(signedInReadKeptMs)
+
+      urlMovesTo(newSearch)
+      await vi.advanceTimersByTimeAsync(giveUpAfterMs)
+      expect(pilledShorts()).toEqual([])
+
+      await flag.answered(true)
+      expect(pilledShorts()).toEqual(shelfMine)
+      expect(events()).toHaveLength(2)
+    })
+
+    test("on the page they were drawn on, the Shorts' pills stand while the refresh is out, and a Short added meanwhile gets its pill only once it comes back on", async () => {
+      const flag = heldRefresh()
+      await showPage({
+        uploads: mine([...shelfMine, otherId(1)]),
+        morePagePills: flag.morePagePills,
+      })
+      const drawn = hosts()
+      await vi.advanceTimersByTimeAsync(signedInReadKeptMs)
+
+      const added = shelfTiles()[0]?.cloneNode(true) as Element
+      for (const link of added.querySelectorAll('a[href^="/shorts/"]'))
+        link.setAttribute('href', `/shorts/${otherId(1)}`)
+      shelfTiles()[0]?.parentElement?.append(added)
+      await youtubeChanges()
+      expect(flagAsks()).toHaveLength(2)
+      expect(hosts()).toEqual(drawn)
+
+      await flag.answered(true)
+      expect(pillHostsIn(added)).toHaveLength(1)
+      expect(hosts()).toHaveLength(3)
+      expect(hosts()).toEqual(expect.arrayContaining(drawn))
+      expect(events()).toHaveLength(1)
+    })
+
+    test("a refresh that lands off while the page's uploads read is out draws none of the Shorts' pills, not even for a moment", async () => {
+      const flag = heldRefresh()
+      const held = holdUploads()
+      await showPage({
+        uploads: mine([...searchMine, ...shelfMine]),
+        morePagePills: flag.morePagePills,
+        through: held.through,
+      })
+      await vi.advanceTimersByTimeAsync(signedInReadKeptMs)
+
+      held.hold()
+      load('search', newSearch)
+      navigated(location.href)
+      await vi.advanceTimersByTimeAsync(passEveryMs)
+      expect(held.out()).toBe(1)
+      await flag.answered(false)
+      const drawn = shelfMine.map((id) => pillsDrawnIn(shelfTile(id)))
+      held.release()
+      await vi.advanceTimersByTimeAsync(passEveryMs)
+
+      expect(drawn.flatMap((onTile) => onTile())).toEqual([])
+      expect(pilledIds(searchResults())).toHaveLength(7)
+    })
+  })
+
   test('the flag is asked only where a Shorts shelf stands in the results: not on them without one, nor on the home feed or the watch page as saved', async () => {
     for (const tile of shelfTiles()) tile.remove()
     await showPage({ uploads: mine(searchMine), morePagePills: true })

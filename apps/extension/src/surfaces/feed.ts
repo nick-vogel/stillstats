@@ -126,6 +126,8 @@ const feedPillsIn = (document: Document) => [
  * anything, so a sidebar tile, which carries none, gets its pill too. A Short in a Shorts shelf of
  * the search results gets one while the pill's new places are released (`morePagePills`); the other
  * tiles never wait for that answer, and a page's figure that did is timed from the pass that had it.
+ * While an old answer is asked for again, the pills it drew on this page stand and no new one is
+ * drawn on it.
  * Tiles YouTube adds as the creator scrolls are matched against the same read. A feed
  * with none of the creator's videos is `placed`, so `extension_surface_missing` keeps meaning its
  * container is not there. YouTube keeps the pages it showed before in the document, the sidebar
@@ -138,6 +140,8 @@ export function feed(
   released: MorePagePills = morePagePills(options),
 ): Surface {
   const placer = pillPlacer('feed')
+  /** The last navigation whose unreleased tiles a pass drew on an answer that stood. */
+  let drawnIn: number | undefined
 
   /** Takes every feed pill down that is not on one of `kept`. */
   const takeDownAllBut = (document: Document, kept: ReadonlySet<Element>): void => {
@@ -173,15 +177,18 @@ export function feed(
           const after = viewCount && kind.pillAfter(viewCount)
           return videoId && viewCount && after ? [{ kind, tile, videoId, viewCount, after }] : []
         })
+        if (!kind.unreleased) return matchable
         // The release is asked only where the page has a tile it decides. The answer may come once
         // the page has navigated or the watch has stopped, and then asks for no pass.
-        const shown =
-          !kind.unreleased ||
-          (matchable.length > 0 &&
-            released(() => {
-              if (current()) passAgain()
-            }))
-        return shown ? matchable : []
+        if (matchable.length === 0) return []
+        const release = released(() => {
+          if (current()) passAgain()
+        })
+        if (release === 'on') drawnIn = navigation
+        // An answer being replaced draws no new pill, and leaves up those this page already shows.
+        if (release === 'refreshing' && drawnIn === navigation)
+          return matchable.filter(({ tile, videoId }) => placer.holds(tile, videoId))
+        return release === 'on' ? matchable : []
       })
       // A feed with no id to match reads nothing.
       const { pills, fromCache, answered } =
