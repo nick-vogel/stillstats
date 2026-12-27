@@ -60,7 +60,7 @@ describe('the rollback check command', () => {
 
     expect(run.code).toBe(1)
     expect(run.stdout).toBe('')
-    expect(run.stderr).toMatch(/past 2026\.11\.10\.1, which removes something/)
+    expect(run.stderr).toMatch(/past 2026\.11\.10\.1, whose note says removes: true/)
   })
 
   test('a missing version exits 1 with the usage, printing nothing', async () => {

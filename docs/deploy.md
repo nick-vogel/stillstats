@@ -76,7 +76,7 @@ Or open the workflow in the Actions tab, pick the newest release tag under "Use 
 The workflow runs these steps in order, and a failed step stops every step after it:
 
 1. A check that the run is from the newest release tag on the repository.
-2. The release content package's rollback check (`pnpm --filter @creator-analytics/releases rollback-check --version <version>`): the version must have an app release note, and no newer app release may set `removes: true`. A refused rollback names each remove release in the way, and nothing moves.
+2. The release content package's rollback check (`pnpm --filter @creator-analytics/releases rollback-check --version <version>`): the version must have an app release note, and no newer app release may set `removes: true`. A refused rollback names each such release in the way, and nothing moves.
 3. A check that the version's API and worker images (`<version>`) are on the registry. A release adds that tag only after its migration succeeds, so a version with no image never ran on production.
 4. `latest` moves to the version's images, on the registry, in the `production` Environment.
 5. The production Dokploy deploy webhook of the API, then of the worker.
@@ -84,14 +84,14 @@ The workflow runs these steps in order, and a failed step stops every step after
 
 The flag values ship inside the API image, so a rollback also puts back the version's own flag values ([Feature flags](#feature-flags)).
 
-No migration runs, so the schema stays at the newest release's. That is safe because every migration keeps the previous images working ([the release step](#the-release-step)), and the rule that a remove release comes after an expand release means only a remove release can leave a schema older code does not fit. The first three steps reference no Environment, so production's secrets reach only the rollback itself. A rollback shares the release workflow's concurrency group, `production`, so it never runs beside a release or another rollback, and a running one is never cancelled. A rollback to the newest release itself passes and puts the same images back, which also clears a container Dokploy #5496 left running.
+No migration runs, so the schema stays at the newest release's. That is safe because every migration keeps the previous images working ([the release step](#the-release-step)), and a release whose schema an older one does not fit says so in its note: `removes: true` marks a release that removed something, and one that makes the database refuse a write an earlier release makes ([release-notes.md](release-notes.md#4-write-the-frontmatter)). "The previous images" are the last release's alone, so a rollback further back rests on that mark. The first three steps reference no Environment, so production's secrets reach only the rollback itself. A rollback shares the release workflow's concurrency group, `production`, so it never runs beside a release or another rollback, and a running one is never cancelled. A rollback to the newest release itself passes and puts the same images back, which also clears a container Dokploy #5496 left running.
 
 The next release goes forward from the newest release, not from the version rolled back to: its migrations, tag check and note follow the release steps above, and it moves `latest` again.
 
 When a step fails:
 
 - The ref check: the run is from a branch or an older tag. Run it again from the newest release tag, which the error names.
-- The rollback check: the version has no app release note, or is no valid version, or a newer release removed something. Past a remove release there is no going back, since the old code may not fit the schema after it: fix forward in a new release instead, or roll back to the remove release or a version after it.
+- The rollback check: the version has no app release note, or is no valid version, or the note of a newer release says `removes: true`. Past such a release there is no going back, since the old code may not fit the schema after it: fix forward in a new release instead, or roll back to that release or a version after it.
 - The image check: the version's release never reached production. Pick a version that did.
 - The retag, the deploy or the running-image check: redeploy the application in Dokploy by hand, then read `https://stillstats.com/api/client-settings` until it answers the version and its commit. Re-running the rollback job retags and redeploys again, which is safe.
 
@@ -132,6 +132,8 @@ A migration that changes `record_user_subscription` drops and creates it in the 
 Migration 0060 adds `late_other_subscription` with no channels turned Pro (stillstats#644). During the deploy, the previous API accepts any nonempty outcome and queues no downloads for an empty channel list. Its webhook checks for `no_user` and `other_subscription` by name, so it treats the new answer like `unchanged`. Only the new webhook checks Stripe and reports a subscription that is still live. Checkout ignores the outcome in both images and reads the user's subscription again before deciding whether to record it a second time.
 
 The rule spans a release, because production runs the last release's images against the new release's schema. A change that removes a column, a table or a route ships as two releases: an expand release first, which adds what replaces it and stops using the old one, and a remove release later, which removes it. The remove release's note sets `removes: true` and says what went, so [a rollback](#rollback) never goes back past it.
+
+A migration that tightens a rule, such as a column that becomes `NOT NULL` or a new `CHECK`, removes nothing, yet code from before it may still make the write it refuses. Keeping the last release's images working is enough for the deploy, but a rollback can go back several releases. When one that a rollback can still reach makes that write, the note of the release that ships the migration sets `removes: true` too.
 
 An agent drafts each app release note from the pull requests merged since the last release, by the procedure in [release-notes.md](release-notes.md).
 
