@@ -65,33 +65,42 @@ function failAfterUpdate(
   })
 }
 
-/** Wraps `web` so the second update in an anonymous scope runs in Postgres, then fails. */
-function failSecondUpdate(web: WebDatabase, failure: Error): WebDatabase {
+/**
+ * Wraps `web` to count `update` calls in its anonymous scopes (savepoints included) and, when
+ * `failAfter` is set, let that call's UPDATE run in Postgres before throwing its error.
+ */
+function watchAnonymousUpdates(
+  web: WebDatabase,
+  failAfter?: { call: number; error: Error },
+): { web: WebDatabase; updates: () => number } {
+  let count = 0
+  const wrap = (tx: DrizzleTransaction): DrizzleTransaction =>
+    new Proxy(tx, {
+      get(target, key) {
+        if (key === 'transaction') {
+          return (callback: (savepoint: DrizzleTransaction) => Promise<unknown>) =>
+            target.transaction((savepoint) => callback(wrap(savepoint)))
+        }
+        if (key === 'update') {
+          return (...args: Parameters<DrizzleTransaction['update']>) => {
+            const builder = target.update(...args)
+            count += 1
+            return failAfter && count === failAfter.call
+              ? failAfterUpdate(builder, failAfter.error)
+              : builder
+          }
+        }
+        const value: unknown = Reflect.get(target, key, target)
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    })
+
   return {
-    ...web,
-    asAnonymous: (work) =>
-      web.asAnonymous((scope) => {
-        let updates = 0
-        const wrap = (tx: DrizzleTransaction): DrizzleTransaction =>
-          new Proxy(tx, {
-            get(target, key) {
-              if (key === 'transaction') {
-                return (callback: (savepoint: DrizzleTransaction) => Promise<unknown>) =>
-                  target.transaction((savepoint) => callback(wrap(savepoint)))
-              }
-              if (key === 'update') {
-                return (...args: Parameters<DrizzleTransaction['update']>) => {
-                  const builder = target.update(...args)
-                  updates += 1
-                  return updates === 2 ? failAfterUpdate(builder, failure) : builder
-                }
-              }
-              const value: unknown = Reflect.get(target, key, target)
-              return typeof value === 'function' ? value.bind(target) : value
-            },
-          })
-        return work({ ...scope, sql: wrap(scope.sql) })
-      }),
+    updates: () => count,
+    web: {
+      ...web,
+      asAnonymous: (work) => web.asAnonymous((scope) => work({ ...scope, sql: wrap(scope.sql) })),
+    },
   }
 }
 
@@ -129,7 +138,8 @@ describe('anonymousScopeAdapter user updates', () => {
   }) => {
     await seedUsers(web, [firstUser, otherUser])
     const secondFailure = new Error('second try failed')
-    const adapter = anonymousScopeAdapter(failSecondUpdate(web, secondFailure))({})
+    const watched = watchAnonymousUpdates(web, { call: 2, error: secondFailure })
+    const adapter = anonymousScopeAdapter(watched.web)({})
 
     const updating = adapter.update({
       model: 'user',
@@ -151,6 +161,35 @@ describe('anonymousScopeAdapter user updates', () => {
       name: otherUser.name,
       email: otherUser.email,
       emailVerified: otherUser.emailVerified,
+    })
+  })
+
+  test('a unique refusal on a constraint other than the email is passed on, with no second try', async ({
+    web,
+  }) => {
+    await seedUsers(web, [firstUser, otherUser])
+    const watched = watchAnonymousUpdates(web)
+    const adapter = anonymousScopeAdapter(watched.web)({})
+
+    const caught = await adapter
+      .update({
+        model: 'user',
+        where: [{ field: 'id', value: firstUser.id }],
+        update: {
+          id: otherUser.id,
+          email: 'auth-db-new@example.com',
+          emailVerified: true,
+          name: 'Renamed Holder',
+        },
+      })
+      .catch((error: unknown) => error)
+
+    expect(postgresCodeOf(caught)).toBe('23505')
+    expect(watched.updates()).toBe(1)
+    expect(await storedUser(web, firstUser.id)).toEqual({
+      name: firstUser.name,
+      email: firstUser.email,
+      emailVerified: firstUser.emailVerified,
     })
   })
 })
