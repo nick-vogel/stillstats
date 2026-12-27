@@ -409,11 +409,24 @@ export function createBilling({
     return new Date(Math.floor(at / 1000) * 1000)
   }
 
-  async function releaseFinishedRemoval(scheduleId: string): Promise<boolean> {
-    const schedule = await stripe.subscriptionSchedules.retrieve(scheduleId)
+  async function releaseIfFinished(schedule: Stripe.SubscriptionSchedule): Promise<boolean> {
     if (!isFinishedRemoval(schedule)) return false
-    await stripe.subscriptionSchedules.release(scheduleId)
+    await stripe.subscriptionSchedules.release(schedule.id)
     return true
+  }
+
+  async function releaseFinishedRemoval(scheduleId: string): Promise<boolean> {
+    return releaseIfFinished(await stripe.subscriptionSchedules.retrieve(scheduleId))
+  }
+
+  /**
+   * Whether the schedule a subscription was read with leaves it free to change: a finished removal,
+   * released here, or one released or completed since that read, by the webhook say.
+   */
+  async function clearSchedule(scheduleId: string): Promise<boolean> {
+    const schedule = await stripe.subscriptionSchedules.retrieve(scheduleId)
+    if (schedule.status === 'released' || schedule.status === 'completed') return true
+    return releaseIfFinished(schedule)
   }
 
   // docs.stripe.com/api/subscription_schedules/release, read 2026-11-27: a release is allowed
@@ -457,7 +470,7 @@ export function createBilling({
    */
   async function removableBlockOf(subscriptionId: string) {
     const block = await blockOf(subscriptionId)
-    if (block.schedule !== null && !(await releaseFinishedRemoval(block.schedule))) {
+    if (block.schedule !== null && !(await clearSchedule(block.schedule))) {
       return { kind: 'removal_pending' } as const
     }
     if (block.quantity <= 1) return { kind: 'last_block' } as const
@@ -787,7 +800,7 @@ export function createBilling({
       // schedule is attached", read 2026-11-27: a direct update "might be overwritten by the
       // subscription schedule when the next phase is entered", so no block is added while a
       // removal is pending. A finished one is released first.
-      if (block.schedule !== null && !(await releaseFinishedRemoval(block.schedule))) {
+      if (block.schedule !== null && !(await clearSchedule(block.schedule))) {
         return { kind: 'removal_pending' }
       }
       if (blocks !== block.quantity + 1) return { kind: 'blocks_changed' }

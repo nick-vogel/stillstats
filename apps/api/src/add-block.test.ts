@@ -1057,6 +1057,41 @@ describe('seam 1: an add and a pending block removal (stillstats#23)', () => {
     expect(stripe.subscriptionUpdates).toEqual([])
   })
 
+  test.for([
+    { status: 'released', answers: [200, 200] },
+    { status: 'completed', answers: [200, 200] },
+    { status: 'canceled', answers: [409, 409] },
+  ])(
+    'an add and a removal answer $answers when the schedule they read of is $status by the time they read it',
+    async ({ status, answers }, { web, clock }) => {
+      const api = await startApi(web, {
+        billing: testBilling,
+        stripeFront: inFrontOfStripe((req, res) => {
+          if (req.method !== 'GET' || !req.url?.startsWith('/v1/subscription_schedules/')) {
+            return false
+          }
+          res
+            .writeHead(200, { 'content-type': 'application/json' })
+            .end(JSON.stringify({ id: 'sub_sched_test', status, phases: [], metadata: {} }))
+          return true
+        }),
+      })
+      const { browser, stripe, owned } = await twoBlockOwner(web, clock, api)
+      stripe.failSchedules(500, 'update', 'release')
+      await browser.postJson('/api/me/block-removal', { blocks: 1, leaving: [owned[4]] })
+      stripe.failSchedules(null)
+      const requestsBefore = stripe.requests.length
+
+      const removal = await browser.fetch('/api/me/block-removal')
+      const added = await addBlock(browser, { blocks: 3, prorationDate: nowSeconds() })
+
+      expect([removal.status, added.status]).toEqual(answers)
+      expect(
+        stripe.requests.slice(requestsBefore).filter(({ path }) => path.endsWith('/release')),
+      ).toEqual([])
+    },
+  )
+
   test("an add after Stripe made the cut but before the cut's event is recorded is refused with removal_pending, and Stripe is asked nothing, so the event still clears the removal", async ({
     web,
     clock,
