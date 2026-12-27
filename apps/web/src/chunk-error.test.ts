@@ -12,7 +12,7 @@ import { act, createElement, StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { App } from './App.tsx'
-import { installPreloadErrorHandler } from './chunk-error.ts'
+import { installPreloadErrorHandler, unlessReloading } from './chunk-error.ts'
 import { installFakeApi, settle } from './fake-api.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
@@ -154,6 +154,26 @@ describe('lazy chunk load failure recovery', () => {
 
     expect(reload).toHaveBeenCalledTimes(1)
     expect(second.defaultPrevented).toBe(false)
+  })
+
+  test('an error caught while the page reloads for a missing chunk is not reported, and one caught before is', () => {
+    const target = new EventTarget()
+    const reported: string[] = []
+    const report = unlessReloading((error: unknown) => reported.push(String(error)))
+    const dispose = installPreloadErrorHandler({
+      target,
+      storage: { getItem: () => null, setItem: () => {} },
+      reload: () => {},
+      loadedByReload: () => false,
+    })
+
+    report('a render error')
+    target.dispatchEvent(new Event('vite:preloadError', { cancelable: true }))
+    // What React catches next: Vite answers the prevented import with no module.
+    report("Cannot read properties of undefined (reading 'Settings')")
+    dispose()
+
+    expect(reported).toEqual(['a render error'])
   })
 
   test('a page that loads again inside the guard window, its chunk still missing, does not reload a second time', () => {

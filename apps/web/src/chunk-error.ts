@@ -55,6 +55,22 @@ function pageLoadedByReload(): boolean {
   return navigation !== undefined && (navigation as PerformanceNavigationTiming).type === 'reload'
 }
 
+/** Whether the page is on its way out, reloading for a missing chunk. */
+let reloading = false
+
+/**
+ * An error callback that says nothing while the page reloads for a missing chunk. Vite answers an
+ * import whose error the handler below prevented with no module, so the screen's `lazy` throws a
+ * TypeError before the reload lands, which names no fault of the screen.
+ */
+export function unlessReloading<Args extends unknown[]>(
+  report: (...args: Args) => void,
+): (...args: Args) => void {
+  return (...args) => {
+    if (!reloading) report(...args)
+  }
+}
+
 /**
  * Listens for Vite's `vite:preloadError` event when an open tab requests a chunk hash removed by a
  * newer deploy. Reloads the page at most once inside `guardWindowMs` so the tab fetches the new
@@ -89,8 +105,12 @@ export function installPreloadErrorHandler({
     if (!writeTimestamp(storage, currentTime) && loadedByReload()) return
     reloadedInMemory = true
     event.preventDefault()
+    reloading = true
     reload()
   }
   target.addEventListener('vite:preloadError', listener)
-  return () => target.removeEventListener('vite:preloadError', listener)
+  return () => {
+    target.removeEventListener('vite:preloadError', listener)
+    reloading = false
+  }
 }
