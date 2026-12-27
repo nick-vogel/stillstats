@@ -1,3 +1,7 @@
+// Limits: the second try's failure is injected after its UPDATE runs in Postgres rather than
+// raised by Postgres itself, and the test harness runs each anonymous scope as a savepoint inside
+// the test's transaction rather than committing a scope on a pooled connection as in production.
+
 import { type DrizzleTransaction, users, type WebDatabase } from '@creator-analytics/database'
 import { test } from '@creator-analytics/database/testing'
 import { eq } from 'drizzle-orm'
@@ -41,11 +45,30 @@ function postgresCodeOf(error: unknown): string | undefined {
   return undefined
 }
 
-/** Wraps `web` so the first update in an anonymous scope reaches Postgres and the second fails. */
+/** Lets a Drizzle update run in Postgres, then throws `failure`. */
+function failAfterUpdate(
+  builder: ReturnType<DrizzleTransaction['update']>,
+  failure: Error,
+): ReturnType<DrizzleTransaction['update']> {
+  const set = builder.set.bind(builder)
+  return Object.assign(builder, {
+    set: (values: Parameters<typeof set>[0]) => {
+      const query = set(values)
+      const { execute } = query
+      return Object.assign(query, {
+        execute: async (...args: Parameters<typeof execute>) => {
+          await execute(...args)
+          throw failure
+        },
+      })
+    },
+  })
+}
+
+/** Wraps `web` so the second update in an anonymous scope runs in Postgres, then fails. */
 function failSecondUpdate(web: WebDatabase, failure: Error): WebDatabase {
   return {
-    asUser: web.asUser.bind(web),
-    asAdmin: web.asAdmin.bind(web),
+    ...web,
     asAnonymous: (work) =>
       web.asAnonymous((scope) => {
         let updates = 0
@@ -58,9 +81,9 @@ function failSecondUpdate(web: WebDatabase, failure: Error): WebDatabase {
               }
               if (key === 'update') {
                 return (...args: Parameters<DrizzleTransaction['update']>) => {
+                  const builder = target.update(...args)
                   updates += 1
-                  if (updates === 2) throw failure
-                  return target.update(...args)
+                  return updates === 2 ? failAfterUpdate(builder, failure) : builder
                 }
               }
               const value: unknown = Reflect.get(target, key, target)
