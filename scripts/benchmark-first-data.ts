@@ -11,18 +11,17 @@
  *   UPLOAD_COUNT=200       Number of uploads seeded on the benchmark channel
  *   CHROME_PATH=...        Path to Chrome/Chromium binary
  */
-import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
 import { existsSync } from 'node:fs'
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { createRequire } from 'node:module'
 import type { AddressInfo } from 'node:net'
-import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
+import { browserSocketUrl, launchChrome } from '../apps/site/test/screenshot/headless-chrome.ts'
 
 const repoRoot = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const rootRequire = createRequire(join(repoRoot, 'package.json'))
@@ -163,29 +162,13 @@ class CdpClient {
   }
 }
 
-async function launchChrome() {
-  const userDataDir = await mkdtemp(join(tmpdir(), 'stillstats-bench-chrome-'))
-  const proc = spawn(
-    findChrome(),
-    [
-      '--headless=new',
-      '--disable-gpu',
-      '--no-sandbox',
-      '--remote-debugging-port=0',
-      `--user-data-dir=${userDataDir}`,
-      'about:blank',
-    ],
-    { stdio: ['ignore', 'pipe', 'pipe'] },
-  )
-  const wsUrl = await new Promise<string>((resolveUrl, reject) => {
-    let stderr = ''
-    proc.stderr.on('data', (chunk) => {
-      stderr += String(chunk)
-      const match = /DevTools listening on (ws:\/\/[^\s]+)/.exec(stderr)
-      if (match?.[1]) resolveUrl(match[1])
-    })
-    proc.on('exit', (code) => reject(new Error(`Chrome exited ${code}: ${stderr}`)))
+async function openBenchmarkPage() {
+  // Chromium on Linux may have no sandbox to start in.
+  const chrome = await launchChrome('stillstats-bench-chrome-', {
+    executable: findChrome(),
+    flags: ['--disable-gpu', '--no-sandbox'],
   })
+  const wsUrl = await browserSocketUrl(chrome.profile)
   const versionUrl = wsUrl
     .replace(/^ws:/, 'http:')
     .replace(/\/devtools\/browser\/.*$/, '/json/list')
@@ -200,11 +183,9 @@ async function launchChrome() {
   const cdp = new CdpClient(ws)
   return {
     cdp,
-    async close() {
+    close() {
       cdp.close()
-      proc.kill('SIGTERM')
-      await Promise.race([once(proc, 'exit'), new Promise((done) => setTimeout(done, 1000))])
-      await rm(userDataDir, { recursive: true, force: true }).catch(() => {})
+      chrome.close()
     },
   }
 }
@@ -421,7 +402,7 @@ async function main() {
   if (!coldVid.ok) throw new Error(`Cold videoDetail failed: ${coldVid.status}`)
 
   // 2. Headless Chrome end-to-end benchmark (navigationStart -> first data displayed)
-  const chrome = await launchChrome()
+  const chrome = await openBenchmarkPage()
   const { cdp } = chrome
   await cdp.send('Page.enable')
   await cdp.send('Network.enable')
@@ -543,7 +524,7 @@ async function main() {
     ),
   )
 
-  await chrome.close()
+  chrome.close()
   server.close()
   await proxy.close()
   await google.close()
