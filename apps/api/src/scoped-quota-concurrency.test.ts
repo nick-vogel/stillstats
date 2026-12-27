@@ -119,7 +119,7 @@ describe('concurrent Postgres quota reservations across pooled connections', () 
     })
   })
 
-  test('six replicas racing multi-read waves across the last two Analytics units lock the boundary row and stop at the 90% cap', async () => {
+  test('six replicas racing multi-read waves across the last two Analytics units stop at the 90% cap', async () => {
     const now = new Date('2026-10-08T19:00:00Z')
     const quotaDay = quotaDayOf(now)
     await database.asApp(async (pool) => {
@@ -143,8 +143,9 @@ describe('concurrent Postgres quota reservations across pooled connections', () 
       )
 
       // Synchronize all 6 replicas right before their Step-3 reservation scope so every connection
-      // hits `reserveUpTo` at the same instant (without `FOR UPDATE`, concurrent SELECTs read the
-      // same pre-update count and overshoot 90,000).
+      // hits `reserveUpTo` at the same instant. Two locks each hold the cap there, so the test fails
+      // only with both gone: the `SELECT ... FOR UPDATE`, and the refused upsert before it, since an
+      // `ON CONFLICT DO UPDATE` locks the row even when its WHERE refuses the update.
       const replicaCount = 6
       let readyCount = 0
       let releaseAll = () => {}

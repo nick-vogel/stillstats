@@ -960,7 +960,10 @@ export function createYouTubeGateway({
         .returning({ units: quotaUsage.units })
       if (fast) return want
     }
-    // Near the 90% boundary: lock the existing row briefly and grant only the remaining usable units.
+    // Near the 90% boundary: grant only the remaining usable units, from a count no other scope can
+    // change. The refused upsert above already holds the row's lock ("all rows will be locked when
+    // the ON CONFLICT DO UPDATE action is taken", Postgres' INSERT page), and FOR UPDATE takes it
+    // for a wave larger than the limit, which skips the upsert.
     const [existing] = await tx.sql
       .select({ units: quotaUsage.units })
       .from(quotaUsage)
