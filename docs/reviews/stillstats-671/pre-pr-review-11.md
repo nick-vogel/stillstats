@@ -259,3 +259,10 @@ None.
 **Not ready** — 0 CRITICAL, 0 HIGH, 1 MEDIUM, 1 LOW.
 
 **Merge gate:** Fix **Confirmed Issue 1 (MEDIUM)** (`apps/api/src/add-block.test.ts:550-567`, so the concurrent replay test actually reaches Stripe's idempotent replay path instead of duplicating `blocks_changed`) before opening the PR. **Confirmed Issue 2 (LOW)** (`apps/api/src/add-block.test.ts:491-507`) can be tightened in the same pass or deferred as a follow-up. All three production fixes (`stillstats#40`, `stillstats#42`, `stillstats#68`) are ready.
+
+## Remediation — 2026-12-27
+
+| Finding | Commit | Proof | Comments added | Verify verdict |
+| --- | --- | --- | --- | --- |
+| 1 (MEDIUM) | `473a235a` Both confirms read one block before either raises it | the test fails with the `idempotencyKey` option removed: two updates, not one | 1, on the test's helper | proved by execution |
+| 2 (LOW) | `d5dd8523` One event before the stamped second is ignored, one in it lands | the test fails with the stamp a minute late, with system time in place of the API's clock, and without the floor | 1, in the test | proved by execution |

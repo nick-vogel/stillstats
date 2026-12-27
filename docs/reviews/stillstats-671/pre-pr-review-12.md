@@ -493,3 +493,32 @@
 ## Verdict
 
 Not ready to merge: 6 proven breaks — **1 HIGH** (#1) and **5 MEDIUM** (#2, #3, #4, #5, #6). Every break is MEDIUM or higher and touches payments, so all 6 are merge blockers (Finding #3 also overlaps open ticket `stillstats#64` on `addBlock()`'s `removal_pending` alert copy).
+
+## Remediation scope (added by the session that runs the gates, not by the reviewer)
+
+Finding 3 left this pull request together with its code. The preview's refusal (`stillstats#68`, `b3513132`) is taken out, so the preview is as it is on `main` and the first press of "Add a block" shows no raw code. That code, its tests and the part of finding 5 that only the preview needs are kept on the branch `stillstats-68-preview-refusal`, and come back with the text of `stillstats#64`, which the maintainer approves. The finding is not accepted: it applies to that later change, and its repro stays here for it. The raw code after a confirm is what `main` shows today, and is `stillstats#64`.
+
+## Remediation — 2026-12-27
+
+| Finding | Commit | Proof | Comments added | Verify verdict |
+| --- | --- | --- | --- | --- |
+| 1 (HIGH) | `78b5019f` On a replay, read the subscription as it is now | red→green: two tests in `apps/api/src/add-block.test.ts` and `repro/add-block-replayed-overwrites-newer.test.ts`; a third holds the failed read | 2 lines on Stripe's header, 1 in the fake | an agent told to disprove it: fixed |
+| 2 (MEDIUM) | `9aa608cb` Stamp the add no earlier than the news the row held when Stripe was asked | red→green: one test in `apps/api/src/add-block.test.ts` and `repro/add-block-older-date-drops-raise.test.ts`; a second holds news that arrives meanwhile | 1 sentence | the same agent: fixed, with one LOW below |
+| 3 (MEDIUM) | moved out with its code, as above | not here | 0 | not here |
+| 4 (MEDIUM) | `528b713a` Read the invoice again before the second confirm fails | red→green: two tests in `apps/api/src/add-block.test.ts` and `repro/add-block-concurrent-declined-500.test.ts`; two more hold the failures | 1 sentence | the same agent: fixed |
+| 5 (MEDIUM) | `201534e7`, `19d40ae9` A schedule released or completed since the read binds nothing | red→green: three tests in `apps/api/src/add-block.test.ts`; two more hold the canceled schedule and the failed release | the doc comment of the new helper | the same agent: fixed, and it found the same race one call later, fixed in the second commit |
+| 6 (MEDIUM) | `4a102aa3` Answer Stripe's lock as an add already running | red→green: one test in `apps/api/src/add-block.test.ts` and `repro/add-block-different-previews-lock-timeout.test.ts`; a second holds the other 429 | 2 lines on Stripe's code | proved by execution |
+
+## Approach decisions
+
+- Finding 1: a replay of a subscription that is no longer paid is refused with `blocks_changed`, where the brief answered 200 with the asked blocks. The creator's blocks did change, and Settings has a true text for it.
+- Finding 2: the stamp is the later of Stripe's second and the row's own when it was read before the add, where the brief recorded a second time after a refused write. Stripe's answer follows that news whatever its header says, so one write is enough, and it does not depend on the stored quantity.
+- Finding 5: `releaseFinishedRemoval`, which the webhook uses, keeps its answers. Only the add and the removal treat a released schedule as gone.
+
+## Left as LOW
+
+- Finding 2's stamp can tie with an unpaid or quantity event of the same second that is recorded while Stripe is being asked, and the add then wins. It needs two events in one second and a skewed answer. A cancellation still wins.
+- An event of the stored second or later that is recorded while Stripe is being asked still wins over an answer dated before it, and the add answers its count all the same. Settings reads the blocks again after every add.
+- A replay of an add that waited for the bank, whose payment landed while that replay was on its way, answers 500. The webhook records the block.
+- Stripe's lock on the void of a declined add, held longer than stripe-node's retries, answers 500, and Stripe voids the invoice itself within 23 hours.
+- A schedule made outside Stillstats that cancels its subscription when it completes, between the two reads, makes the add fail with 500 where it was refused.
