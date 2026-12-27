@@ -117,7 +117,7 @@ export interface Billing {
    * A `blocks` other than one more than Stripe holds answers `blocks_changed`, and a proration date
    * after now or before the paid period `preview_expired`; neither updates anything, so a second
    * click or a stale tab never buys a block nobody previewed. A second confirm while Stripe still
-   * runs the first answers `preview_expired` too, since the first settles that price.
+   * runs another answers `preview_expired` too, since that one settles the price.
    */
   addBlock(block: {
     subscriptionId: string
@@ -828,11 +828,14 @@ export function createBilling({
           { idempotencyKey: `add-block-${subscriptionId}-${prorationDate}-${blocks}` },
         )
         .catch((error: unknown) => {
-          // docs.stripe.com/error-codes and /error-low-level, read 2026-12-27: Stripe answers 409
-          // to a key another request still runs under, here the same confirm sent twice, and
-          // stripe-node has retried it by now. The first request settles this add.
-          if (error instanceof Stripe.errors.StripeError && error.code === 'idempotency_key_in_use')
+          // docs.stripe.com/error-codes, /error-low-level and /rate-limits, read 2026-12-27: Stripe
+          // answers 409 to a key another request still runs under, here the same confirm sent
+          // twice, and 429 `lock_timeout` while another request holds the subscription, here a
+          // confirm of another preview. It ran neither, and the other request settles the price.
+          const busy = ['idempotency_key_in_use', 'lock_timeout']
+          if (error instanceof Stripe.errors.StripeError && busy.includes(error.code ?? '')) {
             return null
+          }
           throw error
         })
       if (subscription === null) return { kind: 'preview_expired' }

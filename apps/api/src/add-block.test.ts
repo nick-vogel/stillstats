@@ -133,13 +133,18 @@ const inFrontOfStripe =
 
 const subscriptionPath = /^\/v1\/subscriptions\/[^/]+$/
 
+/** Stripe's answer to a key another request still runs under (docs.stripe.com/error-low-level). */
+const keyInUse = { status: 409, type: 'idempotency_error', code: 'idempotency_key_in_use' }
+/** Stripe's answer while another request holds the object (docs.stripe.com/rate-limits). */
+const lockTimeout = { status: 429, type: 'invalid_request_error', code: 'lock_timeout' }
+/** Stripe's answer to too many requests (docs.stripe.com/rate-limits), which names no object. */
+const rateLimit = { status: 429, type: 'invalid_request_error', code: 'rate_limit' }
+
 /**
- * Holds the first subscription update until `release`, and answers a second one meanwhile as Stripe
- * answers a key still in use: 409 `idempotency_key_in_use` (docs.stripe.com/error-low-level and
- * /error-codes, read 2026-12-27). The API's test client makes one attempt, where stripe-node makes
- * three in production.
+ * Holds the first subscription update until `release`, and answers a second one meanwhile with
+ * `refusal`. The API's test client makes one attempt, where stripe-node makes three in production.
  */
-function heldFirstUpdate() {
+function heldFirstUpdate({ status, type, code } = keyInUse) {
   const held = Promise.withResolvers<void>()
   const released = Promise.withResolvers<void>()
   let first = true
@@ -151,11 +156,9 @@ function heldFirstUpdate() {
       await released.promise
       return false
     }
-    res.writeHead(409, { 'content-type': 'application/json' }).end(
-      JSON.stringify({
-        error: { type: 'idempotency_error', code: 'idempotency_key_in_use', message: 'In use' },
-      }),
-    )
+    res
+      .writeHead(status, { 'content-type': 'application/json' })
+      .end(JSON.stringify({ error: { type, code, message: 'In use' } }))
     return true
   })
   return { start, held: held.promise, release: () => released.resolve() }
@@ -753,6 +756,29 @@ describe('seam 1: the owner adds a block, usable at once (stillstats#22)', () =>
     expect(second.status).toBe(409)
     expect(await second.json()).toEqual({ refusal: 'preview_expired' } satisfies RefusalAnswer)
   })
+
+  test.for([
+    { refusal: lockTimeout, status: 409, body: { refusal: 'preview_expired' } },
+    { refusal: rateLimit, status: 500, body: { error: 'internal' } },
+  ])(
+    'two confirms from different previews at once buy one block, and the second answers $status when Stripe refuses it with $refusal.code',
+    async ({ refusal, status, body }, { web, clock }) => {
+      const front = heldFirstUpdate(refusal)
+      const api = await startApi(web, { billing: testBilling, stripeFront: front.start })
+      const { browser, stripe } = await subscribedOwner(web, clock, api)
+
+      const adding = addBlock(browser, { blocks: 2, prorationDate: nowSeconds() - 1 })
+      await front.held
+      const second = await addBlock(browser, { blocks: 2, prorationDate: nowSeconds() }).finally(
+        front.release,
+      )
+
+      expect((await adding).status).toBe(200)
+      expect({ status: second.status, body: await second.json() }).toEqual({ status, body })
+      expect(stripe.subscriptionUpdates).toHaveLength(1)
+      expect((await entitlementsOf(browser)).blocks).toBe(2)
+    },
+  )
 
   test('two confirms of the same preview at once buy one block when Stripe answers the second as the first (stillstats#42)', async ({
     web,

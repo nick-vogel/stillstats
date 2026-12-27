@@ -186,9 +186,10 @@ export async function entitlementsAnswerOf(
  * `payment_action_required` with the invoice's hosted page as `url` for a payment the user must
  * authenticate, whose raise the webhook records once they pay. 409 `blocks_changed` for a count
  * other than one more than Stripe holds, and 409 `preview_expired` for a proration date after now
- * or before the paid period, or a second confirm while Stripe still runs the first. Both are only for the user's own live paid subscription: a member of a paid channel
- * holds none, and a user without one is refused 409 `not_subscribed` and subscribes through
- * Checkout instead (stillstats#22).
+ * or before the paid period, or a second confirm while Stripe still runs another. Both are only
+ * for the user's own live paid subscription: a member of a paid channel holds none, and a user
+ * without one is refused 409 `not_subscribed` and subscribes through Checkout instead
+ * (stillstats#22).
  * GET /api/me/block-removal: what one block less means (stillstats#23): the blocks after it, the end
  * of the paid period, read from Stripe, when it takes effect, the user's Pro channels, the newest
  * picks first, and how many of them the slots left cannot hold. POST /api/me/block-removal
