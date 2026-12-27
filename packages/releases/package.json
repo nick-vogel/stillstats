@@ -12,7 +12,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "merged-since-release": "node src/merged-since-release-cli.ts",
     "release-tag-check": "node src/release-tag-check-cli.ts",
-    "rollback-check": "node src/rollback-check-cli.ts"
+    "rollback-check": "node src/rollback-check-cli.ts",
+    "staging-migration-check": "node src/staging-migration-check-cli.ts"
   },
   "dependencies": {
     "@creator-analytics/api-types": "workspace:*",

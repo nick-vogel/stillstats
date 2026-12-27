@@ -2,7 +2,7 @@ name: Release
 
 # A published GitHub release deploys production. The release is published from the release
 # note's merge commit, tagged with the bare version, after that commit's CI run pushed its sha
-# images. docs/deploy.md describes the steps and what to do when one fails.
+# images and migrated staging. docs/deploy.md describes the steps and what to do when one fails.
 on:
   release:
     types: [published]
@@ -21,16 +21,17 @@ env:
   WORKER_IMAGE: ghcr.io/${{ github.repository }}-worker
 
 jobs:
-  # No environment: the tag check, the image check and the release body need no production
-  # secret, so production's secrets reach only the jobs after the tag check passes. A refused tag
-  # fails this job, and nothing after it runs. An extension tag ends here, green, with no deploy.
-  # A pre-release deploys nothing.
+  # No environment: the tag check, the image check, the staging migration check and the release
+  # body need no production secret, so production's secrets reach only the jobs after the checks
+  # pass. A refused check fails this job, and nothing after it runs. An extension tag ends here,
+  # green, with no deploy. A pre-release deploys nothing.
   prepare:
-    name: Check the tag and the images, and write the release body
+    name: Check the tag, images and staging migration, and write the release body
     if: ${{ !github.event.release.prerelease }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      checks: read
       contents: write
       packages: read
     outputs:
@@ -67,6 +68,23 @@ jobs:
               exit 1
             fi
           done
+      - name: Check that the staging migration passed
+        if: steps.tag.outputs.deploy == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          STAGING_MIGRATION_CHECK: Migrate the staging database
+        run: |
+          set -o pipefail
+          if ! answer="$(gh api --method GET "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs" \
+            -f "check_name=$STAGING_MIGRATION_CHECK" -F per_page=100)"; then
+            echo "::error::Could not read the staging migration check runs from GitHub. Re-run the failed jobs of this release run."
+            exit 1
+          fi
+          if ! message="$(printf '%s' "$answer" | pnpm --silent --filter @creator-analytics/releases staging-migration-check --check-name "$STAGING_MIGRATION_CHECK" 2>&1)"; then
+            echo "::error::${message:-The staging migration check failed.}"
+            exit 1
+          fi
+          echo "$message"
       - name: Replace the release body with the release note
         if: steps.tag.outputs.deploy == 'true'
         env:
