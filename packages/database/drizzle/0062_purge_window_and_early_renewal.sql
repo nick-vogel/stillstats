@@ -297,8 +297,11 @@ BEGIN
   PERFORM 1 FROM pro_grants WHERE user_id = user_key ORDER BY id FOR UPDATE;
   PERFORM 1 FROM pro_picks WHERE user_id = user_key ORDER BY channel_id FOR UPDATE;
   granted_slots := slots_per_block * granted_blocks(user_key);
+  -- A Checkout stamps what it finds at the subscription's start, so an end with no date given counts
+  -- from now at the earliest: a date in the past would delete the history at once, for good.
   IF was_paid AND NOT (next.status = ANY (paid_statuses)) THEN
-    ends_purge_after := coalesce(ends_purge_after, event_created + purge_window);
+    ends_purge_after :=
+      coalesce(ends_purge_after, greatest(event_created, picked_at_now) + purge_window);
   END IF;
 
   IF next.status = ANY (paid_statuses) THEN

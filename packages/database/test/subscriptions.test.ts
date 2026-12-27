@@ -275,7 +275,7 @@ describe("record_user_subscription, the end of a user's subscription and the pur
 
   test.for(['unpaid', 'paused', 'trialing', 'incomplete_expired'])(
     'a paid subscription that turns %s with no purge date given ends Pro at the event: the channel past the granted slots is unpicked, and gets its purge date 30 days later (stillstats#75)',
-    async (status, { web, worker }) => {
+    async (status, { web, worker, clock }) => {
       const ids: string[] = []
       for (let n = 0; n < 5; n += 1) {
         ids.push(await ownedChannel(web, worker, ownerId, new Date(createdAt.getTime() + n)))
@@ -283,6 +283,7 @@ describe("record_user_subscription, the end of a user's subscription and the pur
       await web.asAnonymous(record(ownerId, { ...created, status: 'active' }))
       await grantBlocks(web, { email: `${ownerId}@example.com`, blocks: 1 })
       const turnedAt = new Date(createdAt.getTime() + 86_400_000)
+      clock.set(turnedAt)
 
       await web.asAnonymous(record(ownerId, { ...created, status, eventCreated: turnedAt }))
 

@@ -370,8 +370,7 @@ export function billingRoute(
       await recordSubscription(tx, fields)
       return fields
     })
-    // Stripe answered that the subscription is no longer paid, so the record ended it, and no block
-    // was added.
+    // Stripe answered that the subscription is no longer paid, and the record ended it.
     if (recorded.status !== null && !paidStatuses.has(recorded.status)) {
       return refuse(c, 'blocks_changed')
     }
