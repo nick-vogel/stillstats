@@ -37,8 +37,6 @@ import {
   nameDialogOrNull,
   nameFieldIn,
   openLayoutDialogFrom,
-  pointer,
-  press,
   render,
   rowAfter,
   savePreferences,

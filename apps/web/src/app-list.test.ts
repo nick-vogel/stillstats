@@ -32,7 +32,6 @@ import {
   notifications,
   openMenuFrom,
   pointer,
-  press,
   render,
   rowOf,
   savePreferences,
