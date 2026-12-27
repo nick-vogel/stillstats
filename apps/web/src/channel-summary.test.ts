@@ -795,7 +795,7 @@ describe('the channel summary in Revenue only (stillstats#102)', () => {
     expect(view).toMatchObject({
       kind: 'figures',
       historyNote: null,
-      purgeNote: 'Your subscription has ended. This history is deleted on December 17, 2026.',
+      purgeNote: 'This channel is no longer on Pro. This history is deleted on December 17, 2026.',
     })
   })
 })
@@ -876,7 +876,7 @@ describe("a paid channel's stored history in the summary view", () => {
     expect(view).toMatchObject({
       kind: 'figures',
       historyNote: expect.stringContaining('October 3, 2026'),
-      purgeNote: 'Your subscription has ended. This history is deleted on December 17, 2026.',
+      purgeNote: 'This channel is no longer on Pro. This history is deleted on December 17, 2026.',
     })
     expect(view.kind === 'figures' && view.cards.slice(6).map(({ label }) => label)).toEqual([
       'Impressions',

@@ -567,6 +567,7 @@ describe('the access line on the card', () => {
       },
       hostAccess: async () => granted,
       youtubeAccess: async () => false,
+      morePagePills: async () => false,
       settle: async () => true,
       installEvent: { sendOn: async () => {} },
     })

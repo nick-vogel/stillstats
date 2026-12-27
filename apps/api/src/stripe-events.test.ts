@@ -15,7 +15,9 @@ import { type StartedApi, startApi } from '../test/start-api.ts'
 import {
   checkoutSessionEvent,
   deliverStripeEvent,
+  refundEvent,
   stripeSignatureOf,
+  testBilling,
   testStripe,
 } from '../test/stripe.ts'
 import { hasTip } from './tips.ts'
@@ -489,6 +491,50 @@ describe('seam 1: the tip event reaches OpenPanel', () => {
       ])
     },
   )
+})
+
+describe('a refund Stripe accepted that later fails', () => {
+  test.for([
+    ['the tip', { stripe: testStripe }],
+    ['Pro', { billing: testBilling }],
+  ] as const)(
+    'reports the refund to the operator, with only the settings of %s',
+    async ([, settings], { web }) => {
+      const api = await startApi(web, settings)
+
+      const response = await deliverStripeEvent(
+        api,
+        refundEvent('refund.failed', { id: 're_test_failed', status: 'failed' }),
+      )
+
+      expect(response.status).toBe(200)
+      // The refund's ID finds the payment and its customer in Stripe's dashboard.
+      expect(api.reporter.reports).toEqual([
+        {
+          message: 'A Stripe refund failed, so its customer was not paid back',
+          context: { refund: 're_test_failed' },
+        },
+      ])
+    },
+  )
+
+  test('a refund that is made or goes through reports nothing, on the same endpoint as one that fails', async ({
+    web,
+  }) => {
+    const api = await startApi(web, { stripe: testStripe })
+
+    for (const body of [
+      refundEvent('refund.created', { id: 're_test_made', status: 'pending' }),
+      refundEvent('refund.updated', { id: 're_test_made', status: 'succeeded' }),
+      refundEvent('refund.failed', { id: 're_test_failed', status: 'failed' }),
+    ]) {
+      expect((await deliverStripeEvent(api, body)).status).toBe(200)
+    }
+
+    expect(api.reporter.reports.map(({ context }) => context)).toEqual([
+      { refund: 're_test_failed' },
+    ])
+  })
 })
 
 describe('the prompt after a tip', () => {

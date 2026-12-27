@@ -312,7 +312,8 @@ export const uploadsAskedIn = (asked: readonly BackgroundRequest[]): string[] =>
  * A fake background for a youtube.com tab: it answers `read-channels` with `channels`, a channel
  * list or a whole read, each `read-uploads` with that channel's `uploads` (a held channel not in
  * `uploads` has none), with the `answer` knobs for uploads given as ids, and every usage event as
- * settled, recording each request in `asked`. It answers `read-videos` failed, as the background
+ * settled, recording each request in `asked`. The pill's new places are off unless `morePagePills`
+ * answers them on, per ask as the test gives it. It answers `read-videos` failed, as the background
  * answers a youtube.com tab's, so a surface that asks for ids shows nothing and its test fails on
  * `videoIdsSentIn`.
  */
@@ -320,10 +321,12 @@ export function fakeYouTubeBackground({
   channels,
   uploads = {},
   answer,
+  morePagePills = false,
 }: {
   channels: ListedChannel[] | ChannelsRead
   uploads?: Readonly<Record<string, UploadsOfChannel>>
   answer?: UploadsAnswer | undefined
+  morePagePills?: boolean | (() => boolean | Promise<boolean>) | undefined
 }): { ask: AskBackground; asked: BackgroundRequest[] } {
   const asked: BackgroundRequest[] = []
   const calls = new Map<string, number>()
@@ -345,6 +348,8 @@ export function fakeYouTubeBackground({
       const answered = await given(call)
       return read(answered)
     }
+    if (request.type === 'more-page-pills')
+      return typeof morePagePills === 'function' ? morePagePills() : morePagePills
     return true
   }) as AskBackground
   return { ask, asked }

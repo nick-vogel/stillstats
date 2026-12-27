@@ -136,8 +136,8 @@ export type SummaryView =
        */
       historyNote: string | null
       /**
-       * The note on an ended channel's history: its subscription has ended, and the day the
-       * history is deleted on. Null for any other channel.
+       * The note on an ended channel's history: the channel is no longer on Pro, and the day
+       * the history is deleted on. Null for any other channel.
        */
       purgeNote: string | null
       /**

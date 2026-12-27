@@ -1,0 +1,44 @@
+import { longDateOf } from './processing.ts'
+
+// The lines of Settings' Pro section and of the channels under it. Only the Settings screen shows
+// them, so they are apart from `settings.ts`, which the app's first load holds, and load with
+// Settings.
+
+/** The slots each block of Pro holds, as `slotsPerBlock` in `@creator-analytics/entitlements`. */
+const slotsPerBlock = 4
+
+// Drafted for stillstats#20, for Nick's word-for-word approval.
+/**
+ * The Pro section's line on the slots: those the picked channels take, of all the blocks hold,
+ * the paid ones and the granted ones (`totalBlocksOf`).
+ */
+export function proSlotsTextOf(slotsInUse: number, totalBlocks: number): string {
+  return `${slotsInUse} of ${totalBlocks * slotsPerBlock} slots in use`
+}
+
+// Drafted for stillstats#24, for Nick's word-for-word approval.
+/**
+ * The Pro section's line on one grant, under the slots: its blocks, and the day it ends on, in the
+ * locale as the purge date reads, while it has an end.
+ */
+export function grantedBlocksTextOf(
+  blocks: number,
+  endsAt: string | null,
+  locale?: string,
+): string {
+  const granted = `${blocks} ${blocks === 1 ? 'block' : 'blocks'} granted`
+  return endsAt === null
+    ? granted
+    : `${granted}, ends on ${longDateOf(endsAt.slice(0, 10), locale)}`
+}
+
+// Drafted for stillstats#21, for Nick's word-for-word approval: the control under each channel
+// the user owns that picks it for a Pro slot or takes it out, and the lines under a free one.
+export const pickChannelText = 'Pick for Pro'
+export const unpickChannelText = 'Take out of Pro'
+export const slotsFullText = 'Every slot is in use, so this channel stays Free.'
+
+/** The line under a free channel with a purge date: the day its history is deleted on. */
+export function proPurgeTextOf(purgeDate: string, locale?: string): string {
+  return `Its stored history is deleted on ${longDateOf(purgeDate.slice(0, 10), locale)} unless you pick it for Pro again.`
+}

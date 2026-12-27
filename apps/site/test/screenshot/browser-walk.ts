@@ -113,7 +113,8 @@
 // panel under the header with the sidebar's items in order, the support item's button reading
 // "Hide", a real press on Audience there opens that screen and closes it, and Enter opens it again
 // with Audience current, Tab moves onto its first link and Escape closes it with focus back on the
-// button (creator-analytics#417, #476, #891). With the second channel listed, at 1280px the
+// button (creator-analytics#417, #476, #891), and a real press at the right end of its "Thumbnail
+// preview" and "Get more views" rows reaches their links (stillstats#531). With the second channel listed, at 1280px the
 // sidebar's channel picker shows the channel's handle and name each on one line with no ellipsis,
 // and a real press opens its list, each option on the same two lines, none wrapped or cut
 // (creator-analytics#531, #537); the account row shows "Settings" over the email, each on one line
@@ -7208,6 +7209,48 @@ try {
       await ready()
     }
   })
+
+  // stillstats#531: in the header's Menu at 375px, a real press near the right end of the "Thumbnail
+  // preview" row and of the "Get more views" row, past the text, reaches the row's link, which opens
+  // a new tab. The page catches the click before the link opens, so no page off the stub loads.
+  await walk(
+    "state: the right end of the Menu's new-tab rows opens their links at 375px",
+    async () => {
+      await send('Emulation.setDeviceMetricsOverride', { ...narrow, mobile: false })
+      try {
+        await send('Page.navigate', { url: `${stub.origin}/app/` })
+        await ready()
+        await click(await control('button', 'Menu'))
+        await evaluate(`document.addEventListener('click', (event) => {
+          event.preventDefault()
+          event.stopImmediatePropagation()
+          const link = event.target.closest('a[target="_blank"]')
+          window.pressedLink = link?.getAttribute('aria-label') ?? 'no link'
+        }, { capture: true })`)
+        const missed: string[] = []
+        for (const name of [thumbnailPreviewItem, getMoreViewsItem]) {
+          const row = (await on(
+            await control('link', name),
+            `function () {
+              const { right, top, height } = this.closest('li').getBoundingClientRect()
+              window.pressedLink = null
+              return { right, middle: top + height / 2 }
+            }`,
+          )) as { right: number; middle: number }
+          await pressAt(row.right - 8, row.middle)
+          const pressed = await evaluate('window.pressedLink')
+          if (pressed !== name) missed.push(`the "${name}" row's reached ${pressed}`)
+        }
+        if (missed.length > 0) {
+          throw new Error(`Of the presses at a row's right end, ${missed.join(', and ')}`)
+        }
+      } finally {
+        await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+        await send('Page.navigate', { url: `${stub.origin}/app/` })
+        await ready()
+      }
+    },
+  )
 
   /** The table on screen whose accessible name, its caption, starts with `start`. */
   async function tableNamed(start: string): Promise<string> {

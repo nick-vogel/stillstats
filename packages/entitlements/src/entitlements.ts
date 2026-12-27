@@ -8,10 +8,11 @@ import {
   proGrants,
   proPicks,
   type Scoped,
+  setting,
   type subscriptionPlans,
   userSubscriptions,
 } from '@creator-analytics/database'
-import { and, asc, desc, eq, notInArray, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, notInArray, type SQL, sql } from 'drizzle-orm'
 
 export type Tier = 'free' | 'paid'
 
@@ -36,7 +37,7 @@ const paidStatuses = new Set(['active', 'past_due'])
 // Stripe's two statuses of a subscription that will never charge again. Any other, `past_due`,
 // `unpaid` or `incomplete` included, can still take a payment, so it is live: a second Checkout
 // would bill twice, and an account deletion cancels it.
-const endedStatuses = ['canceled', 'incomplete_expired']
+export const endedStatuses = ['canceled', 'incomplete_expired']
 
 /** The slots of Pro each block gives, the one place the number is written in code (ADR 0024). */
 export const slotsPerBlock = 4
@@ -147,6 +148,7 @@ async function ownSubscriptionOf(tx: Scoped<'user'>) {
       periodEnd: userSubscriptions.currentPeriodEnd,
       removalSchedule: userSubscriptions.removalScheduleId,
       removalQuantity: userSubscriptions.removalQuantity,
+      updatedAt: userSubscriptions.updatedAt,
     })
     .from(userSubscriptions)
   return subscription
@@ -179,6 +181,8 @@ export interface BlockSubscription {
   quantity: number
   /** Whether a block removal is pending at the period end (stillstats#23). */
   removalPending: boolean
+  /** The second of the last recorded news of it; an older event changes nothing. */
+  updatedAt: Date
 }
 
 /**
@@ -193,6 +197,7 @@ export async function blockSubscriptionOf(tx: Scoped<'user'>): Promise<BlockSubs
     subscription: subscription.subscription,
     quantity: subscription.quantity,
     removalPending: subscription.removalSchedule !== null,
+    updatedAt: subscription.updatedAt,
   }
 }
 
@@ -485,11 +490,14 @@ const accountCancellationAlarmMs = 12 * hourMs
  * their account deletion (ADR 0022, ADR 0024), in the caller's transaction, before the user row
  * goes and takes the subscription row with it. The worker's job cancels it now and refunds the
  * unused part, and its alarm at 12 hours reports one still pending. Job data holds the
- * cancellation's uuid only. Null for a user with no live subscription, which pends nothing.
+ * cancellation's uuid only. Null when it pends nothing: no live subscription, or one already
+ * pended. It holds the user's subscription lock to the end of the transaction, so call it right
+ * before the user row goes, and after any call to Google.
  */
 export async function requestAccountCancellation(
   tx: Scoped<'user'>,
 ): Promise<{ cancellationId: string } | null> {
+  await lockSubscriptionOf(tx, setting('app.user_id'))
   const [live] = await tx.sql
     .select({ subscription: userSubscriptions.stripeSubscriptionId })
     .from(userSubscriptions)
@@ -498,16 +506,59 @@ export async function requestAccountCancellation(
   // The id is written here, not returned by the insert: the user scope may pend a cancellation and
   // read none back.
   const cancellationId = randomUUID()
-  await tx.sql
+  const { rowCount } = await tx.sql
     .insert(accountCancellations)
     .values({ id: cancellationId, stripeSubscriptionId: live.subscription, createdAt: tx.now })
+    .onConflictDoNothing()
+  if (!rowCount) return null
+  await sendAccountCancellation(tx, cancellationId)
+  return { cancellationId }
+}
+
+/**
+ * Makes a deletion and an event that records the same user's subscription take turns, to the end of
+ * the transaction: a user with no subscription yet has no row to lock.
+ */
+async function lockSubscriptionOf(
+  tx: Scoped<'user' | 'anonymous'>,
+  userId: string | SQL,
+): Promise<void> {
+  await tx.sql.execute(
+    sql`select pg_advisory_xact_lock(hashtext('user_subscriptions'), hashtext(${userId}))`,
+  )
+}
+
+/** Sends a pended cancellation's job now and its alarm at 12 hours, in the caller's transaction. */
+async function sendAccountCancellation(
+  tx: Scoped<'user' | 'anonymous'>,
+  cancellationId: string,
+): Promise<void> {
   await tx.enqueue('cancelAccountSubscription', { cancellationId }, { startAfter: tx.now })
   await tx.enqueue(
     'accountCancellationAlarm',
     { cancellationId },
     { startAfter: new Date(tx.now.getTime() + accountCancellationAlarmMs) },
   )
-  return { cancellationId }
+}
+
+/**
+ * Pends the cancellation of a live subscription a deletion finds at Stripe once its user is gone,
+ * paid on a Checkout open at the deletion, through the pend_account_cancellation function
+ * (migration 0061), and sends the same job and alarm as the deletion does. One already pended is
+ * not pended twice, and one a user's row names is never pended. Only a deletion may call it: a
+ * missing user alone is no proof of one, since a database restored from a backup holds no one who
+ * signed up after it. The caller has read at Stripe that the subscription is live: an ended one
+ * would have its unused share refunded.
+ */
+export async function pendDeletedAccountCancellation(
+  tx: Scoped<'anonymous'>,
+  subscription: string,
+): Promise<void> {
+  const cancellationId = randomUUID()
+  const result = await tx.sql.execute<{ pended: boolean }>(
+    sql`select pend_account_cancellation(${cancellationId}::uuid, ${subscription}, ${tx.now.toISOString()}::timestamptz) as pended`,
+  )
+  if (result.rows[0]?.pended) await sendAccountCancellation(tx, cancellationId)
 }
 
 /** What one Stripe event says of a user's subscription; a null is what it does not carry. */
@@ -535,7 +586,12 @@ export interface SubscriptionFields {
   eventCreated: Date
 }
 
-export type RecordedSubscription = 'recorded' | 'unchanged' | 'no_user' | 'other_subscription'
+export type RecordedSubscription =
+  | 'recorded'
+  | 'unchanged'
+  | 'no_user'
+  | 'other_subscription'
+  | 'late_other_subscription'
 
 // The short throttle per channel of the shape agreed on #1034. It is not what stops a repeated or
 // a late delivery from sending a second download: record_user_subscription reports the channels it
@@ -545,12 +601,12 @@ const subscribedSlotSeconds = 10 * 60
 
 /**
  * Records what a Stripe event says of the user's subscription, through the
- * record_user_subscription function (migration 0041), the one write the anonymous scope makes to
- * a user's subscription, its picks and their pro_ends rows: `unchanged` for an event that adds
- * nothing, such as a repeated delivery, an event older than the newest the row holds, or a late
- * event of an ended or an old subscription, `no_user` for a user that does not exist or a legacy
- * channel with no owner, and `other_subscription` for a live subscription other than the stored
- * one of a paid user, which it never records.
+ * record_user_subscription function (migrations 0041 and 0060). It answers `recorded` for a
+ * write, `unchanged` for a repeat or an event that adds nothing, and `no_user` for a missing
+ * user or a legacy channel with no owner. Two answers leave the row alone and tell the webhook
+ * about another subscription. A paid row answers `other_subscription` unless the event says
+ * canceled. A row that is not paid answers `late_other_subscription` for an older event that
+ * says active or past due. Only Stripe can say whether that subscription has since ended.
  *
  * When the stored row turns paid, the function fills the user's free slots with their owned
  * channels in connection order and answers every channel that turned Pro; each one's
@@ -577,6 +633,7 @@ export async function recordSubscription(
     eventCreated,
   }: SubscriptionFields,
 ): Promise<RecordedSubscription> {
+  if (userId !== null) await lockSubscriptionOf(tx, userId)
   const result = await tx.sql.execute<{ outcome: RecordedSubscription; turned_pro: string[] }>(
     sql`select outcome, turned_pro from record_user_subscription(${userId}, ${legacyChannelId}::uuid, ${customer}, ${subscription}, ${plan}, ${status}, ${periodEnd?.toISOString() ?? null}::timestamptz, ${quantity}::integer, ${purgeAfter?.toISOString() ?? null}::timestamptz, ${eventCreated.toISOString()}::timestamptz)`,
   )

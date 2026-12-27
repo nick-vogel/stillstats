@@ -1,4 +1,5 @@
 import type { InstallHold } from './held-install.ts'
+import type { FlagKeep, KeptFlag } from './kept-flag.ts'
 import type { ChannelsRead } from './product-api.ts'
 
 /**
@@ -14,6 +15,17 @@ export function memoryHold(): InstallHold {
     },
     release: async () => {
       held = false
+    },
+  }
+}
+
+/** A flag keep in memory, standing in for the browser's IndexedDB as `memoryHold` does. */
+export function memoryFlagKeep(): FlagKeep {
+  let kept: KeptFlag | undefined
+  return {
+    read: async () => kept,
+    write: async (flag) => {
+      kept = flag
     },
   }
 }

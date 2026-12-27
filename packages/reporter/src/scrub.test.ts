@@ -84,6 +84,23 @@ describe('the scrubbing hook', () => {
     })
   })
 
+  test('an event keeps the Stripe IDs a payment report carries, which find the payment in the dashboard', () => {
+    const payment = {
+      checkoutSession: 'cs_live_a1B2c3D4e5F6',
+      stripeObject: 'sub_1Q2w3E4r5T6y7U',
+      schedule: 'sub_sched_1Q2w3E4r5T6y7U',
+      invoice: 'in_1Q2w3E4r5T6y7U',
+      refund: 're_3Q2w3E4r5T6y7U',
+    }
+
+    const scrubbed = scrubEvent({
+      type: undefined,
+      extra: { ...payment, customer: 'cus_Q2w3E4r5T6y7U', clientReferenceId: 'a-user-reference' },
+    })
+
+    expect(scrubbed.extra).toEqual(payment)
+  })
+
   test('an event leaves with no analytics number in its message or its exception', () => {
     const scrubbed = scrubEvent({
       type: undefined,

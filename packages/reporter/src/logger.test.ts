@@ -35,6 +35,19 @@ describe('the logger', () => {
     expect(JSON.parse(written?.line ?? '{}').context).toEqual({ channelId })
   })
 
+  test('a log line of a payment report names the payment by its Stripe ID', () => {
+    const { lines, sink } = recordingSink()
+
+    createLogger(sink).error('A paid Stripe subscription names no user', {
+      stripeObject: 'sub_1Q2w3E4r5T6y7U',
+      customer: 'cus_Q2w3E4r5T6y7U',
+    })
+
+    expect(JSON.parse(lines[0]?.line ?? '{}').context).toEqual({
+      stripeObject: 'sub_1Q2w3E4r5T6y7U',
+    })
+  })
+
   test('a request line keeps its route template, status, times and reads, with the numbers as numbers', () => {
     const { lines, sink } = recordingSink()
     const logger = createLogger(sink)

@@ -287,6 +287,7 @@ export function watchPage({
    */
   let dropped: string | undefined
   let passTimer: ReturnType<typeof setTimeout> | undefined
+  let stopped = false
   let giveUpTimer: ReturnType<typeof setTimeout> | undefined
   let running: Promise<void> | undefined
   let again = false
@@ -540,7 +541,8 @@ export function watchPage({
   }
 
   function schedulePass(): void {
-    if (passTimer !== undefined) return
+    // A surface may ask for a pass from an answer that lands after the watch stopped.
+    if (passTimer !== undefined || stopped) return
     passTimer = setTimeout(() => {
       passTimer = undefined
       const here = url()
@@ -631,6 +633,7 @@ export function watchPage({
   return {
     navigated,
     stop() {
+      stopped = true
       navigation += 1
       again = false
       observer.disconnect()

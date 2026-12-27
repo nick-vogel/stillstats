@@ -60,4 +60,19 @@ describe('the migrations folder', () => {
       ),
     ).toEqual([])
   })
+
+  test('never redefines record_user_subscription with CREATE OR REPLACE from 0059 onward (stillstats#51)', () => {
+    const stripComments = (sql: string) =>
+      sql.replace(/\/\*[\s\S]*?\*\//g, '').replace(/--[^\n]*/g, '')
+    const redefinesWithReplace =
+      /\bcreate\s+or\s+replace\s+function\s+(?:"?public"?\s*\.\s*)?"?record_user_subscription"?\b/i
+    const offenders = journal
+      .filter(({ idx }) => idx >= 59)
+      .map(({ tag }) => tag)
+      .filter((tag) =>
+        redefinesWithReplace.test(stripComments(readFileSync(join(folder, `${tag}.sql`), 'utf8'))),
+      )
+
+    expect(offenders).toEqual([])
+  })
 })

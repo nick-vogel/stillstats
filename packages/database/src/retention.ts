@@ -12,6 +12,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core'
 import {
+  billingRole,
   inScope,
   isScopeChannel,
   olderThan,
@@ -130,15 +131,16 @@ export const subscriptionCancellations = pgTable(
  * (stillstats#20, ADR 0024). The deletion writes it in the user's scope, before it deletes the user
  * row, which takes the user's subscription row with it, so it outlives its user and holds no user
  * id. A user pends only their own: the insert's check reads `user_subscriptions` under the user's
- * own policy. It exists only while the cancellation is pending: the system scope's cancellation
- * job deletes it once Stripe accepts the cancellation and the refund, so no Stripe id outlives a
+ * own policy. A subscription of a user already gone is pended by pend_account_cancellation
+ * (migration 0061), which never pends one a user still holds. A subscription is pended once at a
+ * time. The row exists only while the cancellation is pending: the system scope's cancellation job deletes it once Stripe accepts the cancellation and the refund, so no Stripe id outlives a
  * completed cancellation. The user scope writes it and cannot read it back.
  */
 export const accountCancellations = pgTable(
   'account_cancellations',
   {
     id: uuid('id').primaryKey(),
-    stripeSubscriptionId: text('stripe_subscription_id').notNull(),
+    stripeSubscriptionId: text('stripe_subscription_id').notNull().unique(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
   },
   (t) => [
@@ -148,6 +150,12 @@ export const accountCancellations = pgTable(
       sql`${t.stripeSubscriptionId} in (select s.stripe_subscription_id from user_subscriptions s)`,
       'account_cancellations_web_insert',
     ),
+    // Only pend_account_cancellation runs as app_billing here, and it only inserts.
+    pgPolicy('account_cancellations_billing', {
+      for: 'insert',
+      to: billingRole,
+      withCheck: inScope('anonymous'),
+    }),
     workerScopePolicy('account_cancellations', 'system', 'select'),
     workerScopePolicy('account_cancellations', 'system', 'delete'),
   ],

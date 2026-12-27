@@ -1,7 +1,8 @@
 // YouTube's markup for the home feed, search results and the watch page's sidebar, as the fixtures
-// of 2026-11-06 show it (test/fixtures/youtube/home-feed.html, search.html and watch.html). Each
-// surface keeps its page's selectors in its own file; the home feed's and the sidebar's video tiles
-// are lockups, in lockup.ts. Every fixture keeps other pages in the document, so each container is
+// of 2026-11-06 show it (test/fixtures/youtube/home-feed.html, search.html and watch.html), and for a
+// playlist page and a hashtag page, as those of 2026-12-26 do (playlist.html and hashtag.html). Each
+// surface keeps its page's selectors in its own file; the home feed's, the sidebar's and a playlist
+// page's video tiles are lockups, in lockup.ts. Every fixture keeps other pages in the document, so each container is
 // the one of the page the URL shows. YouTube repeats ids such as `metadata-line` in every tile, so
 // they are matched as `[id="…"]`: jsdom resolves `#id` to the first element in the document.
 
@@ -23,6 +24,31 @@ export function searchResultsIn(document: Document): Element | null {
  */
 export function watchSidebarIn(document: Document): Element | null {
   return document.querySelector('ytd-watch-next-secondary-results-renderer')
+}
+
+/** The list of a playlist's videos, in the playlist page on screen; YouTube keeps others hidden. */
+export function playlistVideosIn(document: Document): Element | null {
+  return document.querySelector(
+    'ytd-browse[page-subtype="playlist"]:not([hidden]) yt-section-list-renderer',
+  )
+}
+
+/** The grid of a hashtag's videos, in the hashtag page on screen; YouTube keeps others hidden. */
+export function hashtagGridIn(document: Document): Element | null {
+  return document.querySelector(
+    'ytd-browse[page-subtype="hashtag-landing-page"]:not([hidden]) ytd-rich-grid-renderer',
+  )
+}
+
+/**
+ * The video tiles of a hashtag page's grid, whose link and metadata line are a search result's.
+ * YouTube draws a playlist's thumbnail in every one and hides it in a video's, so a tile that shows
+ * it is a playlist, whose link plays its first video, and is left out.
+ */
+export function hashtagTilesIn(root: ParentNode): Element[] {
+  return [
+    ...root.querySelectorAll('ytd-rich-grid-media:not(:has(ytd-playlist-thumbnail:not([hidden])))'),
+  ]
 }
 
 /**
