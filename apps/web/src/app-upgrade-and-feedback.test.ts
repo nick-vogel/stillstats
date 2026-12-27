@@ -46,7 +46,6 @@ import {
   sidebarIn,
   sidebarLink,
   sidebarNavIn,
-  sidebarOpen,
   toastText,
   topHeadingIn,
   typeInto,

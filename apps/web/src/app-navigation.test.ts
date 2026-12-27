@@ -2,7 +2,7 @@
 // Limits: these tests render App in happy-dom against a fake API and drive it by its controls. What
 // happy-dom cannot show, and what checks it instead, is at the top of `app-test-kit.ts`.
 
-import type { Layout, ListedChannel } from '@creator-analytics/api-types'
+import type { ListedChannel } from '@creator-analytics/api-types'
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { accountRowLabelOf, settingsItem } from './account-menu.ts'
