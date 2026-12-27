@@ -68,15 +68,6 @@ export function videoDetailViewOf(
   }
 }
 
-/**
- * The view the screen shows for `video`: none while the view held is another video's detail, as it
- * is on the first render after a step, before the read for the new video clears it. Otherwise the
- * previous video's head and sections would show, and take the title's focus, under the new address.
- */
-export function viewOfVideo(view: VideoDetailView | null, video: string): VideoDetailView | null {
-  return view?.kind === 'detail' && view.answer.video.id !== video ? null : view
-}
-
 export const watchOnYouTubeText = 'Watch on YouTube'
 
 export function youtubeWatchUrlOf(videoId: string): string {

@@ -523,11 +523,7 @@ export function VideoList({
   // other sort change (table heading, hidden column reset, history fallback) announces here.
   const [silentPhoneSort, setSilentPhoneSort] = useState<string | null>(null)
   const sortAnnouncementKey = `${route.window}:${route.sort}`
-  useEffect(() => {
-    if (silentPhoneSort !== null && silentPhoneSort !== sortAnnouncementKey) {
-      setSilentPhoneSort(null)
-    }
-  }, [sortAnnouncementKey, silentPhoneSort])
+  if (silentPhoneSort !== null && silentPhoneSort !== sortAnnouncementKey) setSilentPhoneSort(null)
   // A pager link, sort heading, or phone Sort by select started the read, until it answers or is refused.
   const listRead = useRef(false)
   const refusal = useRef<HTMLParagraphElement>(null)

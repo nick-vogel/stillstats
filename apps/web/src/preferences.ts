@@ -15,8 +15,8 @@ import {
   type ViewPreference,
   type Visibility,
 } from '@creator-analytics/api-types'
-import { createContext, type DependencyList, use, useEffect } from 'react'
-import { latestOnly } from './api.ts'
+import { createContext, use, useEffect } from 'react'
+import { latestOnly, useRequestState } from './api.ts'
 import type { ProductEvent } from './landing.ts'
 import {
   type MetricSet,
@@ -400,28 +400,35 @@ export function usePreferences(): SavedPreferences {
   return preferences
 }
 
+/** Why a read failed or was refused, in the view's place. */
+interface RefusedView {
+  kind: 'refused'
+  message: string
+}
+
 /**
- * Reads a screen's view on each change of `deps`, and again when the saved currency changes, as the
- * API reads the currency from the saved preferences, not the query. Each read waits until every save
- * made so far has settled, so revenue never comes back in the currency before a change. The last
- * view clears at once, so none of its numbers shows while the next one is read. A null `read`
- * reads nothing.
+ * A screen's view, read on each change of `selection`, and again when the saved currency changes, as
+ * the API reads the currency from the saved preferences, not the query. Each read waits until every
+ * save made so far has settled, so revenue never comes back in the currency before a change. The
+ * view is null from the first render of another selection or currency until its own read lands, so
+ * none of the last one's numbers shows meanwhile. A null `read` reads nothing. The setter replaces
+ * the view on view, as a refresh does.
  */
 export function useViewInSavedCurrency<V>(
   read: (() => Promise<V>) | null,
-  setView: (view: NoInfer<V> | { kind: 'refused'; message: string } | null) => void,
-  deps: DependencyList,
-): void {
+  selection: readonly (string | null | undefined)[],
+): [V | RefusedView | null, (view: V | RefusedView) => void] {
   const { saved, settled } = usePreferences()
   const currency = currencyOf(saved)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `deps` name what `read` reads, and the currency is read by the API
+  const [view, setView] = useRequestState<V | RefusedView>(JSON.stringify([...selection, currency]))
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `setView` is another one for each selection and currency, which name what `read` reads
   useEffect(() => {
     if (!read) return
-    setView(null)
     return latestOnly(settled().then(read), setView, (message) =>
       setView({ kind: 'refused', message }),
     )
-  }, [...deps, currency, settled])
+  }, [setView, settled])
+  return [view, setView]
 }
 
 export const preferencesResetEvent: ProductEvent = { name: 'preferences_reset' }
