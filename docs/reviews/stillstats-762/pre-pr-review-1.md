@@ -163,3 +163,22 @@ None.
 ## Verdict
 
 Not ready to open a PR. Four MEDIUM findings block it. Zero CRITICAL, HIGH or LOW findings. No follow-up-only findings.
+
+## Remediation — 2026-12-26
+
+| Finding    | Commit                                                                               | Proof                                                                                                                                                     | Comments added                                                           | Verify verdict                                                                                                     |
+| ---------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| 1 (MEDIUM) | none                                                                                 | none                                                                                                                                                      | 0                                                                        | deferred by a scope decision: this pull request covers search alone, and #762 stays open for the home feed's shelf |
+| 2 (MEDIUM) | `c425d5ad` An expired on answer drew a new Shorts pill after the flag was turned off | red→green: five new tests in `feed.test.ts`, and `pnpm exec vitest run --config docs/reviews/stillstats-762/repro/shelves.config.mjs -t 'review expired'` | the doc comments of the changed exports, and one constraint in `feed.ts` | fixed, proved by execution                                                                                         |
+| 3 (MEDIUM) | `57874a14` New tests copied two Short IDs that the saved pages already hold          | `node docs/reviews/stillstats-762/repro/fixture-ids.mjs`: 3 added lines before, 0 after                                                                   | 0                                                                        | fixed, proved by execution                                                                                         |
+| 4 (MEDIUM) | `461221b8` Six Shorts shelf tests passed with no shelf code at all                   | with the base feed (`base-feed.config.mjs -t 'Shorts shelves of search'`) six cases passed before and none passes now                                     | 0                                                                        | fixed, proved by execution                                                                                         |
+
+### Remediation scope
+
+- **Finding 1 waits for a save that only Nick can make.** The home feed's Shorts shelf shows to a signed-in creator, no save of one exists, and the epic's brief says not to make up its markup. The scope was split before this review: #762 ships search first, the ticket stays open for the home feed, and the pull request names the home feed as left out. Showing the pill there is new work on that save, and today's home feed is unchanged.
+- **Finding 3's two IDs stay in the branch's earlier commits.** The branch is never force pushed, and both IDs are already public on `main` in the two saved pages.
+
+## Approach decisions after the remediation
+
+- An answer that is on and being asked for again is its own state, `refreshing`, in `more-page-pills.ts`: it draws no new pill, and only a pill this navigation drew for the same video stands.
+- No timer asks for the flag. A tab asks as it draws a page, so the deployment instructions name that in place of a deadline.
