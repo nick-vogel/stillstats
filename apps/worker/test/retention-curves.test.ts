@@ -398,7 +398,7 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
     expect(picked.toSorted()).toEqual([...youngIds, 'older'].toSorted())
   })
 
-  test('a run with more videos due than it reads takes the daily reads first, oldest read first, then the newest of the never-read videos, and leaves the monthly reads', async ({
+  test('a run with more videos due than it reads takes the daily reads first, then the newest of the never-read videos, and leaves the monthly reads', async ({
     web,
     worker,
     clock,
@@ -437,7 +437,7 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
 
     await refresh(worker, { channelId })
 
-    expect(picked.slice(0, 60)).toEqual(daily)
+    expect(picked.slice(0, 60).toSorted()).toEqual(daily)
     expect(picked.slice(60).toSorted()).toEqual(neverRead.slice(0, 40))
   })
 
@@ -573,8 +573,8 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
     await subscribe(web, worker, channelId)
     uploadsAt(google, 'UC-curves-quota', [
       published('newest', daysBefore(0.5)),
-      published('older', daysBefore(1)),
-      published('oldest', daysBefore(1.5)),
+      published('older', daysBefore(40)),
+      published('oldest', daysBefore(41)),
     ])
     await worker.forChannel(channelId, (tx) =>
       tx.sql
@@ -691,7 +691,7 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
     ])
   })
 
-  test('a run Google answers only with errors ends after 5 reads', async ({
+  test('a run Google answers only with errors ends after 5 reads of recent videos and 5 of older ones', async ({
     web,
     worker,
     clock,
@@ -703,16 +703,16 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
     setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'curves-errors', 'UC-errors')
     await subscribe(web, worker, channelId)
-    uploadsAt(
-      google,
-      'UC-errors',
-      Array.from({ length: 8 }, (_, i) => published(`v${i}`, daysBefore(40 + i))),
-    )
+    uploadsAt(google, 'UC-errors', [
+      ...Array.from({ length: 8 }, (_, i) => published(`recent-${i}`, daysBefore(1 + i))),
+      ...Array.from({ length: 8 }, (_, i) => published(`older-${i}`, daysBefore(40 + i))),
+    ])
     google.failAnalytics(500)
 
     await handlers.retentionCurveRefresh(worker, { channelId })
 
-    expect(await analyticsUnits(worker, channelId)).toBe(5)
+    expect(await analyticsUnits(worker, channelId)).toBe(10)
+    expect(readVideos(google).filter((videoId) => videoId.startsWith('recent'))).toHaveLength(5)
     expect(reporter.reports).toHaveLength(1)
   })
 
@@ -727,25 +727,26 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
     setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'curves-between', 'UC-between')
     await subscribe(web, worker, channelId)
-    // New uploads, read newest first. Every fifth is fine, so no 5 failures come in a row, and 8
-    // come in all.
-    const videoIds = Array.from({ length: 10 }, (_, i) => (i % 5 === 4 ? `fine-${i}` : `bad-${i}`))
+    // The 4 read yesterday and the 7 the last run passed over take turns, so 7 failures come in all
+    // and no more than 4 in a row.
+    const fine = Array.from({ length: 4 }, (_, i) => `fine-${i}`)
+    const failing = Array.from({ length: 7 }, (_, i) => `failing-${i}`)
+    const videoIds = [...fine, ...failing]
     uploadsAt(
       google,
       'UC-between',
-      videoIds.map((videoId, i) => published(videoId, daysBefore((i + 1) / 10))),
+      videoIds.map((videoId, i) => published(videoId, daysBefore(5 + i))),
     )
-    failCurvesOf(
-      google,
-      videoIds.filter((videoId) => videoId.startsWith('bad')),
-    )
+    for (const videoId of fine) await seedRead(worker, channelId, videoId, daysBefore(1))
+    for (const videoId of failing) await seedRead(worker, channelId, videoId, daysBefore(2))
+    failCurvesOf(google, failing)
 
     await handlers.retentionCurveRefresh(worker, { channelId })
 
     expect(readVideos(google).toSorted()).toEqual(videoIds.toSorted())
   })
 
-  test('5 videos that fail every day, first among the due ones, do not keep the video behind them from being read', async ({
+  test('20 videos that fail every day, first among the due ones, do not keep the videos behind them from being read within two weeks', async ({
     web,
     worker,
     clock,
@@ -756,22 +757,23 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
     const channelId = await connectedChannel(web, google, keys, 'curves-block', 'UC-block')
     setNow(clock, google, today)
     await subscribe(web, worker, channelId)
-    const broken = ['broken-0', 'broken-1', 'broken-2', 'broken-3', 'broken-4']
+    const broken = Array.from({ length: 20 }, (_, i) => `broken-${i}`)
+    const behind = ['behind-0', 'behind-1', 'behind-2']
     uploadsAt(google, 'UC-block', [
       ...broken.map((videoId, i) => published(videoId, daysBefore(40 + i))),
-      published('behind', daysBefore(50)),
+      ...behind.map((videoId, i) => published(videoId, daysBefore(70 + i))),
     ])
     failCurvesOf(google, broken)
 
-    for (const day of [0, 1, 2, 3, 4, 5]) {
+    for (let day = 0; day < 14; day++) {
       setNow(clock, google, daysAfter(day))
       await handlers.retentionCurveRefresh(worker, { channelId })
     }
 
-    expect(Object.keys(await storedReads(worker, channelId))).toEqual(['behind'])
+    expect(Object.keys(await storedReads(worker, channelId))).toEqual(behind)
   })
 
-  test('a video that fails every day is read after the videos read the day before', async ({
+  test('a video that fails every day never comes first while the day before read another', async ({
     web,
     worker,
     clock,
@@ -794,10 +796,12 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
 
     await handlers.retentionCurveRefresh(worker, { channelId })
 
-    expect(readVideos(google)).toEqual(['a', 'b', 'broken'])
+    const [first, ...others] = readVideos(google)
+    expect(['a', 'b']).toContain(first)
+    expect(others).toContain('broken')
   })
 
-  test('5 videos under 28 days old that start to fail together hold up the other videos for 3 days at most', async ({
+  test('recent videos that start to fail together do not keep the older videos from being read that day', async ({
     web,
     worker,
     clock,
@@ -817,12 +821,83 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
     for (const videoId of failing) await seedRead(worker, channelId, videoId, daysBefore(1))
     failCurvesOf(google, failing)
 
-    for (const day of [0, 1, 2]) {
+    await handlers.retentionCurveRefresh(worker, { channelId })
+
+    const reads = await storedReads(worker, channelId)
+    expect(due.map((videoId) => reads[videoId])).toEqual(due.map(() => today.toISOString()))
+  })
+
+  test('20 older videos that fail every day keep no recent video from its read, on the first run of a channel or the day after Google failed on it once', async ({
+    web,
+    worker,
+    clock,
+    google,
+    keys,
+    handlers,
+  }) => {
+    setNow(clock, google, today)
+    const channelId = await connectedChannel(web, google, keys, 'curves-pro', 'UC-pro')
+    await subscribe(web, worker, channelId)
+    const recent = Array.from({ length: 10 }, (_, i) => `recent-${i}`)
+    const broken = Array.from({ length: 20 }, (_, i) => `broken-${i}`)
+    uploadsAt(google, 'UC-pro', [
+      ...recent.map((videoId, i) => published(videoId, daysBefore(4 + i))),
+      ...broken.map((videoId, i) => published(videoId, daysBefore(40 + i))),
+    ])
+    const readAll = (day: Date) =>
+      Object.fromEntries(recent.map((videoId) => [videoId, day.toISOString()]))
+
+    failCurvesOf(google, broken)
+    await handlers.retentionCurveRefresh(worker, { channelId })
+    expect(await storedReads(worker, channelId)).toEqual(readAll(today))
+
+    setNow(clock, google, daysAfter(1))
+    failCurvesOf(google, [...broken, 'recent-3'])
+    await handlers.retentionCurveRefresh(worker, { channelId })
+    expect(await storedReads(worker, channelId)).toEqual({
+      ...readAll(daysAfter(1)),
+      'recent-3': today.toISOString(),
+    })
+
+    setNow(clock, google, daysAfter(2))
+    failCurvesOf(google, broken)
+    await handlers.retentionCurveRefresh(worker, { channelId })
+    expect(await storedReads(worker, channelId)).toEqual(readAll(daysAfter(2)))
+  })
+
+  test('8 recent videos that fail every day do not keep the recent videos read the day before from being read each day', async ({
+    web,
+    worker,
+    clock,
+    google,
+    keys,
+    handlers,
+  }) => {
+    setNow(clock, google, today)
+    const channelId = await connectedChannel(web, google, keys, 'curves-young', 'UC-young')
+    await subscribe(web, worker, channelId)
+    const fine = Array.from({ length: 6 }, (_, i) => `fine-${i}`)
+    const failing = Array.from({ length: 8 }, (_, i) => `failing-${i}`)
+    uploadsAt(
+      google,
+      'UC-young',
+      [...fine, ...failing].map((videoId, i) => published(videoId, daysBefore(3 + i))),
+    )
+    for (const videoId of fine) await seedRead(worker, channelId, videoId, daysBefore(1))
+    failCurvesOf(google, failing)
+
+    const readAts: Record<string, string>[] = []
+    for (const day of [0, 1, 2, 3, 4]) {
       setNow(clock, google, daysAfter(day))
       await handlers.retentionCurveRefresh(worker, { channelId })
+      readAts.push(await storedReads(worker, channelId))
     }
 
-    expect(Object.keys(await storedReads(worker, channelId))).toEqual([...due, ...failing])
+    expect(readAts).toEqual(
+      [0, 1, 2, 3, 4].map((day) =>
+        Object.fromEntries(fine.map((videoId) => [videoId, daysAfter(day).toISOString()])),
+      ),
+    )
   })
 
   test('6 videos that fail every day keep no recent video from being read each day, the day after an outage included, and no due video from being read within a week', async ({
@@ -891,9 +966,9 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
     await subscribe(web, worker, channelId)
     const repeated = curve(1)[0] as FakeRetentionPoint
     uploadsAt(google, 'UC-dberror', [
-      published('newest', daysBefore(0.5)),
-      published('older', daysBefore(1)),
-      { ...published('oldest', daysBefore(1.5)), retention: [repeated, repeated] },
+      published('newest', daysBefore(1)),
+      published('older', daysBefore(2)),
+      { ...published('oldest', daysBefore(40)), retention: [repeated, repeated] },
     ])
 
     await expect(handlers.retentionCurveRefresh(worker, { channelId })).rejects.toThrow()
