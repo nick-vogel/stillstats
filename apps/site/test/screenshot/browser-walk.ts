@@ -449,6 +449,7 @@ import {
   dashboardLinkText,
   homeBackLinkText,
 } from '../../src/signed-in.ts'
+import { browserSocketUrl, launchChrome } from './headless-chrome.ts'
 import {
   lastProcessedDay,
   losingDay,
@@ -482,8 +483,6 @@ const repositoryRoot = fileURLToPath(new URL('../../../../', import.meta.url))
 const webAssets = fileURLToPath(new URL('../../../web/dist/assets/', import.meta.url))
 /** The web app's fixture notes and highlights, so "What's new" shows highlights to walk. */
 const webContentRoot = fileURLToPath(new URL('../../../web/test/fixtures/', import.meta.url))
-const chromePath =
-  process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 /** How long a step waits after its screen is ready, so a late violation lands in that step. */
 const settleMs = 400
 const bindingName = '__browserWalkViolation'
@@ -530,20 +529,6 @@ async function bundleSizes(): Promise<BundleSizes> {
     totals[`${kind}Gzip`] += gzipSync(bytes, { level: 9 }).length
   }
   return totals
-}
-
-/** Chrome writes the port it chose, and the browser's path, to DevToolsActivePort. */
-async function browserSocketUrl(profile: string): Promise<string> {
-  for (let attempt = 0; attempt < 100; attempt++) {
-    try {
-      const [port, path] = (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')
-      if (port && path) return `ws://127.0.0.1:${port}${path}`
-    } catch {
-      // Not written yet.
-    }
-    await delay(100)
-  }
-  throw new Error('Chrome did not open its DevTools port')
 }
 
 type Event = { method: string; params: Record<string, unknown>; sessionId?: string }
@@ -649,21 +634,9 @@ result.sizes = await bundleSizes()
 
 // A paid channel's summary, so the walk draws the impressions and CTR charts (creator-analytics#783).
 const stub = await startStubApi(0, { history: true })
-const profile = await mkdtemp(join(tmpdir(), 'browser-walk-'))
-const chrome = spawn(
-  chromePath,
-  [
-    '--headless',
-    '--remote-debugging-port=0',
-    `--user-data-dir=${profile}`,
-    '--no-first-run',
-    '--no-default-browser-check',
-    'about:blank',
-  ],
-  { stdio: 'ignore' },
-)
+const chrome = await launchChrome('browser-walk-')
 try {
-  const browser = await connect(await browserSocketUrl(profile))
+  const browser = await connect(await browserSocketUrl(chrome.profile))
   const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank' })
   const { sessionId } = (await browser.send('Target.attachToTarget', {
     targetId,
@@ -18694,10 +18667,9 @@ try {
 
   browser.close()
 } finally {
-  chrome.kill()
+  chrome.close()
   result.unanswered = [...stub.unanswered]
   await stub.close()
-  await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
 }
 
 const { passed, text } = reportOf(result)

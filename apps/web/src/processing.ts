@@ -1,4 +1,5 @@
 import type { CustomRange, VideoRow } from '@creator-analytics/api-types'
+import { dayTextOf, utcFormatOf } from './utc-format.ts'
 
 export const notProcessedText =
   'YouTube has not processed this video yet. Its numbers usually appear two to three days after it goes live.'
@@ -44,10 +45,7 @@ export function partialLabelOf({ partial }: Pick<VideoRow, 'partial'>): string |
 
 /** A YYYY-MM-DD day in the long date format of the reader's locale, "12 March 2019" in en-GB. */
 export function longDateOf(day: string, locale?: string): string {
-  return new Date(`${day}T00:00:00Z`).toLocaleDateString(locale, {
-    dateStyle: 'long',
-    timeZone: 'UTC',
-  })
+  return dayTextOf(day, { dateStyle: 'long' }, locale)
 }
 
 /**
@@ -66,8 +64,7 @@ export function formattedRangeOf(
   options: Intl.DateTimeFormatOptions,
   locale?: string,
 ): string {
-  const format = new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' })
-  const parts = format.formatRangeToParts(
+  const parts = utcFormatOf(options, locale).formatRangeToParts(
     new Date(`${from}T00:00:00Z`),
     new Date(`${to}T00:00:00Z`),
   )
