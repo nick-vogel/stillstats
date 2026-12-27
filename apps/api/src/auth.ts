@@ -72,7 +72,10 @@ function buildBetterAuth(database: WebDatabase, { baseURL, secret, google, logge
     // the last refresh moves the expiry to 14 days out. The Privacy Policy states this lifetime.
     session: { expiresIn: 60 * 60 * 24 * 14 },
     // The web app shows the error. Better Auth's own error page is closed with its other routes.
-    onAPIError: { errorURL: webAppPath },
+    // With `throw`, an error Better Auth did not expect goes to the API's own error handler, which
+    // reports it scrubbed. Without it, better-call prints the raw error to the console
+    // (better-call 1.4.6, router.mjs), and a failed query's error holds its parameters.
+    onAPIError: { errorURL: webAppPath, throw: true },
     plugins: [
       // Not Better Auth's built-in Google provider: it hardcodes Google's token endpoint, so
       // tests could not point it at the fake Google server (recorded on #10).

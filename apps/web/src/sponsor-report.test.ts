@@ -11,6 +11,7 @@ import { track } from './analytics.ts'
 import {
   fakeChannel,
   fakeSponsorReport,
+  fakeVideo,
   installFakeApi,
   type RenderedApp,
   renderApp,
@@ -570,5 +571,76 @@ describe("the sponsor report's figure checklist", () => {
     expect(boxNamed(report, 'Likes').checked).toBe(true)
     expect(tableOf(report).map(([label]) => label)).toContain('Likes')
     expect(api.sponsorChoice).toBeUndefined()
+  })
+})
+
+describe('the sponsor report on another selection', () => {
+  const second = { ...fakeVideo, id: 'video-2', title: 'Second video' }
+  const secondPath = `/api/channels/${fakeChannel.id}/videos/video-2/sponsor-report`
+  const secondReport: SponsorReportAnswer = {
+    ...fakeSponsorReport,
+    video: { ...fakeSponsorReport.video, id: 'video-2', title: 'Second video' },
+  }
+
+  async function goTo(address: string): Promise<void> {
+    await act(async () => {
+      window.history.pushState(null, '', `/${address}`)
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await settle()
+  }
+
+  test("draws nothing of the first channel's report while another channel's is read, in any render", async () => {
+    const api = installFakeApi()
+    api.channels = [fakeChannel, { ...fakeChannel, id: 'c-2', title: 'Second channel' }]
+    const { container, watchDraws } = await render('videos/video-1/sponsor-report?channel=c-1')
+    expect(container.textContent).toContain('Figures to include')
+    api.hold('GET /api/channels/c-2/videos/video-1/sponsor-report')
+    const draws = watchDraws()
+
+    await goTo('videos/video-1/sponsor-report?channel=c-2')
+
+    expect(draws.length).toBeGreaterThan(0)
+    expect(draws.filter((text) => text.includes('Figures to include'))).toEqual([])
+  })
+
+  test("draws no refusal of the first video's read while another video's is read, in any render", async () => {
+    const api = installFakeApi()
+    api.videos = [fakeVideo, second]
+    api.failNext(`GET ${reportPath}`, { status: 404, body: { refusal: 'video_not_found' } })
+    const { container, watchDraws } = await render('videos/video-1/sponsor-report')
+    const refusal = 'This video is not on this channel.'
+    expect(container.textContent).toContain(refusal)
+    api.hold(`GET ${secondPath}`)
+    const draws = watchDraws()
+
+    await goTo('videos/video-2/sponsor-report')
+
+    expect(draws.length).toBeGreaterThan(0)
+    expect(draws.filter((text) => text.includes(refusal))).toEqual([])
+  })
+
+  test("a choice still saving on one video leaves another video's boxes as its own report answers, and its refusal shows on neither", async () => {
+    const api = installFakeApi()
+    api.videos = [fakeVideo, second]
+    const { container } = await render('videos/video-1/sponsor-report')
+    const save = api.hold(`PUT ${choicePath}`)
+    await click(boxNamed(reportOf(container), 'Likes'))
+    expect(boxNamed(reportOf(container), 'Likes').checked).toBe(false)
+    api.sponsorReport = secondReport
+
+    await goTo('videos/video-2/sponsor-report')
+    expect(reportOf(container).querySelector('h1')?.textContent).toBe('Second video')
+    expect(boxNamed(reportOf(container), 'Likes').checked).toBe(true)
+
+    await act(async () => save.fail())
+    await settle()
+    expect(boxNamed(reportOf(container), 'Likes').checked).toBe(true)
+    expect(reportOf(container).querySelector('[role="alert"]')).toBeNull()
+
+    api.sponsorReport = fakeSponsorReport
+    await goTo('videos/video-1/sponsor-report')
+    expect(boxNamed(reportOf(container), 'Likes').checked).toBe(true)
+    expect(reportOf(container).querySelector('[role="alert"]')).toBeNull()
   })
 })

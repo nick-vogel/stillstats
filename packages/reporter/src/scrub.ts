@@ -74,6 +74,16 @@ const secretPatterns: readonly [RegExp, string][] = [
   // parameters, which can be a creator's feedback text, an email address, a session token or a
   // video id. The statement stays, since it carries only placeholders, and the parameters go.
   [/(Failed query: [\s\S]*?)\nparams: [\s\S]*/g, '$1'],
+  // Postgres quotes a value it refuses in the message itself (stillstats#669), and escapes no quote
+  // or line break in it, so the value can hold the words of any other message. The first three
+  // messages go on after the value: each is read from its start to its own last words. The others
+  // end with it, so all after its first quote goes. The names Postgres quotes, such as a table's or
+  // a constraint's, follow other words and stay.
+  [/^([^"]*\btime zone )"[\s\S]*"(?= not recognized[^"]*$)/, '$1[value]'],
+  [/^([^"]*\binvalid value )"[\s\S]*"(?= for "[^"]*"[^"]*$)/, '$1[value]'],
+  [/^([^"]*: |[^"]*\bvalue |)"[\s\S]*"(?= is out of range for type [^"]*$)/, '$1[value]'],
+  [/\b((?:invalid|malformed|unrecognized|out of range)\b[^\n]*?: )"[\s\S]*/g, '$1[value]'],
+  [/\b((?:time zone|value) )"[\s\S]*/g, '$1[value]'],
   [/\bya29\.[\w.-]+/g, '[token]'],
   [/\b1\/\/[\w.-]+/g, '[token]'],
   [/\beyJ[\w-]+\.[\w-]+\.[\w-]*/g, '[token]'],

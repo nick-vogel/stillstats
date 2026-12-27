@@ -135,8 +135,8 @@ export function ThumbnailTool({ onEvent }: ThumbnailToolProps) {
         image: { url, name: file.name, width: probe.naturalWidth, height: probe.naturalHeight },
       })
     }
-    // The decode is the ladder's backstop: a file the ladder could not judge is refused here.
-    // Appended, so the ladder's refusals from the same drop stay on screen.
+    // The backstop: a file `acceptImage` could not judge is refused here. Appended, so the refusals
+    // from the same drop stay on screen.
     probe.onerror = () => {
       inFlightUrls.current.delete(url)
       URL.revokeObjectURL(url)
@@ -351,7 +351,6 @@ export function ThumbnailTool({ onEvent }: ThumbnailToolProps) {
     setInFocusMode(true)
   }, [])
   const onExitFocus = useCallback(() => setInFocusMode(false), [])
-  const onSurfaceChange = useCallback((next: Surface) => setSurface(next), [])
 
   /**
    * The page half of focus mode, in one effect whose cleanup is the one undo for every exit: the
@@ -545,7 +544,7 @@ export function ThumbnailTool({ onEvent }: ThumbnailToolProps) {
         onEnterFocus={onEnterFocus}
         onExitFocus={onExitFocus}
         surface={surface}
-        onSurfaceChange={onSurfaceChange}
+        onSurfaceChange={setSurface}
       />
 
       <p className="t-hint">{ZOOM_NOTE}</p>

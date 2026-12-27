@@ -671,6 +671,8 @@ function detailPlaceholderOf(
       route,
       navigate: () => {},
       onGiveRevenueConsent: () => {},
+      channelBounds: null,
+      onBounds: () => {},
     }),
   )
 }
@@ -773,6 +775,8 @@ describe("the video detail's charts placeholder (stillstats#292)", () => {
           route: defaultRoute,
           navigate: () => {},
           onGiveRevenueConsent: () => {},
+          channelBounds: null,
+          onBounds: () => {},
         }),
       ),
     )

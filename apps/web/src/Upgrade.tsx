@@ -5,7 +5,7 @@ import {
 } from '@creator-analytics/api-types'
 import { useEffect, useRef, useState } from 'react'
 import { track } from './analytics.ts'
-import { latestOnly, readAnswer } from './api.ts'
+import { latestOnly, readAnswer, useRequestState } from './api.ts'
 import { refusalMessageOf } from './refusals.ts'
 import type { Route } from './route.ts'
 import { subscribeTexts } from './subscribe.ts'
@@ -203,7 +203,8 @@ export function Upgrade({
   /** Checkout is opening: the subscribe buttons are disabled until the browser leaves for it. */
   openingCheckout: boolean
 }) {
-  const [view, setView] = useState<UpgradeView | null>(null)
+  const { format } = route
+  const [view, setView] = useRequestState<UpgradeView>(`${channelId}?${format}`)
   // The prices of the channel's latest answer, which a format change keeps while the next answer
   // loads: none until the first answer for the channel lands, so no pricing card shows before it.
   // A refusal keeps the cards with no amount, so the owner can still subscribe.
@@ -211,7 +212,6 @@ export function Upgrade({
     channelId: string
     prices: UpgradeAnswer['prices']
   } | null>(null)
-  const { format } = route
 
   // Once for each channel the screen opens on: a re-render or a late entitlements answer sends
   // nothing more. The ref outlives StrictMode's second effect.
@@ -224,7 +224,6 @@ export function Upgrade({
 
   useEffect(() => {
     if (channelId === null) return
-    setView(null)
     const show = (next: UpgradeView) => {
       setView(next)
       setPrices({ channelId, prices: next.kind === 'comparisons' ? next.answer.prices : null })
@@ -232,7 +231,7 @@ export function Upgrade({
     return latestOnly(readUpgrade(channelId, format), show, (message) =>
       show({ kind: 'refused', message }),
     )
-  }, [channelId, format])
+  }, [channelId, format, setView])
 
   const answer = view?.kind === 'comparisons' ? view.answer : null
   return (
