@@ -74,6 +74,14 @@ const secretPatterns: readonly [RegExp, string][] = [
   // parameters, which can be a creator's feedback text, an email address, a session token or a
   // video id. The statement stays, since it carries only placeholders, and the parameters go.
   [/(Failed query: [\s\S]*?)\nparams: [\s\S]*/g, '$1'],
+  // Postgres quotes a value it refuses in the message itself (stillstats#669), and escapes no quote
+  // or line break in it. Most messages end with the value, so all after it goes with it. The names
+  // it quotes, such as a table's or a constraint's, follow other words and stay.
+  [/\b((?:invalid|malformed|unrecognized|out of range)\b[^\n]*?: )"[\s\S]*/g, '$1[value]'],
+  [
+    /(^|: |\b(?:value|time zone) )"[\s\S]*?"(?= (?:is out of range for type |not recognized|for "))/g,
+    '$1[value]',
+  ],
   [/\bya29\.[\w.-]+/g, '[token]'],
   [/\b1\/\/[\w.-]+/g, '[token]'],
   [/\beyJ[\w-]+\.[\w-]+\.[\w-]*/g, '[token]'],

@@ -101,6 +101,43 @@ describe('the scrubbing hook', () => {
     expect(scrubbed.extra).toEqual(payment)
   })
 
+  test.for<[string, string]>([
+    ['invalid input value for enum plan: "a word"', 'invalid input value for enum plan: [value]'],
+    ['date/time field value out of range: "a word"', 'date/time field value out of range: [value]'],
+    [
+      'value "a word" is out of range for type integer',
+      'value [value] is out of range for type integer',
+    ],
+    ['"1e999" is out of range for type real', '[value] is out of range for type real'],
+    [
+      'error: "1e999" is out of range for type real',
+      'error: [value] is out of range for type real',
+    ],
+    ['invalid value "a word" for "YYYY"', 'invalid value [value] for "YYYY"'],
+    ['time zone "a "quoted" word" not recognized', 'time zone [value] not recognized'],
+  ])(
+    'an event leaves without the value Postgres refused in %s (stillstats#669)',
+    ([message, left]) => {
+      const { exception } = scrubEvent({
+        type: undefined,
+        exception: { values: [{ type: 'error', value: message }] },
+      })
+
+      expect(exception?.values?.[0]?.value).toBe(left)
+    },
+  )
+
+  test.for([
+    'duplicate key value violates unique constraint "users_email_unique"',
+    'null value in column "plan" of relation "user_subscriptions" violates not-null constraint',
+    'new row violates row-level security policy "picks_owned" for table "pro_picks"',
+    'column "plan" is of type integer but expression is of type text',
+    'relation "pro_picks" does not exist',
+    'invalid reference to FROM-clause entry for table "pro_picks"',
+  ])('an event keeps the names Postgres quotes: %s', (message) => {
+    expect(scrubEvent({ type: undefined, message }).message).toBe(message)
+  })
+
   test('an event leaves with no analytics number in its message or its exception', () => {
     const scrubbed = scrubEvent({
       type: undefined,
