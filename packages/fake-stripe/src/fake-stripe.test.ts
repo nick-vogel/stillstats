@@ -92,6 +92,8 @@ describe('fake Stripe SDK wire conformance', () => {
       )
     const [first, replay] = [await createSchedule(), await createSchedule()]
     expect(replay.id).toBe(first.id)
+    expect(first.lastResponse.headers).not.toHaveProperty('idempotent-replayed')
+    expect(replay.lastResponse.headers).toMatchObject({ 'idempotent-replayed': 'true' })
     expect(stripe.scheduleRequests.map(({ action }) => action)).toEqual(['create'])
     await expect(
       client.checkout.sessions.create(

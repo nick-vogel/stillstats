@@ -108,9 +108,12 @@ export interface Billing {
   /**
    * Raises the subscription's quantity to `blocks` and charges the proration from the preview's
    * `prorationDate` at once, under an idempotency key that names this add, and answers Stripe's
-   * subscription and `at`, the second Stripe answered by its own clock. The raise applies only once the charge is paid: a declined card voids the
-   * invoice, which discards the raise, and answers `payment_declined`; a payment that needs the
-   * customer to authenticate keeps the invoice and answers its hosted page, `payment_action_required`.
+   * subscription and `at`, the second Stripe answered by its own clock. A confirm Stripe answers
+   * with an earlier one's result answers the subscription as Stripe holds it now, or
+   * `blocks_changed` once it is no longer paid. The raise applies only once the charge is paid: a
+   * declined card voids the invoice, which discards the raise, and answers `payment_declined`; a
+   * payment that needs the customer to authenticate keeps the invoice and answers its hosted page,
+   * `payment_action_required`.
    * A `blocks` other than one more than Stripe holds answers `blocks_changed`, and a proration date
    * after now or before the paid period `preview_expired`; neither updates anything, so a second
    * click or a stale tab never buys a block nobody previewed. A second confirm while Stripe still
@@ -815,10 +818,17 @@ export function createBilling({
           throw error
         })
       if (subscription === null) return { kind: 'preview_expired' }
-      if (subscription.pending_update === null) {
+      if (subscription.pending_update !== null) return pendingAddOf(subscription)
+      if (subscription.lastResponse.headers['idempotent-replayed'] !== 'true') {
         return { kind: 'added', subscription, at: answeredAt(subscription) }
       }
-      return pendingAddOf(subscription)
+      // docs.stripe.com/error-low-level, read 2026-12-27: the header marks an earlier request's
+      // answer, whose subscription can be older than what the webhook has recorded since.
+      const current = await stripe.subscriptions.retrieve(subscriptionId)
+      if (current.status !== 'active' && current.status !== 'past_due') {
+        return { kind: 'blocks_changed' }
+      }
+      return { kind: 'added', subscription: current, at: answeredAt(current) }
     },
     async previewRemoval({ subscriptionId }) {
       const removable = await removableBlockOf(subscriptionId)
