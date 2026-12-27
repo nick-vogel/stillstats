@@ -36,7 +36,7 @@ The branch adds one branch to `record_user_subscription` (migration 0060, otherw
 
 ## Confirmed Issues
 
-### 1. Comment hygiene (LOW, aggregated)
+### 1. Comment hygiene — LOW
 
 - `apps/api/src/routes/stripe-events.ts:123-125`: "Check after the transaction in case the subscription has since ended." gives the reason for asking Stripe at all as the reason for asking after the transaction → "docs.stripe.com/webhooks, read 2026-12-27: events can arrive out of order, so a late event's subscription may have ended since. Stripe is read after the transaction, so a slow Stripe holds no row lock, and a failed read throws so Stripe delivers again." (matches the reason `apps/api/src/routes/billing.ts:246` gives for its own Stripe call)
 - `apps/api/src/routes/stripe-events.ts:84`: a 104-character JSDoc line left after the paragraph split ("An event whose write turns the user's subscription paid sends the history download of each channel it") → rewrap at 100 columns, as the rest of the block is
