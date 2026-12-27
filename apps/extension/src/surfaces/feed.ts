@@ -222,8 +222,17 @@ export function feed(
         placer.takeDownRepointed(kind.tilesIn(container), (tile) => videoIdIn(kind, tile))
     },
     async place({ document, url, navigation, ahead, current, passAgain }) {
-      if (drawnAhead?.url !== url) drawnAhead = undefined
+      const isThis = (drawn: DrawnPage | undefined) =>
+        drawn?.url === url && drawn.navigation === navigation
+      // An earlier visit's record opens nothing for this one. A pass ahead of WXT's report leaves the
+      // reported page's, which the creator may come back to with no new navigation.
+      if (!isThis(drawnAhead)) drawnAhead = undefined
+      if (!ahead && !isThis(drawnOn)) drawnOn = undefined
       const page = pageOf(url)
+      if (!page) {
+        takeDownAllBut(document, new Set())
+        return 'not-found'
+      }
       /** Asks for the release, and notes the page as one it opens while its answer stands. */
       const askHere = (): void => {
         if (released.ask(passAgain) !== 'on') return
@@ -236,16 +245,14 @@ export function feed(
        */
       const mayDraw = ({ kind, tile, videoId }: Matched): boolean => {
         const release = kind.unreleased ? released.state() : 'on'
-        const shownHere = [drawnOn, drawnAhead].some(
-          (drawn) => drawn?.url === url && drawn.navigation === navigation,
-        )
+        const shownHere = isThis(drawnOn) || isThis(drawnAhead)
         return (
           release === 'on' || (release === 'refreshing' && shownHere && placer.holds(tile, videoId))
         )
       }
-      if (page && isUnreleased(page)) askHere()
-      const container = page?.container(document)
-      if (!page || !container) return 'not-found'
+      if (isUnreleased(page)) askHere()
+      const container = page.container(document)
+      if (!container) return 'not-found'
       const tiles = page.kinds.flatMap((kind) => {
         const matchable = kind.tilesIn(container).flatMap((tile) => {
           const videoId = videoIdIn(kind, tile)

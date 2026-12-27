@@ -999,6 +999,27 @@ describe.each([
       expect(events()).toEqual([shownOn('feed', { fromCache: false })])
     })
 
+    test('a page the creator left and came back to waits for the refresh as a new one does: it keeps no pill and sends no missing event, though its tiles are gone from where the extension looks', async () => {
+      const flag = heldRefresh()
+      await showPage({ uploads: mine(ids), morePagePills: flag.morePagePills })
+      const from = location.href
+      await vi.advanceTimersByTimeAsync(signedInReadKeptMs)
+
+      // Back before a pass ran on the page between, so the pills are still in the document.
+      urlMovesTo('/feed/subscriptions')
+      urlMovesTo(from)
+      expect(pilled()).toHaveLength(ids.length)
+      await vi.advanceTimersByTimeAsync(passEveryMs)
+      expect(flagAsks()).toHaveLength(2)
+      expect(hosts()).toEqual([])
+
+      await moveTo('/feed/subscriptions')
+      document.querySelector(grid)?.remove()
+      await moveTo(from)
+      await flag.answered(false)
+      expect(events()).toEqual([shownOn('feed', { fromCache: false })])
+    })
+
     test("a page the creator moves to shows its pills once its refresh comes back on again, with no change of YouTube's", async () => {
       const flag = heldRefresh()
       await showPage({ uploads: mine(ids), morePagePills: flag.morePagePills })
