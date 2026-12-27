@@ -1001,7 +1001,9 @@ export function createTokenVault({
         .set({ ...sealed(channelId, tokensOf(grant)), scopes })
         .where(and(eq(connections.channelId, channelId), eq(connections.status, 'active')))
         .returning({ channelId: connections.channelId })
-      if (updated.length > 0) await storeIdentifiers(tx, channelId, tokensOf(grant))
+      // Another transaction ended the connection after the status was read, so nothing was stored.
+      if (updated.length === 0) return { ok: false, refusal: 'connection_revoked' }
+      await storeIdentifiers(tx, channelId, tokensOf(grant))
       return { ok: true }
     },
 
