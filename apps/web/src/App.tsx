@@ -77,6 +77,7 @@ import {
   signInPathOf,
 } from './consent.ts'
 import { EditLayoutBar } from './EditLayoutBar.tsx'
+import { sendFeedbackText } from './feedback.ts'
 import { Header } from './Header.tsx'
 import { LayoutDialog, useEditOffered } from './LayoutDialog.tsx'
 import { type LayoutNameAnswer, LayoutNameDialog } from './LayoutNameDialog.tsx'
@@ -130,10 +131,12 @@ import {
   viewPreferenceOf,
   writeQueue,
 } from './preferences.ts'
+import { RouteLink } from './RouteLink.tsx'
 import { refusalMessageOf } from './refusals.ts'
 import {
   addressOf,
   revertAddressAfterFailedSave,
+  routeToFeedback,
   routeToList,
   routeToUpgrade,
   routeWithControl,
@@ -1835,6 +1838,11 @@ export function App({
                         >
                           Connect a channel
                         </button>
+                        <p>
+                          <RouteLink route={routeToFeedback(route)} navigate={navigate}>
+                            {sendFeedbackText}
+                          </RouteLink>
+                        </p>
                       </>
                     ) : screenShown && route.upgrade ? (
                       <Suspense fallback={null}>

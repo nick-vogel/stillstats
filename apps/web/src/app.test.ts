@@ -14066,6 +14066,27 @@ describe('the way to the upgrade screen from the homepage (creator-analytics#907
 })
 
 describe('the feedback form (creator-analytics#582)', () => {
+  test.each([
+    ['the channel screen', '', 'feedback'],
+    ['the upgrade screen', 'upgrade', 'feedback'],
+  ])(
+    'a creator with no channel opens the form from a link beside "Connect a channel" on %s (stillstats#750)',
+    async (_screen, address, form) => {
+      const api = installFakeApi()
+      api.channels = []
+      const shown = await render(address)
+      const connect = buttonNamed(shown.container, 'Connect a channel')
+      const main = connect.closest('main')
+      if (!main) throw new Error('"Connect a channel" is outside the main region')
+
+      await click(linkNamed(main, sendFeedbackText))
+
+      expect(shown.address().split('?')[0]).toBe(form)
+      expect(topHeadingIn(shown.container)).toBe(sendFeedbackText)
+      expect(buttonNamed(shown.container, sendText)).toBeInstanceOf(HTMLButtonElement)
+    },
+  )
+
   test("from 48rem, the footer's item opens the form, and the item is current there", async () => {
     installFakeApi()
     const shown = await render('audience?window=last90')
