@@ -27,7 +27,7 @@ The channel is the sample `UCsampleOwnChannel00001x` (`@sample_creator`, "Sample
 
 | Kind | Sample |
 |---|---|
-| Video ids | `ownvideo001` and `ownshort001` for the channel's own videos and Shorts, `homefeed001`, `searchvd001`, `sidebarv001` and `shortsvd001` for other channels' videos on the home feed, the search page, the watch page and the Shorts player, `playlist001` and `hashtagv001` on those two pages. An id that holds a hyphen or an underscore keeps one, as in `own-vid-012` and `own_vid_013`, so a parser still meets both |
+| Video ids | `ownvideo001` and `ownshort001` for the channel's own videos and Shorts, `homefeed001`, `searchvd001`, `sidebarv001` and `shortsvd001` for other channels' videos on the home feed, the search page, the watch page and the Shorts player, `playlist001` and `hashtagv001` on those two pages. An id that holds a hyphen or an underscore keeps one, as in `own-vid-012` and `own_vid_013`, so a parser still meets both. At least one video, one Short and one row on the Content list has a mixed-case id that starts with a digit, `7wnVideo031`, `8wnShort002` and `9wnVideo008`, so a parser meets an id with no letter first |
 | Channel ids, handles and names | `UCsampleOwnChannel00001x`, `@sample_creator` and "Sample Creator" for the channel, `@samplechannel01` and "Sample channel 1" for the others |
 | Playlist, mix and playable ids | `PLsamplePlaylist…`, `RD` and the sample video id, `UgksamplePlayable…` |
 | Titles, descriptions, chapters, topics, games and the search query | "Sample video 1", "Sample text 1", "Sample chapter 1", "Sample topic 1", "Sample game 1", and a hashtag as `#sample` |

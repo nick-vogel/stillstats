@@ -26,12 +26,13 @@ function channel(overrides: Partial<ListedChannel> = {}): ListedChannel {
 describe('a video id from a link', () => {
   test.each([
     ['/watch?v=ownvideo001', 'ownvideo001'],
-    ['/watch?v=ownvideo031&pp=sampleParam030', 'ownvideo031'],
+    ['/watch?v=7wnVideo031&pp=sampleParam030', '7wnVideo031'],
     ['/watch?v=ownvideo001&t=42s', 'ownvideo001'],
     ['/watch?v=ownvideo001&list=PL1234567890', 'ownvideo001'],
     ['https://www.youtube.com/watch?v=ownvideo001', 'ownvideo001'],
     ['/shorts/ownshort001', 'ownshort001'],
     ['https://www.youtube.com/shorts/ownshort001', 'ownshort001'],
+    ['/shorts/8wnShort002', '8wnShort002'],
   ])('%s is the video %s', (href, id) => {
     expect(videoIdOfLink(href)).toBe(id)
   })
@@ -145,7 +146,7 @@ describe("the video a watch page's URL plays", () => {
     ['https://www.youtube.com/watch?v=ownvideo001', 'ownvideo001'],
     ['https://www.youtube.com/watch?v=ownvideo001&t=42s', 'ownvideo001'],
     ['https://www.youtube.com/watch?v=ownvideo001&list=PL1234567890&index=2', 'ownvideo001'],
-    ['https://www.youtube.com/watch?v=ownvideo031&pp=sampleParam030', 'ownvideo031'],
+    ['https://www.youtube.com/watch?v=7wnVideo031&pp=sampleParam030', '7wnVideo031'],
   ])('%s plays %s', (url, id) => {
     expect(watchVideoOf(url)).toBe(id)
   })
@@ -189,6 +190,7 @@ describe("the Short a Shorts player's URL plays", () => {
     ['https://www.youtube.com/shorts/ownshort001', 'ownshort001'],
     ['https://www.youtube.com/shorts/ownshort001/', 'ownshort001'],
     ['https://www.youtube.com/shorts/ownshort001?feature=share', 'ownshort001'],
+    ['https://www.youtube.com/shorts/8wnShort002', '8wnShort002'],
   ])('%s plays %s', (url, id) => {
     expect(shortsVideoOf(url)).toBe(id)
   })

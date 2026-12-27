@@ -14,7 +14,7 @@ Three YouTube Studio pages from Nick's own signed-in Studio (creator-analytics#9
 
 **Every page holds sample values, each in Studio's own format.** When a page is saved again, give the new save the same swaps, with the same samples as the youtube.com pages (`apps/extension/test/fixtures/youtube/README.md`), so a video in both folders has one id and one title:
 
-- **Ids, titles and names:** the channel, every video, every description and the post. On the Content list, the scheduled row is `sampleSched` and the unlisted row `sampleUnlst`, each with its own sample title.
+- **Ids, titles and names:** the channel, every video, every description and the post. On the Content list, the scheduled row is `sampleSched` and the unlisted row `sampleUnlst`, each with its own sample title. `9wnVideo008`, on the Content list and the dashboard, starts with a digit, so a parser meets an id with no letter first.
 - **Revenue:** each Content list row's "Est. revenue", the dashboard's "Estimated revenue" and the analytics page's revenue.
 - **Public figures and dates:** each video's views, comments and likes, the subscriber count, the number of uploads, the video lengths, the publish dates (in the same order, newest first), and the latest video's age.
 - **Figures only the channel owner sees:** on the dashboard, the 28-day subscriber gain, views and watch time with their typical-range tooltips, the 48-hour top videos' views, and the latest video card's click-through rate, average view duration and the ranking tooltip's views. The latest video ranks 6 of 10, so its views sit between the fifth and the seventh. On the analytics page, the 90-day views and watch time, the views chart's axis, the retention figures, and the 48-hour views and their traffic shares.
