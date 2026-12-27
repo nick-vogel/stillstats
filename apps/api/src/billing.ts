@@ -442,11 +442,15 @@ export function createBilling({
   }
 
   // docs.stripe.com/api/subscription_schedules/release, read 2026-11-27: a release is allowed
-  // while the schedule is `not_started` or `active`. One already released, by a keep whose record
+  // while the schedule is `not_started` or `active`.
+  const isLive = ({ status }: Stripe.SubscriptionSchedule) =>
+    status === 'not_started' || status === 'active'
+
+  // A schedule already released, by a keep whose record
   // was then lost, or ended, is kept as it is, so the retry clears the record.
   async function releaseRemoval(scheduleId: string): Promise<void> {
     const schedule = await stripe.subscriptionSchedules.retrieve(scheduleId)
-    if (schedule.status === 'not_started' || schedule.status === 'active') {
+    if (isLive(schedule)) {
       await stripe.subscriptionSchedules.release(scheduleId)
     }
   }
@@ -478,12 +482,17 @@ export function createBilling({
   // after Stripe cut the quantity, and the cut's event, recorded later, would find no chosen
   // channel and drop the newest picks instead. The cut can be made at any moment up to the release,
   // and a finished removal can be released already, by an earlier event or an add, before its cut's
-  // event is recorded, so the schedule is read as it ends up.
+  // event is recorded, so the schedule is read as it ends up. Another keep or event can release it
+  // first, which Stripe answers with an error.
   async function keepBlock(scheduleId: string): Promise<'kept' | 'block_ended'> {
     let schedule = await stripe.subscriptionSchedules.retrieve(scheduleId)
     if (isFinishedRemoval(schedule)) return 'block_ended'
-    if (schedule.status === 'not_started' || schedule.status === 'active') {
-      schedule = await stripe.subscriptionSchedules.release(scheduleId)
+    if (isLive(schedule)) {
+      schedule = await stripe.subscriptionSchedules.release(scheduleId).catch(async (error) => {
+        const latest = await stripe.subscriptionSchedules.retrieve(scheduleId).catch(() => null)
+        if (latest && !isLive(latest)) return latest
+        throw error
+      })
     }
     return (await wasReleasedAfterCut(schedule)) ? 'block_ended' : 'kept'
   }

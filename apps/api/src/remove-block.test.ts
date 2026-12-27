@@ -592,6 +592,77 @@ describe('seam 1: the owner removes a block at the period end (stillstats#23)', 
     expect(answer.channels.every(({ leavesAt }) => leavesAt === null)).toBe(true)
   })
 
+  test.for([
+    { ending: 'before the cut, are both kept', cut: false, status: 200 },
+    { ending: 'after the cut, are both refused', cut: true, status: 409 },
+  ])(
+    'two "Keep the block" at once, the second released first $ending',
+    async ({ cut, status }, { web, clock }) => {
+      let keepMeanwhile: (() => Promise<void>) | null = null
+      const api = await startApi(web, {
+        billing: testBilling,
+        stripeFront: inFrontOfStripe(async (req) => {
+          const due = req.url?.endsWith('/release') ? keepMeanwhile : null
+          if (due) keepMeanwhile = null
+          await due?.()
+          return false
+        }),
+      })
+      const { browser, owned, stripe } = await subscribedOwner(web, clock, api)
+      await confirm(browser, { blocks: 1, leaving: [owned[0], owned[2]] })
+      stripe.setNow(new Date(periodEnd.getTime() + 5_000))
+      const second = Promise.withResolvers<Response>()
+      keepMeanwhile = async () => {
+        if (cut) {
+          stripe.enterNextPhase(scheduleOf(stripe))
+          await fetch(`${stripe.origin}/v1/subscription_schedules/${scheduleOf(stripe)}/release`, {
+            method: 'POST',
+          })
+        }
+        second.resolve(await keep(browser))
+      }
+
+      const first = await keep(browser)
+
+      expect([first.status, (await second.promise).status]).toEqual([status, status])
+      expect(reportsOf(api)).toEqual([])
+      expect(scheduleCallsOf(stripe).filter(({ action }) => action === 'release')).toHaveLength(1)
+      expect((await entitlementsOf(browser)).removal === null).toBe(!cut)
+    },
+  )
+
+  test('"Keep the block" while Stripe fails the release and the read after it answers the failure of the release and keeps the removal', async ({
+    web,
+    clock,
+  }) => {
+    let failing = false
+    let down = false
+    const api = await startApi(web, {
+      billing: testBilling,
+      stripeFront: inFrontOfStripe((req, res) => {
+        down ||= failing && req.url?.endsWith('/release') === true
+        if (!down) return false
+        const message = `The test failed ${req.method}`
+        res
+          .writeHead(500, { 'content-type': 'application/json' })
+          .end(JSON.stringify({ error: { type: 'api_error', message } }))
+        return true
+      }),
+    })
+    const { browser, owned, stripe } = await subscribedOwner(web, clock, api)
+    await confirm(browser, { blocks: 1, leaving: [owned[5], owned[4]] })
+    failing = true
+
+    const response = await keep(browser)
+
+    expect(response.status).toBe(500)
+    expect(reportsOf(api)).toEqual([
+      { message: 'The API failed a request', error: 'The test failed POST' },
+    ])
+    expect(scheduleCallsOf(stripe).map(({ action }) => action)).toEqual(['create', 'update'])
+    expect((await entitlementsOf(browser)).removal).toMatchObject({ blocks: 1 })
+  })
+
   test('"Keep the block" as Stripe makes the cut, between the read of the schedule and its release, is refused with block_ended, and the event then drops the chosen channels', async ({
     web,
     clock,
