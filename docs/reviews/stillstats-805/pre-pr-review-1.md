@@ -24,6 +24,7 @@
 ## Approach decisions
 
 - Retain the request identity from `useRequestState` for both kinds of summary reads. The setter is stable for one visit and changes on a return. Use that identity alongside the existing comparison switch checks.
+- Finding 1: the setter from `useRequestState` is the visit's identity, carried in the in-flight record as an object and compared by reference. It mirrors `useViewInSavedCurrency`, whose effect also reads again for each new setter. No visit counter was added.
 
 ## Confirmed Issues
 
@@ -91,3 +92,17 @@ None.
 ## Verdict
 
 Not ready. One MEDIUM finding blocks the PR. Zero CRITICAL, HIGH or LOW findings. No separate follow-up tickets recommended.
+
+## Remediation — 2026-12-27
+
+| Finding    | Commit                                                                                         | Proof                                                                                                                                                                                   | Comments added                                              | Verify verdict      |
+| ---------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------- |
+| 1 (MEDIUM) | `6af30697` a comparison refresh from an earlier visit no longer replaces the summary on return | red→green: `pnpm exec vitest run --config docs/reviews/stillstats-805/repro/refresh.config.mts` and the first two cases of the refresh group in `apps/web/src/selection-change.test.ts` | 0 new in the component, 2 comments corrected. 3 in the test | proved by execution |
+
+- The third new case, a return that owes its own refresh while the first is out, was already green before the fix. It fails when a stale completion clears the newer record, and when the record ignores both the landed-off count and the setter.
+- Two of the brief's checks have no test that fails without them: the setter check before sending, and the setter in the deduplication. Removing either one alone left all 16 cases of `selection-change.test.ts` green. By reading, a return's own read already waits for the same saves, and a return owes a refresh only after an off has landed, which changes the count.
+- On Node 24.22.1 the full suite passed (8,915 passed and 2 expected failures, in three shards), as did `pnpm test:tooling`, `pnpm test:evals` and `pnpm build`. `pnpm typecheck` and `pnpm lint` passed on Node 26.3.0. The browser walk was not run.
+
+### Known regressions, deferred
+
+None.
