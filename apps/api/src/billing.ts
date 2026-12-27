@@ -143,7 +143,8 @@ export interface Billing {
    * Cuts the subscription's quantity to `blocks` at the end of the paid period, with no
    * proration, through a subscription schedule, and answers the schedule and the period end.
    * Refused as the preview is, and `blocks_changed` for a count other than one less than Stripe
-   * holds, which makes no schedule. A failure after the schedule is made releases it and throws
+   * holds, which makes no schedule, or for a subscription changed as the schedule was made, which
+   * releases it. A failure after the schedule is made releases it and throws
    * the failure; a release that fails too calls `reportLeft` with the schedule left attached.
    */
   removeBlock(
@@ -289,6 +290,8 @@ const defaultCheckoutWaitMs = 10_000
 
 type PhaseDiscount = Stripe.SubscriptionSchedule.Phase.Discount
 type DiscountSource = 'coupon' | 'discount' | 'promotion_code'
+
+const idOf = (held: string | { id: string }) => (typeof held === 'string' ? held : held.id)
 
 export function createBilling({
   settings,
@@ -486,7 +489,6 @@ export function createBilling({
    * sets none.
    */
   function settingsOf(phase: Stripe.SubscriptionSchedule.Phase) {
-    const idOf = (held: string | { id: string }) => (typeof held === 'string' ? held : held.id)
     const discountsOf = (held: Pick<PhaseDiscount, DiscountSource>[] | null) => {
       const discounts = (held ?? []).flatMap(
         ({ discount, promotion_code: code, coupon }): Partial<Record<DiscountSource, string>>[] => {
@@ -932,7 +934,22 @@ export function createBilling({
         { from_subscription: subscriptionId },
         { idempotencyKey: `remove-block-${confirm}` },
       )
+      // A schedule left with its one phase would block the Portal's cancel and change nothing, and
+      // carries no marker, so a failed release is reported with its ID.
+      const releaseCreated = () =>
+        stripe.subscriptionSchedules
+          .release(created.id)
+          .catch((releaseError: unknown) =>
+            reportLeft({ schedule: created.id, error: releaseError }),
+          )
       const [current] = created.phases
+      const [held] = current?.items ?? []
+      // The subscription as the schedule took it: a block added or a plan switched since the read
+      // above would be undone by the phases below, with no credit.
+      if (held && ((held.quantity ?? 1) !== block.quantity || idOf(held.price) !== block.priceId)) {
+        await releaseCreated()
+        return { kind: 'blocks_changed' }
+      }
       try {
         if (!current) throw new Error(`Stripe's schedule ${created.id} carries no phase`)
         const kept = settingsOf(current)
@@ -963,14 +980,7 @@ export function createBilling({
           { idempotencyKey: `remove-block-phases-${confirm}` },
         )
       } catch (error) {
-        // A schedule left with its one phase would block the Portal's cancel and change nothing,
-        // and carries no marker, so a failed release is reported with its ID, and the first
-        // failure is the one thrown.
-        await stripe.subscriptionSchedules
-          .release(created.id)
-          .catch((releaseError: unknown) =>
-            reportLeft({ schedule: created.id, error: releaseError }),
-          )
+        await releaseCreated()
         throw error
       }
       return { kind: 'scheduled', schedule: created.id, periodEnd: block.periodEnd }

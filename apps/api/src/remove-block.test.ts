@@ -6,6 +6,7 @@
 // the sandbox, and the walk of Pro on production (stillstats#26) covers the rest. They run in one
 // test transaction, so they cannot show two deliveries landing at once on two connections.
 import type {
+  BlockPreviewAnswer,
   BlockRemovalPreviewAnswer,
   EntitlementsAnswer,
   RefusalAnswer,
@@ -19,6 +20,7 @@ import { connectEachItsOwnMinute, seedChannel, signIn, userIdOf } from '../test/
 import { type StartedApi, startApi } from '../test/start-api.ts'
 import {
   deliverStripeEvent,
+  inFrontOfStripe,
   seedStripeSubscription,
   subscriptionCheckoutEvent,
   subscriptionDeletedEvent,
@@ -337,6 +339,53 @@ describe('seam 1: the owner removes a block at the period end (stillstats#23)', 
         ...(daysAfterNow > 0 && { 'phases[0][trial_end]': String(trialEnd) }),
         ...kept(1),
       })
+    },
+  )
+
+  test.for([
+    { release: 'its schedule is released', fails: false },
+    { release: 'its schedule, whose release fails, is reported', fails: true },
+  ])(
+    'a block added in another tab as the removal reaches Stripe refuses the removal with blocks_changed: $release, and the added block stays',
+    async ({ fails }, { web, clock }) => {
+      let addMeanwhile: (() => Promise<unknown>) | null = null
+      const api = await startApi(web, {
+        billing: testBilling,
+        stripeFront: inFrontOfStripe(async (req) => {
+          if (req.method === 'POST' && req.url === '/v1/subscription_schedules') {
+            await addMeanwhile?.()
+          }
+          return false
+        }),
+      })
+      const { browser, owned, stripe } = await subscribedOwner(web, clock, api)
+      const previewed = await browser.fetch('/api/me/block-preview')
+      const { blocks, prorationDate } = (await previewed.json()) as BlockPreviewAnswer
+      const added = Promise.withResolvers<number>()
+      addMeanwhile = async () =>
+        added.resolve((await browser.postJson('/api/me/blocks', { blocks, prorationDate })).status)
+
+      if (fails) stripe.failSchedules(500, 'release')
+      const removed = await confirm(browser, { blocks: 1, leaving: [owned[5], owned[4]] })
+
+      expect(await added.promise).toBe(200)
+      expect(removed.status).toBe(409)
+      expect(await removed.json()).toEqual({ refusal: 'blocks_changed' } satisfies RefusalAnswer)
+      expect(scheduleCallsOf(stripe).map(({ action }) => action)).toEqual(
+        fails ? ['create'] : ['create', 'release'],
+      )
+      expect(reportsOf(api)).toEqual(
+        fails
+          ? [
+              {
+                message: 'A block removal left its subscription schedule attached',
+                schedule: expect.stringMatching(/^sub_sched/),
+                error: 'The fake Stripe server failed this release',
+              },
+            ]
+          : [],
+      )
+      expect(await entitlementsOf(browser)).toMatchObject({ blocks: 3, removal: null })
     },
   )
 
