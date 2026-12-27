@@ -291,7 +291,7 @@ describe('the strings of an add of a block (stillstats#22)', () => {
     price: { amount: 700, currency: 'usd' },
     prorated: { amount: 350, currency: 'usd' },
     prorationDate: Date.UTC(2026, 11, 2, 12) / 1000,
-    periodEnd: '2026-12-17T12:00:00.000Z',
+    periodEnd: new Date(2026, 11, 17, 12).toISOString(),
   } as const
 
   // The charge is the preview's (stillstats#17), and Stripe adds tax on top as the merchant of
@@ -526,7 +526,7 @@ describe('a block removal in the Pro section (stillstats#23)', () => {
 
   const preview = {
     blocks: 1,
-    periodEnd: '2026-12-17T12:00:00.000Z',
+    periodEnd: new Date(2026, 11, 17, 12).toISOString(),
     leave: 2,
     channels: ['c-6', 'c-5', 'c-4', 'c-3', 'c-2', 'c-1'],
   }
