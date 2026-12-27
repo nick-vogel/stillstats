@@ -113,11 +113,13 @@ export function createStripeCanceller({
       }
       const amount = Math.min(unused, invoice.amount_paid - refunded)
       if (amount <= 0) return
-      // docs.stripe.com/api/idempotent_requests, read 2026-12-27: Stripe caches the result of a
-      // POST request, including 500 errors, and refuses the same idempotency key with different
-      // parameters. Including the amount lets a retry go through when a refund made by hand lowers
-      // what is left between attempts, while the metadata check above keeps any retry from
-      // refunding twice.
+      // docs.stripe.com/api/idempotent_requests and docs.stripe.com/error-low-level, read
+      // 2026-12-27: Stripe caches a POST's result once execution starts, including 500 errors, and
+      // refuses the same idempotency key with different parameters. Including the amount gives a
+      // retry a new key when a manual refund lowers the amount requested between attempts. An
+      // unchanged amount keeps the same key and can replay a cached failure until the alarm,
+      // rather than retrying under a fresh key, so an operator reconciles the original request
+      // before attempting another payment.
       await stripe.refunds.create(
         {
           payment_intent: paymentIntent,
