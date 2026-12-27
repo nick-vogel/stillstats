@@ -123,7 +123,7 @@ describe('the YouTube player boundary', () => {
 
     const player = createVideoPlayer(box, options)
     const named = box.querySelector('iframe')?.title
-    player.cue('b0xQUOtGl0A', 0, 'Video player: Why I left')
+    player.cue('samplevid02', 0, 'Video player: Why I left')
 
     expect([named, box.querySelector('iframe')?.title]).toEqual([
       'Video player: How I edit',
@@ -150,15 +150,15 @@ describe('the YouTube player boundary', () => {
       events: { onReady: ready },
     })
     await apiLoaded()
-    player.cue('b0xQUOtGl0A', 0, 'Why I left')
+    player.cue('samplevid02', 0, 'Why I left')
     const [youtube] = players
     youtube?.events.onReady()
-    player.cue('Zs1p7d0vbuQ', 12, 'What I use')
+    player.cue('samplevid03', 12, 'What I use')
 
     expect(ready).toHaveBeenCalledTimes(1)
     expect(youtube?.cueVideoById.mock.calls).toEqual([
-      [{ videoId: 'b0xQUOtGl0A', startSeconds: 0 }],
-      [{ videoId: 'Zs1p7d0vbuQ', startSeconds: 12 }],
+      [{ videoId: 'samplevid02', startSeconds: 0 }],
+      [{ videoId: 'samplevid03', startSeconds: 12 }],
     ])
     expect(Object.keys(player).filter((name) => /play/i.test(name))).toEqual([])
   })
@@ -172,18 +172,18 @@ describe('the YouTube player boundary', () => {
     }
 
     const player = createVideoPlayer(box, options)
-    player.cue('b0xQUOtGl0A', 12, 'Video player: Why I left')
+    player.cue('samplevid02', 12, 'Video player: Why I left')
     const beforeTheApi = shown()
     await apiLoaded()
-    player.cue('Zs1p7d0vbuQ', 0, 'Video player: What I use')
+    player.cue('samplevid03', 0, 'Video player: What I use')
     const beforeReady = shown()
     players[0]?.events.onReady()
     player.cue('samplevid01', 0, 'Video player: How I edit')
 
     expect([beforeTheApi, beforeReady, shown()]).toEqual([
-      '/embed/b0xQUOtGl0A?start=12',
-      '/embed/Zs1p7d0vbuQ?start=0',
-      '/embed/Zs1p7d0vbuQ?start=0',
+      '/embed/samplevid02?start=12',
+      '/embed/samplevid03?start=0',
+      '/embed/samplevid03?start=0',
     ])
   })
 
@@ -212,7 +212,7 @@ describe('the YouTube player boundary', () => {
     )
     await apiLoaded()
     players[0]?.events.onReady()
-    player.cue('b0xQUOtGl0A', 0, 'Video player: Why I left')
+    player.cue('samplevid02', 0, 'Video player: Why I left')
     players[0]?.cueVideoById.mockClear()
     for (const data of reported) players[0]?.events.onStateChange({ data })
     fakeState = state
@@ -261,7 +261,7 @@ describe('the YouTube player boundary', () => {
       player.seekTo(80)
 
       expect(youtube?.cueVideoById.mock.calls).toEqual([
-        [{ videoId: 'b0xQUOtGl0A', startSeconds: 80 }],
+        [{ videoId: 'samplevid02', startSeconds: 80 }],
       ])
       expect(youtube?.seekTo).not.toHaveBeenCalled()
       expect(youtube?.playVideo).not.toHaveBeenCalled()
@@ -277,7 +277,7 @@ describe('the YouTube player boundary', () => {
 
     expect(youtube?.seekTo.mock.calls).toEqual([[60, true]])
     expect(youtube?.cueVideoById.mock.calls).toEqual([
-      [{ videoId: 'b0xQUOtGl0A', startSeconds: 80 }],
+      [{ videoId: 'samplevid02', startSeconds: 80 }],
     ])
     expect(youtube?.playVideo).not.toHaveBeenCalled()
   })
