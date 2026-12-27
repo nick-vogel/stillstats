@@ -102,12 +102,9 @@ export interface Billing {
    * What one more block of the subscription costs, read from Stripe: the price of its item, which
    * it keeps on a rise (ADR 0022), and the preview of its next invoice at one block more from now,
    * the proration date, whose proration lines from that date are the charge for the rest of the
-   * paid period. `removal_pending` while a schedule other than a finished removal of Stillstats' is
-   * attached, as `addBlock` answers then, so no price is shown for an add it refuses.
+   * paid period.
    */
-  previewBlock(block: {
-    subscriptionId: string
-  }): Promise<BlockPreview | { kind: 'removal_pending' }>
+  previewBlock(block: { subscriptionId: string }): Promise<BlockPreview>
   /**
    * Raises the subscription's quantity to `blocks` and charges the proration from the preview's
    * `prorationDate` at once, under an idempotency key that names this add, and answers Stripe's
@@ -243,7 +240,6 @@ export type RemovalRefusal =
 
 /** What one more block costs, as `Billing.previewBlock` reads it from Stripe. */
 export interface BlockPreview {
-  kind: 'preview'
   /** The number of blocks after the add. */
   blocks: number
   /** The plan the item's price bills at. */
@@ -739,13 +735,6 @@ export function createBilling({
     },
     async previewBlock({ subscriptionId }) {
       const block = await blockOf(subscriptionId)
-      // A finished removal is left for the add to release: a preview changes nothing at Stripe.
-      if (
-        block.schedule !== null &&
-        !isFinishedRemoval(await stripe.subscriptionSchedules.retrieve(block.schedule))
-      ) {
-        return { kind: 'removal_pending' }
-      }
       const blocks = block.quantity + 1
       // docs.stripe.com/api/invoices/create_preview, read 2026-11-27, and the #18 spike: the
       // preview of the next invoice with the item at one block more and `create_prorations`
@@ -776,7 +765,6 @@ export function createBilling({
         )
         .reduce((sum, line) => sum + line.amount, 0)
       return {
-        kind: 'preview',
         blocks,
         plan: block.plan,
         price: block.price,
