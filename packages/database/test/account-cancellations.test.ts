@@ -64,7 +64,8 @@ describe('pend_account_cancellation, the pending cancellation of a user already 
     expect(await web.asAnonymous(pend('sub_test_gone', again))).toBe(true)
   })
 
-  test('never pends a subscription a user holds', async ({ web, worker }) => {
+  test('never pends a subscription a user holds', async ({ web, worker, clock }) => {
+    clock.set(pendedAt)
     await seedChannel(web, worker, ownerId)
     await web.asAnonymous((scope) =>
       recordUserSubscription(scope, subscriptionOf('sub_test_owned')),
