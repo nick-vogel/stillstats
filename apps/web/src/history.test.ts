@@ -103,9 +103,9 @@ describe("the video list's and the video screen's note on the history (creator-a
 })
 
 describe("an ended channel's note on its purge date (creator-analytics#787)", () => {
-  test('says the subscription has ended and the day its history is deleted', () => {
+  test('says the channel is no longer on Pro and the day its history is deleted', () => {
     expect(purgeNoteOf({ ...history, purgeDate: '2026-12-17' }, 'en-US')).toBe(
-      'Your subscription has ended. This history is deleted on December 17, 2026.',
+      'This channel is no longer on Pro. This history is deleted on December 17, 2026.',
     )
   })
 
