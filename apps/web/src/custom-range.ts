@@ -9,6 +9,7 @@ import {
 } from '@creator-analytics/api-types'
 import { longDateOf } from './processing.ts'
 import { isWindowAfterPublish } from './route.ts'
+import { dayTextOf } from './utc-format.ts'
 
 /** An answer's bounds alone, so the bar holds no more of the answer than it reads. */
 export function boundsOf({ creationDay, lastProcessedDay }: RangeBounds): RangeBounds {
@@ -109,11 +110,6 @@ export function calendarMonthOf(shown: CustomRange, months: number): string | nu
   const [year = 0, month = 1] = day.split('-').map(Number)
   const first = new Date(Date.UTC(year, month - months, 1))
   return first.toISOString().slice(0, 7)
-}
-
-/** A day as the browser's locale writes it, with the parts `options` names. */
-function dayTextOf(day: string, options: Intl.DateTimeFormatOptions, locale?: string): string {
-  return new Date(`${day}T00:00:00Z`).toLocaleDateString(locale, { ...options, timeZone: 'UTC' })
 }
 
 /**

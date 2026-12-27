@@ -1,6 +1,6 @@
 import type { ChannelEntitlement, EntitlementsAnswer } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
-import { canUpgradeOf, channelPaidOf, historyReadableOf } from './can-upgrade.ts'
+import { canUpgradeOf, channelPaidOf, historyReadableOf, upgradeOfferedFor } from './can-upgrade.ts'
 
 /** A free channel the user owns, not picked for a slot, with no purge date. */
 const ownedFree: ChannelEntitlement = {
@@ -68,6 +68,26 @@ describe('whether the user may subscribe the channel on view', () => {
 
     expect(canUpgradeOf(free, 'c-1')).toBe(true)
     expect(canUpgradeOf(member, 'c-1')).toBe(false)
+  })
+})
+
+describe('whether the channel on view is offered a purchase', () => {
+  const granted = (slotsInUse: number): EntitlementsAnswer => ({
+    ...free,
+    grants: [{ blocks: 1, endsAt: null }],
+    slotsInUse,
+  })
+
+  test('not while a granted slot is free, which takes the channel for nothing (stillstats#72)', () => {
+    expect(upgradeOfferedFor(granted(3), 'c-1')).toBe(false)
+    expect(canUpgradeOf(granted(3), 'c-1')).toBe(true)
+  })
+
+  test('with every granted slot in use, or no grant, as the user may subscribe', () => {
+    expect(upgradeOfferedFor(granted(4), 'c-1')).toBe(true)
+    expect(upgradeOfferedFor(free, 'c-1')).toBe(true)
+    expect(upgradeOfferedFor(subscribed, 'c-1')).toBe(false)
+    expect(upgradeOfferedFor(null, 'c-1')).toBe(false)
   })
 })
 

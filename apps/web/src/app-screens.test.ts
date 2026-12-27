@@ -77,6 +77,7 @@ import {
 } from './fake-api.ts'
 import { failedSaveNotice } from './preferences.ts'
 import {
+  addBlockQuestionOf,
   grantedBlocksTextOf,
   pickChannelText,
   proPurgeTextOf,
@@ -101,7 +102,6 @@ import {
   yearReportLinkText,
 } from './sidebar.ts'
 import {
-  addBlockQuestionOf,
   addBlockText,
   blockAddedTextOf,
   blockKeptText,
