@@ -22,7 +22,12 @@ const shortFile = 1
  * time so far. The order of `paths` changes nothing.
  */
 export function shardsOf(paths, count, durations) {
-  const secondsOf = (path) => (durations[path] ?? shortFile) + fileOverhead
+  // A bad time counts as none. It would make the order depend on the order of `paths`, and two
+  // shards that found the files in different orders could then both leave a file to the other.
+  const secondsOf = (path) => {
+    const seconds = Object.hasOwn(durations, path) ? durations[path] : shortFile
+    return (Number.isFinite(seconds) && seconds >= 0 ? seconds : shortFile) + fileOverhead
+  }
   const shards = Array.from({ length: count }, () => ({ seconds: 0, paths: [] }))
   const slowestFirst = [...paths].sort(
     (a, b) => secondsOf(b) - secondsOf(a) || (a < b ? -1 : a > b ? 1 : 0),
@@ -43,7 +48,18 @@ export class DurationSequencer extends BaseSequencer {
     const { root, shard } = this.ctx.config
     const pathOf = (spec) => relative(root, spec.moduleId).split(sep).join('/')
     const durations = JSON.parse(readFileSync(durationsUrl, 'utf8'))
-    const mine = new Set(shardsOf(files.map(pathOf), shard.count, durations)[shard.index - 1])
+    const paths = [...new Set(files.map(pathOf))]
+    const mine = new Set(shardsOf(paths, shard.count, durations)[shard.index - 1])
     return files.filter((spec) => mine.has(pathOf(spec)))
   }
+}
+
+/**
+ * The sequencer for a Vitest command line: this one with `--shard`, else Vitest's own choice. A
+ * config that always named one would turn off `--sequence.shuffle`'s order of the files.
+ */
+export function sequencerFor(argv) {
+  return argv.some((arg) => arg === '--shard' || arg.startsWith('--shard='))
+    ? DurationSequencer
+    : undefined
 }

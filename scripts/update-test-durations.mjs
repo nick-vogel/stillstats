@@ -33,6 +33,11 @@ for (const run of runs) {
   }
 }
 
+if (times.size === 0) {
+  console.error('No test times in these runs. Name green CI runs of a pull request.')
+  process.exit(1)
+}
+
 const median = (values) => values.sort((a, b) => a - b)[Math.floor(values.length / 2)]
 const slow = [...times]
   .map(([path, seconds]) => [path, Math.round(median(seconds))])
