@@ -50,6 +50,8 @@ describe('the highlight survives an interior dragleave', () => {
     assert.equal(highlight.enter('B'), 'B')
     assert.equal(highlight.leave('A'), 'B')
     assert.equal(highlight.leave('B'), null)
+    assert.equal(highlight.enter('A'), 'A')
+    assert.equal(highlight.leave('A'), null)
   })
 
   it('clears on drop regardless of the depth left behind', () => {
