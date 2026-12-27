@@ -299,3 +299,23 @@ None.
 ## Verdict
 
 **Not ready to open PR** — fix **Confirmed Issue 1 (MEDIUM)** (`apps/api/src/request-timing.test.ts` missing `close()` and `settled()` regression tests) before opening the PR. Confirmed Issues 2 and 3 (**LOW**) are small and worth folding in during remediation, or can be tracked as follow-ups.
+
+## Remediation, 2026-12-27
+
+| Finding    | Commit                                                                                                           | Proof                                                                                                                                                                                         | Comments added | Verify verdict             |
+| ---------- | ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | -------------------------- |
+| 1 (MEDIUM) | `aeb1aa0b` stillstats#797 pre-PR review 1 finding 1: restore the tests for the timing writer's close and settled | red then green: `node docs/reviews/stillstats-797/repro/request-timing-coverage.mjs` (both mutations survived, then both caught); `pnpm test apps/api/src/request-timing.test.ts` (30 passed) | 0              | fixed, proved by execution |
+| 2 (LOW)    | none, deferred                                                                                                   | none                                                                                                                                                                                          | none           | out of this pass's scope   |
+| 3 (LOW)    | none, deferred                                                                                                   | none                                                                                                                                                                                          | none           | out of this pass's scope   |
+
+### Known regressions, deferred
+
+None.
+
+### Rework briefs
+
+None.
+
+## Approach decisions
+
+- Coverage of `createRequestTimingWriter`: restore the two deleted tests, with `Promise.withResolvers` as the tests around them use, and leave `request-timing.ts` unchanged.
