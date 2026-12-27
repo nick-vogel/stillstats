@@ -590,15 +590,16 @@ describe('seam 1: two open Checkouts never leave a user with two subscriptions (
     web,
     worker,
   }) => {
-    const started = new Date('2026-11-01T12:00:00.000Z')
-    const unpaidAt = new Date('2027-01-01T12:00:00.000Z')
-    const api = await startApi(web, { billing: testBilling, clock: () => unpaidAt })
+    const day = 86_400_000
+    const unpaidAt = new Date(Math.floor(Date.now() / 1000) * 1000)
+    const started = new Date(unpaidAt.getTime() - 60 * day)
+    const api = await startApi(web, { billing: testBilling })
     const { browser, channelId } = await ownedChannel(api)
     const userId = await userIdOf(web, owner.email)
     const stripe = fakeStripeOf(api)
     // An earlier subscription ended, and its channel's history is purged already.
     const earlier = { userId, subscription: 'sub_earlier' }
-    const endedAt = new Date('2026-10-01T12:00:00.000Z')
+    const endedAt = new Date(started.getTime() - 30 * day)
     await deliverStripeEvent(api, subscriptionCheckoutEvent({ ...earlier, created: endedAt }))
     await deliverStripeEvent(
       api,
@@ -628,7 +629,7 @@ describe('seam 1: two open Checkouts never leave a user with two subscriptions (
     const event = { userId, subscription: 'sub_unpaid', status: 'unpaid', periodEnd: unpaidAt }
     await deliverStripeEvent(api, subscriptionUpdatedEvent({ ...event, created: unpaidAt }))
 
-    expect(await purgeDateNow()).toBe(new Date(unpaidAt.getTime() + 30 * 86_400_000).toISOString())
+    expect(await purgeDateNow()).toBe(new Date(unpaidAt.getTime() + 30 * day).toISOString())
   })
 
   test('a live subscription recorded over a newer ended one is still ended by a cancellation in the same second as the press', async ({
