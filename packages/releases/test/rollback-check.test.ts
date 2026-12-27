@@ -49,7 +49,7 @@ describe('the rollback check', () => {
     ]
 
     expect(refusalOf('2026.11.9', releases)).toMatch(
-      /2026\.11\.9 .*past 2026\.11\.10, which removes something/,
+      /2026\.11\.9 .*past 2026\.11\.10, whose note says removes: true/,
     )
   })
 
@@ -62,7 +62,7 @@ describe('the rollback check', () => {
     ]
 
     expect(refusalOf('2026.11.9', releases)).toMatch(
-      /past 2026\.11\.10 and 2026\.11\.12\.1, which remove something/,
+      /past 2026\.11\.10 and 2026\.11\.12\.1, whose notes say removes: true/,
     )
   })
 
