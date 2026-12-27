@@ -1063,11 +1063,28 @@ export async function startFakeStripe(): Promise<FakeStripe> {
     if (route === 'POST /v1/refunds') return createRefund(body, res)
     if (route === 'GET /v1/refunds') {
       const paymentIntent = url.searchParams.get('payment_intent')
-      const data = heldRefunds.filter((refund) => refund.paymentIntent === paymentIntent)
+      const limitParam = url.searchParams.get('limit')
+      const limit = limitParam === null ? 10 : Number(limitParam)
+      if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+        return stripeError(res, 400, `Invalid limit: ${limitParam}`)
+      }
+      const all = heldRefunds
+        .filter((refund) => paymentIntent === null || refund.paymentIntent === paymentIntent)
+        .reverse()
+      const startingAfter = url.searchParams.get('starting_after')
+      let start = 0
+      if (startingAfter !== null) {
+        const cursorIndex = all.findIndex((refund) => refund.id === startingAfter)
+        if (cursorIndex === -1) {
+          return stripeError(res, 400, `No such refund: '${startingAfter}'`)
+        }
+        start = cursorIndex + 1
+      }
+      const data = all.slice(start, start + limit)
       return json(res, 200, {
         object: 'list',
         data: data.map(refundObject),
-        has_more: false,
+        has_more: start + data.length < all.length,
         url: '/v1/refunds',
       })
     }

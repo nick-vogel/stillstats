@@ -6,6 +6,9 @@
 // spacing the retries an hour apart is the queue's options, which `jobs.test.ts` reads back; here
 // each retry is a handler run on a clock the test moves.
 import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import {
   accountCancellations,
   type DeletionReason,
@@ -201,6 +204,89 @@ describe('seam 2: an account deletion cancels its subscription, and a channel de
     expect(stripe.refunds.map((body) => body.get('payment_intent'))).toEqual([paymentIntent])
     expect(await pendingCancellations(scene)).toEqual([])
     expect(reporter.reports).toEqual([])
+  })
+
+  test('a failure while reading a second page of refunds sends no refund, keeps the pending row for the alarm, and recovers on retry', async ({
+    web,
+    worker,
+    clock,
+    stripe,
+    findJobs,
+    reporter,
+  }) => {
+    let failNextPage = true
+    const proxy = createServer(async (req, res) => {
+      const url = new URL(req.url ?? '/', stripe.origin)
+      if (
+        failNextPage &&
+        req.method === 'GET' &&
+        url.pathname === '/v1/refunds' &&
+        url.searchParams.has('starting_after')
+      ) {
+        res.writeHead(503, { 'content-type': 'application/json' })
+        res.end(
+          JSON.stringify({ error: { message: 'Second page unavailable', type: 'api_error' } }),
+        )
+        return
+      }
+      const chunks: Buffer[] = []
+      for await (const chunk of req) chunks.push(Buffer.from(chunk))
+      const headers = new Headers()
+      const idempotencyKey = req.headers['idempotency-key']
+      if (typeof idempotencyKey === 'string') headers.set('idempotency-key', idempotencyKey)
+      const upstream = await fetch(url, {
+        ...(req.method ? { method: req.method } : {}),
+        headers,
+        body: chunks.length > 0 ? Buffer.concat(chunks) : null,
+      })
+      res.writeHead(upstream.status, { 'content-type': 'application/json' })
+      res.end(await upstream.text())
+    })
+    proxy.listen(0, stripe.host)
+    await once(proxy, 'listening')
+    const { port } = proxy.address() as AddressInfo
+    try {
+      const canceller = createStripeCanceller({
+        secretKey: 'sk_test_stillstats',
+        stripeApi: { host: stripe.host, port, protocol: 'http', maxNetworkRetries: 0 },
+      })
+      const retention = createRetention({
+        deletionLogKey: 'a deletion log key',
+        reporter,
+        canceller,
+      })
+      const scene = { web, worker, clock, stripe, retention, findJobs }
+      const { paymentIntent } = await paidOwner(scene, 'cancel-owner')
+      for (let i = 0; i < 101; i += 1) {
+        stripe.addRefund({ paymentIntent: paymentIntent ?? '', amount: 3 })
+      }
+      const { cancellationId = '' } = await accountDeleted(scene, 'cancel-owner')
+      const data = { cancellationId }
+
+      await expect(runCancellation(scene, data)).rejects.toThrow()
+      expect(
+        stripe.requests.filter(({ method, path }) => method === 'POST' && path === '/v1/refunds'),
+      ).toEqual([])
+      expect(await pendingCancellations(scene)).toHaveLength(1)
+
+      await worker.asSystem((tx) => retention.accountCancellationAlarm(tx, data))
+      expect(reporter.reports).toEqual([
+        {
+          message:
+            'A subscription cancellation is still pending 12 hours after its account deletion',
+          context: { cancellationId },
+        },
+      ])
+
+      failNextPage = false
+      await runCancellation(scene, data)
+
+      expect(stripe.refunds.map((body) => Number(body.get('amount')))).toEqual([397])
+      expect(await pendingCancellations(scene)).toEqual([])
+    } finally {
+      proxy.closeAllConnections()
+      await new Promise<void>((resolve) => proxy.close(() => resolve()))
+    }
   })
 
   for (const [reason, cause] of [
@@ -441,6 +527,36 @@ describe('the Stripe canceller', () => {
     expect(stripe.refunds).toHaveLength(1)
   })
 
+  test('a retry recognizes an earlier refund of the same cancellation on a second page and sends no second refund', async ({
+    stripe,
+    canceller,
+  }) => {
+    const { paymentIntent } = stripe.addSubscription({
+      id: 'sub_match_page_two',
+      customer: 'cus_match_page_two',
+      periodStart,
+      periodEnd,
+      amountPaid: 700,
+    })
+    const cancellation = { cancellationId: randomUUID() }
+    stripe.addRefund({
+      paymentIntent: paymentIntent ?? '',
+      amount: 100,
+      metadata: { stillstats_cancellation_id: cancellation.cancellationId },
+    })
+    for (let i = 0; i < 100; i += 1) {
+      stripe.addRefund({ paymentIntent: paymentIntent ?? '', amount: 1 })
+    }
+    stripe.setNow(tenDaysIn)
+
+    await canceller.cancelAndRefund('sub_match_page_two', cancellation)
+
+    expect(
+      stripe.requests.filter(({ method, path }) => method === 'POST' && path === '/v1/refunds'),
+    ).toEqual([])
+    expect(stripe.refunds).toEqual([])
+  })
+
   test('a subscription Stripe already ended at its period end is not canceled again, and nothing is refunded', async ({
     stripe,
     canceller,
@@ -539,6 +655,27 @@ describe('the Stripe canceller', () => {
     await canceller.cancelAndRefund('sub_small_partial', { cancellationId: randomUUID() })
 
     expect(stripe.refunds.map((body) => Number(body.get('amount')))).toEqual([467])
+  })
+
+  test('earlier partial refunds spanning more than one page are all counted in the cap', async ({
+    stripe,
+    canceller,
+  }) => {
+    const { paymentIntent } = stripe.addSubscription({
+      id: 'sub_second_page',
+      customer: 'cus_second_page',
+      periodStart,
+      periodEnd,
+      amountPaid: 700,
+    })
+    for (let i = 0; i < 101; i += 1) {
+      stripe.addRefund({ paymentIntent: paymentIntent ?? '', amount: 3 })
+    }
+    stripe.setNow(tenDaysIn)
+
+    await canceller.cancelAndRefund('sub_second_page', { cancellationId: randomUUID() })
+
+    expect(stripe.refunds.map((body) => Number(body.get('amount')))).toEqual([397])
   })
 
   test('an invoice already refunded in full asks for no refund and finishes the cancellation', async ({

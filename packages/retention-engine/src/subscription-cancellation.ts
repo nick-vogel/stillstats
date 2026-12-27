@@ -97,18 +97,20 @@ export function createStripeCanceller({
 
       // Stripe keeps an idempotency key for 24 hours, and a cancellation can be retried after
       // that, so the refund this cancellation made is looked for by its metadata first.
-      const refunds = await stripe.refunds.list({ payment_intent: paymentIntent, limit: 100 })
-      if (
-        refunds.data.some((refund) => refund.metadata?.[cancellationMetadataKey] === cancellationId)
-      )
-        return
-      // docs.stripe.com/refunds ("Handle failed refunds" and "Cancel a refund") and
-      // docs.stripe.com/api/refunds/object, read 2026-12-27: a refund whose status is `failed` or
-      // `canceled` returned the money to the Stripe balance, so only other refunds lower what is
-      // left to refund on the PaymentIntent.
-      const refunded = refunds.data
-        .filter((refund) => refund.status !== 'failed' && refund.status !== 'canceled')
-        .reduce((sum, refund) => sum + refund.amount, 0)
+      let refunded = 0
+      for await (const refund of stripe.refunds.list({
+        payment_intent: paymentIntent,
+        limit: 100,
+      })) {
+        if (refund.metadata?.[cancellationMetadataKey] === cancellationId) return
+        // docs.stripe.com/refunds ("Handle failed refunds" and "Cancel a refund") and
+        // docs.stripe.com/api/refunds/object, read 2026-12-27: a refund whose status is `failed` or
+        // `canceled` returned the money to the Stripe balance, so only other refunds lower what is
+        // left to refund on the PaymentIntent.
+        if (refund.status !== 'failed' && refund.status !== 'canceled') {
+          refunded += refund.amount
+        }
+      }
       const amount = Math.min(unused, invoice.amount_paid - refunded)
       if (amount <= 0) return
       // docs.stripe.com/api/idempotent_requests, read 2026-12-27: Stripe caches the result of a
