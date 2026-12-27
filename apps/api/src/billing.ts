@@ -60,7 +60,7 @@ export interface StripeApi {
 
 export interface Billing {
   readonly settings: BillingSettings
-  /** Whether Stripe still holds the subscription as live when its event arrives late. */
+  /** Whether Stripe still holds the subscription as live, asked when its event may be old. */
   isSubscriptionLive(subscriptionId: string): Promise<boolean>
   /**
    * Opens a Checkout Session for the user's subscription to the plan, one block, and answers its
@@ -78,6 +78,18 @@ export interface Billing {
     | { kind: 'open'; url: string }
     | { kind: 'already_subscribed'; subscriptions: Stripe.Subscription[] }
   >
+  /**
+   * Ends the Checkouts of a user whose account is deleted: closes each open one, and calls `pend`
+   * with the live subscription of each one paid, whose events may not have landed. It asks Stripe
+   * for the account's last sessions and never names the user. It never rejects: a failure calls
+   * `reportFailure`, and one on a session leaves the others to go on. It resolves once done, or at
+   * the longest after the time a Checkout waits for the one before it, while the work goes on.
+   */
+  endAccount(
+    userId: string,
+    pend: (subscriptionId: string) => Promise<void>,
+    reportFailure: (error: unknown) => void,
+  ): Promise<void>
   /**
    * Opens a Customer Portal session for the user's Stripe customer, on Stillstats' own Portal
    * configuration, in which they change the card, read their invoices, switch between the monthly
@@ -672,6 +684,24 @@ export function createBilling({
         if (!created.url) throw new Error('Stripe answered a Checkout Session with no URL')
         return { kind: 'open', url: created.url }
       }),
+    async endAccount(userId, pend, reportFailure) {
+      // In turn, so a Checkout this process is still opening for the user is closed too. One another
+      // process opens is the webhook's to pend, once it is paid.
+      const ended = inTurn(userId, async () => {
+        for (const session of await checkoutsOf(userId)) {
+          try {
+            const paid =
+              session.status === 'open'
+                ? await closeCheckout(session.id)
+                : subscriptionPaidBy(session)
+            if (paid) await pend(paid.id)
+          } catch (error) {
+            reportFailure(error)
+          }
+        }
+      }).catch(reportFailure)
+      await Promise.race([ended, delay(checkoutWaitMs, undefined, { ref: false })])
+    },
     async openPortal({ customerId }) {
       // docs.stripe.com/api/customer_portal/sessions/create, checked 2026-11-17, and `configuration`
       // 2026-11-27: the session opens on Stillstats' own configuration, never the account's

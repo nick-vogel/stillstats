@@ -8,10 +8,11 @@ import {
   proGrants,
   proPicks,
   type Scoped,
+  setting,
   type subscriptionPlans,
   userSubscriptions,
 } from '@creator-analytics/database'
-import { and, asc, desc, eq, notInArray, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, notInArray, type SQL, sql } from 'drizzle-orm'
 
 export type Tier = 'free' | 'paid'
 
@@ -485,11 +486,14 @@ const accountCancellationAlarmMs = 12 * hourMs
  * their account deletion (ADR 0022, ADR 0024), in the caller's transaction, before the user row
  * goes and takes the subscription row with it. The worker's job cancels it now and refunds the
  * unused part, and its alarm at 12 hours reports one still pending. Job data holds the
- * cancellation's uuid only. Null for a user with no live subscription, which pends nothing.
+ * cancellation's uuid only. Null when it pends nothing: no live subscription, or one already
+ * pended. It holds the user's subscription lock to the end of the transaction, so call it right
+ * before the user row goes, and after any call to Google.
  */
 export async function requestAccountCancellation(
   tx: Scoped<'user'>,
 ): Promise<{ cancellationId: string } | null> {
+  await lockSubscriptionOf(tx, setting('app.user_id'))
   const [live] = await tx.sql
     .select({ subscription: userSubscriptions.stripeSubscriptionId })
     .from(userSubscriptions)
@@ -498,16 +502,57 @@ export async function requestAccountCancellation(
   // The id is written here, not returned by the insert: the user scope may pend a cancellation and
   // read none back.
   const cancellationId = randomUUID()
-  await tx.sql
+  const { rowCount } = await tx.sql
     .insert(accountCancellations)
     .values({ id: cancellationId, stripeSubscriptionId: live.subscription, createdAt: tx.now })
+    .onConflictDoNothing()
+  if (!rowCount) return null
+  await sendAccountCancellation(tx, cancellationId)
+  return { cancellationId }
+}
+
+/**
+ * Makes a deletion and an event that records the same user's subscription take turns, to the end of
+ * the transaction: a user with no subscription yet has no row to lock.
+ */
+async function lockSubscriptionOf(
+  tx: Scoped<'user' | 'anonymous'>,
+  userId: string | SQL,
+): Promise<void> {
+  await tx.sql.execute(
+    sql`select pg_advisory_xact_lock(hashtext('user_subscriptions'), hashtext(${userId}))`,
+  )
+}
+
+/** Sends a pended cancellation's job now and its alarm at 12 hours, in the caller's transaction. */
+async function sendAccountCancellation(
+  tx: Scoped<'user' | 'anonymous'>,
+  cancellationId: string,
+): Promise<void> {
   await tx.enqueue('cancelAccountSubscription', { cancellationId }, { startAfter: tx.now })
   await tx.enqueue(
     'accountCancellationAlarm',
     { cancellationId },
     { startAfter: new Date(tx.now.getTime() + accountCancellationAlarmMs) },
   )
-  return { cancellationId }
+}
+
+/**
+ * Pends the cancellation of a live subscription Stripe holds for a user whose account is gone, such
+ * as one paid on a Checkout open at the deletion, through the pend_account_cancellation function
+ * (migration 0061), and sends the same job and alarm as the deletion does. One already pended is
+ * not pended twice, and one a user's row names is never pended. The caller has read at Stripe that
+ * the subscription is live: an ended one would have its unused share refunded.
+ */
+export async function pendDeletedAccountCancellation(
+  tx: Scoped<'anonymous'>,
+  subscription: string,
+): Promise<void> {
+  const cancellationId = randomUUID()
+  const result = await tx.sql.execute<{ pended: boolean }>(
+    sql`select pend_account_cancellation(${cancellationId}::uuid, ${subscription}, ${tx.now.toISOString()}::timestamptz) as pended`,
+  )
+  if (result.rows[0]?.pended) await sendAccountCancellation(tx, cancellationId)
 }
 
 /** What one Stripe event says of a user's subscription; a null is what it does not carry. */
@@ -582,6 +627,7 @@ export async function recordSubscription(
     eventCreated,
   }: SubscriptionFields,
 ): Promise<RecordedSubscription> {
+  if (userId !== null) await lockSubscriptionOf(tx, userId)
   const result = await tx.sql.execute<{ outcome: RecordedSubscription; turned_pro: string[] }>(
     sql`select outcome, turned_pro from record_user_subscription(${userId}, ${legacyChannelId}::uuid, ${customer}, ${subscription}, ${plan}, ${status}, ${periodEnd?.toISOString() ?? null}::timestamptz, ${quantity}::integer, ${purgeAfter?.toISOString() ?? null}::timestamptz, ${eventCreated.toISOString()}::timestamptz)`,
   )

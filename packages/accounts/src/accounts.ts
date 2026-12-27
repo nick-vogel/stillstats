@@ -71,10 +71,14 @@ export interface Accounts {
   ): Promise<{ ok: true; revokedAtGoogle: boolean } | { ok: false; refusal: DisconnectRefusal }>
   /**
    * Disconnects each channel the user holds as a user deletion, then deletes the user, whose
-   * sessions, sign-in accounts and consent states go with it. `revokedAtGoogle` is false when
+   * sessions, sign-in accounts and consent states go with it. `beforeUserGoes` runs between the
+   * two, after the last call to Google, in the same transaction. `revokedAtGoogle` is false when
    * Google did not confirm the revoke of one of the channels' grants.
    */
-  deleteUser(tx: Scoped<'user'>): Promise<{ endedChannels: string[]; revokedAtGoogle: boolean }>
+  deleteUser(
+    tx: Scoped<'user'>,
+    beforeUserGoes: () => Promise<unknown>,
+  ): Promise<{ endedChannels: string[]; revokedAtGoogle: boolean }>
 }
 
 type ClaimOutcome =
@@ -160,7 +164,7 @@ export function createAccounts({ vault }: { vault: TokenVault }): Accounts {
       return { ok: true, revokedAtGoogle }
     },
 
-    async deleteUser(tx) {
+    async deleteUser(tx, beforeUserGoes) {
       // A channel has one owner and no other member in this epic, so the user is the last member
       // of every channel they hold. Agency members (#7) must leave a channel others hold alone.
       const held = await tx.sql.select({ channelId: memberships.channelId }).from(memberships)
@@ -169,6 +173,7 @@ export function createAccounts({ vault }: { vault: TokenVault }): Accounts {
         const disconnected = await vault.disconnect(tx, channelId, 'user_deletion')
         revokedAtGoogle &&= disconnected.revokedAtGoogle
       }
+      await beforeUserGoes()
       await tx.sql.delete(users).where(eq(users.id, setting('app.user_id')))
       return { endedChannels: held.map(({ channelId }) => channelId), revokedAtGoogle }
     },

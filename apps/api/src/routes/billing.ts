@@ -16,6 +16,7 @@ import {
   cancelBlockRemoval,
   entitlementOf,
   heldChannelsOf,
+  pendDeletedAccountCancellation,
   pickProChannel,
   portalCustomerOf,
   proAccountOf,
@@ -254,7 +255,13 @@ export function billingRoute(
     const recordAll = async (stamp: (subscription: (typeof subscriptions)[number]) => Date) => {
       for (const subscription of subscriptions) {
         const fields = subscriptionSnapshotOf(subscription, stamp(subscription))
-        if (fields) await database.asAnonymous((tx) => recordSubscription(tx, fields))
+        if (!fields) continue
+        await database.asAnonymous(async (tx) => {
+          // The account was deleted while Stripe answered.
+          if ((await recordSubscription(tx, fields)) === 'no_user') {
+            await pendDeletedAccountCancellation(tx, fields.subscription)
+          }
+        })
       }
     }
     await recordAll((subscription) => new Date(subscription.created * 1000))
