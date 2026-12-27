@@ -27,6 +27,7 @@ import {
   subscriptionDeletedEvent,
   testBilling,
 } from '../test/stripe.ts'
+import { createBilling } from './billing.ts'
 
 const owner = { sub: '934729', email: 'checkout-owner@example.com', name: 'An Owner' }
 const member = { sub: '944729', email: 'checkout-member@example.com', name: 'A Member' }
@@ -274,7 +275,9 @@ describe('seam 1: two open Checkouts never leave a user with two subscriptions (
     ])
   })
 
-  test('a Checkout asked for while an earlier one closes the others stays open', async ({ web }) => {
+  test('a Checkout asked for while an earlier one closes the others stays open', async ({
+    web,
+  }) => {
     const { browser, userId, stripe } = await opened(web)
     const first = await sessionOf(await checkout(browser, 'monthly'))
     let asked: Promise<Response> | undefined
@@ -286,6 +289,51 @@ describe('seam 1: two open Checkouts never leave a user with two subscriptions (
 
     if (!asked) throw new Error('The second Checkout closed nothing')
     const last = await sessionOf(await asked)
+    expect(
+      [first, second, last].filter((session) => pay(stripe, userId, session, `sub_${session}`)),
+    ).toEqual([last])
+  })
+
+  test('a Checkout asked for while an earlier one fails still opens', async ({ web }) => {
+    const { browser, userId, stripe, api } = await opened(web)
+    const first = await sessionOf(await checkout(browser, 'monthly'))
+    stripe.beforeCheckoutExpiry(first, async () => {
+      await fetch(`${stripe.origin}/v1/checkout/sessions/${first}/expire`, { method: 'POST' })
+      stripe.failCheckoutReads(500)
+    })
+    // The API's own billing, called straight, so the second start is asked for before the first ends.
+    const billing = createBilling({
+      settings: testBilling,
+      baseURL: api.origin,
+      stripeApi: stripe,
+    })
+    const start = (plan: 'monthly' | 'annual') =>
+      billing.startCheckout({ userId, plan, customerId: null })
+
+    const [failed, next] = await Promise.allSettled([start('annual'), start('monthly')])
+
+    expect(failed).toMatchObject({ status: 'rejected', reason: { statusCode: 400 } })
+    expect(next).toMatchObject({ status: 'fulfilled', value: { kind: 'open' } })
+  })
+
+  test('a Checkout Stripe leaves hanging does not hold up the next one', async ({ web }) => {
+    const api = await startApi(web, { billing: testBilling, checkoutWaitMs: 50 })
+    const { browser } = await ownedChannel(api)
+    const userId = await userIdOf(web, owner.email)
+    const stripe = fakeStripeOf(api)
+    const first = await sessionOf(await checkout(browser, 'monthly'))
+    const [reached, hanging] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+    stripe.beforeCheckoutExpiry(first, () => {
+      reached.resolve()
+      return hanging.promise
+    })
+    const held = checkout(browser, 'annual')
+    await reached.promise
+
+    const last = await sessionOf(await checkout(browser, 'monthly'))
+
+    hanging.resolve()
+    const second = await sessionOf(await held)
     expect(
       [first, second, last].filter((session) => pay(stripe, userId, session, `sub_${session}`)),
     ).toEqual([last])

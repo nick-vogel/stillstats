@@ -148,6 +148,7 @@ export async function startApi(
     timingWriter: timingWriterOptions,
     googleCallTimeoutMs,
     stripePriceTimeoutMs,
+    checkoutWaitMs,
     port = 0,
     userAnalyticsDailyLimit,
   }: {
@@ -181,6 +182,8 @@ export async function startApi(
     googleCallTimeoutMs?: number
     /** The bound on one read of a Stripe price. Unset, production's. */
     stripePriceTimeoutMs?: number
+    /** How long a Checkout waits for the user's one before it. Unset, production's. */
+    checkoutWaitMs?: number
     /** Port to bind on loopback; 0 (the default) lets the OS pick a free port. */
     port?: number
     /** Each user's Analytics units a day. Unset, production's. */
@@ -280,6 +283,7 @@ export async function startApi(
         stripeApi: fakeStripe,
         ...(clock && { now: clock }),
         ...(stripePriceTimeoutMs !== undefined && { priceTimeoutMs: stripePriceTimeoutMs }),
+        ...(checkoutWaitMs !== undefined && { checkoutWaitMs }),
       }),
     cloudflareAccess,
     clientSettings,

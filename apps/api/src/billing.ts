@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
 import type { PlanPrice } from '@creator-analytics/api-types'
 import { endedStatuses, type Plan } from '@creator-analytics/entitlements'
 import Stripe from 'stripe'
@@ -264,12 +265,17 @@ const priceFailureMs = 60_000
 // Stripe expires it, and one paid at its last minute has a day more to become searchable.
 const checkoutWindowMs = 48 * 60 * 60 * 1000
 
+// Longer than a start takes on a normal day, short enough that one Stripe leaves hanging does not
+// hold the user's next one near Cloudflare's 100-second limit.
+const defaultCheckoutWaitMs = 10_000
+
 export function createBilling({
   settings,
   baseURL,
   stripeApi,
   now = () => new Date(),
   priceTimeoutMs = defaultPriceTimeoutMs,
+  checkoutWaitMs = defaultCheckoutWaitMs,
 }: {
   settings: BillingSettings
   /** The API's own origin, which Stripe's page returns to. */
@@ -282,6 +288,8 @@ export function createBilling({
   now?: () => Date
   /** The deadline of one price read, in milliseconds. Unset, 3 seconds. */
   priceTimeoutMs?: number
+  /** How long a Checkout waits for the user's one before it, in milliseconds. Unset, 10 seconds. */
+  checkoutWaitMs?: number
 }): Billing {
   const stripe = new Stripe(
     settings.secretKey,
@@ -556,7 +564,7 @@ export function createBilling({
   }
 
   /**
-   * The user's Pro Checkout Sessions, newest first. Read from Stripe and stored nowhere:
+   * The user's Pro Checkout Sessions. Read from Stripe and stored nowhere:
    * docs.stripe.com/search, read 2026-12-27, names the list APIs for "read-after-write flows that
    * require immediate data availability", so of two requests at the same moment, the one whose
    * session came last always finds the other's.
@@ -592,11 +600,14 @@ export function createBilling({
   }
 
   // The last start each user has asked for, so two of one user never run at once in this process and
-  // close each other's session. Two processes, as during a deploy, still leave at most one open.
+  // close each other's session. Two that do, in two processes or past the wait, still leave at most
+  // one open.
   const starts = new Map<string, Promise<unknown>>()
 
   async function inTurn<T>(userId: string, start: () => Promise<T>): Promise<T> {
-    const turn = (starts.get(userId) ?? Promise.resolve()).then(start, start)
+    const earlier = starts.get(userId)?.catch(() => {})
+    const waited = earlier && Promise.race([earlier, delay(checkoutWaitMs, null, { ref: false })])
+    const turn = (waited ?? Promise.resolve()).then(start)
     starts.set(userId, turn)
     try {
       return await turn
