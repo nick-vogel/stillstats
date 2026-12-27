@@ -28,8 +28,8 @@ export type InternalId = string & { readonly __brand: 'InternalId' }
 /**
  * Keys whose value leaves the process even though it is not an internal id. Each one holds a
  * status, a method, a port, a route's pattern (never its path), a day, the product's own YouTube
- * quota or an operational count, never a token, a YouTube id or an analytics value, so its value
- * keeps its numbers. A key added here is a decision that its values are safe to send to GlitchTip.
+ * quota, an operational count or a Stripe object's ID, never a token, a YouTube id or an analytics
+ * value, so its value keeps its numbers. A key added here is a decision that its values are safe to send to GlitchTip.
  */
 const allowedKeys = new Set([
   'status',
@@ -48,6 +48,13 @@ const allowedKeys = new Set([
   // Batch and drop counts from the API's request timing writer: operational counts, no creator data.
   'timingRows',
   'droppedTimings',
+  // The Stripe object a payment report is about: its ID finds the payment in Stripe's dashboard,
+  // and says nothing of it to anyone who cannot open that dashboard.
+  'checkoutSession',
+  'stripeObject',
+  'schedule',
+  'invoice',
+  'refund',
 ])
 
 /** Contexts the SDK fills from the runtime, which hold no data of a creator. */

@@ -25,7 +25,7 @@ import type { Hono } from 'hono'
 import { inject, onTestFinished } from 'vitest'
 import { createApi } from '../src/app.ts'
 import { type Auth, createAuth } from '../src/auth.ts'
-import { type BillingSettings, createBilling } from '../src/billing.ts'
+import { type BillingSettings, createBilling, type StripeApi } from '../src/billing.ts'
 import type { CloudflareAccess } from '../src/cloudflare-access.ts'
 import { createModules } from '../src/modules.ts'
 import type { EmailPort, EmailSettings } from '../src/notification-email.ts'
@@ -148,6 +148,8 @@ export async function startApi(
     timingWriter: timingWriterOptions,
     googleCallTimeoutMs,
     stripePriceTimeoutMs,
+    checkoutWaitMs,
+    stripeFront,
     port = 0,
     userAnalyticsDailyLimit,
   }: {
@@ -181,6 +183,10 @@ export async function startApi(
     googleCallTimeoutMs?: number
     /** The bound on one read of a Stripe price. Unset, production's. */
     stripePriceTimeoutMs?: number
+    /** How long a Checkout waits for the user's one before it. Unset, production's. */
+    checkoutWaitMs?: number
+    /** Starts a server in front of the fake Stripe server for the API's Stripe client to call. */
+    stripeFront?: (fakeStripe: FakeStripe) => Promise<StripeApi>
     /** Port to bind on loopback; 0 (the default) lets the OS pick a free port. */
     port?: number
     /** Each user's Analytics units a day. Unset, production's. */
@@ -277,9 +283,10 @@ export async function startApi(
       createBilling({
         settings: billing,
         baseURL: origin,
-        stripeApi: fakeStripe,
+        stripeApi: stripeFront ? await stripeFront(fakeStripe) : fakeStripe,
         ...(clock && { now: clock }),
         ...(stripePriceTimeoutMs !== undefined && { priceTimeoutMs: stripePriceTimeoutMs }),
+        ...(checkoutWaitMs !== undefined && { checkoutWaitMs }),
       }),
     cloudflareAccess,
     clientSettings,

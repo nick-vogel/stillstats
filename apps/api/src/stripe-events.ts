@@ -185,8 +185,9 @@ function subscriptionFieldsOf(
  * What Stripe's answer to a Stillstats update of the subscription says of it, read as the webhook
  * reads its `customer.subscription.updated`, stamped `at`, for the API to record at once: a raise
  * of its blocks is then usable before the API answers, and the webhook's later event of the same
- * change records nothing new. Null for a subscription no Stillstats Checkout made, or one with no
- * item.
+ * change records nothing new. It names no purge date, since `at` can be the subscription's start:
+ * record_user_subscription dates the end of a paid one itself. Null for a subscription no
+ * Stillstats Checkout made, or one with no item.
  */
 export function subscriptionSnapshotOf(
   subscription: Stripe.Subscription,
@@ -336,4 +337,14 @@ export function subscriptionPaymentOf(event: Stripe.Event): SubscriptionPayment 
     amountExcludingTax: invoice.total_excluding_tax,
     currency: invoice.currency,
   }
+}
+
+/**
+ * The ID of the refund a verified event says failed, or null for any other event. Stripe takes a
+ * refund and can fail it later, up to 30 days on, such as for a closed card: the money comes back
+ * to the Stripe balance, and the customer has to be paid another way (docs.stripe.com/refunds,
+ * "Handle failed refunds", read 2026-12-26).
+ */
+export function failedRefundOf(event: Stripe.Event): string | null {
+  return event.type === 'refund.failed' ? event.data.object.id : null
 }

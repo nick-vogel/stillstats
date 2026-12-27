@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
 import type { PlanPrice } from '@creator-analytics/api-types'
-import type { Plan } from '@creator-analytics/entitlements'
+import { endedStatuses, type Plan } from '@creator-analytics/entitlements'
 import Stripe from 'stripe'
 import { webAppPath } from './auth.ts'
 
@@ -59,15 +60,36 @@ export interface StripeApi {
 
 export interface Billing {
   readonly settings: BillingSettings
+  /** Whether Stripe still holds the subscription as live, asked when its event may be old. */
+  isSubscriptionLive(subscriptionId: string): Promise<boolean>
   /**
    * Opens a Checkout Session for the user's subscription to the plan, one block, and answers its
-   * URL on Stripe. The customer is the user's earlier one, or null for a user who never subscribed.
+   * URL on Stripe. Every open one from before it is closed first, so two tabs never pay for two
+   * subscriptions (stillstats#645). The customer is the user's earlier one, or null for a user who
+   * never subscribed. When Stripe holds a live subscription of theirs, which no event may have said
+   * yet, it answers those subscriptions and closes the new session too. A session Stripe neither
+   * closes nor calls paid throws, and so does a start that a later one of the user took over from.
    */
   startCheckout(checkout: {
     userId: string
     plan: Plan
     customerId: string | null
-  }): Promise<string>
+  }): Promise<
+    | { kind: 'open'; url: string }
+    | { kind: 'already_subscribed'; subscriptions: Stripe.Subscription[] }
+  >
+  /**
+   * Ends the Checkouts of a user whose account is deleted: closes each open one, and calls `pend`
+   * with the live subscription of each one paid, whose events may not have landed. It asks Stripe
+   * for the account's last sessions and never names the user. It never rejects: a failure calls
+   * `reportFailure`, and one on a session leaves the others to go on. It resolves once done, or at
+   * the longest after the time a Checkout waits for the one before it, while the work goes on.
+   */
+  endAccount(
+    userId: string,
+    pend: (subscriptionId: string) => Promise<void>,
+    reportFailure: (error: unknown) => void,
+  ): Promise<void>
   /**
    * Opens a Customer Portal session for the user's Stripe customer, on Stillstats' own Portal
    * configuration, in which they change the card, read their invoices, switch between the monthly
@@ -86,19 +108,23 @@ export interface Billing {
   /**
    * Raises the subscription's quantity to `blocks` and charges the proration from the preview's
    * `prorationDate` at once, under an idempotency key that names this add, and answers Stripe's
-   * subscription. The raise applies only once the charge is paid: a declined card voids the
-   * invoice, which discards the raise, and answers `payment_declined`; a payment that needs the
-   * customer to authenticate keeps the invoice and answers its hosted page, `payment_action_required`.
+   * subscription and `at`, the second Stripe answered by its own clock. A confirm Stripe answers
+   * with an earlier one's result answers the subscription as Stripe holds it now, or
+   * `blocks_changed` once it is no longer paid. The raise applies only once the charge is paid: a
+   * declined card voids the invoice, which discards the raise, and answers `payment_declined`; a
+   * payment that needs the customer to authenticate keeps the invoice and answers its hosted page,
+   * `payment_action_required`.
    * A `blocks` other than one more than Stripe holds answers `blocks_changed`, and a proration date
    * after now or before the paid period `preview_expired`; neither updates anything, so a second
-   * click or a stale tab never buys a block nobody previewed.
+   * click or a stale tab never buys a block nobody previewed. A second confirm while Stripe still
+   * runs another answers `preview_expired` too, since that one settles the price.
    */
   addBlock(block: {
     subscriptionId: string
     blocks: number
     prorationDate: number
   }): Promise<
-    | { kind: 'added'; subscription: Stripe.Subscription }
+    | { kind: 'added'; subscription: Stripe.Subscription; at: Date }
     | { kind: 'blocks_changed' }
     | { kind: 'removal_pending' }
     | { kind: 'preview_expired' }
@@ -117,7 +143,8 @@ export interface Billing {
    * Cuts the subscription's quantity to `blocks` at the end of the paid period, with no
    * proration, through a subscription schedule, and answers the schedule and the period end.
    * Refused as the preview is, and `blocks_changed` for a count other than one less than Stripe
-   * holds, which makes no schedule. A failure after the schedule is made releases it and throws
+   * holds, which makes no schedule, or for a subscription changed as the schedule was made, which
+   * releases it. A failure after the schedule is made releases it and throws
    * the failure; a release that fails too calls `reportLeft` with the schedule left attached.
    */
   removeBlock(
@@ -134,9 +161,9 @@ export interface Billing {
   /**
    * Releases the schedule of a pending removal ("Keep the block"): the quantity stays. A schedule
    * already released or ended is left as it is, so a keep retried after its record was lost
-   * clears the record. Answers `block_ended`, releasing nothing, once the schedule's last phase
-   * has started, or once it was released in that phase: Stripe has cut the quantity, and the
-   * cut's event records the chosen channels.
+   * clears the record. Answers `block_ended` once Stripe has cut the quantity, whose event records
+   * the chosen channels: in the schedule's last phase, releasing nothing, or for one released in
+   * that phase, by this call too.
    */
   keepBlock(removal: { scheduleId: string }): Promise<'kept' | 'block_ended'>
   /**
@@ -253,12 +280,26 @@ const defaultPriceTimeoutMs = 3_000
 // with no read on Prices or a wrong price ID, is read and reported once in this window at most.
 const priceFailureMs = 60_000
 
+// How far back a user's Checkout Sessions are read. An open one is at most 24 hours old, when
+// Stripe expires it, and one paid at its last minute has a day more to become searchable.
+const checkoutWindowMs = 48 * 60 * 60 * 1000
+
+// Longer than a start takes on a normal day, short enough that one Stripe leaves hanging does not
+// hold the user's next one near Cloudflare's 100-second limit.
+const defaultCheckoutWaitMs = 10_000
+
+type PhaseDiscount = Stripe.SubscriptionSchedule.Phase.Discount
+type DiscountSource = 'coupon' | 'discount' | 'promotion_code'
+
+const idOf = (held: string | { id: string }) => (typeof held === 'string' ? held : held.id)
+
 export function createBilling({
   settings,
   baseURL,
   stripeApi,
   now = () => new Date(),
   priceTimeoutMs = defaultPriceTimeoutMs,
+  checkoutWaitMs = defaultCheckoutWaitMs,
 }: {
   settings: BillingSettings
   /** The API's own origin, which Stripe's page returns to. */
@@ -271,6 +312,8 @@ export function createBilling({
   now?: () => Date
   /** The deadline of one price read, in milliseconds. Unset, 3 seconds. */
   priceTimeoutMs?: number
+  /** How long a Checkout waits for the user's one before it, in milliseconds. Unset, 10 seconds. */
+  checkoutWaitMs?: number
 }): Billing {
   const stripe = new Stripe(
     settings.secretKey,
@@ -361,46 +404,130 @@ export function createBilling({
     )
   }
 
-  async function releaseFinishedRemoval(scheduleId: string): Promise<boolean> {
-    const schedule = await stripe.subscriptionSchedules.retrieve(scheduleId)
+  /**
+   * The second Stripe answered, by its own clock, which its events are stamped with: the answer's
+   * Date header (RFC 9110, 6.6.1). Stripe documents none, so without a readable one it is this
+   * process's clock.
+   */
+  function answeredAt({ lastResponse }: Stripe.Response<unknown>): Date {
+    const stamped = Date.parse(lastResponse.headers.date ?? '')
+    const at = Number.isNaN(stamped) ? now().getTime() : stamped
+    return new Date(Math.floor(at / 1000) * 1000)
+  }
+
+  async function releaseIfFinished(schedule: Stripe.SubscriptionSchedule): Promise<boolean> {
     if (!isFinishedRemoval(schedule)) return false
-    await stripe.subscriptionSchedules.release(scheduleId)
+    await stripe.subscriptionSchedules.release(schedule.id)
     return true
   }
 
+  async function releaseFinishedRemoval(scheduleId: string): Promise<boolean> {
+    return releaseIfFinished(await stripe.subscriptionSchedules.retrieve(scheduleId))
+  }
+
+  /**
+   * Whether the schedule a subscription was read with leaves it free to change: a finished removal,
+   * released here, or one released or completed since that read, by the webhook say.
+   */
+  async function clearSchedule(scheduleId: string): Promise<boolean> {
+    const isEnded = ({ status }: Stripe.SubscriptionSchedule) =>
+      status === 'released' || status === 'completed'
+    const schedule = await stripe.subscriptionSchedules.retrieve(scheduleId)
+    if (isEnded(schedule)) return true
+    return releaseIfFinished(schedule).catch(async (error: unknown) => {
+      const latest = await stripe.subscriptionSchedules.retrieve(scheduleId).catch(() => null)
+      if (latest && isEnded(latest)) return true
+      throw error
+    })
+  }
+
   // docs.stripe.com/api/subscription_schedules/release, read 2026-11-27: a release is allowed
-  // while the schedule is `not_started` or `active`. One already released, by a keep whose record
-  // was then lost, or ended, is kept as it is, so the retry clears the record.
+  // while the schedule is `not_started` or `active`.
+  const isLive = ({ status }: Stripe.SubscriptionSchedule) =>
+    status === 'not_started' || status === 'active'
+
+  // A schedule released already, or ended, is left as it is.
   async function releaseRemoval(scheduleId: string): Promise<void> {
     const schedule = await stripe.subscriptionSchedules.retrieve(scheduleId)
-    if (schedule.status === 'not_started' || schedule.status === 'active') {
+    if (isLive(schedule)) {
       await stripe.subscriptionSchedules.release(scheduleId)
     }
+  }
+
+  /**
+   * Whether a removal's schedule that is released already was released after its cut. Its
+   * `released_at` (docs.stripe.com/api/subscription_schedules/object, read 2026-11-28) falls in its
+   * last phase then, where a keep released before the period end has one before that phase starts.
+   * Stripe can enter the phase a moment after its start, and a release in between leaves the
+   * quantity whole for good, so the subscription's own quantity says whether the cut was made.
+   */
+  async function wasReleasedAfterCut(schedule: Stripe.SubscriptionSchedule): Promise<boolean> {
+    const last = schedule.phases.at(-1)
+    if (
+      schedule.metadata?.[removalMetadataKey] !== 'true' ||
+      schedule.status !== 'released' ||
+      last === undefined ||
+      schedule.released_at === null ||
+      schedule.released_at < last.start_date
+    ) {
+      return false
+    }
+    const released = schedule.released_subscription
+    const cutTo = last.items[0]?.quantity ?? 1
+    return released === null || (await blockOf(released)).quantity <= cutTo
   }
 
   // A removal's schedule stays `active` through its last phase, so a release would still succeed
   // after Stripe cut the quantity, and the cut's event, recorded later, would find no chosen
-  // channel and drop the newest picks instead. A finished removal can also be released already,
-  // by an earlier event or an add, before its cut's event is recorded: its `released_at`
-  // (docs.stripe.com/api/subscription_schedules/object, read 2026-11-28) falls in its last
-  // phase, where a keep released before the period end has one before that phase starts.
+  // channel and drop the newest picks instead. The cut can be made at any moment up to the release,
+  // and a finished removal can be released already, by an earlier event or an add, before its cut's
+  // event is recorded, so the schedule is read as it ends up. Another keep or event can release it
+  // first, which Stripe answers with an error.
   async function keepBlock(scheduleId: string): Promise<'kept' | 'block_ended'> {
-    const schedule = await stripe.subscriptionSchedules.retrieve(scheduleId)
+    let schedule = await stripe.subscriptionSchedules.retrieve(scheduleId)
     if (isFinishedRemoval(schedule)) return 'block_ended'
-    const last = schedule.phases.at(-1)
-    if (
-      schedule.metadata?.[removalMetadataKey] === 'true' &&
-      schedule.status === 'released' &&
-      last !== undefined &&
-      schedule.released_at !== null &&
-      schedule.released_at >= last.start_date
-    ) {
-      return 'block_ended'
+    if (isLive(schedule)) {
+      schedule = await stripe.subscriptionSchedules.release(scheduleId).catch(async (error) => {
+        const latest = await stripe.subscriptionSchedules.retrieve(scheduleId).catch(() => null)
+        if (latest && !isLive(latest)) return latest
+        throw error
+      })
     }
-    if (schedule.status === 'not_started' || schedule.status === 'active') {
-      await stripe.subscriptionSchedules.release(scheduleId)
+    return (await wasReleasedAfterCut(schedule)) ? 'block_ended' : 'kept'
+  }
+
+  /**
+   * The settings of a schedule's phase that an update must pass again, for the phase and for its
+   * item. docs.stripe.com/billing/subscriptions/subscription-schedules, read 2026-12-27: "Any
+   * parameters that were previously set are unset for the existing phase unless you pass those in",
+   * and its table of what a schedule copies names these as the ones its `default_settings` do not
+   * hold for a phase that leaves them out. Those it holds are left to it. Empty for a phase that
+   * sets none.
+   */
+  function settingsOf(phase: Stripe.SubscriptionSchedule.Phase) {
+    const discountsOf = (held: Pick<PhaseDiscount, DiscountSource>[] | null) => {
+      const discounts = (held ?? []).flatMap(
+        ({ discount, promotion_code: code, coupon }): Partial<Record<DiscountSource, string>>[] => {
+          if (discount) return [{ discount: idOf(discount) }]
+          if (code) return [{ promotion_code: idOf(code) }]
+          return coupon ? [{ coupon: idOf(coupon) }] : []
+        },
+      )
+      return discounts.length > 0 ? { discounts } : {}
     }
-    return 'kept'
+    const [item] = phase.items
+    return {
+      phase: {
+        ...discountsOf(phase.discounts),
+        ...(phase.default_tax_rates?.length
+          ? { default_tax_rates: phase.default_tax_rates.map(idOf) }
+          : {}),
+      },
+      item: {
+        ...discountsOf(item?.discounts ?? null),
+        ...(item?.tax_rates?.length ? { tax_rates: item.tax_rates.map(idOf) } : {}),
+      },
+    }
   }
 
   /**
@@ -409,7 +536,7 @@ export function createBilling({
    */
   async function removableBlockOf(subscriptionId: string) {
     const block = await blockOf(subscriptionId)
-    if (block.schedule !== null && !(await releaseFinishedRemoval(block.schedule))) {
+    if (block.schedule !== null && !(await clearSchedule(block.schedule))) {
       return { kind: 'removal_pending' } as const
     }
     if (block.quantity <= 1) return { kind: 'last_block' } as const
@@ -428,10 +555,11 @@ export function createBilling({
    * `requires_payment_method` for a card error such as a decline, `requires_action` for a payment
    * the customer must authenticate. A decline voids the invoice at once, since "To cancel a
    * pending update, you need to void the invoice the update created", so it is never paid later
-   * for a block the user was told was not added; a void that fails throws, and Stripe voids the
-   * invoice itself once the update expires, within 23 hours. One that needs action keeps the
-   * invoice, which the user pays on its hosted page, and the webhook records the raise once Stripe
-   * applies it. Any other payment state throws, and voids nothing.
+   * for a block the user was told was not added; the same confirm sent twice can void it between
+   * two reads here, which is the same decline. A void that fails otherwise throws, and Stripe
+   * voids the invoice itself once the update expires, within 23 hours. One that needs action keeps
+   * the invoice, which the user pays on its hosted page, and the webhook records the raise once
+   * Stripe applies it. Any other payment state throws, and voids nothing.
    */
   async function pendingAddOf(subscription: Stripe.Subscription) {
     const { latest_invoice: latest } = subscription
@@ -455,10 +583,14 @@ export function createBilling({
       }
       return { kind: 'payment_action_required', url: invoice.hosted_invoice_url } as const
     }
+    const voidedSince = async () => (await stripe.invoices.retrieve(invoiceId)).status === 'void'
     if (status === 'requires_payment_method') {
-      await stripe.invoices.voidInvoice(invoiceId)
+      await stripe.invoices.voidInvoice(invoiceId).catch(async (error: unknown) => {
+        if (!(await voidedSince().catch(() => false))) throw error
+      })
       return { kind: 'payment_declined' } as const
     }
+    if (status === 'canceled' && (await voidedSince())) return { kind: 'payment_declined' } as const
     throw new Error(`The invoice ${invoiceId} of a pending add has a PaymentIntent ${status}`)
   }
 
@@ -513,30 +645,161 @@ export function createBilling({
     return configuration.id
   }
 
+  /** The live subscription a completed session's payment made; null for any other session. */
+  function subscriptionPaidBy(session: Stripe.Checkout.Session): Stripe.Subscription | null {
+    const { status, subscription } = session
+    if (status !== 'complete' || subscription === null) return null
+    if (typeof subscription === 'string') {
+      throw new Error(`Stripe answered the Checkout Session ${session.id} without its subscription`)
+    }
+    return endedStatuses.includes(subscription.status) ? null : subscription
+  }
+
+  /**
+   * Closes the open session, and answers the live subscription of one the user paid meanwhile.
+   * docs.stripe.com/api/checkout/sessions/expire, read 2026-12-27: only an open session expires, and
+   * no one can complete it after. So a refused expiry is read again, and one still open, or that
+   * cannot be read, throws the refusal.
+   */
+  async function closeCheckout(sessionId: string): Promise<Stripe.Subscription | null> {
+    try {
+      await stripe.checkout.sessions.expire(sessionId)
+      return null
+    } catch (error) {
+      const session = await stripe.checkout.sessions
+        .retrieve(sessionId, { expand: ['subscription'] })
+        .catch(() => {
+          throw error
+        })
+      if (session.status === 'open') throw error
+      return subscriptionPaidBy(session)
+    }
+  }
+
+  /**
+   * The user's Pro Checkout Sessions. Read from Stripe and stored nowhere:
+   * docs.stripe.com/search, read 2026-12-27, names the list APIs for "read-after-write flows that
+   * require immediate data availability", so of two requests at the same moment, the one whose
+   * session came last always finds the other's.
+   */
+  async function checkoutsOf(userId: string): Promise<Stripe.Checkout.Session[]> {
+    const sessions: Stripe.Checkout.Session[] = []
+    for await (const session of stripe.checkout.sessions.list({
+      created: { gte: Math.floor((now().getTime() - checkoutWindowMs) / 1000) },
+      limit: 100,
+      expand: ['data.subscription'],
+    })) {
+      if (session.metadata?.[userMetadataKey] === userId) sessions.push(session)
+    }
+    return sessions
+  }
+
+  /**
+   * The user's live Pro subscriptions, however long ago they paid. docs.stripe.com/search, read
+   * 2026-12-27: a payment of the last minute, or of the last hour in an outage, may be missing, and
+   * `checkoutsOf` finds that one. An incomplete one is left out: it is an open session's, which ends
+   * it when it closes, or a completed one's, which `checkoutsOf` finds.
+   */
+  async function liveSubscriptionsOf(userId: string): Promise<Stripe.Subscription[]> {
+    const live: Stripe.Subscription[] = []
+    for await (const subscription of stripe.subscriptions.search({
+      query: `metadata['${userMetadataKey}']:'${userId}'`,
+      limit: 100,
+    })) {
+      const { status } = subscription
+      if (status !== 'incomplete' && !endedStatuses.includes(status)) live.push(subscription)
+    }
+    return live
+  }
+
+  // The last start each user has asked for, so two of one user never run at once in this process and
+  // close each other's session. Two processes, as during a deploy, still leave at most one open.
+  const starts = new Map<string, Promise<unknown>>()
+  // The start of each user that may close sessions: one that ran past the wait loses it to the next.
+  const running = new Map<string, symbol>()
+
+  async function inTurn<T>(
+    userId: string,
+    start: (mayClose: () => boolean) => Promise<T>,
+  ): Promise<T> {
+    const own = Symbol(userId)
+    const earlier = starts.get(userId)?.catch(() => {})
+    const waited = earlier && Promise.race([earlier, delay(checkoutWaitMs, null, { ref: false })])
+    const turn = (waited ?? Promise.resolve()).then(() => {
+      running.set(userId, own)
+      return start(() => running.get(userId) === own)
+    })
+    starts.set(userId, turn)
+    try {
+      return await turn
+    } finally {
+      if (starts.get(userId) === turn) starts.delete(userId)
+      if (running.get(userId) === own) running.delete(userId)
+    }
+  }
+
   return {
     settings,
-    async startCheckout({ userId, plan, customerId }) {
-      const metadata = { [userMetadataKey]: userId, plan }
-      // Managed Payments' parameters, from docs.stripe.com/payments/managed-payments/set-up and
-      // /update-checkout, checked 2026-11-17. It refuses a session that also sets automatic_tax,
-      // tax_id_collection, payment_method_types, payment_method_options,
-      // payment_method_configuration, subscription_data.default_tax_rates or invoice_settings,
-      // invoice_creation, shipping or any Connect parameter, so none of them is set here. No email
-      // or name: Stripe's page asks for them.
-      const session = await stripe.checkout.sessions.create({
-        mode: 'subscription',
-        // One block: a user buys their first block here, and changes the count in the app.
-        line_items: [{ price: settings.prices[plan], quantity: 1 }],
-        managed_payments: { enabled: true },
-        client_reference_id: userId,
-        metadata,
-        subscription_data: { metadata },
-        ...(customerId !== null && { customer: customerId }),
-        success_url: settingsPage,
-        cancel_url: settingsPage,
-      })
-      if (!session.url) throw new Error('Stripe answered a Checkout Session with no URL')
-      return session.url
+    startCheckout: ({ userId, plan, customerId }) =>
+      inTurn(userId, async (mayClose) => {
+        const metadata = { [userMetadataKey]: userId, plan }
+        // Managed Payments' parameters, from docs.stripe.com/payments/managed-payments/set-up and
+        // /update-checkout, checked 2026-11-17. It refuses a session that also sets automatic_tax,
+        // tax_id_collection, payment_method_types, payment_method_options,
+        // payment_method_configuration, subscription_data.default_tax_rates or invoice_settings,
+        // invoice_creation, shipping or any Connect parameter, so none of them is set here. No email
+        // or name: Stripe's page asks for them.
+        const created = await stripe.checkout.sessions.create({
+          mode: 'subscription',
+          // One block: a user buys their first block here, and changes the count in the app.
+          line_items: [{ price: settings.prices[plan], quantity: 1 }],
+          managed_payments: { enabled: true },
+          client_reference_id: userId,
+          metadata,
+          subscription_data: { metadata },
+          ...(customerId !== null && { customer: customerId }),
+          success_url: settingsPage,
+          cancel_url: settingsPage,
+        })
+        const [sessions, live] = await Promise.all([
+          checkoutsOf(userId),
+          liveSubscriptionsOf(userId),
+        ])
+        const paid = [...live, ...sessions.map(subscriptionPaidBy)]
+        // The list of a start that lost its turn can hold the session of the one that took over.
+        const others = mayClose() ? sessions.filter(({ id }) => id !== created.id) : []
+        for (const session of others) {
+          if (session.status === 'open') paid.push(await closeCheckout(session.id))
+        }
+        const subscriptions = paid.filter((subscription) => subscription !== null)
+        if (subscriptions.length > 0) {
+          await closeCheckout(created.id)
+          return { kind: 'already_subscribed', subscriptions }
+        }
+        if (!mayClose()) {
+          await closeCheckout(created.id)
+          throw new Error('A later Checkout of the same user took over')
+        }
+        if (!created.url) throw new Error('Stripe answered a Checkout Session with no URL')
+        return { kind: 'open', url: created.url }
+      }),
+    async endAccount(userId, pend, reportFailure) {
+      // In turn, so a Checkout this process is still opening for the user is closed too. One another
+      // process opens after the list is read is only the webhook's to report, once it is paid.
+      const ended = inTurn(userId, async () => {
+        for (const session of await checkoutsOf(userId)) {
+          try {
+            const paid =
+              session.status === 'open'
+                ? await closeCheckout(session.id)
+                : subscriptionPaidBy(session)
+            if (paid) await pend(paid.id)
+          } catch (error) {
+            reportFailure(error)
+          }
+        }
+      }).catch(reportFailure)
+      await Promise.race([ended, delay(checkoutWaitMs, undefined, { ref: false })])
     },
     async openPortal({ customerId }) {
       // docs.stripe.com/api/customer_portal/sessions/create, checked 2026-11-17, and `configuration`
@@ -603,7 +866,7 @@ export function createBilling({
       // schedule is attached", read 2026-11-27: a direct update "might be overwritten by the
       // subscription schedule when the next phase is entered", so no block is added while a
       // removal is pending. A finished one is released first.
-      if (block.schedule !== null && !(await releaseFinishedRemoval(block.schedule))) {
+      if (block.schedule !== null && !(await clearSchedule(block.schedule))) {
         return { kind: 'removal_pending' }
       }
       if (blocks !== block.quantity + 1) return { kind: 'blocks_changed' }
@@ -619,18 +882,40 @@ export function createBilling({
       // subscription, the preview's proration date and the count name one confirm, so a retry of
       // it, a network retry of stripe-node's included, is answered from Stripe's first, and an add
       // again after a decline, from a new preview, is a new attempt.
-      const subscription = await stripe.subscriptions.update(
-        subscriptionId,
-        {
-          items: [{ id: block.itemId, quantity: blocks }],
-          proration_behavior: 'always_invoice',
-          proration_date: prorationDate,
-          payment_behavior: 'pending_if_incomplete',
-        },
-        { idempotencyKey: `add-block-${subscriptionId}-${prorationDate}-${blocks}` },
-      )
-      if (subscription.pending_update === null) return { kind: 'added', subscription }
-      return pendingAddOf(subscription)
+      const subscription = await stripe.subscriptions
+        .update(
+          subscriptionId,
+          {
+            items: [{ id: block.itemId, quantity: blocks }],
+            proration_behavior: 'always_invoice',
+            proration_date: prorationDate,
+            payment_behavior: 'pending_if_incomplete',
+          },
+          { idempotencyKey: `add-block-${subscriptionId}-${prorationDate}-${blocks}` },
+        )
+        .catch((error: unknown) => {
+          // docs.stripe.com/error-codes, /error-low-level and /rate-limits, read 2026-12-27: Stripe
+          // answers 409 to a key another request still runs under, here the same confirm sent
+          // twice, and 429 `lock_timeout` while another request holds the subscription, here a
+          // confirm of another preview. It ran neither, and the other request settles the price.
+          const busy = ['idempotency_key_in_use', 'lock_timeout']
+          if (error instanceof Stripe.errors.StripeError && busy.includes(error.code ?? '')) {
+            return null
+          }
+          throw error
+        })
+      if (subscription === null) return { kind: 'preview_expired' }
+      if (subscription.pending_update !== null) return pendingAddOf(subscription)
+      if (subscription.lastResponse.headers['idempotent-replayed'] !== 'true') {
+        return { kind: 'added', subscription, at: answeredAt(subscription) }
+      }
+      // docs.stripe.com/error-low-level, read 2026-12-27: the header marks an earlier request's
+      // answer, whose subscription can be older than what the webhook has recorded since.
+      const current = await stripe.subscriptions.retrieve(subscriptionId)
+      if (current.status !== 'active' && current.status !== 'past_due') {
+        return { kind: 'blocks_changed' }
+      }
+      return { kind: 'added', subscription: current, at: answeredAt(current) }
     },
     async previewRemoval({ subscriptionId }) {
       const removable = await removableBlockOf(subscriptionId)
@@ -655,7 +940,8 @@ export function createBilling({
       // the lower quantity with no proration line. Phase 1 lasts one period of the plan, and
       // `end_behavior=release` leaves the subscription running after it. The phases set no
       // metadata, so the subscription keeps `stillstats_user_id` ("Use phase metadata", same
-      // docs). Each call carries a key made for this confirm, so stripe-node's retry of it is
+      // docs). Both keep the subscription's own discounts and tax rates, and phase 0 a trial that
+      // still runs. Each call carries a key made for this confirm, so stripe-node's retry of it is
       // answered from Stripe's first, and a removal made again after "Keep the block" in the same
       // period is never answered from the first one's. A second confirm is refused by the pending
       // check, and by Stripe, which attaches one schedule to a subscription.
@@ -664,9 +950,27 @@ export function createBilling({
         { from_subscription: subscriptionId },
         { idempotencyKey: `remove-block-${confirm}` },
       )
+      // A schedule left with its one phase would block the Portal's cancel and change nothing, and
+      // carries no marker, so a failed release is reported with its ID.
+      const releaseCreated = () =>
+        stripe.subscriptionSchedules
+          .release(created.id)
+          .catch((releaseError: unknown) =>
+            reportLeft({ schedule: created.id, error: releaseError }),
+          )
       const [current] = created.phases
+      const [held] = current?.items ?? []
+      // The subscription as the schedule took it: a block added or a plan switched since the read
+      // above would be undone by the phases below, with no credit.
+      if (held && ((held.quantity ?? 1) !== block.quantity || idOf(held.price) !== block.priceId)) {
+        await releaseCreated()
+        return { kind: 'blocks_changed' }
+      }
       try {
         if (!current) throw new Error(`Stripe's schedule ${created.id} carries no phase`)
+        const kept = settingsOf(current)
+        const { trial_end: trialEnd } = current
+        const stripeNow = answeredAt(created).getTime()
         await stripe.subscriptionSchedules.update(
           created.id,
           {
@@ -677,10 +981,13 @@ export function createBilling({
               {
                 start_date: current.start_date,
                 end_date: current.end_date,
-                items: [{ price: block.priceId, quantity: block.quantity }],
+                items: [{ price: block.priceId, quantity: block.quantity, ...kept.item }],
+                ...kept.phase,
+                ...(trialEnd !== null && trialEnd * 1000 > stripeNow && { trial_end: trialEnd }),
               },
               {
-                items: [{ price: block.priceId, quantity: blocks }],
+                items: [{ price: block.priceId, quantity: blocks, ...kept.item }],
+                ...kept.phase,
                 duration: { interval: block.plan === 'annual' ? 'year' : 'month' },
                 proration_behavior: 'none',
               },
@@ -689,14 +996,7 @@ export function createBilling({
           { idempotencyKey: `remove-block-phases-${confirm}` },
         )
       } catch (error) {
-        // A schedule left with its one phase would block the Portal's cancel and change nothing,
-        // and carries no marker, so a failed release is reported with its ID, and the first
-        // failure is the one thrown.
-        await stripe.subscriptionSchedules
-          .release(created.id)
-          .catch((releaseError: unknown) =>
-            reportLeft({ schedule: created.id, error: releaseError }),
-          )
+        await releaseCreated()
         throw error
       }
       return { kind: 'scheduled', schedule: created.id, periodEnd: block.periodEnd }
@@ -708,6 +1008,12 @@ export function createBilling({
       )
     },
     releaseFinishedRemoval,
+    async isSubscriptionLive(subscriptionId) {
+      // docs.stripe.com/api/subscriptions/retrieve, read 2026-12-27: GET /v1/subscriptions/:id
+      // gives the current status, even when the event names a Checkout Session.
+      const { status } = await stripe.subscriptions.retrieve(subscriptionId)
+      return !endedStatuses.includes(status)
+    },
     readPrices(report) {
       if (failedAt !== null && now().getTime() - failedAt < priceFailureMs) {
         return Promise.resolve(null)

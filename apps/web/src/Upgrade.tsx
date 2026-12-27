@@ -91,9 +91,11 @@ function FeatureCard({
 function PricingCards({
   pricing,
   onSubscribe,
+  openingCheckout,
 }: {
   pricing: Pricing
   onSubscribe: (plan: BillingPlan) => void
+  openingCheckout: boolean
 }) {
   const { monthly, annual } = planTexts
   return (
@@ -111,6 +113,7 @@ function PricingCards({
           <button
             className="button button-outline"
             type="button"
+            disabled={openingCheckout}
             onClick={() => onSubscribe('monthly')}
           >
             {subscribeTexts.monthly}
@@ -130,7 +133,12 @@ function PricingCards({
           {pricing.annualPerMonth !== null && (
             <p className="upgrade-plan-detail">{annual.detail(pricing.annualPerMonth)}</p>
           )}
-          <button className="button" type="button" onClick={() => onSubscribe('annual')}>
+          <button
+            className="button"
+            type="button"
+            disabled={openingCheckout}
+            onClick={() => onSubscribe('annual')}
+          >
             {subscribeTexts.annual}
           </button>
         </li>
@@ -184,6 +192,7 @@ export function Upgrade({
   route,
   canUpgrade,
   onSubscribe,
+  openingCheckout,
 }: {
   /** Null while the channels or the preferences are read. */
   channelId: string | null
@@ -191,6 +200,8 @@ export function Upgrade({
   /** Whether the user may subscribe the channel: its owner, while it is free and Pro is offered. */
   canUpgrade: boolean
   onSubscribe: (plan: BillingPlan) => void
+  /** Checkout is opening: the subscribe buttons are disabled until the browser leaves for it. */
+  openingCheckout: boolean
 }) {
   const [view, setView] = useState<UpgradeView | null>(null)
   // The prices of the channel's latest answer, which a format change keeps while the next answer
@@ -239,7 +250,11 @@ export function Upgrade({
       </ul>
       {canUpgrade &&
         (prices !== null && prices.channelId === channelId ? (
-          <PricingCards pricing={pricingOf(prices.prices)} onSubscribe={onSubscribe} />
+          <PricingCards
+            pricing={pricingOf(prices.prices)}
+            onSubscribe={onSubscribe}
+            openingCheckout={openingCheckout}
+          />
         ) : (
           <PricingCardsPlace />
         ))}

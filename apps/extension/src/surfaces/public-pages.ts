@@ -205,6 +205,12 @@ export function pillPlacer(surface: ExtensionSurface) {
       after.after(host)
     },
 
+    /** Whether `tile` holds a pill drawn for `videoId`. */
+    holds(tile: Element, videoId: string): boolean {
+      const hosts = [...tile.querySelectorAll(`[data-stillstats-surface="${surface}"]`)]
+      return hosts.some((host) => drawnFor.get(host) === videoId)
+    },
+
     takeDownRepointed(tiles: Iterable<Element>, idIn: (tile: Element) => string | undefined): void {
       for (const tile of tiles)
         for (const host of tile.querySelectorAll(`[data-stillstats-surface="${surface}"]`))

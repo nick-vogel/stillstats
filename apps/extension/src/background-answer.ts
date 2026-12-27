@@ -25,6 +25,7 @@ export function backgroundAnswerer({
   productApi,
   hostAccess,
   youtubeAccess,
+  morePagePills,
   settle,
   installEvent,
 }: {
@@ -42,6 +43,8 @@ export function backgroundAnswerer({
    * grant (creator-analytics#520).
    */
   youtubeAccess: () => Promise<boolean>
+  /** `keptFlag(...)` for `release_more_page_pills`. */
+  morePagePills: () => Promise<boolean>
   settle: (event: ExtensionEvent) => Promise<Settled>
   installEvent: Pick<HeldInstallEvent, 'sendOn'>
 }): (
@@ -61,9 +64,12 @@ export function backgroundAnswerer({
     return read
   }
 
-  // A usage event that failed is not settled, and an access ask that failed is not a grant.
+  // A usage event that failed is not settled, an access ask that failed is not a grant, and a flag
+  // not read is off.
   const failed = (request: BackgroundRequest) =>
-    request.type === 'usage-event' || request.type === 'youtube-access'
+    request.type === 'usage-event' ||
+    request.type === 'youtube-access' ||
+    request.type === 'more-page-pills'
       ? false
       : ({ state: 'failed' } as const)
 
@@ -85,6 +91,9 @@ export function backgroundAnswerer({
           return await settle(request.event)
         case 'youtube-access':
           return await youtubeAccess()
+        case 'more-page-pills':
+          // Without the host access no pill shows, and the browser would block the read.
+          return (await hostAccess()) && (await morePagePills())
       }
     } catch {
       return failed(request)

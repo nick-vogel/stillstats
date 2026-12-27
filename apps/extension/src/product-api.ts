@@ -1,6 +1,8 @@
 import type {
   ChannelsAnswer,
+  ClientSettingsAnswer,
   ExtensionEvent,
+  FlagName,
   ListedChannel,
   Refusal,
   RefusalAnswer,
@@ -123,6 +125,12 @@ export interface ProductApi {
    * cache result.
    */
   readUploads(youtubeChannelId: string): Promise<ApiUploadsRead>
+  /**
+   * A feature flag's value in the API's client settings, or undefined when they were not read. The
+   * settings are public and the same for everyone, so the request carries no session cookie, and it
+   * names no page, channel or video.
+   */
+  readFlag(name: FlagName): Promise<boolean | undefined>
   /** True when the relay accepted the event. */
   sendEvent(event: ExtensionEvent): Promise<boolean>
 }
@@ -144,10 +152,17 @@ function isRefusalAnswer(body: unknown): body is RefusalAnswer {
   )
 }
 
+function hasFlags(body: unknown): body is Pick<ClientSettingsAnswer, 'flags'> {
+  if (typeof body !== 'object' || body === null) return false
+  const flags: unknown = Reflect.get(body, 'flags')
+  return typeof flags === 'object' && flags !== null
+}
+
 /**
- * The extension's only caller of the Stillstats API. Every request carries the creator's
- * stillstats.com session cookie, which the extension's host access lets the browser send, and
- * `headers`, the staging build's Access service token.
+ * The extension's only caller of the Stillstats API. Every request but the public client settings'
+ * (`readFlag`) carries the creator's stillstats.com session cookie, which the extension's host
+ * access lets the browser send. Every one carries `headers`, the staging build's Access service
+ * token.
  */
 export function createProductApi({
   origin,
@@ -298,6 +313,20 @@ export function createProductApi({
       }
       keptUploads.set(youtubeChannelId, kept)
       return kept.read
+    },
+    async readFlag(name) {
+      try {
+        const response = await fetch(`${origin}/api/client-settings`, {
+          credentials: 'omit',
+          headers,
+          signal: AbortSignal.timeout(answerWithinMs),
+        })
+        if (!response.ok) return undefined
+        const body: unknown = await response.json()
+        return hasFlags(body) ? body.flags[name] === true : undefined
+      } catch {
+        return undefined
+      }
     },
     async sendEvent(event) {
       try {

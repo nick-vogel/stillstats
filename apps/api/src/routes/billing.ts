@@ -16,6 +16,7 @@ import {
   cancelBlockRemoval,
   entitlementOf,
   heldChannelsOf,
+  paidStatuses,
   pickProChannel,
   portalCustomerOf,
   proAccountOf,
@@ -79,11 +80,13 @@ type Checked<T> =
  * and hold no live subscription, which a second one would bill twice. Answers their customer, kept
  * from an ended subscription, so a return buys as the same customer.
  */
-async function checkoutCheck(tx: Scoped<'user'>): Promise<Checked<{ customerId: string | null }>> {
+async function checkoutCheck(
+  tx: Scoped<'user'>,
+): Promise<Checked<{ customerId: string | null; checkedAt: Date }>> {
   const account = await proAccountOf(tx)
   if (account.ownedChannels.length === 0) return { refusal: 'not_owner' }
   if (account.subscribed) return { refusal: 'already_subscribed' }
-  return { customerId: await stripeCustomerOf(tx) }
+  return { customerId: await stripeCustomerOf(tx), checkedAt: tx.now }
 }
 
 /** Whether the user may open the Customer Portal: they hold a live subscription. */
@@ -166,7 +169,9 @@ export async function entitlementsAnswerOf(
  * POST /api/me/checkout: opens Stripe's Checkout for the user's Pro subscription, one block, and
  * answers its URL, which the web app goes to, as it goes to Google's consent. Only a user who owns
  * a channel may, and only without a live subscription, an ended one's subscribe-again included
- * (ADR 0022, ADR 0024).
+ * (ADR 0022, ADR 0024). A user is left with one open Checkout, so two tabs never pay twice, and one
+ * paid before its event landed is recorded at once and refused 409 `already_subscribed`
+ * (stillstats#645).
  * POST /api/me/portal: opens Stripe's Customer Portal for the user's customer and answers its URL.
  * Only a user with a live subscription may: an ended one subscribes again through Checkout.
  * POST /api/channels/:channelId/checkout and /portal: the routes of the release before blocks,
@@ -181,10 +186,12 @@ export async function entitlementsAnswerOf(
  * nothing: 402 `payment_declined` for a declined card, whose invoice is voided, and 402
  * `payment_action_required` with the invoice's hosted page as `url` for a payment the user must
  * authenticate, whose raise the webhook records once they pay. 409 `blocks_changed` for a count
- * other than one more than Stripe holds, and 409 `preview_expired` for a proration date after now
- * or before the paid period. Both are only for the user's own live paid subscription: a member of
- * a paid channel holds none, and a user without one is refused 409 `not_subscribed` and
- * subscribes through Checkout instead (stillstats#22).
+ * other than one more than Stripe holds, or once Stripe answers that the subscription is no longer
+ * paid, whose end it records, and 409 `preview_expired` for a proration date after now
+ * or before the paid period, or a second confirm while Stripe still runs another. Both are only
+ * for the user's own live paid subscription: a member of a paid channel holds none, and a user
+ * without one is refused 409 `not_subscribed` and subscribes through Checkout instead
+ * (stillstats#22).
  * GET /api/me/block-removal: what one block less means (stillstats#23): the blocks after it, the end
  * of the paid period, read from Stripe, when it takes effect, the user's Pro channels, the newest
  * picks first, and how many of them the slots left cannot hold. POST /api/me/block-removal
@@ -241,8 +248,38 @@ export function billingRoute(
     })
     if ('refusal' in checked) return refuse(c, checked.refusal)
     // Outside the transaction, so a slow Stripe never holds one open.
-    const url = await billing.startCheckout({ userId, plan, customerId: checked.customerId })
-    return c.json({ url } satisfies CheckoutStartAnswer)
+    const started = await billing.startCheckout({ userId, plan, customerId: checked.customerId })
+    if (started.kind === 'open') return c.json({ url: started.url } satisfies CheckoutStartAnswer)
+    // Paid, and its event has not landed: stamped at creation first so late events of it, a
+    // cancellation before the press included, still land. If a newer ended row refuses that, a
+    // second pass stamps at the pre-Stripe check floored to the second, so changes from then on land.
+    const { subscriptions } = started
+    const withoutUser = new Set<string>()
+    const recordAll = async (stamp: (subscription: (typeof subscriptions)[number]) => Date) => {
+      for (const subscription of subscriptions) {
+        const fields = subscriptionSnapshotOf(subscription, stamp(subscription))
+        if (!fields) continue
+        const outcome = await database.asAnonymous((tx) => recordSubscription(tx, fields))
+        if (outcome === 'no_user') withoutUser.add(fields.subscription)
+      }
+    }
+    await recordAll((subscription) => new Date(subscription.created * 1000))
+    const subscribed = await database.asUser(
+      userId,
+      async (tx) => (await proAccountOf(tx)).subscribed,
+    )
+    if (!subscribed) {
+      const at = new Date(Math.floor(checked.checkedAt.getTime() / 1000) * 1000)
+      await recordAll(() => at)
+    }
+    // Reported as the webhook reports it, and never cancelled: only a deletion may cancel.
+    for (const stripeObject of withoutUser) {
+      reporter.report({
+        message: 'A paid Stripe subscription names no user',
+        context: { stripeObject },
+      })
+    }
+    return refuse(c, 'already_subscribed')
   }
 
   async function openPortal(c: Context<SignedIn>, channelId?: string) {
@@ -321,16 +358,22 @@ export function billingRoute(
     if (added.kind !== 'added') return refuse(c, added.kind)
     // Stripe's answer, recorded now through the webhook's own write and its own reading of the
     // subscription, so the raise, the fill of the new slots and each newly Pro channel's history
-    // download land before the answer. Stamped at the API's clock floored to the whole second,
-    // as Stripe stamps its events: the raise's own event then reads as no older and changes
-    // nothing, and an earlier one at the old quantity reads as older and takes nothing back.
+    // download land before the answer. Stamped with the second Stripe answered, by Stripe's clock,
+    // as its events are: the raise's own event then changes nothing, an earlier one at the old
+    // quantity reads as older and takes nothing back, and a later one, a cancellation say, still
+    // lands when this host's clock runs ahead (stillstats#40). Never before the news the row held
+    // when Stripe was asked, which this answer follows even where its second reads as earlier.
+    const at = new Date(Math.max(added.at.getTime(), block.updatedAt.getTime()))
     const recorded = await database.asAnonymous(async (tx) => {
-      const at = new Date(Math.floor(tx.now.getTime() / 1000) * 1000)
       const fields = subscriptionSnapshotOf(added.subscription, at)
       if (!fields) throw new Error(`Stripe's answer to the add of a block is not a Stillstats one`)
       await recordSubscription(tx, fields)
       return fields
     })
+    // Stripe answered that the subscription is no longer paid, and the record ended it.
+    if (recorded.status !== null && !paidStatuses.has(recorded.status)) {
+      return refuse(c, 'blocks_changed')
+    }
     return c.json({ blocks: recorded.quantity ?? requested.blocks } satisfies BlockAddAnswer)
   })
 

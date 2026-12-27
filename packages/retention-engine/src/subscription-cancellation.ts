@@ -8,9 +8,9 @@ import Stripe from 'stripe'
 export interface SubscriptionCanceller {
   /**
    * Safe to run again from any point: a canceled subscription is not canceled again, and a
-   * refund this cancellation already made is not made again. The channel is a channel deletion's
-   * of the release before blocks, which the refund's metadata names; an account deletion names
-   * none.
+   * refund this or another cancellation of the subscription already made is not made again. The
+   * channel is a channel deletion's of the release before blocks, which the refund's metadata
+   * names; an account deletion names none.
    */
   cancelAndRefund(
     subscriptionId: string,
@@ -85,8 +85,8 @@ export function createStripeCanceller({
       const invoice = await stripe.invoices.retrieve(invoiceId, { expand: ['payments'] })
       if (invoice.status !== 'paid' || invoice.amount_paid <= 0) return
 
-      const amount = unusedAmount(subscription, invoice.amount_paid)
-      if (amount <= 0) return
+      const unused = unusedAmount(subscription, invoice.amount_paid)
+      if (unused <= 0) return
       const payment = invoice.payments?.data.find(
         ({ payment }) => payment.type === 'payment_intent' && payment.payment_intent,
       )?.payment.payment_intent
@@ -96,12 +96,32 @@ export function createStripeCanceller({
       }
 
       // Stripe keeps an idempotency key for 24 hours, and a cancellation can be retried after
-      // that, so the refund this cancellation made is looked for by its metadata first.
-      const refunds = await stripe.refunds.list({ payment_intent: paymentIntent, limit: 100 })
-      if (
-        refunds.data.some((refund) => refund.metadata?.[cancellationMetadataKey] === cancellationId)
-      )
-        return
+      // that, so the refund this cancellation made is looked for by its metadata first. A refund of
+      // another cancellation of ours counts as made too: a deletion that finds the subscription at
+      // Stripe can pend it again once the first cancellation is done (migration 0061).
+      let refunded = 0
+      for await (const refund of stripe.refunds.list({
+        payment_intent: paymentIntent,
+        limit: 100,
+      })) {
+        if (refund.metadata?.[cancellationMetadataKey]) return
+        // docs.stripe.com/refunds ("Handle failed refunds" and "Cancel a refund") and
+        // docs.stripe.com/api/refunds/object, read 2026-12-27: a refund whose status is `failed` or
+        // `canceled` returned the money to the Stripe balance, so only other refunds lower what is
+        // left to refund on the PaymentIntent.
+        if (refund.status !== 'failed' && refund.status !== 'canceled') {
+          refunded += refund.amount
+        }
+      }
+      const amount = Math.min(unused, invoice.amount_paid - refunded)
+      if (amount <= 0) return
+      // docs.stripe.com/api/idempotent_requests and docs.stripe.com/error-low-level, read
+      // 2026-12-27: Stripe caches a POST's result once execution starts, including 500 errors, and
+      // refuses the same idempotency key with different parameters. Including the amount gives a
+      // retry a new key when a manual refund lowers the amount requested between attempts. An
+      // unchanged amount keeps the same key and can replay a cached failure until the alarm,
+      // rather than retrying under a fresh key, so an operator reconciles the original request
+      // before attempting another payment.
       await stripe.refunds.create(
         {
           payment_intent: paymentIntent,
@@ -111,7 +131,7 @@ export function createStripeCanceller({
             ...(channelId && { [channelMetadataKey]: channelId }),
           },
         },
-        { idempotencyKey: `refund-${cancellationId}` },
+        { idempotencyKey: `refund-${cancellationId}-${amount}` },
       )
     },
   }
@@ -148,9 +168,10 @@ export function createStripeCanceller({
 
 /**
  * The paid amount's share of the period left after the subscription ended, rounded to the
- * currency's smallest unit. Stripe's time, not the worker's clock, so every retry refunds the same.
- * Stripe's `ended_at`, not its `canceled_at`: a subscription canceled at period end keeps the time
- * of the request as its `canceled_at` though it ran to the end of the period it paid for.
+ * currency's smallest unit. Uses Stripe's time rather than the worker's clock, so retries agree on
+ * the unused share. Stripe's `ended_at`, not its `canceled_at`: a subscription canceled at period
+ * end keeps the time of the request as its `canceled_at` though it ran to the end of the period it
+ * paid for.
  */
 function unusedAmount(subscription: Stripe.Subscription, amountPaid: number): number {
   const item = subscription.items.data[0]

@@ -83,7 +83,7 @@ const trackSignature = (candidates: Candidate[]): string =>
  * tile image never changes size. An overlay card takes no gap, since an overlay's `gapPx` is its
  * bottom anchor, not a flex gap.
  */
-const cardStyle = (size: TileSize, candidate: Candidate): CSSProperties => {
+const cardBox = (size: TileSize, candidate: Pick<Candidate, 'title'>): CSSProperties => {
   if (!candidate.title) return { width: `${size.width}px` }
   const { placement, gapPx, columnPx } = size.title
   if (placement === 'beside') {
@@ -92,6 +92,15 @@ const cardStyle = (size: TileSize, candidate: Candidate): CSSProperties => {
   if (placement === 'overlay') return { width: `${size.width}px` }
   return { width: `${size.width}px`, gap: `${gapPx}px` }
 }
+
+/** The card's box and the corner radius the sheet gives its image, and the scrim over it. */
+export const cardStyle = (
+  size: TileSize,
+  candidate: Pick<Candidate, 'title'>,
+): CSSProperties & { '--t-corner'?: string } => ({
+  ...cardBox(size, candidate),
+  ...(size.cornerRadiusPx === undefined ? {} : { '--t-corner': `${size.cornerRadiusPx}px` }),
+})
 
 const cardClass = (size: TileSize, candidate: Candidate): string => {
   if (!candidate.title) return 't-card'

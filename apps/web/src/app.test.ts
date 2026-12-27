@@ -100,7 +100,6 @@ import {
   confirmRemovalText,
   losesProTextOf,
   pendingRemovalTextOf,
-  portalWaitsText,
 } from './block-removal.ts'
 import { pickerLabel } from './channel-picker.ts'
 import { chartLabelOf, sliderTextOf } from './chart-slider.ts'
@@ -163,6 +162,14 @@ import {
 import { saveAsNewLayoutText, saveLayoutText } from './layout-edit.ts'
 import { everythingSaved, layoutSavedOf, revenueOnlySaved } from './layout-seeds.ts'
 import { failedSaveNotice, toastCloseLabel } from './preferences.ts'
+import {
+  grantedBlocksTextOf,
+  pickChannelText,
+  proPurgeTextOf,
+  proSlotsTextOf,
+  slotsFullText,
+  unpickChannelText,
+} from './pro-section.ts'
 import { longDateOf, notProcessedText } from './processing.ts'
 import { relativeName } from './retention.ts'
 import { comparisonText, pickerText } from './retention-comparison.ts'
@@ -176,17 +183,11 @@ import {
 import {
   channelTierTexts,
   currencySavedNotice,
-  grantedBlocksTextOf,
   noFreeSlotText,
-  pickChannelText,
   preferencesResetNotice,
   proHeading,
-  proPurgeTextOf,
-  proSlotsTextOf,
-  slotsFullText,
   themeLabel,
   themeOptions,
-  unpickChannelText,
   unpickWarning,
 } from './settings.ts'
 import { settingsName } from './settings-name.ts'
@@ -1984,7 +1985,7 @@ describe('a change before the first preferences read lands', () => {
 })
 
 describe('the warning a "Reset preferences" asks first', () => {
-  test('names the view, the theme and the RPM switch among what goes back to its default (creator-analytics#456, #691, stillstats#101)', async () => {
+  test('names the layout, the theme and the RPM switch among what goes back to its default, and says saved layouts stay (creator-analytics#456, #691, stillstats#191)', async () => {
     const asked: string[] = []
     vi.stubGlobal('confirm', (message: string) => {
       asked.push(message)
@@ -1996,7 +1997,7 @@ describe('the warning a "Reset preferences" asks first', () => {
     await click(buttonNamed(container, 'Reset preferences'))
 
     expect(asked).toEqual([
-      'Reset your preferences? The view, page size, columns, charts, currency, the theme, the unlisted switch and the RPM switch go back to their defaults.',
+      'Reset your preferences? The layout, page size, columns, charts, currency, the theme, the unlisted switch and the RPM switch go back to their defaults. Your saved layouts stay.',
     ])
   })
 })
@@ -3341,7 +3342,7 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
     expect(cardsIn(container).map(({ label }) => label)).toEqual(['Estimated revenue'])
     expect(notesIn(container)).not.toContain(historyNote)
     expect(
-      notesIn(container).some((note) => note?.startsWith('Your subscription has ended.')),
+      notesIn(container).some((note) => note?.startsWith('This channel is no longer on Pro.')),
     ).toBe(true)
     expect(headingsIn(container)).toEqual(['Estimated revenue'])
   })
@@ -12525,6 +12526,90 @@ describe("the Settings screen's Pro section (creator-analytics#780, stillstats#2
     },
   )
 
+  test.for(['settings', 'upgrade'] as const)(
+    'a second press on %s while Checkout opens sends no second request, and a page brought back by Back can subscribe again',
+    async (screen) => {
+      const api = installFakeApi()
+      api.entitlements = entitlementsOf(
+        { canSubscribe: true },
+        { channelId: fakeChannel.id, tier: 'free', canSubscribe: true },
+      )
+      const { container } = await render(screen)
+      const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {})
+      const checkouts = () => api.requests.filter(({ path }) => path === '/api/me/checkout').length
+
+      try {
+        const [monthly, annual] = [subscribeTexts.monthly, subscribeTexts.annual].map((text) =>
+          buttonNamed(container, text),
+        )
+        // Each press is its own event, and no answer lands between them.
+        for (const button of [monthly, monthly, annual]) act(() => button?.click())
+        await click(monthly as HTMLButtonElement)
+        expect(checkouts()).toBe(1)
+
+        await act(async () => {
+          window.dispatchEvent(new Event('pagehide'))
+        })
+        await click(annual as HTMLButtonElement)
+        expect(checkouts()).toBe(2)
+      } finally {
+        assign.mockRestore()
+      }
+    },
+  )
+
+  test('a Checkout that fails to open can be pressed again', async () => {
+    const api = installFakeApi()
+    api.entitlements = entitlementsOf(
+      { canSubscribe: true },
+      { channelId: fakeChannel.id, tier: 'free', canSubscribe: true },
+    )
+    const { container } = await render('settings')
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {})
+    api.failNext('POST /api/me/checkout', { status: 500, body: {} })
+
+    try {
+      await click(buttonNamed(container, subscribeTexts.monthly))
+      expect(assign.mock.calls).toEqual([])
+      await click(buttonNamed(container, subscribeTexts.monthly))
+
+      expect(assign.mock.calls).toEqual([[fakeCheckoutUrl]])
+    } finally {
+      assign.mockRestore()
+    }
+  })
+
+  // A payment whose webhook is late leaves the screen offering Pro to someone who has it: the API
+  // refuses the Checkout, and the screen reads what is true and says no error (stillstats#645).
+  test('a Checkout refused because the user already has Pro redraws Settings from a fresh read, with no alert', async () => {
+    const api = installFakeApi()
+    api.entitlements = entitlementsOf(
+      { canSubscribe: true },
+      { channelId: fakeChannel.id, tier: 'free', canSubscribe: true },
+    )
+    const { container } = await render('settings')
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {})
+    api.entitlements = entitlementsOf(subscribedToOneBlock, {
+      channelId: fakeChannel.id,
+      tier: 'paid',
+    })
+    api.failNext('POST /api/me/checkout', {
+      status: 409,
+      body: { refusal: 'already_subscribed' },
+    })
+
+    try {
+      await click(buttonNamed(container, subscribeTexts.monthly))
+
+      expect(alertOf(container)).toBeNull()
+      expect(subscribeButtons(container)).toEqual([])
+      expect(tierLinesIn(container)).toEqual([channelTierTexts.paid])
+      expect(assign.mock.calls).toEqual([])
+    } finally {
+      assign.mockRestore()
+    }
+  })
+
   describe('the pick of each owned channel (stillstats#21)', () => {
     const fullBlock = { ...subscribedToOneBlock, slotsInUse: 4 }
     const fourPicked = ['c-4', 'c-5', 'c-6', 'c-7'].map((channelId) => ({
@@ -12584,7 +12669,7 @@ describe("the Settings screen's Pro section (creator-analytics#780, stillstats#2
       expect(tierLinesIn(container)).toEqual([channelTierTexts.free])
     })
 
-    test('an unpick asks first, sends DELETE, and the channel then shows Free and its purge date', async () => {
+    test('an unpick asks first, sends DELETE and pro_channel_unselected with the blocks, paid and granted, and the channel then shows Free and its purge date (stillstats#62)', async () => {
       const asked: string[] = []
       vi.stubGlobal('confirm', (message: string) => {
         asked.push(message)
@@ -12592,7 +12677,8 @@ describe("the Settings screen's Pro section (creator-analytics#780, stillstats#2
       })
       const api = installFakeApi()
       api.channels = [fakeChannel]
-      api.entitlements = entitlementsOf(subscribedToOneBlock, {
+      const granted = { ...subscribedToOneBlock, grants: [{ blocks: 2, endsAt: null }] }
+      api.entitlements = entitlementsOf(granted, {
         channelId: fakeChannel.id,
         tier: 'paid',
       })
@@ -12607,6 +12693,29 @@ describe("the Settings screen's Pro section (creator-analytics#780, stillstats#2
         [channelTierTexts.free, proPurgeTextOf(fakePurgeDate)],
       ])
       expect(buttonsNamed(container, pickChannelText)).toHaveLength(1)
+      expect(vi.mocked(track).mock.calls).toEqual([[{ name: 'pro_channel_unselected', blocks: 3 }]])
+    })
+
+    test('an unpick the API refuses sends no event, and the channel stays Pro (stillstats#62)', async () => {
+      vi.stubGlobal('confirm', () => true)
+      const api = installFakeApi()
+      api.channels = [fakeChannel]
+      api.entitlements = entitlementsOf(subscribedToOneBlock, {
+        channelId: fakeChannel.id,
+        tier: 'paid',
+      })
+      const { container } = await render('settings')
+      vi.mocked(track).mockClear()
+      api.failNext(`DELETE /api/channels/${fakeChannel.id}/pro-pick`, {
+        status: 409,
+        body: { refusal: 'not_owner' },
+      })
+
+      await click(buttonNamed(container, unpickChannelText))
+
+      expect(pickRequests(api)).toEqual([`DELETE /api/channels/${fakeChannel.id}/pro-pick`])
+      expect(alertOf(container)).not.toBeNull()
+      expect(tierLinesIn(container)).toEqual([channelTierTexts.paid])
       expect(vi.mocked(track).mock.calls).toEqual([])
     })
 
@@ -13060,7 +13169,7 @@ describe('"Remove a block" in the Pro section (stillstats#23)', () => {
     expect(proSectionLinesIn(container)).toEqual(
       expect.arrayContaining([
         pendingRemovalTextOf({ blocks: 1, endsAt: fakePeriodEnd }, 2),
-        portalWaitsText,
+        'To add another block, or to cancel or change your plan in the Customer Portal, keep the block or wait until it ends.',
       ]),
     )
     expect(buttonsNamed(container, addBlockText)).toEqual([])
@@ -13184,7 +13293,7 @@ describe('"Remove a block" in the Pro section (stillstats#23)', () => {
     expect(chooserIn(container)).toEqual([])
   })
 
-  test('"Keep the block" deletes the pending removal, redraws Settings, raises a toast and sends nothing', async () => {
+  test('"Keep the block" deletes the pending removal, redraws Settings, raises a toast and sends block_removal_kept with the paid blocks (stillstats#62)', async () => {
     const api = owner()
     const { container } = await render('settings')
     await click(buttonNamed(container, removeBlockText))
@@ -13195,11 +13304,32 @@ describe('"Remove a block" in the Pro section (stillstats#23)', () => {
 
     expect(removalRequests(api).at(-1)).toEqual({ method: 'DELETE', body: undefined })
     expect(toastText()).toBe(blockKeptText)
-    expect(vi.mocked(track).mock.calls).toEqual([])
+    expect(vi.mocked(track).mock.calls).toEqual([[{ name: 'block_removal_kept', blocks: 2 }]])
     expect(buttonsNamed(container, keepBlockText)).toEqual([])
     expect(buttonsNamed(container, removeBlockText)).toHaveLength(1)
     expect(buttonsNamed(container, addBlockText)).toHaveLength(1)
     expect(channelNotesIn(container)).toEqual(owned.map(() => null))
+  })
+
+  test('a "Keep the block" the API refuses shows why, redraws from a fresh read and sends no event (stillstats#62)', async () => {
+    const api = owner()
+    const { container } = await render('settings')
+    await click(buttonNamed(container, removeBlockText))
+    await click(buttonNamed(container, confirmRemovalText))
+    vi.mocked(track).mockClear()
+    api.failNext('DELETE /api/me/block-removal', {
+      status: 409,
+      body: { refusal: 'picks_changed' },
+    })
+    const reads = api.requests.filter(({ path }) => path === '/api/me/entitlements').length
+
+    await click(buttonNamed(container, keepBlockText))
+
+    expect(alertOf(container)).toBe(removalRefusalTexts.picks_changed)
+    expect(vi.mocked(track).mock.calls).toEqual([])
+    expect(
+      api.requests.filter(({ path }) => path === '/api/me/entitlements').length,
+    ).toBeGreaterThan(reads)
   })
 
   test('a second click on "Remove the block" while the first removal is under way sends no second removal', async () => {
@@ -14021,6 +14151,27 @@ describe('the way to the upgrade screen from the homepage (creator-analytics#907
 })
 
 describe('the feedback form (creator-analytics#582)', () => {
+  test.each([
+    ['the channel screen', '', 'feedback'],
+    ['the upgrade screen', 'upgrade', 'feedback'],
+  ])(
+    'a creator with no channel opens the form from a link beside "Connect a channel" on %s (stillstats#750)',
+    async (_screen, address, form) => {
+      const api = installFakeApi()
+      api.channels = []
+      const shown = await render(address)
+      const connect = buttonNamed(shown.container, 'Connect a channel')
+      const main = connect.closest('main')
+      if (!main) throw new Error('"Connect a channel" is outside the main region')
+
+      await click(linkNamed(main, sendFeedbackText))
+
+      expect(shown.address().split('?')[0]).toBe(form)
+      expect(topHeadingIn(shown.container)).toBe(sendFeedbackText)
+      expect(buttonNamed(shown.container, sendText)).toBeInstanceOf(HTMLButtonElement)
+    },
+  )
+
   test("from 48rem, the footer's item opens the form, and the item is current there", async () => {
     installFakeApi()
     const shown = await render('audience?window=last90')
@@ -15526,7 +15677,7 @@ describe('an ended channel and the Customer Portal (creator-analytics#787)', () 
     return api
   }
 
-  const purgeNote = `Your subscription has ended. This history is deleted on ${longDateOf('2026-12-17')}.`
+  const purgeNote = `This channel is no longer on Pro. This history is deleted on ${longDateOf('2026-12-17')}.`
 
   function purgeNotesIn(container: HTMLElement) {
     return [...container.querySelectorAll('p.note')].filter(({ textContent }) =>
@@ -15534,13 +15685,13 @@ describe('an ended channel and the Customer Portal (creator-analytics#787)', () 
     )
   }
 
-  function subscribeAgainLinksIn(container: HTMLElement): HTMLAnchorElement[] {
+  function openSettingsLinksIn(container: HTMLElement): HTMLAnchorElement[] {
     return [...container.querySelectorAll('a')].filter(
-      (each) => each.textContent === 'Subscribe again',
+      (each) => each.textContent === 'Open Settings',
     )
   }
 
-  test('the owner of an ended channel sees its history cards, the note on its purge date and the subscribe-again link, which opens Settings with its two subscribe buttons', async () => {
+  test('the owner of an ended channel sees its history cards, the note on its purge date and the "Open Settings" link, which opens Settings with its two subscribe buttons', async () => {
     endedApi('owner')
     const { container } = await render('?window=last28')
 
@@ -15555,8 +15706,8 @@ describe('an ended channel and the Customer Portal (creator-analytics#787)', () 
       { label: 'Impressions click-through rate', text: '5.0%', detail: null },
     ])
     expect(purgeNotesIn(container)).toHaveLength(1)
-    const [link] = subscribeAgainLinksIn(container)
-    if (!link) throw new Error('No subscribe-again link')
+    const [link] = openSettingsLinksIn(container)
+    if (!link) throw new Error('No "Open Settings" link')
     expect(link.getAttribute('href')).toBe('/settings')
 
     await click(link)
@@ -15569,12 +15720,12 @@ describe('an ended channel and the Customer Portal (creator-analytics#787)', () 
     ).toEqual([subscribeTexts.monthly, subscribeTexts.annual])
   })
 
-  test('another member of an ended channel sees the note on its purge date and no subscribe-again link', async () => {
+  test('another member of an ended channel sees the note on its purge date and no "Open Settings" link', async () => {
     endedApi('member')
     const { container } = await render('?window=last28')
 
     expect(purgeNotesIn(container)).toHaveLength(1)
-    expect(subscribeAgainLinksIn(container)).toEqual([])
+    expect(openSettingsLinksIn(container)).toEqual([])
   })
 
   test("the owner of an ended channel sees its list's own impressions and CTR columns, with no sample mark (creator-analytics#915)", async () => {
@@ -15601,7 +15752,7 @@ describe('an ended channel and the Customer Portal (creator-analytics#787)', () 
     }
     const { container } = await render('?window=last28')
 
-    expect(container.textContent).not.toContain('Your subscription has ended')
+    expect(container.textContent).not.toContain('no longer on Pro')
   })
 
   test('the owner of a paid channel sees "Manage subscription" on Settings, whose click sends customer_portal_opened with no property and goes to the user\'s Portal the API answered', async () => {

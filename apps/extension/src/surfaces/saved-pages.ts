@@ -13,6 +13,8 @@ export type YouTubePage =
   | 'home-feed'
   | 'search'
   | 'shorts-player'
+  | 'playlist'
+  | 'hashtag'
 
 interface ParsedFixture {
   readonly html: string

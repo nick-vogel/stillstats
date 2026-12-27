@@ -1964,10 +1964,49 @@
   background: var(--bg);
 }
 
+/* The page and the square cover behind the rounded panel draw the same gradient and grain
+   from the viewport's origin, even as the bar sticks. The range's two pseudo-elements paint
+   behind the panel, clipped to the bar. The phone bar scrolls away and needs no cover. */
+@media screen {
+  /* The Year report has no date range to paint the cover. Keep its solid square fill. */
+  .controls-bar:has(> .controls-bar-range) {
+    background: none;
+  }
+
+  body:has(.controls-bar:not(.controls-bar-phone) > .controls-bar-range) {
+    background: none;
+  }
+
+  .controls-bar:not(.controls-bar-phone):has(> .controls-bar-range) {
+    clip-path: inset(0);
+  }
+
+  body:has(.controls-bar:not(.controls-bar-phone) > .controls-bar-range)::after,
+  .controls-bar:not(.controls-bar-phone) > .controls-bar-range::before,
+  .controls-bar:not(.controls-bar-phone) > .controls-bar-range::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -2;
+    pointer-events: none;
+  }
+
+  body:has(.controls-bar:not(.controls-bar-phone) > .controls-bar-range)::after,
+  .controls-bar:not(.controls-bar-phone) > .controls-bar-range::before {
+    background: var(--page-background);
+  }
+
+  .controls-bar:not(.controls-bar-phone) > .controls-bar-range::after {
+    background-image: var(--page-grain);
+    opacity: var(--grain);
+  }
+}
+
 /* Over the bar's square fill and under its controls: the bar's sticky position and z-index make it
    the stacking context this -1 paints inside, and its position the box the inset fills. */
 .controls-bar::before {
   content: "";
+  background: var(--bg);
   position: absolute;
   inset: 0;
   z-index: -1;

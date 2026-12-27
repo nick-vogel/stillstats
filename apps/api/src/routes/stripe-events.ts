@@ -1,8 +1,9 @@
-import { recordSubscription } from '@creator-analytics/entitlements'
+import { endedStatuses, recordSubscription } from '@creator-analytics/entitlements'
 import type { Hono } from 'hono'
 import type Stripe from 'stripe'
 import type { ApiDependencies } from '../app.ts'
 import {
+  failedRefundOf,
   paidTipOf,
   readStripeEvent,
   subscriptionEventOf,
@@ -73,16 +74,22 @@ async function receiveTip(
  * there. One with no item records nothing and reports to GlitchTip with the subscription's ID on
  * every event, whether or not its user exists. One that names a user that no longer exists, or a
  * channel with no owner, such as one deleted while its owner was on Stripe's page, reports to
- * GlitchTip with the session's or the subscription's ID only; but not a deleted subscription's,
- * since an account deletion cancels its subscription and Stripe then tells of it for a user
- * already gone. A live subscription other than a paid user's own, such as a second Checkout paid
- * in another tab, records nothing and reports the same way, since Stripe charges for it. An event
- * whose write turns the user's subscription paid sends the history download of each channel it
+ * GlitchTip with the session's or the subscription's ID only; but not one that has ended or is not
+ * paid yet, which charges no one, and which Stripe still tells of once an account deletion has
+ * cancelled it. It cancels and refunds nothing, since a missing user is no proof of a deleted
+ * account: a database restored from a backup holds no one who signed up after it. A live
+ * subscription other than a paid user's own, such as a second Checkout paid in another tab, records
+ * nothing and reports the same way, since Stripe charges for it. When the stored subscription is
+ * newer and not paid, an older paid event of another subscription reports only if Stripe still
+ * shows it as live.
+ *
+ * An event whose write turns the user's subscription paid sends the history download of each channel it
  * turned Pro in the same transaction (`recordSubscription`), so Pro's impressions and CTR do not
  * wait for the next daily run. An event whose subscription carries a schedule, once its write has
  * committed, has the schedule released when it is a block removal of Stillstats' whose cut has
  * landed (stillstats#23), so the Customer Portal can cancel and switch plans again; a failed
- * release throws, so the 500 makes Stripe deliver again, and the write then changes nothing.
+ * release throws, so the 500 makes Stripe deliver again, and the write then changes nothing. The
+ * schedule of a missing user's subscription is left alone.
  */
 async function receiveSubscription(
   event: Stripe.Event,
@@ -104,7 +111,8 @@ async function receiveSubscription(
       context: { stripeObject: subscribed.stripeObject },
     })
   }
-  if (outcome === 'no_user' && event.type !== 'customer.subscription.deleted') {
+  const { status } = subscribed.fields
+  if (outcome === 'no_user' && status !== null && !endedStatuses.includes(status)) {
     reporter.report({
       message: 'A paid Stripe subscription names no user',
       context: { stripeObject: subscribed.stripeObject },
@@ -116,7 +124,21 @@ async function receiveSubscription(
       context: { stripeObject: subscribed.stripeObject },
     })
   }
-  if (subscribed.schedule !== null) await billing.releaseFinishedRemoval(subscribed.schedule)
+  // docs.stripe.com/webhooks, read 2026-12-27: events can arrive out of order. Check after
+  // the transaction in case the subscription has since ended. Let a failed read throw so
+  // Stripe retries the delivery.
+  if (
+    outcome === 'late_other_subscription' &&
+    (await billing.isSubscriptionLive(subscribed.fields.subscription))
+  ) {
+    reporter.report({
+      message: 'A live Stripe subscription differs from the one on file',
+      context: { stripeObject: subscribed.stripeObject },
+    })
+  }
+  if (subscribed.schedule !== null && outcome !== 'no_user') {
+    await billing.releaseFinishedRemoval(subscribed.schedule)
+  }
 }
 
 /**
@@ -150,11 +172,26 @@ async function receiveSubscriptionPayment(
 }
 
 /**
+ * A refund that failed after Stripe accepted it reports to GlitchTip with its ID, whoever made it
+ * and whatever it paid back, a deleted account's or one made by hand in the dashboard: nothing
+ * retries it, so someone has to pay the customer another way.
+ */
+function receiveRefund(event: Stripe.Event, { reporter }: EventDependencies): void {
+  const refund = failedRefundOf(event)
+  if (refund === null) return
+  reporter.report({
+    message: 'A Stripe refund failed, so its customer was not paid back',
+    context: { refund },
+  })
+}
+
+/**
  * POST /api/stripe/events: Stripe's webhook, with no session; Stripe's signature stands in for
  * one. With neither the tip's nor Pro's settings the route does not exist; both read the
  * one `STRIPE_WEBHOOK_SECRET`. A delivery that fails verification answers 400 and is never read
- * further. A verified one answers 200, a tip, a subscription, a subscription's payment or none of
- * them, since Stripe reads only the status, unless a write throws: that answers 500, so Stripe delivers again.
+ * further. A verified one answers 200, a tip, a subscription, a subscription's payment, a failed
+ * refund or none of them, since Stripe reads only the status, unless a database or Stripe
+ * operation throws. Then the API answers 500 so Stripe delivers again.
  */
 export function stripeEventsRoute(
   app: Hono,
@@ -180,6 +217,7 @@ export function stripeEventsRoute(
       await receiveSubscription(read.event, billing, dependencies)
       await receiveSubscriptionPayment(read.event, dependencies)
     }
+    receiveRefund(read.event, dependencies)
     return c.body(null, 200)
   })
 }
