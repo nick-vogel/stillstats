@@ -1,4 +1,7 @@
+import type { BillingPlan, BlockPreviewAnswer } from '@creator-analytics/api-types'
 import { longDateOf } from './processing.ts'
+import { dayOf } from './subscribe.ts'
+import { moneyOf } from './upgrade.ts'
 
 // The lines of Settings' Pro section and of the channels under it. Only the Settings screen shows
 // them, so they are apart from `settings.ts`, which the app's first load holds, and load with
@@ -30,6 +33,24 @@ export function grantedBlocksTextOf(
   return endsAt === null
     ? granted
     : `${granted}, ends on ${longDateOf(endsAt.slice(0, 10), locale)}`
+}
+
+// Drafted for stillstats#22. No price is written here: each comes from the preview the API read from
+// Stripe.
+const periodNames: Record<BillingPlan, string> = { monthly: 'month', annual: 'year' }
+
+/**
+ * The question an add asks before it charges: the new block's price for each period, and the
+ * prorated charge for the rest of this one, which the card pays at once, before the tax Stripe
+ * adds on top as the merchant of record.
+ */
+export function addBlockQuestionOf(preview: BlockPreviewAnswer, locale?: string): string {
+  const price = moneyOf(preview.price.amount, preview.price.currency, locale)
+  const prorated = moneyOf(preview.prorated.amount, preview.prorated.currency, locale)
+  const end = dayOf(preview.periodEnd, locale)
+  const period = periodNames[preview.plan]
+  // Drafted for stillstats#17 copy review, approved by Nick word for word on 2026-11-29.
+  return `Add a block of 4 more Pro slots for ${price} a ${period}? Your card is charged ${prorated} now, plus any tax, for the rest of this ${period}, until ${end}.`
 }
 
 // Drafted for stillstats#21, for Nick's word-for-word approval: the control under each channel

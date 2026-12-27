@@ -353,6 +353,48 @@ describe('the Grants tab (stillstats#24)', () => {
     expect(grantsIn(container)).toHaveLength(2)
   })
 
+  test('"Remove" on a grant another tab already removed drops its row and asks for no other try (stillstats#50)', async () => {
+    const api = adminApi()
+    const { container } = await render('admin/grants')
+    api.adminGrants = grants().slice(1)
+
+    await click(buttonNamed(container, 'Remove'))
+
+    expect.soft(alertsIn(container)).not.toContain('The grant was not removed. Try again.')
+    expect(grantsIn(container).map((fields) => fields[0])).toEqual([
+      ['Email', 'friend@example.com'],
+    ])
+  })
+
+  test.for<[string, (api: FakeApi) => void]>([
+    ['fails', (api) => api.failNext('GET /api/admin/grants')],
+    ['never answers', (api) => api.failNext('GET /api/admin/grants', 'network')],
+    [
+      'answers 404 to a user now off the allowlist',
+      (api) => {
+        delete api.adminGrants
+      },
+    ],
+  ])(
+    '"Remove" on a grant already gone keeps the list and alerts when the read after it %s (stillstats#50)',
+    async ([, failRead]) => {
+      const readsOf = (api: FakeApi) =>
+        api.requests.filter(({ method, path }) => method === 'GET' && path === '/api/admin/grants')
+          .length
+      const api = adminApi()
+      const { container } = await render('admin/grants')
+      const reads = readsOf(api)
+      api.adminGrants = grants().slice(1)
+      failRead(api)
+
+      await click(buttonNamed(container, 'Remove'))
+
+      expect(readsOf(api)).toBe(reads + 1)
+      expect(alertsIn(container)).toEqual(['The grant was not removed. Try again.'])
+      expect(grantsIn(container)).toHaveLength(2)
+    },
+  )
+
   test('with no grant, says so', async () => {
     const api = adminApi()
     api.adminGrants = []

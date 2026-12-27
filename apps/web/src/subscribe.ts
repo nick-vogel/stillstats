@@ -1,6 +1,5 @@
 import type {
   BillingPlan,
-  BlockPreviewAnswer,
   BlockRemovalPreviewAnswer,
   EntitlementGrant,
   EntitlementsAnswer,
@@ -8,8 +7,6 @@ import type {
   Tier,
 } from '@creator-analytics/api-types'
 import type { ProductEvent } from './landing.ts'
-import { longDateOf } from './processing.ts'
-import { moneyOf } from './upgrade.ts'
 
 /** The slots each block of Pro holds, as `slotsPerBlock` in `@creator-analytics/entitlements`. */
 export const slotsPerBlock = 4
@@ -39,27 +36,10 @@ export const manageSubscriptionText = 'Manage subscription' // approved by Nick 
 export const portalOpenedEvent: ProductEvent = { name: 'customer_portal_opened' }
 
 // Drafted for stillstats#22, for Nick's word-for-word approval: the action that adds a block, the
-// question it asks first with the price and the prorated charge read from Stripe, the toast once
-// the block is added, and the alert of a refused add. No price is written here: each comes from
-// the preview the API read from Stripe.
+// toast once the block is added, and the alert of a refused add. The question it asks first is in
+// `pro-section.ts`.
 /** The action that adds one block of Pro to the user's subscription. */
 export const addBlockText = 'Add a block'
-
-const periodNames: Record<BillingPlan, string> = { monthly: 'month', annual: 'year' }
-
-/**
- * The question an add asks before it charges: the new block's price for each period, and the
- * prorated charge for the rest of this one, which the card pays at once, before the tax Stripe
- * adds on top as the merchant of record.
- */
-export function addBlockQuestionOf(preview: BlockPreviewAnswer, locale?: string): string {
-  const price = moneyOf(preview.price.amount, preview.price.currency, locale)
-  const prorated = moneyOf(preview.prorated.amount, preview.prorated.currency, locale)
-  const end = longDateOf(preview.periodEnd.slice(0, 10), locale)
-  const period = periodNames[preview.plan]
-  // Drafted for stillstats#17 copy review, approved by Nick word for word on 2026-11-29.
-  return `Add a block of 4 more Pro slots for ${price} a ${period}? Your card is charged ${prorated} now, plus any tax, for the rest of this ${period}, until ${end}.`
-}
 
 /** The toast once the block is added: the slots the user's paid and granted blocks now hold. */
 export function blockAddedTextOf(blocks: number): string {
@@ -105,9 +85,12 @@ export function blockAddNeedsAuthenticationEvent(blocks: number): ProductEvent {
 /** The action that removes one block of Pro at the end of the paid period. */
 export const removeBlockText = 'Remove a block'
 
-/** The date of an ISO 8601 day, in the locale, as the purge date reads. */
+/**
+ * The reader's own day of a moment, ISO 8601, in the locale's long date, for the end of a paid
+ * period. A purge date and a grant's end are UTC days, which `longDateOf` writes.
+ */
 export function dayOf(iso: string, locale?: string): string {
-  return longDateOf(iso.slice(0, 10), locale)
+  return new Date(iso).toLocaleDateString(locale, { dateStyle: 'long' })
 }
 
 /** The toast once the removal is confirmed: the day the block ends on. */

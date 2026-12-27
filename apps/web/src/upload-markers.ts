@@ -1,6 +1,7 @@
 import type { SummaryUpload, VideoFormat } from '@creator-analytics/api-types'
 import { placeOf } from './chart-axis.ts'
 import { uploadMarkerRem } from './upload-marker-width.ts'
+import { dayTextOf } from './utc-format.ts'
 import { formatLabels } from './video-list.ts'
 
 /** A marker's shape: its format's, or a small square for an upload with no format. */
@@ -72,10 +73,7 @@ function tileTextOf(count: number): string {
  * Pacific reporting day, written as it is, whatever the screen's time zone.
  */
 function dateOf(day: string, locale?: string): string {
-  return new Date(`${day}T00:00:00Z`).toLocaleDateString(locale, {
-    dateStyle: 'medium',
-    timeZone: 'UTC',
-  })
+  return dayTextOf(day, { dateStyle: 'medium' }, locale)
 }
 
 function shapeOf(format: VideoFormat | null): MarkerShape {
