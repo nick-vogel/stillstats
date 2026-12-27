@@ -106,3 +106,15 @@
 ## Verdict
 
 Not ready to merge: **1 proven break (0 CRITICAL, 0 HIGH, 1 MEDIUM, 0 LOW)**. Finding 1 (MEDIUM) is a merge blocker; remediate it so `pick_pro_channel` answers `not_connected` / `not_owner` instead of throwing an unhandled `42501` RLS violation when a channel disconnects concurrently.
+
+## Remediation — 2026-12-27
+
+| Finding            | Commit                                                                                                                            | Proof                                                                                                                                                                                                                                         | Comments added                | Verify verdict      |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ------------------- |
+| 1 (MEDIUM)         | `bcc7191a` A pick whose channel is disconnected, or given to another owner, while it waits answers `not_connected` or `not_owner` | red→green: two cases of a new test in `packages/database/test/pro-picks-locks.test.ts`, and the preserved repro. A third test holds that any other refusal still fails with its own error; it is red when the function swallows every refusal | the migration's note, 5 lines | proved by execution |
+| Review 32, 1 (LOW) | `acee2ab3` The comments name all four functions that run as `app_pro_pick`, both grant functions, and the column grant            | read against the migrations                                                                                                                                                                                                                   | 0 new, 5 corrected            | read                |
+
+## Approach decisions
+
+- Finding 1: the function catches the policy's refusal and reads the membership again, as the brief asks, with one read in place of two checks. It takes no lock on the membership, which an account deletion deletes before it takes the user's lock.
+- Finding 1: the function is changed in migration 0064, which has run on no server yet, so the policy and the answer to its refusal arrive together.
