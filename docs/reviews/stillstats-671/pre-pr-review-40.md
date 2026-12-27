@@ -28,7 +28,7 @@
 
 ## Confirmed Issues
 
-### 1. The malformed address test passes when the adapter repeats the failed update (MEDIUM)
+### 1. The malformed address test passes when the adapter repeats the failed update — MEDIUM
 
 - **Location:** `apps/api/src/auth-database.test.ts:110-132`
 - **Attribution:** Introduced. `git show 220741bf:apps/api/src/auth-database.test.ts` found no file. `git log --reverse -S'postgresCodeOf(caught)' 220741bf..HEAD -- apps/api/src/auth-database.test.ts` first shows `9726ade6` (stillstats#670 cover a sign-in update that fails).
@@ -68,7 +68,7 @@ Use the same counter as the primary key test and keep the rejection, code and ro
 - **Do not touch:** The injected failure and row checks at 135-164 caught the partial save and wrong error in C and D. Keep the existing success case in `apps/api/src/account-linking.test.ts:104`.
 - **Proof:** `bash docs/reviews/stillstats-671/repro/taken-email-error-contract.sh repeat` exits 1 now. After the fix it should exit 0 when the test reports two attempts instead of one. Run the unmodified baseline again.
 
-### 2. The primary key test accepts an error returned as a successful result (MEDIUM)
+### 2. The primary key test accepts an error returned as a successful result — MEDIUM
 
 - **Location:** `apps/api/src/auth-database.test.ts:173-187`
 - **Attribution:** Introduced. The same base lookup found no file. The same `git log -S` search shows the second occurrence added in `d816c076` (stillstats#670 pre-PR review 39 finding 2: unique constraint unpinned).
