@@ -497,7 +497,11 @@ const accountCancellationAlarmMs = 12 * hourMs
 export async function requestAccountCancellation(
   tx: Scoped<'user'>,
 ): Promise<{ cancellationId: string } | null> {
-  await lockSubscriptionOf(tx, setting('app.user_id'))
+  // record_user_subscription and create_pro_grant take this lock first (migration 0063): a user with
+  // no subscription yet has no row to lock.
+  await tx.sql.execute(
+    sql`select pg_advisory_xact_lock(hashtext('user_subscriptions'), hashtext(${setting('app.user_id')}))`,
+  )
   const [live] = await tx.sql
     .select({ subscription: userSubscriptions.stripeSubscriptionId })
     .from(userSubscriptions)
@@ -513,19 +517,6 @@ export async function requestAccountCancellation(
   if (!rowCount) return null
   await sendAccountCancellation(tx, cancellationId)
   return { cancellationId }
-}
-
-/**
- * Makes a deletion and an event that records the same user's subscription take turns, to the end of
- * the transaction: a user with no subscription yet has no row to lock.
- */
-async function lockSubscriptionOf(
-  tx: Scoped<'user' | 'anonymous'>,
-  userId: string | SQL,
-): Promise<void> {
-  await tx.sql.execute(
-    sql`select pg_advisory_xact_lock(hashtext('user_subscriptions'), hashtext(${userId}))`,
-  )
 }
 
 /** Sends a pended cancellation's job now and its alarm at 12 hours, in the caller's transaction. */
@@ -601,8 +592,8 @@ const subscribedSlotSeconds = 10 * 60
 
 /**
  * Records what a Stripe event says of the user's subscription, through the
- * record_user_subscription function (migrations 0041, 0060 and 0062). It answers `recorded` for a
- * write, `unchanged` for a repeat or an event that adds nothing, and `no_user` for a missing
+ * record_user_subscription function (migrations 0041, 0060, 0062 and 0063). It answers `recorded`
+ * for a write, `unchanged` for a repeat or an event that adds nothing, and `no_user` for a missing
  * user or a legacy channel with no owner. Two answers leave the row alone and tell the webhook
  * about another subscription. A paid row answers `other_subscription` unless the event says
  * canceled. A row that is not paid answers `late_other_subscription` for an older event that
@@ -633,7 +624,6 @@ export async function recordSubscription(
     eventCreated,
   }: SubscriptionFields,
 ): Promise<RecordedSubscription> {
-  if (userId !== null) await lockSubscriptionOf(tx, userId)
   const result = await tx.sql.execute<{ outcome: RecordedSubscription; turned_pro: string[] }>(
     sql`select outcome, turned_pro from record_user_subscription(${userId}, ${legacyChannelId}::uuid, ${customer}, ${subscription}, ${plan}, ${status}, ${periodEnd?.toISOString() ?? null}::timestamptz, ${quantity}::integer, ${purgeAfter?.toISOString() ?? null}::timestamptz, ${eventCreated.toISOString()}::timestamptz)`,
   )

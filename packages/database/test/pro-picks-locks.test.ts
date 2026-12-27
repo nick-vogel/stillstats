@@ -55,30 +55,38 @@ function withDatabases<T>(work: (databases: Databases) => Promise<T>): Promise<T
   })
 }
 
+/** Connects a channel the user owns, `minutesAgo` minutes before now, and answers it. */
+async function connectChannel(
+  { worker }: Databases,
+  ownerId: string,
+  minutesAgo: number,
+): Promise<string> {
+  const channelId = randomUUID()
+  await worker.forChannel(channelId, async (scope) => {
+    await scope.sql.insert(channels).values({ id: channelId, youtubeChannelId: `UC${channelId}` })
+    await scope.sql.insert(memberships).values({
+      channelId,
+      userId: ownerId,
+      role: 'owner',
+      createdAt: new Date(now.getTime() - minutesAgo * 60 * 1000),
+    })
+  })
+  return channelId
+}
+
 /**
  * An owner with `count` channels, connected in order, whose subscription of one block filled a
  * slot with each of the first `picked`, committed; answers the owner and the channels.
  */
 async function ownerWithChannels(
-  { web, worker }: Databases,
+  databases: Databases,
   count: number,
   picked: number,
 ): Promise<{ ownerId: string; ids: string[] }> {
+  const { web } = databases
   const ownerId = `locks-owner-${randomUUID()}`
   await seedUser(web, ownerId)
-  const connect = async (n: number) => {
-    const channelId = randomUUID()
-    await worker.forChannel(channelId, async (scope) => {
-      await scope.sql.insert(channels).values({ id: channelId, youtubeChannelId: `UC${channelId}` })
-      await scope.sql.insert(memberships).values({
-        channelId,
-        userId: ownerId,
-        role: 'owner',
-        createdAt: new Date(now.getTime() - (count - n) * 60 * 1000),
-      })
-    })
-    return channelId
-  }
+  const connect = (n: number) => connectChannel(databases, ownerId, count - n)
   const ids: string[] = []
   for (let n = 1; n <= picked; n++) ids.push(await connect(n))
   await web.asAnonymous((scope) =>
@@ -218,25 +226,14 @@ describe('the locks of pick_pro_channel and unpick_pro_channel, on connections o
  * grant.
  */
 async function grantedWithChannels(
-  { web, worker }: Databases,
+  databases: Databases,
   count: number,
   picked: number,
 ): Promise<{ ownerId: string; ids: string[]; grantId: string }> {
+  const { web } = databases
   const ownerId = `locks-granted-${randomUUID()}`
   await seedUser(web, ownerId)
-  const connect = async (n: number) => {
-    const channelId = randomUUID()
-    await worker.forChannel(channelId, async (scope) => {
-      await scope.sql.insert(channels).values({ id: channelId, youtubeChannelId: `UC${channelId}` })
-      await scope.sql.insert(memberships).values({
-        channelId,
-        userId: ownerId,
-        role: 'owner',
-        createdAt: new Date(now.getTime() - (count - n) * 60 * 1000),
-      })
-    })
-    return channelId
-  }
+  const connect = (n: number) => connectChannel(databases, ownerId, count - n)
   const ids: string[] = []
   for (let n = 1; n <= picked; n++) ids.push(await connect(n))
   const { grantId } = await grantBlocks(web, { email: `${ownerId}@example.com`, blocks: 1 })
@@ -363,4 +360,83 @@ describe('the locks of a user with grants and no subscription row (stillstats#24
       ])
     })
   })
+})
+
+/** A user with `count` channels, connected in order, no subscription row and no grant, committed. */
+async function freeWithChannels(
+  databases: Databases,
+  count: number,
+): Promise<{ ownerId: string; ids: string[] }> {
+  const ownerId = `locks-free-${randomUUID()}`
+  await seedUser(databases.web, ownerId)
+  const ids: string[] = []
+  for (let n = 1; n <= count; n++) ids.push(await connectChannel(databases, ownerId, count - n))
+  return { ownerId, ids }
+}
+
+describe('two firsts of a user with no subscription row and no grant, at once (stillstats#49, stillstats#60)', () => {
+  type Hold = <T>(answer: T) => Promise<T>
+  type First = (
+    databases: Databases,
+    ownerId: string,
+    hold: Hold,
+  ) => Promise<{ outcome?: string | undefined; turnedPro: string[] }>
+  const atOnce: Hold = (answer) => Promise.resolve(answer)
+
+  const grant: First = ({ web }, ownerId, hold) =>
+    web.asAdmin('locks-admin', async (scope) => {
+      const { rows } = await scope.sql.execute<{ outcome: string; turned_pro: string[] }>(
+        sql`select outcome, turned_pro from create_pro_grant(${`${ownerId}@example.com`}, 1, null)`,
+      )
+      return hold({ outcome: rows[0]?.outcome, turnedPro: rows[0]?.turned_pro ?? [] })
+    })
+
+  const subscription: First = ({ web }, ownerId, hold) =>
+    web.asAnonymous(async (scope) =>
+      hold(
+        await recordUserSubscription(scope, {
+          userId: ownerId,
+          customer: `cus_${ownerId}`,
+          subscription: `sub_${ownerId}`,
+          plan: 'monthly',
+          status: 'active',
+          periodEnd: null,
+          quantity: 1,
+          eventCreated: now,
+        }),
+      ),
+    )
+
+  const grantCall = '%create_pro_grant(%'
+  const subscriptionCall = '%record_user_subscription(%'
+
+  test.for([
+    { name: 'two grants', first: grant, second: grant, call: grantCall },
+    {
+      name: 'a grant, then a subscription',
+      first: grant,
+      second: subscription,
+      call: subscriptionCall,
+    },
+    { name: 'a subscription, then a grant', first: subscription, second: grant, call: grantCall },
+  ])(
+    '$name: the second waits, and turns the next 4 channels Pro',
+    async ({ first, second, call }) => {
+      await withDatabases(async (databases) => {
+        const { ownerId, ids } = await freeWithChannels(databases, 9)
+
+        const answers = await holding(
+          databases.pool,
+          (hold) => first(databases, ownerId, hold),
+          () => second(databases, ownerId, atOnce),
+          call,
+        )
+
+        expect(answers.waited).toBe(true)
+        expect(answers.first.turnedPro).toEqual(ids.slice(0, 4))
+        expect(answers.second.turnedPro).toEqual(ids.slice(4, 8))
+        expect(await proStatesOf(databases, ownerId, ids)).toEqual([...Array(8).fill(true), false])
+      })
+    },
+  )
 })
