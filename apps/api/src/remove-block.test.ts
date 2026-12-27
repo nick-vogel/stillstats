@@ -592,6 +592,38 @@ describe('seam 1: the owner removes a block at the period end (stillstats#23)', 
     expect(answer.channels.every(({ leavesAt }) => leavesAt === null)).toBe(true)
   })
 
+  test('"Keep the block" as Stripe makes the cut, between the read of the schedule and its release, is refused with block_ended, and the event then drops the chosen channels', async ({
+    web,
+    clock,
+  }) => {
+    let enterMeanwhile: (() => void) | null = null
+    const api = await startApi(web, {
+      billing: testBilling,
+      stripeFront: inFrontOfStripe((req) => {
+        if (req.url?.endsWith('/release')) enterMeanwhile?.()
+        return false
+      }),
+    })
+    const { browser, userId, owned, stripe } = await subscribedOwner(web, clock, api)
+    await confirm(browser, { blocks: 1, leaving: [owned[0], owned[2]] })
+    stripe.setNow(new Date(periodEnd.getTime() + 5_000))
+    enterMeanwhile = () => stripe.enterNextPhase(scheduleOf(stripe))
+
+    const response = await keep(browser)
+    await deliverStripeEvent(api, cutEvent(userId, null))
+
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({ refusal: 'block_ended' } satisfies RefusalAnswer)
+    expect(tiersOf(await entitlementsOf(browser), owned)).toEqual([
+      'free',
+      'paid',
+      'free',
+      'paid',
+      'paid',
+      'paid',
+    ])
+  })
+
   test('"Keep the block" after Stripe entered the cut but before its event is recorded is refused with block_ended and releases nothing, and the event then drops the chosen channels', async ({
     web,
     clock,
