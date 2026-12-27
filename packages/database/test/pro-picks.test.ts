@@ -325,6 +325,24 @@ describe("unpick_pro_channel, the owner's unpick, which starts the channel's 30 
     expect(await purgeOf(web, second)).toBeNull()
   })
 
+  test('an unpick in a session whose TimeZone is not UTC ends Pro 30 days of 24 hours before the purge date, across a daylight-saving change (stillstats#34)', async ({
+    web,
+    worker,
+  }) => {
+    const [first = ''] = await ownedChannels(web, worker, 1)
+    await subscribe(web)
+    // Los Angeles moves its clocks on 2027-03-14, inside these 30 days.
+    const endedAt = new Date('2027-03-01T12:00:00.000Z')
+    const purgeAfter = new Date(endedAt.getTime() + 30 * dayMs)
+
+    await web.asUser(ownerId, async (scope) => {
+      await scope.sql.execute(sql`set local time zone 'America/Los_Angeles'`)
+      await unpickChannel(scope, first, purgeAfter)
+    })
+
+    expect(await purgeOf(web, first)).toEqual({ endedAt, purgeAfter })
+  })
+
   test('a pick again before the purge date clears it', async ({ web, worker }) => {
     const [first = ''] = await ownedChannels(web, worker, 1)
     await subscribe(web)

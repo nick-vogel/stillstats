@@ -332,6 +332,29 @@ describe('end_pro_grant, a removal or the end date takes the newest picks out (s
     expect(await listOf(web)).toEqual([])
   })
 
+  test('an end recorded in a session whose TimeZone is not UTC ends Pro 30 days of 24 hours before the purge date, across a daylight-saving change (stillstats#34)', async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    clock.set(connected(100))
+    await ownedChannels(web, worker, 1)
+    const { grantId } = await grantBlocks(web, { email, blocks: 1 })
+    // Los Angeles moves its clocks on 2027-03-14, inside these 30 days.
+    const endedAt = new Date('2027-03-01T12:00:00.000Z')
+
+    await web.asAdmin('grants-admin', async (scope) => {
+      await scope.sql.execute(sql`set local time zone 'America/Los_Angeles'`)
+      await endGrant(scope, grantId ?? '', new Date(endedAt.getTime() + 30 * dayMs))
+    })
+
+    expect(
+      await web.asUser(userId, (scope) =>
+        scope.sql.select({ endedAt: proEnds.endedAt }).from(proEnds),
+      ),
+    ).toEqual([{ endedAt }])
+  })
+
   test('an end that leaves capacity unpicks the picks it takes out, so an unpick then frees its slot for the pick the owner chooses', async ({
     web,
     worker,
