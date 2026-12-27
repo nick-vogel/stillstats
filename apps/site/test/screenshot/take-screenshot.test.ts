@@ -1,16 +1,51 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { MeAnswer, PreferencesAnswer } from '@creator-analytics/api-types'
+import {
+  appliedCopyOf,
+  type ClientSettingsAnswer,
+  isLayout,
+  type MeAnswer,
+  type PreferencesAnswer,
+} from '@creator-analytics/api-types'
 import { readReleaseContent } from '@creator-analytics/releases'
 import { compareVersions } from '@creator-analytics/releases/version'
 import { afterAll, describe, expect, test } from 'vitest'
 import { startStubApi } from './stub-api.ts'
-import { screenshotStubOptions } from './take-screenshot.ts'
+import { screenshotLayout, screenshotStubOptions } from './take-screenshot.ts'
 
 const webFixtureContentRoot = fileURLToPath(new URL('../../../web/test/fixtures/', import.meta.url))
+const productionFlagsPath = fileURLToPath(
+  new URL('../../../api/flags/production.json', import.meta.url),
+)
+const screenshotPath = fileURLToPath(new URL('../../public/app-screenshot.webp', import.meta.url))
 const tempDirs: string[] = []
+
+/** A WebP's width and height from its RIFF/VP8/VP8L/VP8X header. */
+function webpSizeOf(bytes: Buffer): { width: number; height: number } {
+  if (bytes.toString('ascii', 0, 4) !== 'RIFF' || bytes.toString('ascii', 8, 12) !== 'WEBP') {
+    throw new Error('Not a WebP image')
+  }
+  const chunk = bytes.toString('ascii', 12, 16)
+  if (chunk === 'VP8X') {
+    return {
+      width: 1 + ((bytes[24] ?? 0) | ((bytes[25] ?? 0) << 8) | ((bytes[26] ?? 0) << 16)),
+      height: 1 + ((bytes[27] ?? 0) | ((bytes[28] ?? 0) << 8) | ((bytes[29] ?? 0) << 16)),
+    }
+  }
+  if (chunk === 'VP8 ') {
+    return {
+      width: bytes.readUInt16LE(26) & 0x3fff,
+      height: bytes.readUInt16LE(28) & 0x3fff,
+    }
+  }
+  if (chunk === 'VP8L') {
+    const bits = bytes.readUInt32LE(21)
+    return { width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1 }
+  }
+  throw new Error(`Unsupported WebP chunk: ${chunk}`)
+}
 
 afterAll(async () => {
   await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
@@ -109,5 +144,47 @@ describe('the homepage screenshot stub and the "What\'s new" banner (stillstats#
 
     expect(preferences.whatsNewMarker).toBeUndefined()
     expect(wouldShowBanner(newest, preferences.whatsNewMarker, me.createdAt)).toBe(true)
+  })
+
+  test('the screenshot stub serves production feature flags (stillstats#730)', async () => {
+    const productionFlags = JSON.parse(await readFile(productionFlagsPath, 'utf8')) as Record<
+      string,
+      boolean
+    >
+    const stub = await startStubApi(0, screenshotStubOptions())
+    try {
+      const settings = (await fetch(`${stub.origin}/api/client-settings`).then((response) =>
+        response.json(),
+      )) as ClientSettingsAnswer
+
+      expect(settings.flags).toEqual(productionFlags)
+    } finally {
+      await stub.close()
+    }
+  })
+
+  test('the screenshot stub serves the valid six-card layout while the browser walk keeps Everything (stillstats#730)', async () => {
+    expect(isLayout(screenshotLayout)).toBe(true)
+
+    const { preferences: screenshotPrefs } = await readStubBannerState(screenshotStubOptions())
+    const { preferences: walkPrefs } = await readStubBannerState({ history: true })
+
+    expect(screenshotPrefs.layout).toEqual(screenshotLayout)
+    expect(screenshotPrefs.layout?.cards.map(({ type }) => type)).toEqual([
+      'engagedViews',
+      'watchTime',
+      'revenue',
+      'views',
+      'subscribersGained',
+      'averageViewDuration',
+      'charts',
+    ])
+    expect(walkPrefs.layout).toEqual(appliedCopyOf('everything'))
+  })
+
+  test('the committed homepage screenshot is 1920 by 1848 WebP (stillstats#730)', async () => {
+    const bytes = await readFile(screenshotPath)
+
+    expect(webpSizeOf(bytes)).toEqual({ width: 1920, height: 1848 })
   })
 })
