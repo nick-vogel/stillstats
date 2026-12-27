@@ -1148,6 +1148,51 @@ describe('seam 1: an add and a pending block removal (stillstats#23)', () => {
     expect([after.blocks, after.canAddBlock]).toEqual([1, true])
   })
 
+  test.for([
+    { between: 'the webhook releases it first', status: 200 },
+    { between: 'the release fails', status: 500 },
+  ])(
+    'an add that releases a finished schedule answers $status when $between',
+    async ({ between, status }, { web, clock }) => {
+      const afterCut = new Date(periodEnd.getTime() + 86_400_000)
+      let onRelease: ((stripe: FakeStripe, path: string) => Promise<unknown>) | null = null
+      const api = await startApi(web, {
+        billing: testBilling,
+        clock: () => afterCut,
+        stripeFront: async (stripe) =>
+          inFrontOfStripe(async (req) => {
+            if (req.url?.endsWith('/release')) await onRelease?.(stripe, req.url)
+            return false
+          })(stripe),
+      })
+      const { browser, userId, stripe, schedule } = await removingOwner(web, clock, api)
+      stripe.enterNextPhase(schedule)
+      stripe.failSchedules(500, 'release')
+      await deliverStripeEvent(
+        api,
+        subscriptionUpdatedEvent({
+          userId,
+          quantity: 1,
+          price: keptPrice,
+          periodEnd: new Date('2027-01-17T12:00:00.000Z'),
+          schedule,
+        }),
+      )
+      if (between === 'the webhook releases it first') {
+        stripe.failSchedules(null)
+        onRelease = (server, path) => fetch(`${server.origin}${path}`, { method: 'POST' })
+      }
+
+      const added = await addBlock(browser, {
+        blocks: 2,
+        prorationDate: Math.floor(afterCut.getTime() / 1000),
+      })
+
+      expect(added.status).toBe(status)
+      expect((await entitlementsOf(browser)).blocks).toBe(status === 200 ? 2 : 1)
+    },
+  )
+
   test('an add after the cut, whose schedule the webhook failed to release, releases the finished schedule first, then raises', async ({
     web,
     clock,

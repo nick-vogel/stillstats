@@ -424,9 +424,15 @@ export function createBilling({
    * released here, or one released or completed since that read, by the webhook say.
    */
   async function clearSchedule(scheduleId: string): Promise<boolean> {
+    const isEnded = ({ status }: Stripe.SubscriptionSchedule) =>
+      status === 'released' || status === 'completed'
     const schedule = await stripe.subscriptionSchedules.retrieve(scheduleId)
-    if (schedule.status === 'released' || schedule.status === 'completed') return true
-    return releaseIfFinished(schedule)
+    if (isEnded(schedule)) return true
+    return releaseIfFinished(schedule).catch(async (error: unknown) => {
+      const latest = await stripe.subscriptionSchedules.retrieve(scheduleId).catch(() => null)
+      if (latest && isEnded(latest)) return true
+      throw error
+    })
   }
 
   // docs.stripe.com/api/subscription_schedules/release, read 2026-11-27: a release is allowed
