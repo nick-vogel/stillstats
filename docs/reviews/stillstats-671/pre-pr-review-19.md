@@ -283,3 +283,24 @@
 ## Verdict
 
 Not ready to merge: 4 proven MEDIUM breaks (0 CRITICAL, 0 HIGH, 4 MEDIUM, 0 LOW). All 4 are merge blockers under the payments rule (1 introduced by this branch in `removeBlock`'s `trial_end` clock check; 3 pre-existing untouched concurrency races in `removeBlock` and `keepBlock` on the exact functions this branch modifies).
+
+## Remediation — 2026-12-27
+
+| Finding    | Commit                                                                               | Proof                                                                                                                                                                                      | Comments added                            | Verify verdict      |
+| ---------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------- | ------------------- |
+| 1 (MEDIUM) | `5f1cf09d`, `344ab43d` Refuse a removal whose schedule took a changed count or price | red→green: a test in two cases in `apps/api/src/remove-block.test.ts`, the second with a release that fails; a third test holds the switched plan, seen red with the price check taken out | 2 lines                                   | proved by execution |
+| 2 (MEDIUM) | `6a0e21a1` Judge the schedule as its release answers it                              | red→green: one test in `apps/api/src/remove-block.test.ts`                                                                                                                                 | the old comment, split over two functions | proved by execution |
+| 3 (MEDIUM) | `6209f247` Read the schedule again when its release is refused                       | red→green: a test in two cases, before and after the cut; another holds the failure of both calls, seen red with the failure swallowed                                                     | 1 sentence                                | proved by execution |
+| 4 (MEDIUM) | `cd28b5c5` Compare the trial's end with Stripe's clock                               | red→green: the two cases of the `stillstats#48` test, now with the two clocks 15 seconds apart                                                                                             | 0                                         | proved by execution |
+
+## Approach decisions
+
+- Finding 1: the check reads the schedule's first phase and makes no further request, so the normal removal sends the same two requests. The shared helper that stands in front of the fake Stripe moved from `add-block.test.ts` to `apps/api/test/stripe.ts`.
+- Findings 2 and 3: one check judges a released schedule, whoever released it: this call, another keep or the webhook.
+- Finding 4: `answeredAt`, which the add uses, is reused as it is. The fake Stripe now stamps its set clock on every answer.
+- The settings a schedule holds in its `default_settings` stay with it, and are not passed again.
+
+## Left as LOW
+
+- Review 18, item A: a discount that ends at the period end is still named for the phase after it. Stripe's docs do not say how it answers that. Stillstats sells no coupon and its Checkout takes no promotion code, so only a discount given by hand in the Dashboard could meet it, and a refusal would release the schedule and leave the subscription as it was.
+- Review 18, nit: a removal's schedule that ran out completely while no event arrived for a whole billing period reads as kept. It is older than this change.
