@@ -159,3 +159,27 @@ On `be51c9ed`, `is independent of Format, Preview and Conversion in both directi
 
 - **Blockers (fix before merge):** Finding 1 (`slot-state.test.ts` non-persistence checks for `newBadge` and `conversion`) and Finding 2 (`slot-state.test.ts` `new-badge-selected` coverage with `modeSource: 'selected'`).
 - **Follow-ups:** none.
+
+## Remediation, 2026-12-27
+
+| Finding    | Commit                                                                                                                     | Proof                                                                                                          | Comments added | Verify verdict      |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | -------------- | ------------------- |
+| 1 (MEDIUM) | `8d166eaf` stillstats#796 pre-PR review 3 finding 1: no test caught the New badge or the conversion surviving a fresh load | red then green: `node docs/reviews/stillstats-796/repro/slot-state-non-persistence.mjs` (exit 1, then 0)       | 0              | proved by execution |
+| 2 (MEDIUM) | `ddf4041e` stillstats#796 pre-PR review 3 finding 2: no test caught the New badge toggle undoing a chosen Format           | red then green: `node docs/reviews/stillstats-796/repro/slot-state-new-badge-mode-source.mjs` (exit 1, then 0) | 0              | proved by execution |
+
+With both fixes in place, `pnpm exec vitest run packages/thumbnail-preview/test/` passed (12 files, 150 tests), as did `pnpm typecheck`, `pnpm lint` and the full suite in two shards (341 files, 8,859 passed, 2 expected failures).
+
+With only finding 1 fixed, the full `pnpm test` run failed: two tests in `apps/api/src/user-quota.test.ts` hit the 5-second timeout, and one unhandled Postgres disconnect came from `apps/api/src/scoped-quota-concurrency.test.ts`. Both files passed when rerun alone on the same tree (8 tests), and again in the later full run. A likely cause, not measured: other worktrees' suites had the machine at a load average of about 53 on 14 cores.
+
+### Known regressions, deferred
+
+None.
+
+### Rework briefs
+
+None.
+
+## Approach decisions
+
+- A default that must not survive a load is tested by making a choice first and then reading a fresh `initialToolState()`, so the test fails on its own and does not lean on the order of the cases.
+- A "changes X and NOTHING else" case starts from values the creator chose, `mode-selected` included, as `changes conversion and NOTHING else on conversion-selected` does.
