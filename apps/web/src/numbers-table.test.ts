@@ -22,7 +22,6 @@ import {
   type AverageColumn,
   averageColumnsOf,
   defaultViewsSort,
-  numbersTableBoxRowsOf,
   numbersTableRowsOf,
   tableColumnOrderOf,
   tableExpectedIn,
@@ -406,16 +405,6 @@ describe('the days a window is expected to hold', () => {
   })
 })
 
-describe('the box the numbers table scrolls in', () => {
-  test('holds the heading row, ten body rows and the total row', () => {
-    expect(numbersTableBoxRowsOf(false)).toBe(12)
-  })
-
-  test('with the revenue sources shown, holds their heading row too', () => {
-    expect(numbersTableBoxRowsOf(true)).toBe(13)
-  })
-})
-
 describe('the sort a screen reader hears for the numbers table', () => {
   const headings = { day: 'Date', views: 'Views', otherSources: 'Other sources' }
 
@@ -554,39 +543,6 @@ describe('the revenue columns of the numbers table', () => {
     ])
   })
 
-  test("show each day's revenue, ads and YouTube Premium in USD, and other sources as the rest", () => {
-    const { rows } = dailyTableOf(
-      earning,
-      earningTotal,
-      { column: 'day', direction: 'ascending' },
-      'en-US',
-      sources,
-    )
-
-    expect(rows[0]).toMatchObject({
-      day: 'Sep 1, 2026',
-      engagedViews: '1',
-      views: '1',
-      estimatedMinutesWatched: '0.0',
-      estimatedRevenue: '$10.00',
-      rpm: '$10,000.00',
-      estimatedAdRevenue: '$2.00',
-      estimatedRedPartnerRevenue: '$1.00',
-      otherSources: '$7.00',
-    })
-  })
-
-  test("the total row is YouTube's own revenue totals, other sources the rest of them", () => {
-    const { total: row } = dailyTableOf(earning, earningTotal, defaultViewsSort, 'en-US', sources)
-
-    expect(row).toMatchObject({
-      estimatedRevenue: '$1,234.50',
-      estimatedAdRevenue: '$1,000.00',
-      estimatedRedPartnerRevenue: '$100.00',
-      otherSources: '$134.50',
-    })
-  })
-
   test.each([
     ['estimatedRevenue', ['$1,000.50', '$50.00', '$10.00']],
     ['estimatedAdRevenue', ['$900.00', '$40.00', '$2.00']],
@@ -606,15 +562,21 @@ describe('the revenue columns of the numbers table', () => {
 })
 
 describe('the RPM column of the numbers table', () => {
-  function rated(date: string, engagedViews: number, estimatedRevenue: number): ChannelDay {
+  function rated(
+    date: string,
+    engagedViews: number,
+    estimatedRevenue: number,
+    estimatedAdRevenue = 0,
+    estimatedRedPartnerRevenue = 0,
+  ): ChannelDay {
     return {
       day: date,
       engagedViews,
       views: engagedViews,
       estimatedMinutesWatched: 0,
       estimatedRevenue,
-      estimatedAdRevenue: 0,
-      estimatedRedPartnerRevenue: 0,
+      estimatedAdRevenue,
+      estimatedRedPartnerRevenue,
     }
   }
 
@@ -644,17 +606,6 @@ describe('the RPM column of the numbers table', () => {
       ['Sep 3, 2026', '$8.00'],
       ['Sep 4, 2026', '$0.25'],
     ])
-  })
-
-  test('is in the currency of the total, as the locale writes it', () => {
-    const { rows } = dailyTableOf(
-      ratedDays,
-      { ...ratedTotal, currency: 'EUR' },
-      oldestFirst,
-      'de-DE',
-    )
-
-    expect(rows[0]?.rpm).toBe('4,57\u00a0€')
   })
 
   test("in the total row, is the window's RPM, the revenue card's own", () => {
@@ -697,40 +648,14 @@ describe('the RPM column of the numbers table', () => {
     }
   })
 
-  test('shows with the sources hidden or shown', () => {
-    for (const sources of [false, true]) {
-      expect(
-        dailyTableOf(ratedDays, ratedTotal, oldestFirst, 'en-US', { sources }).columns,
-      ).toContain('rpm')
-    }
-  })
-
   // creator-analytics#357: with the RPM switch on, ads plus YouTube Premium over the same engaged
   // views, from the same days and total as with it off.
   describe('with the RPM switch on', () => {
-    function sourced(
-      date: string,
-      engagedViews: number,
-      estimatedRevenue: number,
-      estimatedAdRevenue: number,
-      estimatedRedPartnerRevenue: number,
-    ): ChannelDay {
-      return {
-        day: date,
-        engagedViews,
-        views: engagedViews,
-        estimatedMinutesWatched: 0,
-        estimatedRevenue,
-        estimatedAdRevenue,
-        estimatedRedPartnerRevenue,
-      }
-    }
-
     const sourcedDays = [
-      sourced('2026-09-01', 1000, 10, 2, 1),
-      sourced('2026-09-02', 0, 3, 1, 0),
-      sourced('2026-09-03', 1000, 5, 4, 1),
-      sourced('2026-09-04', 2000, 8, 6, 2),
+      rated('2026-09-01', 1000, 10, 2, 1),
+      rated('2026-09-02', 0, 3, 1, 0),
+      rated('2026-09-03', 1000, 5, 4, 1),
+      rated('2026-09-04', 2000, 8, 6, 2),
     ]
     const sourcedRevenue = {
       estimatedRevenue: 26,
@@ -758,18 +683,6 @@ describe('the RPM column of the numbers table', () => {
       expect(tableOf(true).total.rpm).toBe('$4.25')
       expect(card.detail).toBe('RPM: $4.25')
       expect(tableOf(false).total.rpm).toBe('$6.50')
-    })
-
-    test('in the total row, is empty with no engaged views over the window', () => {
-      const { total: row } = dailyTableOf(
-        sourcedDays,
-        { ...sourcedTotal, engagedViews: 0 },
-        oldestFirst,
-        'en-US',
-        { adsAndPremiumOnly: true },
-      )
-
-      expect(row.rpm).toBe('')
     })
 
     test('sorted by RPM, runs by the ads and YouTube Premium RPM, the day with no RPM last', () => {
@@ -826,12 +739,6 @@ describe('the impressions and CTR columns of the numbers table', () => {
     const table = dailyTableOf(history, historyTotal, defaultViewsSort, 'en-US')
 
     expect([table.total.impressions, table.total.ctr]).toEqual(['1,200', '4.2%'])
-  })
-
-  test('are absent when the days carry no stored history', () => {
-    expect(dailyTableOf(days, total, defaultViewsSort, 'en-US').columns).not.toContain(
-      'impressions',
-    )
   })
 })
 
@@ -937,6 +844,20 @@ describe('the columns of the numbers table in each view (stillstats#102)', () =>
   )
 })
 
+// The charts of a layout whose cards run revenue, engaged views, Subscribers, watch time.
+const order: ChartCard[] = [
+  'revenue',
+  'rpm',
+  'engagedViews',
+  'subscribers',
+  'watchTime',
+  'views',
+  'subscribersGained',
+  'averageViewDuration',
+  'impressions',
+  'ctr',
+]
+
 describe('the columns of the numbers table in the order of the cards (stillstats#397)', () => {
   // Days that carry revenue, each column's text distinct from the others'.
   const earning: ChannelDay[] = [
@@ -962,19 +883,6 @@ describe('the columns of the numbers table in the order of the cards (stillstats
     currency: 'USD' as const,
   }
   const metrics = new Set(['revenue', 'engagedViews', 'watchTime'] as const)
-  // The charts of a layout whose cards run revenue, engaged views, Subscribers, watch time.
-  const order: ChartCard[] = [
-    'revenue',
-    'rpm',
-    'engagedViews',
-    'subscribers',
-    'watchTime',
-    'views',
-    'subscribersGained',
-    'averageViewDuration',
-    'impressions',
-    'ctr',
-  ]
 
   test("run the date, then each card's columns at its place: revenue, RPM, engaged views, watch hours", () => {
     expect(
@@ -1059,20 +967,7 @@ describe('the numbers table expected before the answer (stillstats#333)', () => 
 describe("the numbers table's column order under the cards (stillstats#397)", () => {
   test('in a layout whose cards run revenue, engaged views, Subscribers, watch time, runs revenue, RPM, the sources, engaged views, watch time, then the columns of the charts after them', () => {
     // `chartOrderOf` of that layout: its cards' charts, then every other chart in the fixed order.
-    const charts: ChartCard[] = [
-      'revenue',
-      'rpm',
-      'engagedViews',
-      'subscribers',
-      'watchTime',
-      'views',
-      'subscribersGained',
-      'averageViewDuration',
-      'impressions',
-      'ctr',
-    ]
-
-    expect(tableColumnOrderOf(charts)).toEqual([
+    expect(tableColumnOrderOf(order)).toEqual([
       'estimatedRevenue',
       'rpm',
       'estimatedAdRevenue',

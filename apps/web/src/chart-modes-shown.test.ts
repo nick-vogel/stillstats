@@ -12,7 +12,7 @@ import type { ChannelDay, Preferences } from '@creator-analytics/api-types'
 import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { type FakeApi, installFakeApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
-import { daysOf, readingAt } from './summary-charts-fixture.ts'
+import { daysOf, groupByIn, readingAt } from './summary-charts-fixture.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
@@ -73,11 +73,7 @@ function modesShownIn(container: HTMLElement): boolean {
 
 /** Whether the "Group by" control shows. */
 function groupingShownIn(container: HTMLElement): boolean {
-  return [...container.querySelectorAll<HTMLElement>('[role="radiogroup"]')].some(
-    (each) =>
-      document.getElementById(each.getAttribute('aria-labelledby') ?? '')?.textContent ===
-      'Group by',
-  )
+  return groupByIn(container) !== null
 }
 
 function headingsIn(container: HTMLElement): (string | null)[] {

@@ -7,6 +7,7 @@ import {
   type AdminGrant,
   type AdminGrantRequest,
   type AgeGroup,
+  type AppBootstrap,
   type AudienceAnswer,
   type AudienceRetentionPoint,
   type AudienceWindow,
@@ -1268,6 +1269,13 @@ export async function click(element: HTMLElement): Promise<void> {
   await settle()
 }
 
+/** happy-dom's own window API, which sets the viewport its media queries read. */
+export function setViewport(viewport: { width: number; height: number }): void {
+  ;(
+    window as unknown as { happyDOM: { setViewport(size: typeof viewport): void } }
+  ).happyDOM.setViewport(viewport)
+}
+
 /** The date range picker's field on the page, or null when absent. */
 export function pickerField(): HTMLButtonElement | null {
   return dateRangeTriggerIn(document.body)
@@ -1305,10 +1313,8 @@ function pickerRowByLabel(dialog: HTMLElement, label: string): HTMLButtonElement
 export async function pickerWindowsIn(container: HTMLElement): Promise<string[]> {
   const trigger = dateRangeTriggerIn(container)
   if (!trigger) throw new Error('No Date range picker trigger')
-  await act(async () => trigger.click())
-  await settle()
-  const dialog = pickerDialog()
-  if (!dialog) throw new Error('No Date range picker dialog')
+  await click(trigger)
+  const dialog = requirePickerDialog()
   const valueForLabel = (label: string) => {
     const found = windowOptions.find((option) => option.label === label)?.value
     if (!found) throw new Error(`Unknown window label ${label}`)
@@ -1321,23 +1327,11 @@ export async function pickerWindowsIn(container: HTMLElement): Promise<string[]>
       button.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim() ?? '',
     ),
   )
-  const actions = [
-    ...dialog.querySelectorAll<HTMLButtonElement>('[data-slot="picker-actions"] button'),
-  ]
-  const hasCustom = actions.some(
-    (button) =>
-      button.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim() ===
-      'Custom range',
-  )
-  const afterPublishAction = actions.find(
-    (button) =>
-      button.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim() ===
-      'After publish',
-  )
+  const hasCustom = pickerRowByLabel(dialog, 'Custom range') !== undefined
+  const afterPublishAction = pickerRowByLabel(dialog, 'After publish')
   let afterPublish: string[] = []
   if (afterPublishAction) {
-    await act(async () => afterPublishAction.click())
-    await settle()
+    await click(afterPublishAction)
     afterPublish = [
       ...dialog.querySelectorAll<HTMLButtonElement>('[data-slot="picker-list"] button'),
     ].map((button) =>
@@ -1347,37 +1341,26 @@ export async function pickerWindowsIn(container: HTMLElement): Promise<string[]>
     )
   }
   const close = dialog.querySelector<HTMLButtonElement>('button[aria-label="Close date range"]')
-  if (close) {
-    await act(async () => close.click())
-    await settle()
-  }
+  if (close) await click(close)
   return [...recent, ...(hasCustom ? ['custom'] : []), ...afterPublish]
 }
 
-/**
- * Picks `value` in the Date range picker inside `container` when the picker is on the page,
- * returning true if handled and false when the native select is rendered instead.
- */
-export async function choosePickerWindow(container: HTMLElement, value: string): Promise<boolean> {
+/** Picks `value` in the Date range picker inside `container`. */
+export async function choosePickerWindow(container: HTMLElement, value: string): Promise<void> {
   const trigger = dateRangeTriggerIn(container)
-  if (!trigger) return false
-  await act(async () => trigger.click())
-  await settle()
-  const dialog = pickerDialog()
-  if (!dialog) throw new Error('No Date range picker dialog')
+  if (!trigger) throw new Error('No Date range picker trigger')
+  await click(trigger)
+  const dialog = requirePickerDialog()
   const targetLabel = windowOptions.find((option) => option.value === value)?.label
   if (!targetLabel) throw new Error(`Unknown window ${value}`)
   if (value.startsWith('first') && !dialog.textContent?.includes('Day one is the day')) {
     const afterPublish = pickerRowByLabel(dialog, 'After publish')
     if (!afterPublish) throw new Error('No After publish action')
-    await act(async () => afterPublish.click())
-    await settle()
+    await click(afterPublish)
   }
   const row = pickerRowByLabel(dialog, targetLabel)
   if (!row) throw new Error(`No picker row "${targetLabel}"`)
-  await act(async () => row.click())
-  await settle()
-  return true
+  await click(row)
 }
 
 /**
@@ -1598,4 +1581,82 @@ export async function renderApp(address = ''): Promise<RenderedApp> {
       container.remove()
     },
   }
+}
+
+/** The page's bootstrap for the signed-in creator and the channels `api` holds. */
+export function bootstrapOf(api: FakeApi): Extract<AppBootstrap, { signedIn: true }> {
+  return {
+    signedIn: true,
+    user: { email: api.me.email, name: api.me.name, createdAt: api.me.createdAt },
+    channels: api.channels,
+    channelsNeedNames: false,
+    preferences: preferencesAnswerOf(api.preferences),
+    support: api.support,
+    entitlements: api.entitlements,
+  }
+}
+
+/** Mounts App on the page's own address from a bootstrap, with the errors its root reports. */
+export async function mountFromBootstrap(
+  initialBootstrap: AppBootstrap,
+  clientSettings: ClientSettingsAnswer,
+) {
+  const caught: unknown[] = []
+  const uncaught: unknown[] = []
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container, {
+    onCaughtError: (error) => caught.push(error),
+    onUncaughtError: (error) => uncaught.push(error),
+  })
+  await act(async () => {
+    root.render(
+      createElement(
+        StrictMode,
+        null,
+        createElement(
+          CSPProvider,
+          { disableStyleElements: true },
+          createElement(App, { landingMessage: null, clientSettings, initialBootstrap }),
+        ),
+      ),
+    )
+  })
+  await settle()
+  return {
+    container,
+    caught,
+    uncaught,
+    unmount() {
+      act(() => root.unmount())
+      container.remove()
+    },
+  }
+}
+
+/** The app at a phone's width with `release_phone_controls` on, and its video list's Filters button. */
+export async function renderPhoneFilters(): Promise<{
+  app: RenderedApp
+  filters: HTMLButtonElement
+}> {
+  const api = pickerApi()
+  api.clientSettings = {
+    ...api.clientSettings,
+    flags: { ...api.clientSettings.flags, release_phone_controls: true },
+  }
+  api.listHistory = { firstDay: '2026-01-01', newestDay: '2026-12-12' }
+  setViewport({ width: 375, height: 812 })
+  const app = await renderApp('?window=last28')
+  const filters = await vi.waitFor(
+    async () => {
+      await settle()
+      const found = app.container.querySelector<HTMLButtonElement>(
+        '.video-list [aria-label="Filters"]',
+      )
+      if (!found) throw new Error('No Filters button')
+      return found
+    },
+    { timeout: 5000 },
+  )
+  return { app, filters }
 }

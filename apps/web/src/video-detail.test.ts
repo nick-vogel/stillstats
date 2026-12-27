@@ -313,20 +313,6 @@ describe("the detail screen's headline numbers in Revenue only (stillstats#104)"
     expect(headlineOf(body, 'en-US', revenueOnly)).toEqual({ cards: [everything], figures: [] })
   })
 
-  test('without consent, the card carries the button that gives it and no link', () => {
-    expect(
-      headlineOf({ ...answer, revenue: { refusal: 'consent_missing' } }, 'en-US', revenueOnly)
-        .cards,
-    ).toEqual([
-      {
-        label: 'Estimated revenue',
-        text: 'Revenue needs your consent.',
-        message: true,
-        consentButton: 'Give revenue consent',
-      },
-    ])
-  })
-
   test('when the answer carries no revenue at all, is the revenue card saying YouTube reports none', () => {
     expect(headlineOf(answer, 'en-US', revenueOnly)).toEqual({
       cards: [

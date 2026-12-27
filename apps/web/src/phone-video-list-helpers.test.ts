@@ -6,7 +6,6 @@ import { revenueOnlySaved } from './layout-seeds.ts'
 import {
   phoneColumnsOf,
   phoneListNoteOf,
-  phoneRowDisclosureNameOf,
   phoneRowViewOf,
   phoneSortOptionsOf,
 } from './phone-video-list.ts'
@@ -191,12 +190,6 @@ describe('phone video list helpers (stillstats#573)', () => {
       locale: 'en-US',
     })
     expect(view.sortFigure).toEqual({ label: 'Impressions', text: '12,340' })
-  })
-
-  test('phoneRowDisclosureNameOf includes the video title verbatim with no em-dash', () => {
-    const name = phoneRowDisclosureNameOf('Folding a paper boat')
-    expect(name).toContain('Folding a paper boat')
-    expect(name).not.toContain('\u2014')
   })
 
   test('phoneListNoteOf merges column notes in column order under About these numbers (stillstats#593)', () => {

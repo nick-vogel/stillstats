@@ -1,8 +1,7 @@
 // Limits: these tests cover the choices the detail screen's previous and next video links make, as
-// pure functions. None renders the screen or follows a link, so none shows the links' place in the
-// head and at the bottom, that the screen reads the adjacent page, or that a step moves focus to
-// the new title. `components.test.ts` holds the links' markup; Nick checks the rest at /app in a
-// real browser.
+// pure functions. `components.test.ts` holds the links' markup, and `app-*.test.ts` the focus after a
+// step. No test steps across a page edge, where the screen reads the adjacent page: Nick checks
+// that at /app in a real browser.
 import type { VideoListAnswer, VideoRow } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
 import { defaultRoute, type Route } from './route.ts'

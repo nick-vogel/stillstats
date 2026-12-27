@@ -49,6 +49,32 @@ function Harness({ first }: { first: ToastNotice }) {
   )
 }
 
+/** Mounts the toaster on a success notice, and returns it and the failure a test shows next. */
+async function mountSavedNotice(): Promise<{ saved: ToastNotice; failed: ToastNotice }> {
+  const saved: ToastNotice = {
+    key: 'success-1',
+    text: currencySavedNotice,
+    success: true,
+    timed: true,
+    onClose: vi.fn(() => showNotice(null)),
+  }
+  const failed: ToastNotice = {
+    key: 'failed-1',
+    text: failedSaveNotice,
+    success: false,
+    timed: true,
+    onClose: vi.fn(() => showNotice(null)),
+  }
+  container = document.createElement('div')
+  document.body.append(container)
+  const created = createRoot(container)
+  root = created
+  await act(async () => {
+    created.render(createElement(StrictMode, null, createElement(Harness, { first: saved })))
+  })
+  return { saved, failed }
+}
+
 /** The text the toast shows, or null with no toast on view. */
 function toastText(): string | null {
   return (
@@ -72,27 +98,7 @@ describe("an old toast's close", () => {
   test('from a wait that ends as a new notice arrives leaves the new notice on view, and its onClose uncalled', async () => {
     ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const saved: ToastNotice = {
-      key: 'success-1',
-      text: currencySavedNotice,
-      success: true,
-      timed: true,
-      onClose: vi.fn(() => showNotice(null)),
-    }
-    const failed: ToastNotice = {
-      key: 'failed-1',
-      text: failedSaveNotice,
-      success: false,
-      timed: true,
-      onClose: vi.fn(() => showNotice(null)),
-    }
-    container = document.createElement('div')
-    document.body.append(container)
-    const created = createRoot(container)
-    root = created
-    await act(async () => {
-      created.render(createElement(StrictMode, null, createElement(Harness, { first: saved })))
-    })
+    const { failed } = await mountSavedNotice()
     expect(toastText()).toBe(currencySavedNotice)
 
     await act(async () => vi.advanceTimersByTime(toastSeconds * 1000 - 1))
@@ -137,27 +143,7 @@ describe("an old toast's exit", () => {
       toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'],
     })
     const exit = holdTheExit()
-    const saved: ToastNotice = {
-      key: 'success-1',
-      text: currencySavedNotice,
-      success: true,
-      timed: true,
-      onClose: vi.fn(() => showNotice(null)),
-    }
-    const failed: ToastNotice = {
-      key: 'failed-1',
-      text: failedSaveNotice,
-      success: false,
-      timed: true,
-      onClose: vi.fn(() => showNotice(null)),
-    }
-    container = document.createElement('div')
-    document.body.append(container)
-    const created = createRoot(container)
-    root = created
-    await act(async () => {
-      created.render(createElement(StrictMode, null, createElement(Harness, { first: saved })))
-    })
+    const { saved, failed } = await mountSavedNotice()
     await act(async () => vi.advanceTimersToNextFrame())
     expect(toastText()).toBe(currencySavedNotice)
 

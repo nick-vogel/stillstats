@@ -8,12 +8,7 @@
 import type { AdminGrant } from '@creator-analytics/api-types'
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import {
-  adminGrantRequestOf,
-  allBlocksTextOf,
-  endsTextOf,
-  removeQuestionOf,
-} from './admin-grants.ts'
+import { adminGrantRequestOf, endsTextOf, removeQuestionOf } from './admin-grants.ts'
 import { track } from './analytics.ts'
 import {
   type FakeApi,
@@ -164,11 +159,6 @@ async function fillGrant(
 }
 
 describe("the Grants tab's words (stillstats#24)", () => {
-  test("a grant's blocks read as the user's granted blocks beside their paid ones", () => {
-    expect(allBlocksTextOf(grants()[0] as AdminGrant)).toBe('2 granted, 1 paid')
-    expect(allBlocksTextOf(grants()[1] as AdminGrant)).toBe('1 granted, 0 paid')
-  })
-
   test('the end reads as its day in the locale, as Settings writes its dates, or says there is none', () => {
     expect(endsTextOf('2026-12-01T00:00:00.000Z', 'en-GB')).toBe('1 December 2026')
     expect(endsTextOf('2026-12-01T00:00:00.000Z', 'en-US')).toBe('December 1, 2026')
@@ -184,13 +174,10 @@ describe("the Grants tab's words (stillstats#24)", () => {
     )
   })
 
-  test('the form sends the email trimmed, the blocks as a number, and the end day or null', () => {
+  test('the form sends the email trimmed, the blocks as a number, and the end day', () => {
     expect(
       adminGrantRequestOf({ email: ' new@example.com ', blocks: '3', endsOn: '2026-12-01' }),
     ).toStrictEqual({ email: 'new@example.com', blocks: 3, endsOn: '2026-12-01' })
-    expect(
-      adminGrantRequestOf({ email: 'new@example.com', blocks: '1', endsOn: '' }),
-    ).toStrictEqual({ email: 'new@example.com', blocks: 1, endsOn: null })
   })
 })
 

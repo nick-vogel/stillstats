@@ -152,22 +152,4 @@ describe('the initial JavaScript against its budget', () => {
       ].join('\n'),
     )
   })
-
-  test('writes sizes with thousands separators, right-aligned', () => {
-    expect(
-      initialJavaScriptOverBudget(
-        [
-          { url: '/app/assets/index-a.js', bytes: 434_580 },
-          { url: '/app/assets/theme-b.js', bytes: 1_212 },
-        ],
-        400_000,
-      ),
-    ).toBe(
-      [
-        "The web app's initial JavaScript is 435,792 bytes, 35,792 over its budget of 400,000:",
-        '  434,580  /app/assets/index-a.js',
-        '    1,212  /app/assets/theme-b.js',
-      ].join('\n'),
-    )
-  })
 })

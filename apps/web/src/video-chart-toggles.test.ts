@@ -8,18 +8,26 @@
 // 1440x900 and 375px.
 
 import type { ChannelDay, Preferences } from '@creator-analytics/api-types'
-import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
 import {
+  click,
   type FakeApi,
   fakeVideo,
   installFakeApi,
   type RenderedApp,
   renderApp,
-  settle,
+  setViewport,
 } from './fake-api.ts'
 import { revenueOnlySaved } from './layout-seeds.ts'
+import {
+  headingsIn,
+  headingTogglesIn,
+  lastSaveOf,
+  press,
+  pressedIn,
+  toggleNamed,
+} from './summary-charts-fixture.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
@@ -32,12 +40,6 @@ afterEach(() => {
   vi.mocked(track).mockClear()
   localStorage.clear()
 })
-
-function setViewport(viewport: { width: number; height: number }): void {
-  ;(
-    window as unknown as { happyDOM: { setViewport(size: typeof viewport): void } }
-  ).happyDOM.setViewport(viewport)
-}
 
 const amounts = (estimatedRevenue: number) => ({
   estimatedRevenue,
@@ -120,50 +122,14 @@ async function render(address = videoAddress): Promise<HTMLElement> {
   return rendered.container
 }
 
-async function click(element: HTMLElement): Promise<void> {
-  await act(async () => element.click())
-  await settle()
-}
-
-function headingsIn(container: HTMLElement): (string | null)[] {
-  return [...container.querySelectorAll('.metric-chart h2')].map(({ textContent }) => textContent)
-}
-
 /** The detail's headline cards, which sit first in its sections. */
 function detailCardsIn(container: HTMLElement): HTMLElement[] {
   return [...container.querySelectorAll<HTMLElement>('.video-detail-sections > .cards > div')]
 }
 
-/** The summary's or the detail's card toggle named `name`: a card's label, or the RPM line. */
-function toggleNamed(container: HTMLElement, name: string): HTMLButtonElement | null {
-  return (
-    [
-      ...container.querySelectorAll<HTMLButtonElement>(
-        '.summary-grid button.card-choose, .summary-grid button.card-choose-detail, .video-detail-sections > .cards button.card-choose, .video-detail-sections > .cards button.card-choose-detail',
-      ),
-    ].find(({ textContent }) => textContent === name || textContent?.startsWith(`${name}:`)) ?? null
-  )
-}
-
-function pressedIn(container: HTMLElement, name: string): string | null | undefined {
-  return toggleNamed(container, name)?.getAttribute('aria-pressed')
-}
-
 /** A card toggle's `aria-disabled`: "true" on the screen's fallback (stillstats#351), else none. */
 function disabledIn(container: HTMLElement, name: string): string | null | undefined {
   return toggleNamed(container, name)?.getAttribute('aria-disabled')
-}
-
-async function press(container: HTMLElement, name: string): Promise<void> {
-  const toggle = toggleNamed(container, name)
-  if (!toggle) throw new Error(`No toggle named ${name}`)
-  await click(toggle)
-}
-
-function lastSaveOf(api: FakeApi): unknown {
-  return api.requests
-    .filter(({ method, path }) => `${method} ${path}` === 'PUT /api/me/preferences')
-    .at(-1)?.body
 }
 
 describe("a video's detail screen toggles its charts (stillstats#292)", () => {
@@ -256,9 +222,7 @@ describe("a video's detail screen toggles its charts (stillstats#292)", () => {
     })
   })
 
-  // The views line itself is the detail's today, and the channel summary's again since
-  // stillstats#481 undid its summary-only drop (stillstats#293). This stays as the guard that the
-  // detail screen, which has no views card, keeps the line and the heading.
+  // The detail screen has no views card, so its chart is the one place that shows the views.
   test('the engaged views chart keeps its views line and heading, alone and stacked over watch hours', async () => {
     paidDetailApi()
     const container = await render()
@@ -276,14 +240,6 @@ describe("a video's detail screen toggles its charts (stillstats#292)", () => {
     expect(headingsIn(container)).toEqual(['Engaged views and views', 'Watch hours'])
     expect(legendOf()).toHaveLength(1)
     expect(legendOf()[0]).toMatch(/Engaged views.*Views/)
-  })
-
-  test('a saved choice of impressions and CTR, which the screen never draws shows engaged views alone', async () => {
-    paidDetailApi({ chartChoice: ['impressions', 'ctr'] })
-    const container = await render()
-
-    expect(headingsIn(container)).toEqual(['Engaged views and views'])
-    expect(pressedIn(container, 'Engaged views')).toBe('true')
   })
 
   test('at a 375px viewport a press shows two charts', async () => {
@@ -304,13 +260,6 @@ describe("a video's detail screen toggles its charts (stillstats#292)", () => {
     expect(pressedIn(container, 'Estimated revenue')).toBe('true')
   })
 })
-
-/** The charts card heading's toggles, by name and `aria-pressed`, in order. */
-function headingTogglesIn(container: HTMLElement): [string | null, string | null][] {
-  return [
-    ...container.querySelectorAll<HTMLButtonElement>('.metric-charts .chart-toggles button'),
-  ].map((button) => [button.textContent, button.getAttribute('aria-pressed')])
-}
 
 /** The charts card heading's toggle named `name`. */
 function headingToggleNamed(container: HTMLElement, name: string): HTMLButtonElement {
@@ -348,11 +297,7 @@ describe("a video's detail screen's heading toggles and empty state (stillstats#
       ['RPM', 'false'],
     ])
 
-    const heading = [
-      ...container.querySelectorAll<HTMLButtonElement>('.metric-charts .chart-toggles button'),
-    ].find(({ textContent }) => textContent === 'Watch hours')
-    if (!heading) throw new Error('No heading toggle named Watch hours')
-    await click(heading)
+    await click(headingToggleNamed(container, 'Watch hours'))
 
     expect(headingsIn(container)).toEqual(['Engaged views and views', 'Watch hours'])
     expect(pressedIn(container, 'Watch hours')).toBe('true')

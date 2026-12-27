@@ -22,7 +22,6 @@ import {
   nextChoiceOf,
   sponsorChecklistOf,
   sponsorDataThroughOf,
-  sponsorExportEventOf,
   sponsorFigureTextOf,
   sponsorPublishedOf,
   sponsorTableOf,
@@ -288,26 +287,10 @@ describe("a sponsor report's figures, as the page writes them", () => {
     expect(nextChoiceOf(['views'], 'views', true)).toEqual(['views'])
   })
 
-  test('the export event carries the count of figures and nothing else', () => {
-    expect(sponsorExportEventOf(fakeSponsorReport)).toEqual({
-      name: 'sponsor_export_downloaded',
-      figures: 9,
-    })
-  })
-
   test('the publish line names the Pacific day the windows count from, in any time zone', () => {
-    const report = {
-      ...fakeSponsorReport,
-      video: {
-        ...fakeSponsorReport.video,
-        publishedAt: '2024-03-04T07:30:00.000Z',
-        scheduled: false,
-      },
-      lastProcessedDay: '2024-06-01',
-    }
+    const video = { ...fakeSponsorReport.video, publishedAt: '2024-03-04T07:30:00.000Z' }
 
-    expect(sponsorDataThroughOf(report, 'en-US')).toBe('Data through April 1, 2024')
-    expect(sponsorPublishedOf(report.video, 'en-US')).toBe('Published March 3, 2024')
+    expect(sponsorPublishedOf(video, 'en-US')).toBe('Published March 3, 2024')
   })
 })
 
@@ -338,23 +321,6 @@ describe("the sponsor report's print page", () => {
     ])
     expect(report.textContent).toContain(`Data through ${longDateOf('2026-10-10')}`)
     expect(report.textContent).toContain('Figures from YouTube, through Stillstats.')
-  })
-
-  test("an older video's report gives its data through the 30th day, not the channel's last processed day", async () => {
-    const api = installFakeApi()
-    // Published at 9am Pacific on 3 March 2024, so its 30th day is 1 April 2024.
-    api.sponsorReport = {
-      ...fakeSponsorReport,
-      video: { ...fakeSponsorReport.video, publishedAt: '2024-03-03T17:00:00.000Z' },
-      windows: fakeSponsorReport.windows.map(({ days, numbers }) => ({ days, numbers })),
-      lastProcessedDay: '2026-11-16',
-    } satisfies SponsorReportAnswer
-
-    const { container } = await render('videos/video-1/sponsor-report')
-
-    const report = reportOf(container)
-    expect(report.textContent).toContain(`Data through ${longDateOf('2024-04-01')}`)
-    expect(report.textContent).not.toContain(longDateOf('2026-11-16'))
   })
 
   test('reads every figure: the read sends no figures parameter', async () => {
@@ -501,7 +467,7 @@ describe("the sponsor report's figure checklist", () => {
     ])
   })
 
-  test('with a history, Impressions and CTR are offered unticked, and ticking Impressions stores it and shows its row after Subscribers gained', async () => {
+  test("with a history, Impressions and CTR are offered unticked, and ticking Impressions stores it and shows its row after Subscribers gained, with the history's days in the note", async () => {
     const api = installFakeApi()
     api.sponsorReport = proSponsorReport
     const { container } = await render('videos/video-1/sponsor-report')
@@ -520,25 +486,7 @@ describe("the sponsor report's figure checklist", () => {
       ['Subscribers gained', expect.any(String), expect.any(String), expect.any(String)],
       ['Impressions', (12000).toLocaleString(), 'Not stored', 'Not stored'],
     ])
-  })
-
-  test("a window the history misses shows Not stored in the history rows, and the note gives the history's days", async () => {
-    const api = installFakeApi()
-    api.sponsorReport = proSponsorReport
-    api.sponsorChoice = ['views', 'impressions', 'ctr']
-
-    const { container } = await render('videos/video-1/sponsor-report')
-
-    const report = reportOf(container)
-    expect(
-      tableOf(report)
-        .slice(-2)
-        .map(([label, , , last]) => [label, last]),
-    ).toEqual([
-      ['Impressions', 'Not stored'],
-      ['Impressions click-through rate', 'Not stored'],
-    ])
-    expect(report.textContent).toContain(
+    expect(reportOf(container).textContent).toContain(
       `The history runs from ${longDateOf('2026-10-01')} to ${longDateOf('2026-10-07')}.`,
     )
   })

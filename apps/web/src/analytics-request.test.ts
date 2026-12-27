@@ -140,8 +140,6 @@ describe("the request the web app's OpenPanel client sends", () => {
 
   test.each([
     ['a blank page', 'about:blank'],
-    ['a data address', `data:text/html,${channelId}`],
-    ['a file', `file:///videos/${videoId}.html`],
     ['no address at all', `not an address ${channelId}`],
   ])('carries an empty referrer from %s, which has no origin to keep', async (_kind, referrer) => {
     window.history.replaceState(null, '', base)

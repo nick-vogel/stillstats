@@ -50,15 +50,6 @@ export function coloursOutsideTokens(
   )
 }
 
-// Far below one just noticeable difference (ΔE_OK 0.02, CSS Color 4 §14.2.1), and above the
-// rounding of a minifier that writes `oklch(0.205 0 0)` as `oklch(20.5% 0 0)`.
-const sameColour = 1e-4
-
-function isSameColour(one: Colour, other: Colour): boolean {
-  const { l, a, b } = one.oklab
-  return Math.hypot(l - other.oklab.l, a - other.oklab.a, b - other.oklab.b) < sameColour
-}
-
 const length = /^(-?\d*\.?\d+)([a-z%]*)$/i
 
 // A minifier writes `0.625rem` as `.625rem`, so a length is compared by number and unit, and only
@@ -74,32 +65,21 @@ function isSameValue(written: string, expected: string): boolean {
 
 /**
  * Every declaration outside the visual system's `tokens` that writes one of shadcn's default theme
- * values: a colour by its OKLab, anywhere in the value, and any other value as the whole value.
- * The tokens' own declarations are left to the visual system's colour tests, because its light
- * page ends in pure white, which is also shadcn's light background.
+ * values as its whole value. Its colours need no list: `coloursOutsideTokens` refuses every one.
  */
 export function shadcnDefaultsIn(
   css: string,
   tokens: readonly string[],
   defaults: readonly ThemeValue[],
 ): (Declaration & { variable: string })[] {
-  const expected = defaults.map((theme) => ({
-    ...theme,
-    colour: coloursOf({ property: theme.variable, value: theme.value })[0],
-  }))
   return outsideTokens(css, tokens).flatMap((declaration) => {
-    const colours = coloursOf(declaration)
-    const match = expected.find(({ value, colour }) =>
-      colour
-        ? colours.some((written) => isSameColour(written, colour))
-        : isSameValue(declaration.value, value),
-    )
+    const match = defaults.find(({ value }) => isSameValue(declaration.value, value))
     return match ? [{ ...declaration, variable: match.variable }] : []
   })
 }
 
 /** The text between the braces of the block that opens at `open`, nested blocks included. */
-function blockAt(css: string, open: number): string {
+export function blockAt(css: string, open: number): string {
   let depth = 0
   for (let at = open; at < css.length; at++) {
     if (css[at] === '{') depth += 1
@@ -127,75 +107,4 @@ export function preflightRulesIn(css: string): string[] {
     selector.includes('::file-selector-button'),
   )
   return [...new Set([...inBase, ...fileButtonResets])]
-}
-
-/** A class name as a selector writes it: each character outside a name's own escaped. */
-function selectorOfClass(className: string): string {
-  return `.${className.replace(/[^\w-]/g, (character) => `\\${character}`)}`
-}
-
-// What may follow a class's own selector in a rule for that class: the end, or the pseudo-class,
-// attribute, compound class or combinator a variant adds, such as `:hover` for `[&:hover]:` or
-// ` svg` for `[&_svg]:`. A name character or an escape would continue a longer class.
-const afterClass = /^(?:$|[\s:[.>+~])/
-
-/**
- * Every rule of a stylesheet that is the rule of the one class `className`, as the CSS text
- * `selector{body}`, in the sheet's order: the rules Tailwind emits for that utility, a variant's
- * own selector and @media block included, such as `.max-md\:hidden` under `(width<48rem)`. A
- * longer class it starts is another selector, and so is the same utility under a variant, such as
- * `hover:border` for `border`, so both are left out. Empty when the sheet emits nothing for it.
- */
-export function utilityRulesOf(css: string, className: string): string {
-  const selector = selectorOfClass(className)
-  const isTheClass = (listed: string) =>
-    listed.startsWith(selector) && afterClass.test(listed.slice(selector.length))
-  return [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{};]+)\{([^{}]*)\}/g)]
-    .flatMap(([, listed = '', body = '']) =>
-      listed
-        .split(',')
-        .map((each) => each.trim())
-        .filter(isTheClass)
-        .map((each) => `${each}{${body}}`),
-    )
-    .join('')
-}
-
-// A class string literal: the value of a `className` attribute, or a quoted string inside a `cn()`
-// or `cva()` call, which a component's classes, variants included, are written in.
-const quotedLiteral = /'((?:\\.|[^'\\])*)'|"((?:\\.|[^"\\])*)"/g
-
-/** The text of the call that opens at `open`, its `(`, up to its matching `)`, quotes skipped. */
-function callAt(source: string, open: number): string {
-  let depth = 0
-  let quote = ''
-  for (let at = open; at < source.length; at++) {
-    const character = source[at]
-    if (quote) {
-      if (character === '\\') at += 1
-      else if (character === quote) quote = ''
-    } else if (character === "'" || character === '"' || character === '`') quote = character
-    else if (character === '(') depth += 1
-    else if (character === ')' && --depth === 0) return source.slice(open + 1, at)
-  }
-  return source.slice(open + 1)
-}
-
-/**
- * Every class name a component's source writes, once each, in the order written: each `className`
- * attribute's string, and every string in each `cn()` and `cva()` call, not only the first, so a
- * variant's classes are read too.
- */
-export function classNamesIn(source: string): string[] {
-  const attributes = [...source.matchAll(/\bclassName=(?:"([^"]*)"|'([^']*)')/g)].map(
-    ([, double, single]) => double ?? single ?? '',
-  )
-  const calls = [...source.matchAll(/\b(?:cn|cva)\(/g)].flatMap((call) =>
-    [...callAt(source, (call.index ?? 0) + call[0].length - 1).matchAll(quotedLiteral)].map(
-      ([, single, double]) => single ?? double ?? '',
-    ),
-  )
-  return [...new Set([...attributes, ...calls].flatMap((text) => text.split(/\s+/)))].filter(
-    Boolean,
-  )
 }

@@ -8,6 +8,7 @@ import {
   type ProcessedLineWidths,
   processedTextFitsIn,
 } from './processed-line-fit.ts'
+import { fakeResizeObserver } from './resize-observer-fake.ts'
 
 /** A date range at its 12rem basis, then the line: a 180px text and the 24px button. */
 const widths: ProcessedLineWidths = {
@@ -40,28 +41,13 @@ describe('whether the processed line has room for its text', () => {
 function held(item: number) {
   const now = { ...widths, item }
   const writes: boolean[] = []
-  const observers: { onResize: () => void; targets: unknown[]; connected: boolean }[] = []
+  const { observers, Observer, resize } = fakeResizeObserver<unknown>()
   const release = holdProcessedTextFitOn(
     ['item', 'text'],
     () => now,
-    class {
-      private readonly observer: (typeof observers)[number]
-      constructor(onResize: () => void) {
-        this.observer = { onResize, targets: [], connected: true }
-        observers.push(this.observer)
-      }
-      observe(target: unknown) {
-        this.observer.targets.push(target)
-      }
-      disconnect() {
-        this.observer.connected = false
-      }
-    },
+    Observer,
     (fits) => writes.push(fits),
   )
-  const resize = () => {
-    for (const observer of observers.filter(({ connected }) => connected)) observer.onResize()
-  }
   return { now, writes, observers, release, resize }
 }
 

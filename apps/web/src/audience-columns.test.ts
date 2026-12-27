@@ -8,6 +8,7 @@ import {
   holdAudienceColumnsOn,
   packAudienceCards,
 } from './audience-columns.ts'
+import { fakeResizeObserver } from './resize-observer-fake.ts'
 
 /** Each column's height: its cards' heights and `gap` between each two of them. */
 function columnHeights(columns: number[][], heights: number[], gap: number) {
@@ -81,31 +82,14 @@ function held(width: number, heights: number[]) {
   const grid = box(width, 0)
   const cards = heights.map((height) => box(0, height))
   const writes: number[][][] = []
-  const observers: { onResize: () => void; targets: Box[]; connected: boolean }[] = []
+  const { observers, Observer, resize } = fakeResizeObserver<Box>()
   const hold = holdAudienceColumnsOn(
     grid,
     () => cards,
-    class {
-      private readonly observer: (typeof observers)[number]
-      constructor(onResize: () => void) {
-        this.observer = { onResize, targets: [], connected: true }
-        observers.push(this.observer)
-      }
-      observe(target: Box) {
-        this.observer.connected = true
-        this.observer.targets.push(target)
-      }
-      disconnect() {
-        this.observer.connected = false
-        this.observer.targets = []
-      }
-    },
+    Observer,
     16,
     (columns) => writes.push(columns),
   )
-  const resize = () => {
-    for (const observer of observers.filter(({ connected }) => connected)) observer.onResize()
-  }
   return { grid, cards, writes, observers, hold, resize }
 }
 

@@ -4,37 +4,16 @@
 import { act } from 'react'
 import { expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
-import { pickerApi, renderApp, settle } from './fake-api.ts'
+import { renderPhoneFilters, settle, setViewport } from './fake-api.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
 // A separate module graph gives this test a fresh page session. An impressions sort in
 // phone-video-list.test.ts consumes the same once-per-session event.
 test('the first source picked in Filters sends repackaging_view_opened and the second sends nothing', async () => {
-  const api = pickerApi()
-  api.clientSettings = {
-    ...api.clientSettings,
-    flags: { ...api.clientSettings.flags, release_phone_controls: true },
-  }
-  api.listHistory = { firstDay: '2026-01-01', newestDay: '2026-12-12' }
-  const { happyDOM } = window as unknown as {
-    happyDOM: { setViewport: (size: { width: number; height: number }) => void }
-  }
-  happyDOM.setViewport({ width: 375, height: 812 })
-  const app = await renderApp('?window=last28')
+  const { app, filters } = await renderPhoneFilters()
   try {
-    const button = await vi.waitFor(
-      async () => {
-        await settle()
-        const found = app.container.querySelector<HTMLButtonElement>(
-          '.video-list [aria-label="Filters"]',
-        )
-        if (!found) throw new Error('No Filters button')
-        return found
-      },
-      { timeout: 5000 },
-    )
-    await act(async () => button.click())
+    await act(async () => filters.click())
     const source = await vi.waitFor(
       async () => {
         await settle()
@@ -58,6 +37,6 @@ test('the first source picked in Filters sends repackaging_view_opened and the s
     }
   } finally {
     app.unmount()
-    happyDOM.setViewport({ width: 1024, height: 768 })
+    setViewport({ width: 1024, height: 768 })
   }
 })

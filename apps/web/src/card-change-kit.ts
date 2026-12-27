@@ -10,7 +10,6 @@
 import type { ChannelSummaryEarlier, EarlierTotals } from '@creator-analytics/api-types'
 import { act } from 'react'
 import { afterEach, beforeAll, describe, expect, test } from 'vitest'
-import { dateRangeLabel } from './controls-bar.ts'
 import {
   choosePickerWindow,
   type FakeApi,
@@ -45,15 +44,12 @@ export function setChangeHooks(): void {
 export const previous28 = { from: '2026-08-10', to: '2026-09-06' }
 
 /**
- * A creator with revenue consent whose channel earned $5.48 over the range, with these flags alone
+ * A creator with revenue consent whose channel earned $5.48 over the range, with no flag
  * in the client settings and this earlier range in the summary's answer.
  */
-export function comparingApi(
-  earlier: ChannelSummaryEarlier | undefined,
-  flags: Record<string, boolean> = {},
-): FakeApi {
+export function comparingApi(earlier: ChannelSummaryEarlier | undefined): FakeApi {
   const api = installFakeApi(everythingSaved)
-  api.clientSettings = { ...api.clientSettings, flags }
+  api.clientSettings = { ...api.clientSettings, flags: {} }
   api.channels = api.channels.map((channel) => ({
     ...channel,
     revenueConsentedAt: '2026-10-01T00:00:00.000Z',
@@ -260,12 +256,6 @@ export function describeRuns(first: 'window' | 'switch', compareSaved: boolean):
         expect(shown, `${where(step)}: a change line from before the off`).toEqual([])
       }
 
-      async function chooseWindow(value: string): Promise<void> {
-        if (!(await choosePickerWindow(container, value))) {
-          throw new Error(`Could not choose ${value} in ${dateRangeLabel} picker`)
-        }
-      }
-
       async function settleRead(fails: boolean): Promise<boolean> {
         if (readsSettled >= reads().length) return false
         const index = readsSettled
@@ -308,7 +298,7 @@ export function describeRuns(first: 'window' | 'switch', compareSaved: boolean):
             previous = current
             current = next
             windowMoves += 1
-            await chooseWindow(next)
+            await choosePickerWindow(container, next)
           }
         } else if (step === 'switch') {
           const shown = container.querySelector<HTMLInputElement>(
@@ -368,7 +358,10 @@ export function describeRuns(first: 'window' | 'switch', compareSaved: boolean):
       // Every run ends with the change on and its read landed, so the earlier line's check can
       // fail on each: a window whose read failed is read again, and a switch left off goes on.
       if (!figures()) {
-        await chooseWindow(cycle[(cycle.indexOf(current) + 1) % cycle.length] ?? 'last28')
+        await choosePickerWindow(
+          container,
+          cycle[(cycle.indexOf(current) + 1) % cycle.length] ?? 'last28',
+        )
         noteSent('the recovery')
         await landEverything('the recovery')
       }
@@ -382,7 +375,10 @@ export function describeRuns(first: 'window' | 'switch', compareSaved: boolean):
       if (linesOnView().engagedViews == null) {
         // A failed read of the change after the switch went on keeps the figures with no change, so
         // another window is read with the switch on.
-        await chooseWindow(cycle[(cycle.indexOf(current) + 1) % cycle.length] ?? 'last28')
+        await choosePickerWindow(
+          container,
+          cycle[(cycle.indexOf(current) + 1) % cycle.length] ?? 'last28',
+        )
         noteSent('the recovery')
         await landEverything('the recovery')
       }

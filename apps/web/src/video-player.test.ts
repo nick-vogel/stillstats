@@ -15,9 +15,9 @@ import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
 import { chartLabelOf, sliderTextOf } from './chart-slider.ts'
-import { dateRangeLabel } from './controls-bar.ts'
 import {
   choosePickerWindow,
+  click,
   fakeChannel,
   fakeVideo,
   installFakeApi,
@@ -39,11 +39,6 @@ let rendered: RenderedApp | null = null
 async function render(address: string): Promise<RenderedApp> {
   rendered = await renderApp(address)
   return rendered
-}
-
-async function click(element: HTMLElement): Promise<void> {
-  await act(async () => element.click())
-  await settle()
 }
 
 const medium = (id: string) => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`
@@ -102,20 +97,6 @@ function watchLink(container: HTMLElement): { href: string | null; text: string 
     (each) => each.textContent === 'Watch on YouTube',
   )
   return { href: link?.getAttribute('href') ?? null, text: link?.textContent ?? null }
-}
-
-/** Picks a window in the controls bar's Date range control (select or picker). */
-async function chooseWindow(container: HTMLElement, value: string): Promise<void> {
-  if (await choosePickerWindow(container, value)) return
-  const select = [...container.querySelectorAll('label')]
-    .find((label) => label.firstChild?.textContent === dateRangeLabel)
-    ?.querySelector('select')
-  if (!select) throw new Error(`No ${dateRangeLabel} select`)
-  await act(async () => {
-    select.value = value
-    select.dispatchEvent(new Event('change', { bubbles: true }))
-  })
-  await settle()
 }
 
 function linkLabelled(container: HTMLElement, label: string): HTMLAnchorElement {
@@ -284,7 +265,9 @@ describe('the video player across the previous and next video', () => {
     const frame = container.querySelector('.video-player iframe')
 
     await click(linkLabelled(container, 'Older video: A third video'))
+    expect(frame?.getAttribute('title')).toBe('Video player: A third video')
     await click(linkLabelled(container, 'Newer video: Another video'))
+    expect(frame?.getAttribute('title')).toBe('Video player: Another video')
 
     expect([livePlayers(), fakePlayers.length]).toEqual([[player], created])
     expect(player.cues).toEqual([
@@ -294,16 +277,6 @@ describe('the video player across the previous and next video', () => {
     expect(container.querySelector('.video-player iframe')).toBe(frame)
   })
 
-  test('the frame is named for the video a step cues', async () => {
-    playableApi()
-    const { container } = await render('videos/video-2')
-    await click(linkLabelled(container, 'Older video: A third video'))
-
-    expect(container.querySelector('.video-player iframe')?.getAttribute('title')).toBe(
-      'Video player: A third video',
-    )
-  })
-
   test('a change of the date range keeps the one player while the video is read again', async () => {
     const api = playableApi()
     const { container } = await render('videos/video-2')
@@ -311,7 +284,7 @@ describe('the video player across the previous and next video', () => {
     const created = fakePlayers.length
     const frame = container.querySelector('.video-player iframe')
     const read = api.hold(`GET /api/channels/${fakeChannel.id}/videos/video-2`)
-    await chooseWindow(container, 'lifetime')
+    await choosePickerWindow(container, 'lifetime')
     const whileRead = {
       frame: container.querySelector('.video-player iframe'),
       live: livePlayers(),

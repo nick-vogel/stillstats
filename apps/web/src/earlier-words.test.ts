@@ -105,6 +105,9 @@ function earlierOf(
   }
 }
 
+/** A card whose earlier range has no figure to set against, as average view duration with no views. */
+const noEarlierFigure = { ...countChangeOf('views', 1200), earlierOf: () => null }
+
 describe('the cards and the legend name the earlier period the same way (stillstats#533)', () => {
   test.for([
     ['a year', earlierOf('2024-01-01', '2024-12-31', { by: 'year' }), '2024', '2024'],
@@ -162,12 +165,14 @@ describe('the cards and the legend name the earlier period the same way (stillst
         countChangeOf('views', 1200),
         'en-GB',
       ).spoken,
+      changeLineOf(earlier, noEarlierFigure, 'en-GB').spoken,
       earlierLineNameOf(earlier, 'en-GB'),
     ]).toEqual([
       `Up 20.0%, 200 more than ${words}`,
       `No stored history for ${words}`,
       `Channel is newer than ${words}`,
       `${legend} unavailable`,
+      `No figure for ${words}`,
       legend,
     ])
   })

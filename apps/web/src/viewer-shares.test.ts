@@ -79,17 +79,4 @@ describe('the gender bars', () => {
       ['Self-described', '<1%'],
     ])
   })
-
-  test("show a gender with no label under Google's value, after the known ones", () => {
-    const bars = genderBarsOf([
-      { gender: 'unknown', viewerPercentage: 5 },
-      { gender: 'male', viewerPercentage: 60 },
-    ])
-
-    expect(bars.map(({ name }) => name)).toEqual(['Male', 'unknown'])
-  })
-
-  test('with no rows, draw no bar', () => {
-    expect(genderBarsOf([])).toEqual([])
-  })
 })

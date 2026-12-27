@@ -522,30 +522,30 @@ test('the hover card keeps no partial count from a point where both sides held t
   ).toEqual(['Nov 2025', 'Engaged views 30', 'Views 60', 'Nov 2024 30'])
 })
 
-describe('a chart that draws no earlier line under a calendar comparison (stillstats#534)', () => {
-  /** Earning days, whose revenue the chosen range's charts draw: `2 + index` dollars a day. */
-  const earning = (index: number): Partial<ChannelDay> => ({
-    estimatedRevenue: 2 + index,
-    estimatedAdRevenue: 1,
+/** Earning days, whose revenue the chosen range's charts draw: `2 + index` dollars a day. */
+const earning = (index: number): Partial<ChannelDay> => ({
+  estimatedRevenue: 2 + index,
+  estimatedAdRevenue: 1,
+  estimatedRedPartnerRevenue: 0,
+})
+
+/** The API's revenue for a channel that consented: the earlier range's stays refused. */
+function withRevenue(api: FakeApi) {
+  api.channels = api.channels.map((channel) => ({
+    ...channel,
+    revenueConsentedAt: '2024-01-01T00:00:00.000Z',
+  }))
+  api.summaryRevenue = {
+    estimatedRevenue: 500,
+    estimatedAdRevenue: 30,
     estimatedRedPartnerRevenue: 0,
-  })
-
-  /** The API's revenue for a channel that consented: the earlier range's stays refused. */
-  function withRevenue(api: FakeApi) {
-    api.channels = api.channels.map((channel) => ({
-      ...channel,
-      revenueConsentedAt: '2024-01-01T00:00:00.000Z',
-    }))
-    api.summaryRevenue = {
-      estimatedRevenue: 500,
-      estimatedAdRevenue: 30,
-      estimatedRedPartnerRevenue: 0,
-      currency: 'USD',
-      noFormatRevenue: 0,
-      everyFormatRevenue: 500,
-    }
+    currency: 'USD',
+    noFormatRevenue: 0,
+    everyFormatRevenue: 500,
   }
+}
 
+describe('a chart that draws no earlier line under a calendar comparison (stillstats#534)', () => {
   /**
    * The chart headed `heading`, alone on screen, with the calendar comparison on and then off: its
    * number of points and what it names and reads at its first and last.
@@ -634,27 +634,11 @@ describe('a chart that draws no earlier line under a calendar comparison (stills
 
 describe("the revenue charts' earlier line (stillstats#281)", () => {
   test('a chart draws no earlier line when the earlier days lack its numbers, as when the earlier daily revenue was refused', async () => {
-    const earning = (index: number): Partial<ChannelDay> => ({
-      estimatedRevenue: 2 + index,
-      estimatedAdRevenue: 1,
-      estimatedRedPartnerRevenue: 0,
-    })
     const api = earlierApi(
       daysOf('2026-09-28', 7, earning),
       daysOf('2026-09-21', 7, (index) => ({ engagedViews: 100 + index })),
     )
-    api.channels = api.channels.map((channel) => ({
-      ...channel,
-      revenueConsentedAt: '2026-09-01T00:00:00.000Z',
-    }))
-    api.summaryRevenue = {
-      estimatedRevenue: 35,
-      estimatedAdRevenue: 7,
-      estimatedRedPartnerRevenue: 0,
-      currency: 'USD',
-      noFormatRevenue: 0,
-      everyFormatRevenue: 35,
-    }
+    withRevenue(api)
     const container = await render('?window=last7&chart=daily')
     await chooseCard(container, 'Estimated revenue')
 

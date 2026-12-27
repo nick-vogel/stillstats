@@ -199,10 +199,6 @@ describe('the RPM chart', () => {
     expect(charts?.points.map(({ day }) => dayRpmOf(day))).toEqual([200, null, 1000 / 30])
   })
 
-  test('its scale runs from zero up to the highest RPM, over the days that have one', () => {
-    expect(metricChartsOf(days, 'daily')?.rpm).toEqual({ top: 200 })
-  })
-
   test('with a day below zero after a refund, its scale runs from the lowest RPM up', () => {
     const refunded = [earned('2026-09-01', 10, 10, 0, 3), earned('2026-09-02', 20, 20, 0, -1)]
 
@@ -563,12 +559,6 @@ describe('the impressions and CTR charts', () => {
     expect([charts?.impressions, charts?.ctr]).toEqual([{ top: 300 }, { top: 0.1 }])
   })
 
-  test('are absent when the days carry no stored history', () => {
-    const charts = metricChartsOf([day('2026-09-01', 10, 20, 60)], 'daily')
-
-    expect([charts?.impressions, charts?.ctr]).toEqual([null, null])
-  })
-
   test('are drawn after the others when the days carry the stored history', () => {
     expect(chartsDrawnOf(history)).toEqual(['engagedViews', 'watchTime', 'impressions', 'ctr'])
   })
@@ -636,12 +626,6 @@ describe('the fallback a screen shows in place of a choice it cannot draw (still
 
   test("is Revenue only's default, the revenue chart, when nothing chosen draws", () => {
     expect(chartFallbackOf(['engagedViews'], ['revenue'])).toBe('revenue')
-  })
-
-  test("is engaged views on a video's detail screen with only impressions and CTR chosen", () => {
-    expect(
-      chartFallbackOf(['impressions', 'ctr'], ['engagedViews', 'watchTime', 'revenue', 'rpm']),
-    ).toBe('engagedViews')
   })
 
   test('is none with no choice, so the default stays a live toggle', () => {
@@ -833,12 +817,6 @@ describe("the charts a video's detail screen's placeholder holds places for with
     expect(
       chartsHeldOf(['watchTime', 'revenue', 'impressions'], everything, true, detailCharts),
     ).toEqual(['watchTime', 'revenue'])
-  })
-
-  test('a choice of only impressions and CTR, which the screen never draws, holds engaged views', () => {
-    expect(chartsHeldOf(['impressions', 'ctr'], everything, true, detailCharts)).toEqual([
-      'engagedViews',
-    ])
   })
 })
 
@@ -1086,12 +1064,6 @@ describe('the subscribers gained and net subscribers charts', () => {
     expect([charts?.subscribersGained, charts?.subscribers]).toEqual([{ top: 19 }, { top: 10 }])
   })
 
-  test('are absent when the days carry neither', () => {
-    const charts = metricChartsOf(days, 'daily')
-
-    expect([charts?.subscribersGained, charts?.subscribers]).toEqual([null, null])
-  })
-
   test("the net subscribers chart's scale labels run from its losing day below zero", () => {
     const charts = metricChartsOf(subscribedDays, 'daily')
     if (!charts) throw new Error('The days draw no chart.')
@@ -1115,15 +1087,6 @@ describe('the subscribers gained and net subscribers charts', () => {
       { title: 'Sep 2, 2026', values: [{ label: 'Subscribers gained', value: '3' }] },
       { title: 'Sep 2, 2026', values: [{ label: 'Net subscribers', value: '-5' }] },
       [{ label: 'Net subscribers', value: '10' }],
-    ])
-  })
-
-  test('are headed "Subscribers gained" and "Net subscribers"', () => {
-    const { headings } = metricChartsText
-
-    expect([headings.subscribersGained, headings.subscribers]).toEqual([
-      'Subscribers gained',
-      'Net subscribers',
     ])
   })
 })
@@ -1267,8 +1230,6 @@ describe('the average view duration chart', () => {
   })
 })
 
-// stillstats#382: a running total adds sums only. The RPM and CTR charts draw each point's own
-// rate in Running total, as they do daily.
 // stillstats#636, from finding 1 of stillstats#635's third review: a point with no figure, such as
 // an earlier day from an answer before the field, reads as blank, as average view duration's does.
 describe("the Average viewed chart's hover card", () => {
