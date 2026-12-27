@@ -1,5 +1,13 @@
 import type { SavedLayout } from '@creator-analytics/api-types'
-import { type RefObject, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { type LayoutNameAnswer, LayoutNameDialog } from './LayoutNameDialog.tsx'
 import {
@@ -33,6 +41,78 @@ export function useEditOffered(besideOpenSidebar: boolean): boolean {
     () => window.matchMedia(editOfferedQueryOf(besideOpenSidebar)).matches,
     // No server renders the app.
     () => true,
+  )
+}
+
+/**
+ * The creator's saved layouts in the layout dialog, each with its "Rename" and "Delete", and the
+ * name dialog "Rename" opens. It is on the page only while the layout dialog is, so a rename ends
+ * with it.
+ */
+function SavedLayoutChoices({
+  id,
+  savedChoices,
+  choiceButton,
+  onRename,
+  onRemove,
+}: {
+  /** The layout dialog's id, which the label's starts with. */
+  id: string
+  savedChoices: readonly { choice: LayoutChoice; layout: SavedLayout }[]
+  choiceButton: (choice: LayoutChoice, descriptionId: string) => ReactNode
+  onRename: (id: string, name: string) => Promise<LayoutNameAnswer>
+  onRemove: (layout: SavedLayout) => void
+}) {
+  // The saved layout "Rename" names, while the name dialog is open for it.
+  const [renaming, setRenaming] = useState<SavedLayout | null>(null)
+  const renameButton = useRef<HTMLElement | null>(null)
+  return (
+    <>
+      {savedChoices.length > 0 && (
+        <>
+          <p id={`${id}-saved`} className="layout-saved-label">
+            {savedLayoutsLabel}
+          </p>
+          <ul className="layout-choices layout-saved-choices" aria-labelledby={`${id}-saved`}>
+            {savedChoices.map(({ choice, layout }) => (
+              <li key={layout.id} className="layout-saved-choice">
+                {choiceButton(choice, `${id}-${layout.id}`)}
+                <button
+                  type="button"
+                  className="button button-quiet layout-saved-action"
+                  aria-label={renameLayoutLabelOf(layout.name)}
+                  onClick={(event) => {
+                    renameButton.current = event.currentTarget
+                    setRenaming(layout)
+                  }}
+                >
+                  {renameLayoutText}
+                </button>
+                <button
+                  type="button"
+                  className="button button-quiet layout-saved-action"
+                  aria-label={deleteLayoutLabelOf(layout.name)}
+                  onClick={() => onRemove(layout)}
+                >
+                  {deleteLayoutText}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {/* Inside the popup, so Base UI opens it as a dialog nested in this one. */}
+      <LayoutNameDialog
+        open={renaming !== null}
+        onOpenChange={(next) => {
+          if (!next) setRenaming(null)
+        }}
+        title={renameLayoutTitle}
+        initialName={renaming?.name ?? ''}
+        returnFocus={renameButton}
+        onSubmit={(name) => (renaming ? onRename(renaming.id, name) : Promise.resolve('done'))}
+      />
+    </>
   )
 }
 
@@ -94,14 +174,10 @@ export function LayoutDialog({
   const current = useRef<HTMLButtonElement>(null)
   const builtInList = useRef<HTMLUListElement>(null)
   const id = useId()
-  // The saved layout "Rename" names, while the name dialog is open for it.
-  const [renaming, setRenaming] = useState<SavedLayout | null>(null)
-  const renameButton = useRef<HTMLElement | null>(null)
   // Whether this close is "Edit layout"'s, which leaves focus to edit mode.
   const closedToEdit = useRef(false)
   useEffect(() => {
     if (open) closedToEdit.current = false
-    else setRenaming(null)
   }, [open])
 
   function edit(start: () => void) {
@@ -186,39 +262,13 @@ export function LayoutDialog({
             )
           })}
         </ul>
-        {savedChoices.length > 0 && (
-          <>
-            <p id={`${id}-saved`} className="layout-saved-label">
-              {savedLayoutsLabel}
-            </p>
-            <ul className="layout-choices layout-saved-choices" aria-labelledby={`${id}-saved`}>
-              {savedChoices.map(({ choice, layout }) => (
-                <li key={layout.id} className="layout-saved-choice">
-                  {choiceButton(choice, `${id}-${layout.id}`)}
-                  <button
-                    type="button"
-                    className="button button-quiet layout-saved-action"
-                    aria-label={renameLayoutLabelOf(layout.name)}
-                    onClick={(event) => {
-                      renameButton.current = event.currentTarget
-                      setRenaming(layout)
-                    }}
-                  >
-                    {renameLayoutText}
-                  </button>
-                  <button
-                    type="button"
-                    className="button button-quiet layout-saved-action"
-                    aria-label={deleteLayoutLabelOf(layout.name)}
-                    onClick={() => void remove(layout)}
-                  >
-                    {deleteLayoutText}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
+        <SavedLayoutChoices
+          id={id}
+          savedChoices={savedChoices}
+          choiceButton={choiceButton}
+          onRename={onRename}
+          onRemove={(layout) => void remove(layout)}
+        />
         {onEdit && (
           <button type="button" className="button layout-dialog-edit" onClick={() => edit(onEdit)}>
             {editLayoutText}
@@ -227,17 +277,6 @@ export function LayoutDialog({
         <DialogClose className="button button-quiet layout-dialog-close">
           {layoutDialogCloseText}
         </DialogClose>
-        {/* Inside the popup, so Base UI opens it as a dialog nested in this one. */}
-        <LayoutNameDialog
-          open={renaming !== null}
-          onOpenChange={(next) => {
-            if (!next) setRenaming(null)
-          }}
-          title={renameLayoutTitle}
-          initialName={renaming?.name ?? ''}
-          returnFocus={renameButton}
-          onSubmit={(name) => (renaming ? onRename(renaming.id, name) : Promise.resolve('done'))}
-        />
       </DialogContent>
     </Dialog>
   )

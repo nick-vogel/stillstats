@@ -979,6 +979,39 @@ describe('phone video sheets (stillstats#574)', () => {
     expect(reads().at(-1)?.query.has('minImpressions')).toBe(false)
   })
 
+  test('Enter keeps focus in the minimum change field, on a refused draft and on one that changes the list, which clears the error', async () => {
+    setViewport({ width: 375, height: 812 })
+    phoneApi(true)
+    rendered = await renderApp('?window=last28&minImpressions=500')
+    await waitForPhoneList(videoListSection())
+    const dialog = await openSheet('Filters')
+    const field = required<HTMLInputElement>(dialog, 'input[inputmode="numeric"]')
+    await act(async () => field.focus())
+    const enter = async (value: string) => {
+      await act(async () => {
+        field.value = value
+        field.dispatchEvent(new Event('input', { bubbles: true }))
+        field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      })
+      await settle()
+    }
+
+    await enter('0')
+    expect(field.getAttribute('aria-invalid')).toBe('true')
+    expect(document.activeElement).toBe(field)
+
+    await enter('0750')
+    expect(field.value).toBe('0750')
+    expect(field.getAttribute('aria-invalid')).toBe('true')
+
+    await enter('750')
+    expect(rendered.address()).toContain('minImpressions=750')
+    expect(field.isConnected).toBe(true)
+    expect(field.hasAttribute('aria-invalid')).toBe(false)
+    expect(dialog.querySelector('[role="alert"]')).toBeNull()
+    expect(document.activeElement).toBe(field)
+  })
+
   test('source and visibility survive resizing after the list updates and visibility sends its event', async () => {
     setViewport({ width: 375, height: 812 })
     const api = phoneApi(true)
