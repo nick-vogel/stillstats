@@ -27,7 +27,7 @@
 
 ## Confirmed Issues
 
-### 1. A delayed comparison refresh overwrites the summary on return (MEDIUM)
+### 1. A delayed comparison refresh overwrites the summary on return — MEDIUM
 
 - **Location:** `apps/web/src/ChannelSummaryFigures.tsx:686-723` and `apps/web/src/selection-change.test.ts:190-222`.
 - **Attribution:** Pre-existing, untouched in effect. The base at `apps/web/src/ChannelSummaryFigures.tsx:714-721` accepts the same key and switch count and calls the shared setter. The range search for `refreshNow.current.setRead` identifies the reviewed commit. It now gives the old response the latest setter. The two executions confirm unchanged reach. This blocks #805 because the rewritten path bypasses the ticket's request ownership rule.
