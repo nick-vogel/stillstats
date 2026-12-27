@@ -29,7 +29,7 @@ The diff covered `README.md` (+1/−1), `apps/api/src/app.ts` (+14/−3), `apps/
 
 ## Confirmed Issues
 
-### 1. A failed session write leaves the creator on the Google callback with HTTP 500 - MEDIUM
+### 1. A failed session write leaves the creator on the Google callback with HTTP 500 — MEDIUM
 
 - **Location:** `apps/api/src/app.ts:298-307,322-327,353`, `apps/api/src/auth.ts:74-78`.
 - **Attribution:** Pre-existing, exposed. The base also stopped on the callback with 500. `git show 21bd815b:apps/api/src/app.ts` at line 342 passed the request straight to Better Auth. Its router returned an empty 500. `git log --oneline --reverse -S'answeredByBetterAuth' 21bd815b..HEAD -- apps/api/src/app.ts` identifies `073d04c7` (stillstats#669 send an unexpected error in sign-in through our own logger). With the new throw setting the API now reports the failure and returns its own JSON 500. This is the unexpected endpoint failure covered by #669.

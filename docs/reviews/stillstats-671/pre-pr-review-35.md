@@ -36,7 +36,7 @@
 
 ## Confirmed Issues
 
-### 1. Middle-quoted Postgres refused-value patterns leak values containing quotes with `for "`, `not recognized`, or `: "` - MEDIUM
+### 1. Middle-quoted Postgres refused-value patterns leak values containing quotes with `for "`, `not recognized`, or `: "` — MEDIUM
 
 - **Location:** `packages/reporter/src/scrub.ts:80-84`
 - **Attribution:** introduced - `git show 21bd815b126e6c5276568cdcf562598ade215129:packages/reporter/src/scrub.ts` has no Postgres refused-value patterns after `Failed query:` (line 76); `git log --oneline --reverse -S'time zone' 21bd815b..HEAD` shows both patterns were added in `f9323f6a` (`stillstats#669 mask a value Postgres quotes when it refuses it`).
