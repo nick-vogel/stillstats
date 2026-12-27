@@ -110,3 +110,15 @@ Narrow both explanations to the change in the amount requested. Explain that an 
 ## Verdict
 
 Two MEDIUM merge blockers, zero CRITICAL, HIGH or LOW. Read all refund pages and correct the retry guidance before merge.
+
+## Remediation — 2026-12-27
+
+| Finding    | Commit                                                                                               | Proof                                                                                                                                                                                          | Comments added                                          | Verify verdict |
+| ---------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | -------------- |
+| 1 (MEDIUM) | `91bf19e4` stillstats#646 pre-PR review 2 finding 1: iterate all refund pages before capping         | red→green: `node docs/reviews/stillstats-646/repro/pages.mjs` + `pnpm vitest run packages/fake-stripe/src/fake-stripe.test.ts packages/retention-engine/src/subscription-cancellation.test.ts` | 0                                                       | fixed          |
+| 2 (MEDIUM) | `7f2609d2` stillstats#646 pre-PR review 2 finding 2: narrow retry guidance to changed refund amounts | characterization: `node docs/reviews/stillstats-646/repro/retry.mjs` (eleven 500s, one key, zero accepted worker refunds) + check K                                                            | 0 new (updated existing load-bearing comment per brief) | fixed          |
+
+## Approach decisions
+
+- **Refund pagination:** Scan every page of `stripe.refunds.list({ payment_intent, limit: 100 })` with Stripe's auto-paginating async iterator (`for await`), returning immediately on a `stillstats_cancellation_id` metadata match and summing non-`failed`/non-`canceled` amounts across all pages; mirror Stripe's newest-first ordering (matching `GET /v1/invoices` `.reverse()` in `packages/fake-stripe/src/index.ts`), `limit` (default 10, 1..100), `starting_after`, and `has_more` in `packages/fake-stripe/src/index.ts`.
+- **Retry idempotency guidance:** Keep the amount-based key (`refund-${cancellationId}-${amount}`) and narrow both `README.md` and the load-bearing comment in `packages/retention-engine/src/subscription-cancellation.ts` to changes in the requested refund amount, explaining that an unchanged amount reuses the key and can replay a cached Stripe failure until the 12-hour alarm so an operator reconciles the original request before attempting another payment.
