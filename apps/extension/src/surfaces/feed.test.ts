@@ -695,6 +695,71 @@ describe('the Shorts shelves of search results', () => {
       expect(events()).toHaveLength(1)
     })
 
+    // WXT's 1 s poll, where a browser has no Navigation API, reports no URL the page left between two
+    // polls, and a pass on that URL places for a navigation that never comes.
+    describe('after a detour to another search that WXT never reported', () => {
+      async function detour() {
+        const from = location.href
+        history.pushState(null, '', '/results?search_query=detour')
+        await youtubeChanges()
+        expect(pilledShorts()).toEqual(shelfMine)
+        history.replaceState(null, '', from)
+      }
+      async function detoured() {
+        const flag = heldRefresh()
+        await showPage({ uploads: mine(shelfMine), morePagePills: flag.morePagePills })
+        await detour()
+        return flag
+      }
+
+      test("a new search still shows none of the last one's pills, and reports none shown when its refresh comes back off", async () => {
+        const flag = await detoured()
+        await vi.advanceTimersByTimeAsync(signedInReadKeptMs)
+
+        urlMovesTo(newSearch)
+        await vi.advanceTimersByTimeAsync(passEveryMs)
+        expect(pilledShorts()).toEqual([])
+        await flag.answered(false)
+        await vi.advanceTimersByTimeAsync(giveUpAfterMs)
+
+        expect(events()).toEqual([shownOn('feed', { fromCache: false })])
+      })
+
+      test("the search the creator came back to keeps its pills while its refresh is out, and a later move to the detour's URL shows none", async () => {
+        await detoured()
+        await vi.advanceTimersByTimeAsync(signedInReadKeptMs)
+
+        await youtubeChanges()
+        expect(flagAsks()).toHaveLength(2)
+        expect(pilledShorts()).toEqual(shelfMine)
+
+        urlMovesTo('/results?search_query=detour')
+        await vi.advanceTimersByTimeAsync(passEveryMs)
+        expect(pilledShorts()).toEqual([])
+      })
+
+      test('a search drawn ahead of the report of its move keeps its pills while its refresh is out, and so it does after a detour', async () => {
+        const flag = heldRefresh()
+        await showPage({ uploads: mine(shelfMine), morePagePills: flag.morePagePills })
+        history.pushState(null, '', newSearch)
+        await youtubeChanges()
+        await vi.advanceTimersByTimeAsync(signedInReadKeptMs)
+
+        navigated(location.href)
+        await vi.advanceTimersByTimeAsync(passEveryMs)
+        expect(flagAsks()).toHaveLength(2)
+        expect(pilledShorts()).toEqual(shelfMine)
+
+        await flag.answered(true)
+        await vi.advanceTimersByTimeAsync(giveUpAfterMs)
+        await detour()
+        await vi.advanceTimersByTimeAsync(signedInReadKeptMs)
+        await youtubeChanges()
+        expect(flagAsks()).toHaveLength(3)
+        expect(pilledShorts()).toEqual(shelfMine)
+      })
+    })
+
     test("a refresh that lands off while the page's uploads read is out draws none of the Shorts' pills, not even for a moment", async () => {
       const flag = heldRefresh()
       const held = holdUploads()

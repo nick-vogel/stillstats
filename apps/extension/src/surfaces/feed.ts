@@ -108,6 +108,12 @@ function containerOf(document: Document, url: string): Element | null {
   return page ? tilesOf[page].container(document) : null
 }
 
+/** A page the feed drew, by its URL and the navigation the pass placed for. */
+interface DrawnPage {
+  url: string
+  navigation: number
+}
+
 const videoIdIn = (kind: FeedTiles, tile: Element): string | undefined => {
   const href = kind.hrefIn(tile)
   return href ? videoIdOfLink(href) : undefined
@@ -140,8 +146,13 @@ export function feed(
   released: MorePagePills = morePagePills(options),
 ): Surface {
   const placer = pillPlacer('feed')
-  /** The last navigation whose unreleased tiles a pass drew on an answer that stood. */
-  let drawnIn: number | undefined
+  /** The last page whose unreleased tiles a pass drew on an answer that stood. */
+  let drawnOn: DrawnPage | undefined
+  /**
+   * The same for a pass ahead of WXT's report, held until the URL leaves the page: that navigation
+   * may never be reported, and the next one reported then takes its number.
+   */
+  let drawnAhead: DrawnPage | undefined
 
   /** Takes every feed pill down that is not on one of `kept`. */
   const takeDownAllBut = (document: Document, kept: ReadonlySet<Element>): void => {
@@ -159,6 +170,7 @@ export function feed(
     // A move among the feed's pages leaves the feed on: the last page's pills go at once, before the
     // next page's read lands.
     sweep(document) {
+      if (drawnAhead?.url !== document.URL) drawnAhead = undefined
       const container = containerOf(document, document.URL)
       for (const host of feedPillsIn(document)) if (!container?.contains(host)) host.remove()
       const page = feedPageOf(document.URL)
@@ -166,7 +178,9 @@ export function feed(
       for (const kind of tilesOf[page].kinds)
         placer.takeDownRepointed(kind.tilesIn(container), (tile) => videoIdIn(kind, tile))
     },
-    async place({ document, url, navigation, current, passAgain }) {
+    async place({ document, url, navigation, ahead, current, passAgain }) {
+      const isThis = (drawn: DrawnPage | undefined) =>
+        drawn?.url === url && drawn.navigation === navigation
       const page = feedPageOf(url)
       const container = containerOf(document, url)
       if (!page || !container) return 'not-found'
@@ -184,9 +198,12 @@ export function feed(
         const release = released(() => {
           if (current()) passAgain()
         })
-        if (release === 'on') drawnIn = navigation
+        if (release === 'on') {
+          if (ahead) drawnAhead = { url, navigation }
+          else drawnOn = { url, navigation }
+        }
         // An answer being replaced draws no new pill, and leaves up those this page already shows.
-        if (release === 'refreshing' && drawnIn === navigation)
+        if (release === 'refreshing' && (isThis(drawnOn) || isThis(drawnAhead)))
           return matchable.filter(({ tile, videoId }) => placer.holds(tile, videoId))
         return release === 'on' ? matchable : []
       })
