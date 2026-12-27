@@ -129,10 +129,10 @@ Two MEDIUM merge blockers, zero CRITICAL, HIGH or LOW findings. Close both gaps 
 
 ## Remediation — 2026-12-27
 
-| Finding    | Commit                                                                                                     | Proof                                                                                                                    | Comments added | Verify verdict      |
-| ---------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | -------------- | ------------------- |
-| 1 (MEDIUM) | `c7ad9a7b` stillstats#670 pre-PR review 40 finding 1: malformed address test misses repeated updates       | red→green: `bash docs/reviews/stillstats-671/repro/taken-email-error-contract.sh repeat` (exit 1 before, exit 0 after)   | 0              | proved by execution |
-| 2 (MEDIUM) | `30329ff4` stillstats#670 pre-PR review 40 finding 2: primary key test accepts resolved errors             | red→green: `bash docs/reviews/stillstats-671/repro/taken-email-error-contract.sh resolve` (exit 1 before, exit 0 after)  | 0              | proved by execution |
+| Finding    | Commit                                                                                               | Proof                                                                                                                   | Comments added | Verify verdict      |
+| ---------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------- | ------------------- |
+| 1 (MEDIUM) | `c7ad9a7b` stillstats#670 pre-PR review 40 finding 1: malformed address test misses repeated updates | red→green: `bash docs/reviews/stillstats-671/repro/taken-email-error-contract.sh repeat` (exit 1 before, exit 0 after)  | 0              | proved by execution |
+| 2 (MEDIUM) | `30329ff4` stillstats#670 pre-PR review 40 finding 2: primary key test accepts resolved errors       | red→green: `bash docs/reviews/stillstats-671/repro/taken-email-error-contract.sh resolve` (exit 1 before, exit 0 after) | 0              | proved by execution |
 
 ## Approach decisions
 
