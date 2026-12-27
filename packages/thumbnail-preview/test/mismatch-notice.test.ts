@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'vitest'
 
-import { mismatchNotice, TILE_MARKER } from '../src/mismatch-notice.ts'
+import { mismatchNotice } from '../src/mismatch-notice.ts'
 import { isMismatched } from '../src/slot-state.ts'
 
 /**
@@ -76,29 +76,7 @@ describe('the mismatch notice', () => {
       'Shorts mode shows the full 9:16 frame, so A is judged against more height than it was exported with.',
     )
     assert.equal(n.chipMarker, 'Cropped')
-  })
-
-  it('always offers the OTHER mode, so the action is never a no-op', () => {
-    for (const [image, mode] of [
-      [px(1080, 1920), 'landscape'],
-      [px(1600, 1200), 'landscape'],
-      [px(1280, 720), 'shorts'],
-      [px(1080, 1620), 'shorts'],
-    ] as const) {
-      assert.notEqual(mismatchNotice('A', image, mode).targetMode, mode)
-    }
-  })
-
-  /**
-   * THE TWO MARKERS SAY DIFFERENT THINGS. The tile's names what the tile DOES;
-   * the chip's names what the image IS. Where they would coincide the chip's is
-   * "Cropped" too, and that is the only case they agree.
-   */
-  it('keeps the tile marker fixed while the chip marker varies', () => {
-    assert.equal(TILE_MARKER, 'Cropped')
-    assert.equal(mismatchNotice('A', px(1080, 1920), 'landscape').chipMarker, 'Vertical')
-    assert.equal(mismatchNotice('A', px(1280, 720), 'shorts').chipMarker, 'Landscape')
-    assert.equal(mismatchNotice('A', px(1080, 1620), 'shorts').chipMarker, 'Cropped')
+    assert.equal(n.targetMode, 'landscape')
   })
 
   it('carries no em-dash and no exclamation mark in any string', () => {

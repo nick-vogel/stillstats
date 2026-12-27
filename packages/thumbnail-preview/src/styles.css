@@ -720,7 +720,6 @@
   --bg: var(--yt-surface);
   --bg-end: var(--yt-raised);
   --accent: var(--yt-link);
-  --text-primary: var(--yt-fg);
   min-height: 100vh;
   padding: 2.5rem 2rem 1.5rem;
   background: var(--yt-surface);
@@ -741,29 +740,14 @@
 }
 
 /* YouTube's own chrome on the stage, through the palette alone. */
-.t-focus .t-rail__ctx,
-.t-focus .t-rail__px,
-.t-focus .t-rail__scroll {
-  color: var(--yt-fg2);
-}
-
 .t-focus .t-tag {
   border: none;
   background: var(--yt-chip);
-  color: var(--yt-fg);
 }
 
 .t-focus .t-seg {
   border-color: transparent;
   background: var(--yt-chip);
-}
-
-.t-focus .t-seg button {
-  color: var(--yt-fg2);
-}
-
-.t-focus .t-seg button:hover {
-  color: var(--yt-fg);
 }
 
 /* One rule for both stages: YouTube's pressed option is its foreground on its surface in each. */
@@ -772,15 +756,10 @@
   color: var(--yt-surface);
 }
 
-.t-focus .t-seg__label {
-  color: var(--yt-fg2);
-}
-
 .t-focus .t-button {
   border: none;
   border-radius: 18px;
   background: var(--yt-chip);
-  color: var(--yt-fg);
 }
 
 .t-focus .t-button:hover {
@@ -803,10 +782,6 @@
 
 .t-focus .t-link:hover {
   color: inherit;
-}
-
-.t-focus .t-tile img {
-  border: none;
 }
 
 /* A card with a measured radius sets its own inline, which wins over this one. */

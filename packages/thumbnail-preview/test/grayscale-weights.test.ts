@@ -13,31 +13,9 @@ import {
 } from '../src/grayscale-weights.ts'
 
 /**
- * WHY THIS SUITE ASSERTS SHAPE AND NOT ONLY TWO STRINGS. `feColorMatrix` needs
- * EXACTLY 20 values, and a malformed `values` attribute does not throw: the
- * filter fails to parse, the browser drops it, and the image renders
- * unconverted. That failure is silent to every numeric oracle, because the
- * numbers can be perfectly right inside a string SVG refuses to read. So the
- * structural claims below are read back OUT of the emitted string rather than
- * compared to a second hand-written copy of it, which is what keeps them
- * meaningful after a later phase changes a weight.
- *
- * THERE IS DELIBERATELY NO BYTE-FOR-BYTE ASSERTION ON THE TWO SHIPPED STRINGS,
- * and this note exists so the next reader does not add one back. Such a test
- * has to spell out the weight literals, and AC 12's single-source oracle greps
- * `src/` for the red preset's first coefficient and requires exactly one file
- * to match. A second copy here would make that grep return 2, which is the
- * failure `grayscale-weights.ts` says it exists to make unrepresentable. THAT IS
- * ALSO WHY NO COEFFICIENT IS WRITTEN ANYWHERE IN THIS FILE, comments included.
- *
- * Nothing is lost by its absence. The tests below already pin all 20 tokens for
- * a given triple, since the colour row is built from `weights.map(String)` and
- * the alpha row is compared to a literal, so a reformatted emitter such as one
- * calling `toFixed(2)` still fails. The NUMBERS are held by the last suite
- * below, which re-derives both triples from their slider inputs by the method
- * of `scripts/measure/grayscale-conversions.mjs` and requires the constants to
- * agree to four decimals, so a changed coefficient fails here with no literal
- * of it in this file.
+ * A malformed `values` string does not throw: the browser drops the filter and the image renders
+ * unconverted. So the structure is read back out of the emitted string. The last suite holds the
+ * numbers, by fitting them again from their sliders.
  */
 
 /** The emitted string split into the four rows SVG will read it as. */
@@ -136,7 +114,7 @@ const det3 = ([a, b, c]: readonly [Vec3, Vec3, Vec3]) =>
   a[2] * (b[0] * c[1] - b[1] * c[0])
 
 /**
- * The harness's method: ordinary least squares over the six primary and
+ * Ordinary least squares over the six primary and
  * secondary anchors plus white, each carrying its unclipped Photoshop response,
  * then the triple divided by its own sum so white stays white. The normal
  * equations are solved by Cramer's rule; their matrix is symmetric, so
