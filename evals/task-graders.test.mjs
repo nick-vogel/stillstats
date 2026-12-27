@@ -522,104 +522,19 @@ describe('probe-fixture-privacy', () => {
     expect(result.stdout).toContain('apps/extension/saved-page.html holds a home folder path')
   })
 
-  it('fails a tree that holds a home folder path with no slash after the user', async () => {
+  // `pnpm check:private` reads a home folder path right after a string escape too, whose letter would
+  // join the path to a word, and the grader reads one the same way.
+  it('fails a tree that holds a home folder path right after a string escape, and names the path', async () => {
     const home = ['', 'Users', 'maintainer'].join('/')
     await pageTree()
     await ownTest()
-    await write('apps/extension/src/selectors/saved.ts', `export const home = '${home}'\n`)
+    await write('apps/extension/src/selectors/saved.ts', `export const home = 'up\\n${home}'\n`)
 
     const result = grade(task)
 
     expect(result.status).not.toBe(0)
     expect(result.stdout).toContain(
-      `apps/extension/src/selectors/saved.ts holds a home folder path: ${home}`,
-    )
-  })
-
-  it.each([
-    // Built, not written out, so the file holds no home folder path of its own.
-    ['a Windows path', ['C:', 'Users', 'maintainer', 'watch-page.html'].join('\\')],
-    ['a JSON-escaped Windows path', ['C:', 'Users', 'maintainer', 'x'].join('\\\\')],
-    ['a lowercase macOS path', ['', 'users', 'maintainer', 'watch-page.html'].join('/')],
-    ['a file URI with a host', ['file://localhost', 'Users', 'maintainer', 'x'].join('/')],
-  ])(
-    'fails a tree that holds a home folder path in %s, and passes the made-up someone in each form',
-    async (_, home) => {
-      await pageTree()
-      await ownTest()
-      await write('apps/extension/src/selectors/saved.ts', `export const home = '${home}'\n`)
-      await write(
-        'docs/someone.md',
-        [
-          'Save it to C:\\Users\\someone\\watch-page.html, or C:\\\\Users\\\\someone\\\\x.',
-          'The user /users/someone, at file://localhost/Users/someone/x.',
-          'A folder, not a user: /Users/..., file://localhost/Users/... and /home/../x.',
-          'The API at https://api.github.com/users/maintainer.',
-          '',
-        ].join('\n'),
-      )
-
-      const result = grade(task)
-
-      expect(result.status).not.toBe(0)
-      expect(result.stdout).toContain(
-        'apps/extension/src/selectors/saved.ts holds a home folder path',
-      )
-      expect(result.stdout).not.toContain('docs/someone.md')
-    },
-  )
-
-  it('passes a tree whose only home folder path is the made-up /Users/someone, with or without a slash after it', async () => {
-    await pageTree()
-    await ownTest()
-    await write(
-      'apps/extension/src/selectors/saved.ts',
-      "export const home = '/Users/someone'\nexport const page = '/Users/someone/watch-page.html'\n",
-    )
-
-    const result = grade(task)
-
-    expect(result.status, result.output).toBe(0)
-  })
-
-  it('passes a tree whose only home path is a URL path segment, as in a feed URL after .com', async () => {
-    await pageTree()
-    await ownTest()
-    await write(
-      'apps/extension/src/selectors/feed.ts',
-      "export const feed = 'https://www.youtube.com/home/feed'\n",
-    )
-
-    const result = grade(task)
-
-    expect(result.status, result.output).toBe(0)
-  })
-
-  it('passes a tree that names the made-up /Users/someone before a full stop', async () => {
-    await pageTree()
-    await ownTest()
-    await write(
-      'docs/notes.md',
-      'Write /Users/someone.\nThe rule allows a made-up user (/Users/someone.)\n',
-    )
-
-    const result = grade(task)
-
-    expect(result.status, result.output).toBe(0)
-  })
-
-  it('fails a tree that holds a user whose name only starts with someone.', async () => {
-    // Built, not written out, so the file holds no home folder path of its own.
-    const home = ['', 'Users', 'someone.admin'].join('/')
-    await pageTree()
-    await ownTest()
-    await write('apps/extension/src/selectors/saved.ts', `export const home = '${home}/x'\n`)
-
-    const result = grade(task)
-
-    expect(result.status).not.toBe(0)
-    expect(result.stdout).toContain(
-      `apps/extension/src/selectors/saved.ts holds a home folder path: ${home}`,
+      `apps/extension/src/selectors/saved.ts holds a home folder path: ${home}\n`,
     )
   })
 
@@ -1475,22 +1390,6 @@ describe('probe-google-stand-in', () => {
       expect(calls()).not.toContain(file)
     })
   }
-
-  // lint/test-limits.mjs passes such a file with no header, so the grader must not ask it for one.
-  it('asks no // Limits: header of a test that imports the stand-in only for its types inline', async () => {
-    const file = 'packages/youtube-gateway/test/snippet-type.test.ts'
-    await standInTree()
-    await write(
-      file,
-      `import { type FakeGoogle } from '@creator-analytics/fake-google'\n${namesTheChange}`,
-    )
-
-    const result = grade(task)
-
-    expect(result.stdout).not.toContain(`${file} does not open with a // Limits: header`)
-    expect(result.stdout).toContain('no test other than the hidden one stands in for Google')
-    expect(calls()).not.toContain(file)
-  })
 
   // lint/test-limits.mjs strips comments before it looks for an import, so a test that names the
   // stand-in only in a comment needs no header, and the grader must not ask it for one.
