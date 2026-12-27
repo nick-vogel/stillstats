@@ -15,6 +15,7 @@ import {
 import type { HoverCard } from './chart-slider.ts'
 import { withEarlierHoverOf } from './metric-charts.ts'
 import { formattedRangeOf } from './processing.ts'
+import { dayTextOf } from './utc-format.ts'
 import type { ChartDay, ChartPoint } from './views-chart.ts'
 
 // Drafts for Nick's word-for-word approval, stillstats#534: the cursor's words at a point one side
@@ -170,11 +171,6 @@ export function pairedPointsOf(
   })
 }
 
-/** A YYYY-MM-DD day with the parts `options` names, in the reader's locale. */
-function dateTextOf(day: string, options: Intl.DateTimeFormatOptions, locale?: string): string {
-  return new Date(`${day}T00:00:00Z`).toLocaleDateString(locale, { ...options, timeZone: 'UTC' })
-}
-
 /** A period's actual dates, the days the range holds of it: "Mar 2 to 8, 2026" in en-US. */
 function spanOf(period: Period, locale?: string): string {
   const from = period.days[0] ?? period.start
@@ -190,8 +186,8 @@ function whereOf(period: Period, months: number, match: EarlierMatch, locale?: s
   // The first of a month is in every month, so the shift always lands.
   const first = sameDayMonthsAfter(`${period.start.slice(0, 7)}-01`, months) ?? period.start
   return match.by === 'month' || match.by === 'monthStart'
-    ? dateTextOf(first, { month: 'long' }, locale)
-    : dateTextOf(first, { year: 'numeric' }, locale)
+    ? dayTextOf(first, { month: 'long' }, locale)
+    : dayTextOf(first, { year: 'numeric' }, locale)
 }
 
 /** The cursor's line at a period with no partner on the other side, its side `months` from it. */
