@@ -1,6 +1,6 @@
 // Limits: these tests cover the sidebar's links, its button's name and the collapsed channel icon's
 // name as pure values. No test here renders the sidebar, so none shows the icon beside the text,
-// the collapsed column or the tooltip; app.test.ts renders the links and the button, and the
+// the collapsed column or the tooltip; app-*.test.ts renders the links and the button, and the
 // browser walk collapses the sidebar in Chrome.
 
 import type { ListedChannel } from '@creator-analytics/api-types'
@@ -256,7 +256,7 @@ describe("the sidebar's links", () => {
 })
 
 // Revenue only (stillstats#101) leaves Audience and Retention out of the sidebar and the Menu. Both
-// screens still open from their addresses (app.test.ts).
+// screens still open from their addresses (app-*.test.ts).
 describe("the sidebar's links in Revenue only", () => {
   test('on the channel screen: Videos, current, then "Year report" and "What\'s new", with no Audience and no Retention', () => {
     expect(linksOn('', '?window=last90&page=2', screenSwitchesOf(revenueOnlySaved))).toEqual([

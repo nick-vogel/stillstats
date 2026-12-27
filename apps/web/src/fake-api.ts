@@ -1,4 +1,4 @@
-// Test only: `app.test.ts` renders App against this stand-in for the API. No production file
+// Test only: `app-*.test.ts` renders App against this stand-in for the API. No production file
 // imports it.
 
 import { CSPProvider } from '@base-ui/react/csp-provider'
