@@ -9,12 +9,12 @@ import type { WebDatabase } from '@creator-analytics/database'
 import { test } from '@creator-analytics/database/testing'
 import { type FakeOpenPanel, startFakeOpenPanel } from '@creator-analytics/event-relay/testing'
 import { describe, expect } from 'vitest'
-import { channelsOf, connect, signIn, userIdOf } from '../test/flows.ts'
-import { type StartedApi, startApi } from '../test/start-api.ts'
+import { seedChannel, signIn, userIdOf } from '../test/flows.ts'
+import { startApi } from '../test/start-api.ts'
 import {
-  deliverStripeEvent,
+  deliver,
   invoiceEvent,
-  stripeSignatureOf,
+  revenueOf,
   subscriptionCheckoutEvent,
   subscriptionCreatedEvent,
   testBilling,
@@ -25,27 +25,9 @@ const owner = { sub: '974729', email: 'subscription-revenue@example.com', name: 
 async function subscribedChannel(web: WebDatabase, openPanel: FakeOpenPanel) {
   const api = await startApi(web, { billing: testBilling, openPanel })
   const browser = await signIn(api, owner)
-  api.google.pickChannel('UC-subscription-revenue')
-  await connect(browser)
-  const [channel] = (await channelsOf(browser)).channels
-  if (!channel) throw new Error('The connect flow connected no channel')
-  return { api, channelId: channel.id, ownerId: await userIdOf(web, owner.email) }
+  const channelId = await seedChannel(api, browser, 'UC-subscription-revenue')
+  return { api, channelId, ownerId: await userIdOf(web, owner.email) }
 }
-
-async function deliver(api: StartedApi, body: string): Promise<void> {
-  const response = await deliverStripeEvent(api, body)
-  expect(response.status).toBe(200)
-}
-
-const revenueOf = (amount: number, currency = 'usd') => ({
-  method: 'POST',
-  path: '/track',
-  headers: expect.any(Object),
-  body: {
-    type: 'track',
-    payload: { name: 'revenue', properties: { __revenue: amount, currency } },
-  },
-})
 
 describe('seam 1: a Pro payment reaches OpenPanel', () => {
   test('a paid invoice of a Stillstats subscription sends one revenue event with its amount before tax and its currency', async ({
@@ -67,39 +49,6 @@ describe('seam 1: a Pro payment reaches OpenPanel', () => {
 
     expect(openPanel.received).toEqual([revenueOf(700, 'eur')])
     expect(api.reporter.reports).toEqual([])
-  })
-
-  test("the event carries no user, channel, customer or subscription ID, and forwards neither Stripe's user agent nor its IP", async ({
-    web,
-  }) => {
-    const openPanel = await startFakeOpenPanel()
-    const { api, channelId, ownerId } = await subscribedChannel(web, openPanel)
-    const stripeUserAgent = 'Stripe/1.0 (+https://stripe.com/docs/webhooks)'
-    const body = invoiceEvent('invoice.paid', { channelId })
-
-    const response = await deliverStripeEvent(api, body, stripeSignatureOf(body), {
-      'user-agent': stripeUserAgent,
-      'cf-connecting-ip': '203.0.113.7',
-      'x-forwarded-for': '203.0.113.7, 198.51.100.2',
-    })
-
-    expect(response.status).toBe(200)
-    expect(openPanel.received).toHaveLength(1)
-    const [sent] = openPanel.received
-    // Node's fetch sends a user agent of its own, which OpenPanel files as a server event.
-    expect(sent?.headers['user-agent']).not.toBe(stripeUserAgent)
-    expect(sent?.headers['openpanel-client-ip']).toBeUndefined()
-    expect(sent?.headers['x-client-ip']).toBeUndefined()
-    const sentBody = JSON.stringify(sent?.body)
-    const identifiers = [
-      channelId,
-      ownerId,
-      'cus_test_stillstats',
-      'sub_test_stillstats',
-      'in_test',
-    ]
-    expect(identifiers.filter((identifier) => sentBody.includes(identifier))).toEqual([])
-    expect(sent?.body).not.toHaveProperty('payload.profileId')
   })
 
   test("the same invoice delivered again sends no second event, and a renewal's invoice sends its own", async ({

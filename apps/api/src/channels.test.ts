@@ -9,8 +9,6 @@ import { describe, expect } from 'vitest'
 import { channelsOf, connect, signIn } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 
-// Emails no other test file signs in with. Test files run in parallel against one database, and
-// two files that sign in the same emails in a different order deadlock on the unique email index.
 const creator = { sub: '307211', email: 'namer@example.com', name: 'A Namer' }
 
 /** Signs the creator in and connects their channel, which YouTube names as given. */

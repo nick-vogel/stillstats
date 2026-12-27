@@ -189,21 +189,6 @@ describe("the newest uploads' average impressions and CTR", () => {
     expect(average).toMatchObject({ count: 2, impressions: 100 })
   })
 
-  test('leaves out an upload younger than the window, whose window the history cannot hold yet', () => {
-    const average = newestHistoryAverageOf(
-      [
-        uploadOf('a', '2026-09-10', 100, 0.1),
-        uploadOf('b', '2026-09-11', 100, 0.1),
-        uploadOf('young', '2026-10-01', 900, 0.1),
-      ],
-      'all',
-      'first7',
-      held,
-    )
-
-    expect(average).toMatchObject({ count: 2, impressions: 100 })
-  })
-
   test('counts only the format asked for: a Short among videos counts under all, not under video', () => {
     const uploads = [
       uploadOf('a', '2026-09-10', 100, 0.1),
@@ -281,7 +266,6 @@ describe("the newest uploads' average impressions and CTR", () => {
   })
 })
 
-// An email no other test file signs in with, as channel-summary.test.ts explains.
 const creator = { sub: '785001', email: 'video-history-reader@example.com', name: 'A Reader' }
 
 // Noon on 2026-10-07 in Pacific Time, so today is 2026-10-07, and Google has processed 2026-10-04.

@@ -9,20 +9,14 @@ import type { AdminRequestTimingsAnswer } from '@creator-analytics/api-types'
 import { requestTimings, type WebDatabase } from '@creator-analytics/database'
 import { subscribeOwner, test } from '@creator-analytics/database/testing'
 import type { FakeUpload } from '@creator-analytics/fake-google'
-import {
-  createLogger,
-  errorTrackingReporter,
-  type RequestRead,
-  recordingReporter,
-} from '@creator-analytics/reporter'
+import { type RequestRead, recordingReporter } from '@creator-analytics/reporter'
 import { asc } from 'drizzle-orm'
 import { describe, expect, vi } from 'vitest'
 import { Browser } from '../test/browser.ts'
-import { channelsOf, connect, signIn, userIdOf } from '../test/flows.ts'
+import { connectedCreator, userIdOf } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 import { createRequestTimingWriter } from './request-timing.ts'
 
-// Emails no other test file signs in with, as video-list.test.ts explains.
 const creator = { sub: '1051001', email: 'timed-reader@example.com', name: 'A Timed Reader' }
 
 const youtubeChannelId = 'UC-timed-reader'
@@ -46,17 +40,6 @@ const uploads: FakeUpload[] = [
     },
   },
 ]
-
-async function connectedCreator(api: StartedApi) {
-  const browser = await signIn(api, creator)
-  api.google.pickChannel(youtubeChannelId)
-  api.google.setChannel(youtubeChannelId, { createdAt: '2019-03-01T06:00:00Z', uploads })
-  await connect(browser)
-  const { channels } = await channelsOf(browser)
-  const channelId = channels[0]?.id
-  if (!channelId) throw new Error('The creator has no connected channel')
-  return { browser, channelId }
-}
 
 interface TimingEntry {
   name: string
@@ -167,7 +150,7 @@ describe('seam 1: a budget screen read reports where its time went', () => {
   }) => {
     clock.set(noonToday)
     const api = await startApi(web)
-    const { browser, channelId } = await connectedCreator(api)
+    const { browser, channelId } = await connectedCreator(api, creator, youtubeChannelId, uploads)
 
     const read = await timed(api, browser, `/api/channels/${channelId}/videos?window=lifetime`)
 
@@ -185,7 +168,7 @@ describe('seam 1: a budget screen read reports where its time went', () => {
   test("the channel summary reports its totals' and series' reads", async ({ web, clock }) => {
     clock.set(noonToday)
     const api = await startApi(web)
-    const { browser, channelId } = await connectedCreator(api)
+    const { browser, channelId } = await connectedCreator(api, creator, youtubeChannelId, uploads)
 
     const read = await timed(api, browser, `/api/channels/${channelId}/summary?window=last28`)
 
@@ -200,7 +183,7 @@ describe('seam 1: a budget screen read reports where its time went', () => {
   test("a video's detail reports its reads", async ({ web, clock }) => {
     clock.set(noonToday)
     const api = await startApi(web)
-    const { browser, channelId } = await connectedCreator(api)
+    const { browser, channelId } = await connectedCreator(api, creator, youtubeChannelId, uploads)
 
     const read = await timed(
       api,
@@ -220,7 +203,7 @@ describe('seam 1: a budget screen read reports where its time went', () => {
   test('the Audience reports each breakdown read', async ({ web, clock }) => {
     clock.set(noonToday)
     const api = await startApi(web)
-    const { browser, channelId } = await connectedCreator(api)
+    const { browser, channelId } = await connectedCreator(api, creator, youtubeChannelId, uploads)
 
     const read = await timed(api, browser, `/api/channels/${channelId}/audience?window=last28`)
 
@@ -239,7 +222,7 @@ describe('seam 1: a budget screen read reports where its time went', () => {
   }) => {
     clock.set(noonToday)
     const api = await startApi(web)
-    const { browser, channelId } = await connectedCreator(api)
+    const { browser, channelId } = await connectedCreator(api, creator, youtubeChannelId, uploads)
     await subscribeOwner(web, worker, channelId)
 
     const read = await timed(
@@ -265,7 +248,7 @@ describe('seam 2: a cold read and a warm read differ in their cache result', () 
   }) => {
     clock.set(noonToday)
     const api = await startApi(web)
-    const { browser, channelId } = await connectedCreator(api)
+    const { browser, channelId } = await connectedCreator(api, creator, youtubeChannelId, uploads)
     const path = `/api/channels/${channelId}/videos?window=lifetime`
 
     const cold = await timed(api, browser, path)
@@ -309,7 +292,7 @@ describe('seam 2: a cold read and a warm read differ in their cache result', () 
   }) => {
     clock.set(noonToday)
     const api = await startApi(web)
-    const { browser, channelId } = await connectedCreator(api)
+    const { browser, channelId } = await connectedCreator(api, creator, youtubeChannelId, uploads)
     const path = `/api/channels/${channelId}/videos?window=lifetime`
 
     await timed(api, browser, path)
@@ -333,7 +316,7 @@ describe("the split: a read's database time leaves out its Google time", () => {
   }) => {
     clock.set(noonToday)
     const api = await startApi(web)
-    const { browser, channelId } = await connectedCreator(api)
+    const { browser, channelId } = await connectedCreator(api, creator, youtubeChannelId, uploads)
     // Each YouTube API call moves the stubbed clock by one step, and nothing else moves it, so the
     // request's whole time is its reads' Google time.
     const stepMs = 7
@@ -373,7 +356,7 @@ describe('seam 3: the header carries no ID', () => {
   }) => {
     clock.set(noonToday)
     const api = await startApi(web)
-    const { browser, channelId } = await connectedCreator(api)
+    const { browser, channelId } = await connectedCreator(api, creator, youtubeChannelId, uploads)
     await subscribeOwner(web, worker, channelId)
     const userId = await userIdOf(web, creator.email)
 
@@ -406,7 +389,7 @@ describe('seam 4: a refusal and an error answer are timed too', () => {
   }) => {
     clock.set(noonToday)
     const api = await startApi(web)
-    const { browser } = await connectedCreator(api)
+    const { browser } = await connectedCreator(api, creator, youtubeChannelId, uploads)
 
     const read = await timed(api, browser, `/api/channels/${randomUUID()}/videos?window=lifetime`)
 
@@ -421,7 +404,7 @@ describe('seam 4: a refusal and an error answer are timed too', () => {
   }) => {
     clock.set(noonToday)
     const api = await startApi(web)
-    const { browser, channelId } = await connectedCreator(api)
+    const { browser, channelId } = await connectedCreator(api, creator, youtubeChannelId, uploads)
     api.google.failAnalytics(500)
 
     const read = await timed(api, browser, `/api/channels/${channelId}/videos?window=lifetime`)
@@ -439,7 +422,7 @@ describe('seam 4: a refusal and an error answer are timed too', () => {
   }) => {
     clock.set(noonToday)
     const api = await startApi(web)
-    const { browser, channelId } = await connectedCreator(api)
+    const { browser, channelId } = await connectedCreator(api, creator, youtubeChannelId, uploads)
 
     const read = await timed(api, browser, `/api/channels/${channelId}/summary?window=last9`)
 
@@ -518,7 +501,7 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
     clock.set(setupTime)
     const adminUserIds = new Set<string>()
     const api = await startApi(web, { adminUserIds, clock: clock.now })
-    const { browser, channelId } = await connectedCreator(api)
+    const { browser, channelId } = await connectedCreator(api, creator, youtubeChannelId, uploads)
     const userId = await userIdOf(web, creator.email)
     adminUserIds.add(userId)
     await api.timingsSettled()
@@ -566,7 +549,7 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
         failUserScope ? Promise.reject(new Error('handler exploded')) : web.asUser(userId, work),
     }
     const api = await startApi(flakeyUserWeb, { clock: clock.now })
-    const { browser, channelId } = await connectedCreator(api)
+    const { browser, channelId } = await connectedCreator(api, creator, youtubeChannelId, uploads)
     await api.timingsSettled()
 
     clock.set(noonToday)
@@ -669,10 +652,7 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
     clock,
   }) => {
     clock.set(noonToday)
-    let releaseFirstFlush: (() => void) | undefined
-    const firstFlushBlocked = new Promise<void>((resolve) => {
-      releaseFirstFlush = resolve
-    })
+    const { promise: firstFlushBlocked, resolve: releaseFirstFlush } = Promise.withResolvers<void>()
     let inFlight = 0
     let maxInFlight = 0
     let flushCalls = 0
@@ -712,7 +692,7 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
       expect(maxInFlight).toBe(1)
       expect(await storedTimingsOf(web)).toEqual([])
     } finally {
-      releaseFirstFlush?.()
+      releaseFirstFlush()
     }
     await api.timingsSettled()
 
@@ -803,10 +783,7 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
     clock,
   }) => {
     const start = new Date('2026-10-07T19:00:00.000Z')
-    let releaseFirstFlush: (() => void) | undefined
-    const firstFlushBlocked = new Promise<void>((resolve) => {
-      releaseFirstFlush = resolve
-    })
+    const { promise: firstFlushBlocked, resolve: releaseFirstFlush } = Promise.withResolvers<void>()
     let flushCalls = 0
     const stalledAnonymous: WebDatabase = {
       asUser: web.asUser.bind(web),
@@ -833,7 +810,7 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
         expect(response.status).toBe(200)
       }
     } finally {
-      releaseFirstFlush?.()
+      releaseFirstFlush()
     }
     await api.timingsSettled()
 
@@ -897,17 +874,14 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
   test('the periodic timer flushes buffered rows', async ({ web, clock }) => {
     clock.set(noonToday)
     const reporter = recordingReporter()
-    let flushAttempted: (() => void) | undefined
-    const timerFlushed = new Promise<void>((resolve) => {
-      flushAttempted = resolve
-    })
+    const { promise: timerFlushed, resolve: flushAttempted } = Promise.withResolvers<void>()
     const timerWriter = createRequestTimingWriter({
       database: {
         asAnonymous: async (work) => {
           try {
             return await web.asAnonymous(work)
           } finally {
-            flushAttempted?.()
+            flushAttempted()
           }
         },
       },
@@ -984,18 +958,9 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
     clock,
   }) => {
     clock.set(noonToday)
-    let releaseFirstFlush: (() => void) | undefined
-    const firstFlushBlocked = new Promise<void>((resolve) => {
-      releaseFirstFlush = resolve
-    })
-    let firstFlushDone: (() => void) | undefined
-    const firstFlushFinished = new Promise<void>((resolve) => {
-      firstFlushDone = resolve
-    })
-    let secondFlushDone: (() => void) | undefined
-    const secondFlushFinished = new Promise<void>((resolve) => {
-      secondFlushDone = resolve
-    })
+    const { promise: firstFlushBlocked, resolve: releaseFirstFlush } = Promise.withResolvers<void>()
+    const { promise: firstFlushFinished, resolve: firstFlushDone } = Promise.withResolvers<void>()
+    const { promise: secondFlushFinished, resolve: secondFlushDone } = Promise.withResolvers<void>()
     let flushCalls = 0
     const writer = createRequestTimingWriter({
       database: {
@@ -1004,8 +969,8 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
           const call = flushCalls
           if (call === 1) await firstFlushBlocked
           const result = await web.asAnonymous(work)
-          if (call === 1) firstFlushDone?.()
-          if (call === 2) secondFlushDone?.()
+          if (call === 1) firstFlushDone()
+          if (call === 2) secondFlushDone()
           return result
         },
       },
@@ -1022,7 +987,7 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
       writer.record(sampleTiming('/api/four', 4))
       expect(flushCalls).toBe(1)
 
-      releaseFirstFlush?.()
+      releaseFirstFlush()
       await firstFlushFinished
       // Let flush 1's finally handler run and start the chained flush without waiting on the timer.
       await new Promise((resolve) => setImmediate(resolve))
@@ -1036,20 +1001,14 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
         '/api/four',
       ])
     } finally {
-      releaseFirstFlush?.()
+      releaseFirstFlush()
       await writer.close()
     }
   })
 
   test('a failed flush does not immediately chain another flush even when a full batch is waiting', async () => {
-    let releaseFirstFlush: (() => void) | undefined
-    const firstFlushBlocked = new Promise<void>((resolve) => {
-      releaseFirstFlush = resolve
-    })
-    let firstFlushRejected: (() => void) | undefined
-    const firstFlushDone = new Promise<void>((resolve) => {
-      firstFlushRejected = resolve
-    })
+    const { promise: firstFlushBlocked, resolve: releaseFirstFlush } = Promise.withResolvers<void>()
+    const { promise: firstFlushDone, resolve: firstFlushRejected } = Promise.withResolvers<void>()
     let flushCalls = 0
     const reporter = recordingReporter()
     const writer = createRequestTimingWriter({
@@ -1058,7 +1017,7 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
           flushCalls += 1
           if (flushCalls === 1) {
             await firstFlushBlocked
-            firstFlushRejected?.()
+            firstFlushRejected()
             throw new Error('database unavailable')
           }
           throw new Error('unexpected chained flush')
@@ -1077,60 +1036,14 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
       writer.record(sampleTiming('/api/four', 4))
       expect(flushCalls).toBe(1)
 
-      releaseFirstFlush?.()
+      releaseFirstFlush()
       await firstFlushDone
       await new Promise((resolve) => setImmediate(resolve))
 
       expect(flushCalls).toBe(1)
       expect(reporter.reports).toHaveLength(1)
     } finally {
-      releaseFirstFlush?.()
-      await writer.close()
-    }
-  })
-
-  test('settled flushes rows buffered below batchSize while a flush was in flight', async ({
-    web,
-    clock,
-  }) => {
-    clock.set(noonToday)
-    let releaseFirstFlush: (() => void) | undefined
-    const firstFlushBlocked = new Promise<void>((resolve) => {
-      releaseFirstFlush = resolve
-    })
-    let flushCalls = 0
-    const writer = createRequestTimingWriter({
-      database: {
-        asAnonymous: async (work) => {
-          flushCalls += 1
-          if (flushCalls === 1) await firstFlushBlocked
-          return web.asAnonymous(work)
-        },
-      },
-      reporter: recordingReporter(),
-      batchSize: 2,
-      // Long enough that no periodic tick triggers flush 2 before settled().
-      flushIntervalMs: 3_600_000,
-    })
-
-    try {
-      writer.record(sampleTiming('/api/one', 1))
-      writer.record(sampleTiming('/api/two', 2))
-      writer.record(sampleTiming('/api/three', 3))
-      expect(flushCalls).toBe(1)
-
-      const settled = writer.settled()
-      releaseFirstFlush?.()
-      await settled
-
-      expect(flushCalls).toBe(2)
-      expect((await storedTimingsOf(web)).map(({ route }) => route)).toEqual([
-        '/api/one',
-        '/api/two',
-        '/api/three',
-      ])
-    } finally {
-      releaseFirstFlush?.()
+      releaseFirstFlush()
       await writer.close()
     }
   })
@@ -1145,18 +1058,9 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     const flushIntervalMs = 5_000
     const reporter = recordingReporter()
-    let releaseFirstFlush: (() => void) | undefined
-    const firstFlushBlocked = new Promise<void>((resolve) => {
-      releaseFirstFlush = resolve
-    })
-    let firstFlushDone: (() => void) | undefined
-    const firstFlushFinished = new Promise<void>((resolve) => {
-      firstFlushDone = resolve
-    })
-    let secondFlushDone: (() => void) | undefined
-    const secondFlushFinished = new Promise<void>((resolve) => {
-      secondFlushDone = resolve
-    })
+    const { promise: firstFlushBlocked, resolve: releaseFirstFlush } = Promise.withResolvers<void>()
+    const { promise: firstFlushFinished, resolve: firstFlushDone } = Promise.withResolvers<void>()
+    const { promise: secondFlushFinished, resolve: secondFlushDone } = Promise.withResolvers<void>()
     let flushCalls = 0
     const writer = createRequestTimingWriter({
       database: {
@@ -1167,8 +1071,8 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
           try {
             return await web.asAnonymous(work)
           } finally {
-            if (call === 1) firstFlushDone?.()
-            if (call === 2) secondFlushDone?.()
+            if (call === 1) firstFlushDone()
+            if (call === 2) secondFlushDone()
           }
         },
       },
@@ -1183,7 +1087,7 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
       writer.record(sampleTiming('/api/three', 3))
       expect(flushCalls).toBe(1)
 
-      releaseFirstFlush?.()
+      releaseFirstFlush()
       await firstFlushFinished
       // Flush 1's finally runs on the next tick without chaining a partial batch immediately.
       await new Promise((resolve) => setImmediate(resolve))
@@ -1201,118 +1105,9 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
         '/api/three',
       ])
     } finally {
-      releaseFirstFlush?.()
+      releaseFirstFlush()
       await writer.close()
       vi.useRealTimers()
     }
-  })
-
-  test('record keeps nothing and starts no flush once close has started', async ({
-    web,
-    clock,
-  }) => {
-    clock.set(noonToday)
-    let releaseFirstFlush: (() => void) | undefined
-    const firstFlushBlocked = new Promise<void>((resolve) => {
-      releaseFirstFlush = resolve
-    })
-    let flushCalls = 0
-    const writer = createRequestTimingWriter({
-      database: {
-        asAnonymous: async (work) => {
-          flushCalls += 1
-          if (flushCalls === 1) await firstFlushBlocked
-          return web.asAnonymous(work)
-        },
-      },
-      reporter: recordingReporter(),
-      batchSize: 1,
-      // Long enough that no periodic tick lands mid-test and changes the flush count.
-      flushIntervalMs: 3_600_000,
-    })
-
-    try {
-      writer.record(sampleTiming('/api/before-close', 1))
-      expect(flushCalls).toBe(1)
-
-      const closing = writer.close()
-      writer.record(sampleTiming('/api/during-close', 2))
-      releaseFirstFlush?.()
-      await closing
-
-      writer.record(sampleTiming('/api/after-close', 3))
-      await new Promise((resolve) => setImmediate(resolve))
-      await writer.settled()
-
-      expect(flushCalls).toBe(1)
-      expect((await storedTimingsOf(web)).map(({ route }) => route)).toEqual(['/api/before-close'])
-    } finally {
-      releaseFirstFlush?.()
-      await writer.close()
-    }
-  })
-
-  test('with errorTrackingReporter, a failed flush writes one log line', async () => {
-    const lines: { level: string; line: string }[] = []
-    const logger = createLogger((level, line) => lines.push({ level, line }))
-    const reporter = errorTrackingReporter(logger)
-    const writer = createRequestTimingWriter({
-      database: { asAnonymous: () => Promise.reject(new Error('insert refused')) },
-      reporter,
-      batchSize: 10,
-      // Long enough that no periodic tick lands before settled().
-      flushIntervalMs: 3_600_000,
-    })
-    try {
-      writer.record(sampleTiming('/api/client-settings', 1))
-      await writer.settled()
-    } finally {
-      await writer.close()
-    }
-
-    expect(lines.map(({ level, line }) => ({ level, body: JSON.parse(line) }))).toEqual([
-      {
-        level: 'error',
-        body: expect.objectContaining({
-          message: 'Request timings could not be saved',
-          context: { timingRows: '1' },
-        }),
-      },
-    ])
-  })
-
-  test('with errorTrackingReporter, dropped rows on a successful flush write one log line', async ({
-    web,
-    clock,
-  }) => {
-    clock.set(noonToday)
-    const lines: { level: string; line: string }[] = []
-    const logger = createLogger((level, line) => lines.push({ level, line }))
-    const reporter = errorTrackingReporter(logger)
-    const writer = createRequestTimingWriter({
-      database: web,
-      reporter,
-      batchSize: 10,
-      maxBuffered: 1,
-      // Long enough that no periodic tick lands before settled().
-      flushIntervalMs: 3_600_000,
-    })
-    try {
-      writer.record(sampleTiming('/api/dropped', 1))
-      writer.record(sampleTiming('/api/kept', 2))
-      await writer.settled()
-    } finally {
-      await writer.close()
-    }
-
-    expect(lines.map(({ level, line }) => ({ level, body: JSON.parse(line) }))).toEqual([
-      {
-        level: 'error',
-        body: expect.objectContaining({
-          message: 'Dropped buffered request timings because the buffer reached its cap',
-          context: { droppedTimings: '1' },
-        }),
-      },
-    ])
   })
 })

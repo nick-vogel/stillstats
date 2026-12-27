@@ -16,10 +16,17 @@ import { type TestClock, test } from '@creator-analytics/database/testing'
 import type { FakeScheduleRequest, FakeStripe } from '@creator-analytics/fake-stripe'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
-import { connectEachItsOwnMinute, seedChannel, signIn, userIdOf } from '../test/flows.ts'
+import {
+  connectEachItsOwnMinute,
+  entitlementsOf,
+  seedChannel,
+  signIn,
+  userIdOf,
+} from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 import {
   deliverStripeEvent,
+  fakeStripeOf,
   inFrontOfStripe,
   seedStripeSubscription,
   subscriptionCheckoutEvent,
@@ -28,7 +35,6 @@ import {
   testBilling,
 } from '../test/stripe.ts'
 
-// Emails no other test file signs in with.
 const owner = { sub: '977729', email: 'removal-owner@example.com', name: 'A Removing Owner' }
 const member = { sub: '978729', email: 'removal-member@example.com', name: 'A Removal Member' }
 
@@ -37,15 +43,6 @@ const periodEnd = new Date('2026-12-17T12:00:00.000Z')
 // One calendar month on, as the schedule's phase of one month runs.
 const nextPeriodEnd = new Date('2027-01-17T12:00:00.000Z')
 const purgeDate = new Date(periodEnd.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString()
-
-function fakeStripeOf(api: StartedApi): FakeStripe {
-  if (!api.fakeStripe) throw new Error('The test API started with Pro unset')
-  return api.fakeStripe
-}
-
-async function connectChannel(api: StartedApi, browser: Browser, youtubeChannelId: string) {
-  return seedChannel(api, browser, youtubeChannelId)
-}
 
 /**
  * The owner's `count` channels, connected in order, on a subscription of `blocks` blocks at the
@@ -60,7 +57,7 @@ async function subscribedOwner(
 ) {
   const browser = await signIn(api, owner)
   const owned = await connectEachItsOwnMinute(clock, count, (n) =>
-    connectChannel(api, browser, `UC-rm-${n}`),
+    seedChannel(api, browser, `UC-rm-${n}`),
   )
   const userId = await userIdOf(web, owner.email)
   const stripe = fakeStripeOf(api)
@@ -97,12 +94,6 @@ function confirm(browser: Browser, body: unknown): Promise<Response> {
 
 function keep(browser: Browser): Promise<Response> {
   return browser.fetch('/api/me/block-removal', { method: 'DELETE' })
-}
-
-async function entitlementsOf(browser: Browser): Promise<EntitlementsAnswer> {
-  const response = await browser.fetch('/api/me/entitlements')
-  expect(response.status).toBe(200)
-  return (await response.json()) as EntitlementsAnswer
 }
 
 function channelOf(answer: EntitlementsAnswer, id: string) {
@@ -493,7 +484,7 @@ describe('seam 1: the owner removes a block at the period end (stillstats#23)', 
     await confirm(browser, { blocks: 1, leaving: [owned[0]] })
     // A minute after the channels before it, as its own connect.
     clock.advance(60_000)
-    const picked = await connectChannel(api, browser, 'UC-rm-6')
+    const picked = await seedChannel(api, browser, 'UC-rm-6')
     const all = [...owned, picked]
 
     const pending = await entitlementsOf(browser)

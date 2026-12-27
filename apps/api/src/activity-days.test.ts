@@ -15,8 +15,6 @@ import { Browser } from '../test/browser.ts'
 import { channelsOf, connect, savePreferences, signIn, userIdOf } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 
-// Emails no other test file signs in with. Test files run in parallel against one database, and
-// two files that sign in the same emails in a different order deadlock on the unique email index.
 const creator = { sub: '307656', email: 'activity-reader@example.com', name: 'A Reader' }
 const otherCreator = {
   sub: '407656',

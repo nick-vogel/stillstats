@@ -1,12 +1,13 @@
 // Limits: these tests stand in for Google with packages/fake-google, so they cannot observe live
 // YouTube quota enforcement, real API latency or real OAuth tokens. The human step is Nick signing
 // in on the deployed product and reading his own channel.
-import { connections, quotaUsage, readCache } from '@creator-analytics/database'
+import { connections, quotaUsage, readCache, type WebDatabase } from '@creator-analytics/database'
 import { test } from '@creator-analytics/database/testing'
+import type { FakeChannel } from '@creator-analytics/fake-google'
 import { quotaDayOf } from '@creator-analytics/youtube-gateway'
 import { eq } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
-import { channelsOf, connect, signIn, userIdOf } from '../test/flows.ts'
+import { channelsOf, connect, seedChannel, signIn, userIdOf } from '../test/flows.ts'
 import { startApi } from '../test/start-api.ts'
 
 const creator = { sub: '3091001', email: 'gateway-scoped@example.com', name: 'Gateway Scoped' }
@@ -14,27 +15,32 @@ const outsider = { sub: '3091002', email: 'gateway-outsider@example.com', name: 
 const noonToday = new Date('2026-10-07T19:00:00Z')
 const usableAnalyticsUnits = 90_000
 
+/** The creator signed in, with this channel seeded: no uploads unless given. */
+async function connectedChannel(
+  web: WebDatabase,
+  youtubeChannelId: string,
+  channel: Partial<FakeChannel> = {},
+) {
+  const api = await startApi(web)
+  const browser = await signIn(api, creator)
+  api.google.setChannel(youtubeChannelId, {
+    createdAt: '2020-01-01T00:00:00Z',
+    uploads: [],
+    ...channel,
+  })
+  const channelId = await seedChannel(api, browser, youtubeChannelId)
+  return { api, channelId, userId: await userIdOf(web, creator.email) }
+}
+
 describe('scoped YouTube gateway reads: quota, coalescing, pipelining and readCached', () => {
   test('a post-wave database failure keeps the answered call counted against the 90% cap', async ({
     web,
     clock,
   }) => {
     clock.set(noonToday)
-    const api = await startApi(web)
-    const browser = await signIn(api, creator)
-    const youtubeChannelId = 'UC-post-db-fail'
-    api.google.pickChannel(youtubeChannelId)
-    api.google.setChannel(youtubeChannelId, {
-      title: 'Post DB Fail',
-      createdAt: '2020-01-01T00:00:00Z',
-      uploads: [],
+    const { api, channelId, userId } = await connectedChannel(web, 'UC-post-db-fail', {
       days: { '2026-10-01': { engagedViews: 5, views: 10 } },
     })
-    await connect(browser)
-    const { channels } = await channelsOf(browser)
-    const channelId = channels[0]?.id
-    if (!channelId) throw new Error('expected connected channel')
-    const userId = await userIdOf(web, creator.email)
 
     // Leave 2 usable Analytics units remaining today.
     await web.asUser(userId, (tx) =>
@@ -80,26 +86,15 @@ describe('scoped YouTube gateway reads: quota, coalescing, pipelining and readCa
     clock,
   }) => {
     clock.set(noonToday)
-    const api = await startApi(web)
-    const browser = await signIn(api, creator)
-    const youtubeChannelId = 'UC-pipelined-uploads'
     const manyUploads = Array.from({ length: 110 }, (_, i) => ({
       videoId: `vid-${String(i).padStart(3, '0')}`,
       title: `Video ${i}`,
       publishedAt: '2026-09-01T12:00:00Z',
       duration: 'PT2M',
     }))
-    api.google.pickChannel(youtubeChannelId)
-    api.google.setChannel(youtubeChannelId, {
-      title: 'Pipelined',
-      createdAt: '2020-01-01T00:00:00Z',
+    const { api, channelId, userId } = await connectedChannel(web, 'UC-pipelined-uploads', {
       uploads: manyUploads,
     })
-    await connect(browser)
-    const { channels } = await channelsOf(browser)
-    const channelId = channels[0]?.id
-    if (!channelId) throw new Error('expected connected channel')
-    const userId = await userIdOf(web, creator.email)
 
     // Leave 3 Data API units: channels.list (1) + playlistItems page 1 (2) + page 2 (3), so the
     // pipelined videos.list batch rejects with quota_reserved while page 2 is still running.
@@ -136,21 +131,9 @@ describe('scoped YouTube gateway reads: quota, coalescing, pipelining and readCa
     clock,
   }) => {
     clock.set(noonToday)
-    const api = await startApi(web)
-    const browser = await signIn(api, creator)
-    const youtubeChannelId = 'UC-coalesce'
-    api.google.pickChannel(youtubeChannelId)
-    api.google.setChannel(youtubeChannelId, {
-      title: 'Coalesced',
-      createdAt: '2020-01-01T00:00:00Z',
-      uploads: [],
+    const { api, channelId, userId } = await connectedChannel(web, 'UC-coalesce', {
       days: { '2026-10-01': { engagedViews: 42, views: 84 } },
     })
-    await connect(browser)
-    const { channels } = await channelsOf(browser)
-    const channelId = channels[0]?.id
-    if (!channelId) throw new Error('expected connected channel')
-    const userId = await userIdOf(web, creator.email)
 
     const before = api.google.analyticsRequests.length
     const runScope = <T>(work: Parameters<typeof web.asUser<T>>[1]) => web.asUser(userId, work)
@@ -201,14 +184,8 @@ describe('scoped YouTube gateway reads: quota, coalescing, pipelining and readCa
 
     // Hold the member's Google call open so the flight stays registered in `inFlight` while the
     // non-member requests the exact same channel + read + range.
-    let markArrived = () => {}
-    const arrived = new Promise<void>((resolve) => {
-      markArrived = resolve
-    })
-    let releaseGoogle = () => {}
-    const released = new Promise<void>((resolve) => {
-      releaseGoogle = resolve
-    })
+    const { promise: arrived, resolve: markArrived } = Promise.withResolvers<void>()
+    const { promise: released, resolve: releaseGoogle } = Promise.withResolvers<void>()
     let heldFirst = false
     api.google.onYouTubeApiRequest(async () => {
       if (!heldFirst) {
@@ -315,20 +292,7 @@ describe('scoped YouTube gateway reads: quota, coalescing, pipelining and readCa
     clock,
   }) => {
     clock.set(noonToday)
-    const api = await startApi(web)
-    const browser = await signIn(api, creator)
-    const youtubeChannelId = 'UC-gate-miss'
-    api.google.pickChannel(youtubeChannelId)
-    api.google.setChannel(youtubeChannelId, {
-      title: 'Gate Miss',
-      createdAt: '2020-01-01T00:00:00Z',
-      uploads: [],
-    })
-    await connect(browser)
-    const { channels } = await channelsOf(browser)
-    const channelId = channels[0]?.id
-    if (!channelId) throw new Error('expected connected channel')
-    const userId = await userIdOf(web, creator.email)
+    const { api, channelId, userId } = await connectedChannel(web, 'UC-gate-miss')
 
     api.google.failAnalytics(500)
     const before = api.google.analyticsRequests.length
@@ -354,20 +318,7 @@ describe('scoped YouTube gateway reads: quota, coalescing, pipelining and readCa
     clock,
   }) => {
     clock.set(noonToday)
-    const api = await startApi(web)
-    const browser = await signIn(api, creator)
-    const youtubeChannelId = 'UC-optional-miss'
-    api.google.pickChannel(youtubeChannelId)
-    api.google.setChannel(youtubeChannelId, {
-      title: 'Optional Miss',
-      createdAt: '2020-01-01T00:00:00Z',
-      uploads: [],
-    })
-    await connect(browser)
-    const { channels } = await channelsOf(browser)
-    const channelId = channels[0]?.id
-    if (!channelId) throw new Error('expected connected channel')
-    const userId = await userIdOf(web, creator.email)
+    const { api, channelId, userId } = await connectedChannel(web, 'UC-optional-miss')
     await web.asUser('quota-writer', (tx) =>
       tx.sql.insert(quotaUsage).values({
         api: 'analytics',
@@ -397,21 +348,9 @@ describe('scoped YouTube gateway reads: quota, coalescing, pipelining and readCa
     clock,
   }) => {
     clock.set(noonToday)
-    const api = await startApi(web)
-    const browser = await signIn(api, creator)
-    const youtubeChannelId = 'UC-leader-fail'
-    api.google.pickChannel(youtubeChannelId)
-    api.google.setChannel(youtubeChannelId, {
-      title: 'Leader Fail',
-      createdAt: '2020-01-01T00:00:00Z',
-      uploads: [],
+    const { api, channelId, userId } = await connectedChannel(web, 'UC-leader-fail', {
       days: { '2026-10-01': { engagedViews: 19, views: 38 } },
     })
-    await connect(browser)
-    const { channels } = await channelsOf(browser)
-    const channelId = channels[0]?.id
-    if (!channelId) throw new Error('expected connected channel')
-    const userId = await userIdOf(web, creator.email)
 
     let leaderCalls = 0
     const leaderScope = <T>(work: Parameters<typeof web.asUser<T>>[1]): Promise<T> => {
@@ -439,21 +378,9 @@ describe('scoped YouTube gateway reads: quota, coalescing, pipelining and readCa
     clock,
   }) => {
     clock.set(noonToday)
-    const api = await startApi(web)
-    const browser = await signIn(api, creator)
-    const youtubeChannelId = 'UC-mixed-wave-revoke'
-    api.google.pickChannel(youtubeChannelId)
-    api.google.setChannel(youtubeChannelId, {
-      title: 'Mixed Wave',
-      createdAt: '2020-01-01T00:00:00Z',
-      uploads: [],
+    const { api, channelId, userId } = await connectedChannel(web, 'UC-mixed-wave-revoke', {
       days: { '2026-10-01': { engagedViews: 12, views: 24 } },
     })
-    await connect(browser)
-    const { channels } = await channelsOf(browser)
-    const channelId = channels[0]?.id
-    if (!channelId) throw new Error('expected connected channel')
-    const userId = await userIdOf(web, creator.email)
 
     const grantedAt = noonToday.toISOString()
     // Grant the monetary scope so Step 1 (cache lookup) allows both reads into the wave.
@@ -505,13 +432,7 @@ describe('scoped YouTube gateway reads: quota, coalescing, pipelining and readCa
     clock,
   }) => {
     clock.set(noonToday)
-    const api = await startApi(web)
-    const browser = await signIn(api, creator)
-    const youtubeChannelId = 'UC-unexpected-wave-err'
-    api.google.pickChannel(youtubeChannelId)
-    api.google.setChannel(youtubeChannelId, {
-      title: 'Unexpected Wave Error',
-      createdAt: '2020-01-01T00:00:00Z',
+    const { api, channelId, userId } = await connectedChannel(web, 'UC-unexpected-wave-err', {
       days: { '2026-10-01': { engagedViews: 7, views: 14 } },
       uploads: Array.from({ length: 60 }, (_, i) => ({
         videoId: `ue-${i}`,
@@ -520,11 +441,6 @@ describe('scoped YouTube gateway reads: quota, coalescing, pipelining and readCa
         duration: 'PT2M',
       })),
     })
-    await connect(browser)
-    const { channels } = await channelsOf(browser)
-    const channelId = channels[0]?.id
-    if (!channelId) throw new Error('expected connected channel')
-    const userId = await userIdOf(web, creator.email)
 
     // Scope calls: 1 = cache lookup, 2 = token vault load, 3 = pre-wave reserve,
     // 4 = uploads' extra reserveQuota (throws unexpected error while sibling channelTotals runs).
@@ -558,13 +474,7 @@ describe('scoped YouTube gateway reads: quota, coalescing, pipelining and readCa
     clock,
   }) => {
     clock.set(noonToday)
-    const api = await startApi(web)
-    const browser = await signIn(api, creator)
-    const youtubeChannelId = 'UC-refund-fail'
-    api.google.pickChannel(youtubeChannelId)
-    api.google.setChannel(youtubeChannelId, {
-      title: 'Refund Fail',
-      createdAt: '2020-01-01T00:00:00Z',
+    const { api, channelId, userId } = await connectedChannel(web, 'UC-refund-fail', {
       uploads: Array.from({ length: 60 }, (_, i) => ({
         videoId: `rf-${i}`,
         title: `Video ${i}`,
@@ -572,11 +482,6 @@ describe('scoped YouTube gateway reads: quota, coalescing, pipelining and readCa
         duration: 'PT2M',
       })),
     })
-    await connect(browser)
-    const { channels } = await channelsOf(browser)
-    const channelId = channels[0]?.id
-    if (!channelId) throw new Error('expected connected channel')
-    const userId = await userIdOf(web, creator.email)
 
     // Drop Analytics so channelTotals goes unanswered (creating a 1-unit refund), then fail scope 4
     // (uploads' extra reserveQuota) and scope 5 (the error-path refund scope).

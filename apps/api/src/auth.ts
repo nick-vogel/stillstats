@@ -14,7 +14,7 @@ export const webAppPath = '/app'
 
 export const googleDiscoveryUrl = 'https://accounts.google.com/.well-known/openid-configuration'
 
-export interface AuthOptions {
+interface AuthOptions {
   /** The origin the API serves, which Better Auth builds the Google redirect URI from. */
   baseURL: string
   secret: string

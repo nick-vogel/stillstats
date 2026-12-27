@@ -193,7 +193,7 @@ export async function sponsorReport(
     windows.push({
       days,
       numbers: { ...chosenOf(figures, numbers), ...fromHistory.numbers },
-      ...sponsorPartialOf(days, awaiting ? null : publishDay, processedThrough),
+      ...sponsorPartialOf(days, publishDay, processedThrough),
       ...(fromHistory.historyPartial ? { historyPartial: fromHistory.historyPartial } : {}),
     })
   }

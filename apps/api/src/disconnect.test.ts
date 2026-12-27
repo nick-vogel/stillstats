@@ -9,18 +9,17 @@ import { recordingReporter } from '@creator-analytics/reporter'
 import { createRetention, deletionJobData } from '@creator-analytics/retention-engine'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
-import { channelsOf, connect, connectEachItsOwnMinute, signIn, userIdOf } from '../test/flows.ts'
+import {
+  channelsOf,
+  connectEachItsOwnMinute,
+  connectedChannel,
+  signIn,
+  userIdOf,
+} from '../test/flows.ts'
 import { startApi } from '../test/start-api.ts'
 
 const creator = { sub: '304729', email: 'disconnect@example.com', name: 'A Creator' }
 const otherCreator = { sub: '404729', email: 'disconnect-other@example.com', name: 'Another' }
-
-async function connectedChannel(browser: Browser): Promise<string> {
-  await connect(browser)
-  const [channel] = (await channelsOf(browser)).channels
-  if (!channel) throw new Error('The connect flow connected no channel')
-  return channel.id
-}
 
 function disconnect(browser: Browser, channelId: string): Promise<Response> {
   return browser.fetch(`/api/channels/${channelId}/disconnect`, { method: 'POST' })
@@ -111,13 +110,10 @@ describe('seam 1: disconnect a channel', () => {
     const api = await startApi(web)
     const browser = await signIn(api, creator)
     // In connection order, the order a purchase fills the slots in.
-    const connected = await connectEachItsOwnMinute(clock, 5, async (n) => {
-      const before = new Set((await channelsOf(browser)).channels.map(({ id }) => id))
+    const channelIds = await connectEachItsOwnMinute(clock, 5, (n) => {
       api.google.pickChannel(`UC-disconnect-${n}`)
-      await connect(browser)
-      return (await channelsOf(browser)).channels.find(({ id }) => !before.has(id))?.id
+      return connectedChannel(browser)
     })
-    const channelIds = connected.filter((id): id is string => id !== undefined)
     const [first = ''] = channelIds
     await subscribeOwner(web, worker, first)
     const userId = await userIdOf(web, creator.email)

@@ -23,7 +23,7 @@ import { quotaDayOf } from '@creator-analytics/youtube-gateway'
 import { asc, eq, sql } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
 import { type RetentionCurveOptions, refreshRetentionCurves } from '../src/retention-curves.ts'
-import { connectedChannel, subscribe, test } from './reporting-harness.ts'
+import { connectedChannel, setNow, test, uploadsAt } from './reporting-harness.ts'
 
 type FakeRetentionPoint = NonNullable<FakeUpload['retention']>[number]
 
@@ -60,19 +60,9 @@ function storedCurve(start: number) {
   ]
 }
 
-function uploadsAt(google: FakeGoogle, youtubeChannelId: string, uploads: FakeUpload[]): void {
-  google.setChannel(youtubeChannelId, { createdAt: '2020-01-01T00:00:00Z', uploads })
-}
-
 /** An upload published at the time, with a curve. */
 function published(videoId: string, at: Date, start = 1): FakeUpload {
   return { videoId, title: videoId, publishedAt: at.toISOString(), retention: curve(start) }
-}
-
-/** Sets the clock of every scope and of the fake Google server. */
-function setNow(clock: { set(now: Date): void }, google: FakeGoogle, now: Date): void {
-  clock.set(now)
-  google.setNow(now)
 }
 
 /** Each video's stored points, in order along the video. */
@@ -188,7 +178,7 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
       [revoked, 'UC-curves-c'],
     ] as const) {
       uploadsAt(google, youtubeChannelId, [published('v1', daysBefore(3))])
-      await subscribe(web, worker, channelId)
+      await subscribeOwner(web, worker, channelId)
     }
     await worker.forChannel(revoked, (tx) => tx.sql.update(connections).set({ status: 'revoked' }))
 
@@ -238,7 +228,7 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
   }) => {
     setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'curves-backfill', 'UC-backfill')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     // 101 videos, published a day apart, the newest 40 days ago: none of them under 28 days.
     const videoIds = Array.from({ length: 101 }, (_, i) => `video-${String(i).padStart(3, '0')}`)
     const uploads = videoIds.map((videoId, i) => published(videoId, daysBefore(140 - i)))
@@ -268,7 +258,7 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
   }) => {
     setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'curves-daily', 'UC-curves-daily')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     uploadsAt(google, 'UC-curves-daily', [published('young', daysBefore(5), 0.8)])
     await seedRead(worker, channelId, 'young', daysBefore(1))
 
@@ -291,7 +281,7 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
   }) => {
     setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'curves-today', 'UC-curves-today')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     uploadsAt(google, 'UC-curves-today', [published('young', daysBefore(5), 0.8)])
     const earlier = new Date('2026-11-17T01:00:00.000Z')
     await seedRead(worker, channelId, 'young', earlier)
@@ -315,7 +305,7 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
   }) => {
     setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'curves-monthly', 'UC-monthly')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     uploadsAt(google, 'UC-monthly', [
       published('read-29-days-ago', daysBefore(60)),
       published('read-30-days-ago', daysBefore(60)),
@@ -342,7 +332,7 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
   }) => {
     setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'curves-large', 'UC-curves-large')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     // 101 videos last read on each of the 30 days before today, so 101 are due today.
     const videos = Array.from({ length: 3030 }, (_, i) => ({
       videoId: `video-${String(i).padStart(4, '0')}`,
@@ -375,7 +365,7 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
   }) => {
     setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'curves-busy', 'UC-curves-busy')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     const youngIds = Array.from({ length: 100 }, (_, i) => `young-${String(i).padStart(3, '0')}`)
     const { refresh, picked } = refreshOver(
       [
@@ -408,7 +398,7 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
   }) => {
     setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'curves-order', 'UC-curves-order')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     // 60 videos under 28 days and 120 older ones: the run reads 100 of the 180 due.
     const ids = (group: string) =>
       Array.from({ length: 60 }, (_, i) => `${group}-${String(i).padStart(2, '0')}`)
@@ -451,7 +441,7 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
   }) => {
     setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'curves-cross', 'UC-curves-cross')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     // 26 days and 18 hours old today, 27 days and 18 hours tomorrow, 28 days and 18 hours after.
     const publishedAt = new Date('2026-10-21T18:00:00.000Z')
     uploadsAt(google, 'UC-curves-cross', [published('crossing', publishedAt)])
@@ -523,7 +513,7 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
   }) => {
     setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'curves-none', 'UC-curves-none')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     uploadsAt(google, 'UC-curves-none', [
       { videoId: 'small', title: 'Small', publishedAt: daysBefore(3).toISOString() },
     ])
@@ -546,7 +536,7 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
   }) => {
     setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'curves-sched', 'UC-curves-sched')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     uploadsAt(google, 'UC-curves-sched', [
       { videoId: 'scheduled', title: 'Scheduled', scheduledFor: daysAfter(2).toISOString() },
       { ...published('private', daysBefore(3)), privacyStatus: 'private' },
@@ -570,7 +560,7 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
   }) => {
     setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'curves-quota', 'UC-curves-quota')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     uploadsAt(google, 'UC-curves-quota', [
       published('newest', daysBefore(0.5)),
       published('older', daysBefore(40)),
@@ -604,7 +594,7 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
   }) => {
     setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'curves-revoked', 'UC-revoked')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     uploadsAt(google, 'UC-revoked', [published('v1', daysBefore(3))])
     await worker.forChannel(channelId, (tx) =>
       tx.sql
@@ -631,7 +621,7 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
   }) => {
     setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'curves-down', 'UC-curves-down')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     uploadsAt(google, 'UC-curves-down', [
       published('newer', daysBefore(2)),
       published('older', daysBefore(3)),
@@ -669,7 +659,7 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
   }) => {
     setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'curves-skip', 'UC-curves-skip')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     uploadsAt(google, 'UC-curves-skip', [
       published('a', daysBefore(40)),
       published('broken-1', daysBefore(41)),
@@ -702,7 +692,7 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
   }) => {
     setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'curves-errors', 'UC-errors')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     uploadsAt(google, 'UC-errors', [
       ...Array.from({ length: 8 }, (_, i) => published(`recent-${i}`, daysBefore(1 + i))),
       ...Array.from({ length: 8 }, (_, i) => published(`older-${i}`, daysBefore(40 + i))),
@@ -726,7 +716,7 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
   }) => {
     setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'curves-between', 'UC-between')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     // The 4 read yesterday and the 7 the last run passed over take turns, so 7 failures come in all
     // and no more than 4 in a row.
     const fine = Array.from({ length: 4 }, (_, i) => `fine-${i}`)
@@ -756,7 +746,7 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
   }) => {
     const channelId = await connectedChannel(web, google, keys, 'curves-block', 'UC-block')
     setNow(clock, google, today)
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     const broken = Array.from({ length: 20 }, (_, i) => `broken-${i}`)
     const behind = ['behind-0', 'behind-1', 'behind-2']
     uploadsAt(google, 'UC-block', [
@@ -783,7 +773,7 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
   }) => {
     setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'curves-first', 'UC-first')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     uploadsAt(google, 'UC-first', [
       published('broken', daysBefore(3)),
       published('a', daysBefore(4)),
@@ -811,7 +801,7 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
   }) => {
     setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'curves-turn', 'UC-turn')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     const failing = Array.from({ length: 5 }, (_, i) => `failing-${i}`)
     const due = Array.from({ length: 5 }, (_, i) => `due-${i}`)
     uploadsAt(google, 'UC-turn', [
@@ -837,7 +827,7 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
   }) => {
     setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'curves-pro', 'UC-pro')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     const recent = Array.from({ length: 10 }, (_, i) => `recent-${i}`)
     const broken = Array.from({ length: 20 }, (_, i) => `broken-${i}`)
     uploadsAt(google, 'UC-pro', [
@@ -875,7 +865,7 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
   }) => {
     setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'curves-young', 'UC-young')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     const fine = Array.from({ length: 6 }, (_, i) => `fine-${i}`)
     const failing = Array.from({ length: 8 }, (_, i) => `failing-${i}`)
     uploadsAt(
@@ -910,7 +900,7 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
   }) => {
     setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'curves-new', 'UC-new')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     const broken = Array.from({ length: 6 }, (_, i) => `broken-${i}`)
     // One video is published each day, before the day's run.
     const uploads = [
@@ -963,7 +953,7 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
   }) => {
     setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'curves-dberror', 'UC-dberror')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     const repeated = curve(1)[0] as FakeRetentionPoint
     uploadsAt(google, 'UC-dberror', [
       published('newest', daysBefore(1)),
@@ -990,7 +980,7 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
   }) => {
     setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'curves-scopes', 'UC-scopes')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     uploadsAt(google, 'UC-scopes', [
       published('newest', daysBefore(40)),
       published('older', daysBefore(50)),
@@ -1026,7 +1016,7 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
   }) => {
     setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'curves-cols', 'UC-curves-cols')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     uploadsAt(google, 'UC-curves-cols', [published('v1', daysBefore(3))])
 
     await handlers.retentionCurveRefresh(worker, { channelId })
@@ -1065,7 +1055,7 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
       'curves-data-cap',
       'UC-curves-data-cap',
     )
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     uploadsAt(
       google,
       'UC-curves-data-cap',

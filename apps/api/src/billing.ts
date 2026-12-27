@@ -208,13 +208,13 @@ export const channelMetadataKey = 'stillstats_channel_id'
  * The metadata that marks Stillstats' own Customer Portal configuration among the account's, so a
  * process that starts finds and updates it rather than creating another (stillstats#22).
  */
-export const portalMetadataKey = 'stillstats_portal'
+const portalMetadataKey = 'stillstats_portal'
 
 /**
  * The metadata that marks a subscription schedule as a block removal of Stillstats', so the API
  * releases only its own once the cut has landed (stillstats#23).
  */
-export const removalMetadataKey = 'stillstats_block_removal'
+const removalMetadataKey = 'stillstats_block_removal'
 
 /** What one block less means, as `Billing.previewRemoval` reads it from Stripe. */
 export interface RemovalPreview {
@@ -380,7 +380,7 @@ export function createBilling({
       periodEnd: new Date(item.current_period_end * 1000),
       // docs.stripe.com/api/subscriptions/object, read 2026-11-27: the ID of the schedule attached
       // to the subscription, or null.
-      schedule: typeof schedule === 'string' ? schedule : (schedule?.id ?? null),
+      schedule: schedule && idOf(schedule),
       // The same object, and stripe-node 23.1.0's types at 2026-10-28.endive: whether it is set to
       // cancel at the end of the period, as the Customer Portal's cancel sets it, or at a date.
       cancelling: subscription.cancel_at_period_end || subscription.cancel_at !== null,
@@ -563,7 +563,7 @@ export function createBilling({
    */
   async function pendingAddOf(subscription: Stripe.Subscription) {
     const { latest_invoice: latest } = subscription
-    const invoiceId = typeof latest === 'string' ? latest : latest?.id
+    const invoiceId = latest && idOf(latest)
     if (!invoiceId) {
       throw new Error(`Stripe's pending update of ${subscription.id} names no invoice`)
     }
@@ -572,7 +572,7 @@ export function createBilling({
     const payment = invoice.payments?.data.find(
       ({ payment }) => payment.type === 'payment_intent' && payment.payment_intent,
     )?.payment.payment_intent
-    const paymentIntentId = typeof payment === 'string' ? payment : payment?.id
+    const paymentIntentId = payment && idOf(payment)
     if (!paymentIntentId) {
       throw new Error(`The invoice ${invoiceId} of a pending add names no PaymentIntent`)
     }
@@ -604,10 +604,8 @@ export function createBilling({
       stripe.prices.retrieve(settings.prices.monthly),
       stripe.prices.retrieve(settings.prices.annual),
     ])
-    const productOf = (price: Stripe.Price) =>
-      typeof price.product === 'string' ? price.product : price.product.id
-    const product = productOf(monthly)
-    if (productOf(annual) !== product) {
+    const product = idOf(monthly.product)
+    if (idOf(annual.product) !== product) {
       throw new Error("Stripe's monthly and annual prices are not of one product")
     }
     // docs.stripe.com/api/customer_portal/configurations/create and /update, read 2026-11-27,

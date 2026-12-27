@@ -24,7 +24,8 @@ RUN pnpm install --offline --frozen-lockfile --prod --filter "@creator-analytics
 USER node
 # Runtime env: STILLSTATS_ENVIRONMENT (production or staging; unset or anything else, the worker
 # refuses to start), DATABASE_URL (the worker's own login role, never the migration role),
-# DELETION_LOG_KEY, GLITCHTIP_DSN. Optional: OPENPANEL_API_URL, OPENPANEL_CLIENT_ID and
+# DELETION_LOG_KEY, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, TOKEN_ENCRYPTION_KEYS, GLITCHTIP_DSN.
+# Optional: OPENPANEL_API_URL, OPENPANEL_CLIENT_ID and
 # OPENPANEL_CLIENT_SECRET, the API's own, all three or none, for the daily active user count; with
 # none, the count sends nothing and reports that to GlitchTip on every run. STRIPE_SECRET_KEY (sk_ or
 # rk_, write on Subscriptions and Refunds, read on Invoices), for the cancellation and refund of a

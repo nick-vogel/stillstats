@@ -97,17 +97,6 @@ async function portalCheck(tx: Scoped<'user'>): Promise<Checked<{ customerId: st
 }
 
 /**
- * Whether the user holds the channel a route of the release before blocks names, and owns it, as
- * that route checked before it opened Checkout or the Portal for the channel.
- */
-async function ownedChannelCheck(tx: Scoped<'user'>, channelId: string) {
-  const held = (await heldChannelsOf(tx)).find((each) => each.channelId === channelId)
-  if (!held) return { refusal: 'not_connected' } as const
-  if (!held.owner) return { refusal: 'not_owner' } as const
-  return null
-}
-
-/**
  * The user's Pro as Settings draws it: whether Pro is offered, their paid blocks, their grants and
  * slots in use,
  * whether they may start a Checkout or open the Customer Portal, and each channel they hold, its
@@ -163,9 +152,7 @@ export async function entitlementsAnswerOf(
 }
 
 /**
- * GET /api/me/entitlements: whether Pro is offered, the user's blocks and slots in use, whether
- * they may start a Checkout or open the Customer Portal, and each channel they hold, its tier,
- * whether they own and picked it, and its purge date.
+ * GET /api/me/entitlements: the entitlements answer (`entitlementsAnswerOf`).
  * POST /api/me/checkout: opens Stripe's Checkout for the user's Pro subscription, one block, and
  * answers its URL, which the web app goes to, as it goes to Google's consent. Only a user who owns
  * a channel may, and only without a live subscription, an ended one's subscribe-again included
@@ -174,9 +161,6 @@ export async function entitlementsAnswerOf(
  * (stillstats#645).
  * POST /api/me/portal: opens Stripe's Customer Portal for the user's customer and answers its URL.
  * Only a user with a live subscription may: an ended one subscribes again through Checkout.
- * POST /api/channels/:channelId/checkout and /portal: the routes of the release before blocks,
- * kept for a tab opened before the deploy. Each checks the user holds and owns the channel, as it
- * did, then does what the user's route does.
  * GET /api/me/block-preview: what one more block costs, read from Stripe: the subscription's own
  * price, the prorated charge for the rest of the paid period, before tax, and the proration date.
  * POST /api/me/blocks `{ blocks, prorationDate }`: raises the user's subscription to the block
@@ -237,15 +221,14 @@ export function billingRoute(
     return c.json(answer satisfies EntitlementsAnswer)
   })
 
-  async function startCheckout(c: Context<SignedIn>, channelId?: string) {
-    if (!billing) return c.json({ error: 'not_found' } satisfies ErrorAnswer, 404)
+  // Every route below needs Pro. Without it none is registered, so each answers as an unknown one.
+  if (!billing) return
+
+  const startCheckout = async (c: Context<SignedIn>) => {
     const plan = await requestedPlan(c.req.raw)
     if (!plan) return c.json({ error: 'invalid_plan' } satisfies ErrorAnswer, 400)
     const userId = c.get('user').id
-    const checked = await database.asUser(userId, async (tx) => {
-      const refused = channelId && (await ownedChannelCheck(tx, channelId))
-      return refused || checkoutCheck(tx)
-    })
+    const checked = await database.asUser(userId, checkoutCheck)
     if ('refusal' in checked) return refuse(c, checked.refusal)
     // Outside the transaction, so a slow Stripe never holds one open.
     const started = await billing.startCheckout({ userId, plan, customerId: checked.customerId })
@@ -282,36 +265,18 @@ export function billingRoute(
     return refuse(c, 'already_subscribed')
   }
 
-  async function openPortal(c: Context<SignedIn>, channelId?: string) {
-    if (!billing) return c.json({ error: 'not_found' } satisfies ErrorAnswer, 404)
-    const checked = await database.asUser(c.get('user').id, async (tx) => {
-      const refused = channelId && (await ownedChannelCheck(tx, channelId))
-      return refused || portalCheck(tx)
-    })
+  const openPortal = async (c: Context<SignedIn>) => {
+    const checked = await database.asUser(c.get('user').id, portalCheck)
     if ('refusal' in checked) return refuse(c, checked.refusal)
     // Outside the transaction, as the Checkout's.
     const url = await billing.openPortal({ customerId: checked.customerId })
     return c.json({ url } satisfies PortalStartAnswer)
   }
 
-  signedIn.post('/me/checkout', (c) => startCheckout(c))
-  signedIn.post('/me/portal', (c) => openPortal(c))
+  signedIn.post('/me/checkout', startCheckout)
+  signedIn.post('/me/portal', openPortal)
 
-  signedIn.post('/channels/:channelId/checkout', (c) => {
-    if (!billing) return c.json({ error: 'not_found' } satisfies ErrorAnswer, 404)
-    const channelId = channelIdOf(c)
-    if (!channelId) return refuse(c, 'not_connected')
-    return startCheckout(c, channelId)
-  })
-  signedIn.post('/channels/:channelId/portal', (c) => {
-    if (!billing) return c.json({ error: 'not_found' } satisfies ErrorAnswer, 404)
-    const channelId = channelIdOf(c)
-    if (!channelId) return refuse(c, 'not_connected')
-    return openPortal(c, channelId)
-  })
-
-  async function changePick(c: Context<SignedIn>, change: typeof pickProChannel) {
-    if (!billing) return c.json({ error: 'not_found' } satisfies ErrorAnswer, 404)
+  const changePick = async (c: Context<SignedIn>, change: typeof pickProChannel) => {
     const channelId = channelIdOf(c)
     if (!channelId) return refuse(c, 'not_connected')
     const answer = await database.asUser(c.get('user').id, async (tx) => {
@@ -323,7 +288,6 @@ export function billingRoute(
   }
 
   signedIn.get('/me/block-preview', async (c) => {
-    if (!billing) return c.json({ error: 'not_found' } satisfies ErrorAnswer, 404)
     const block = await database.asUser(c.get('user').id, blockSubscriptionOf)
     if (!block) return refuse(c, 'not_subscribed')
     if (block.removalPending) return refuse(c, 'removal_pending')
@@ -340,7 +304,6 @@ export function billingRoute(
   })
 
   signedIn.post('/me/blocks', async (c) => {
-    if (!billing) return c.json({ error: 'not_found' } satisfies ErrorAnswer, 404)
     const requested = await requestedAdd(c.req.raw)
     if (!requested) return c.json({ error: 'invalid_blocks' } satisfies ErrorAnswer, 400)
     const block = await database.asUser(c.get('user').id, blockSubscriptionOf)
@@ -378,7 +341,6 @@ export function billingRoute(
   })
 
   signedIn.get('/me/block-removal', async (c) => {
-    if (!billing) return c.json({ error: 'not_found' } satisfies ErrorAnswer, 404)
     const removal = await database.asUser(c.get('user').id, blockRemovalOf)
     if (!removal) return refuse(c, 'not_subscribed')
     if (removal.schedule !== null) return refuse(c, 'removal_pending')
@@ -395,7 +357,6 @@ export function billingRoute(
   })
 
   signedIn.post('/me/block-removal', async (c) => {
-    if (!billing) return c.json({ error: 'not_found' } satisfies ErrorAnswer, 404)
     const requested = await requestedRemoval(c.req.raw)
     if (!requested) return c.json({ error: 'invalid_removal' } satisfies ErrorAnswer, 400)
     const userId = c.get('user').id
@@ -439,7 +400,6 @@ export function billingRoute(
   })
 
   signedIn.delete('/me/block-removal', async (c) => {
-    if (!billing) return c.json({ error: 'not_found' } satisfies ErrorAnswer, 404)
     const userId = c.get('user').id
     const removal = await database.asUser(userId, blockRemovalOf)
     if (removal?.schedule == null) return refuse(c, 'no_removal')

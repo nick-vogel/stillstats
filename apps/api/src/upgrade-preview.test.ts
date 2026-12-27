@@ -10,17 +10,12 @@ import {
   type UpgradeAnswer,
   type VideoRow,
 } from '@creator-analytics/api-types'
-import {
-  memberships,
-  reportingJobs,
-  type WebDatabase,
-  type WorkerDatabase,
-} from '@creator-analytics/database'
+import { reportingJobs, type WebDatabase, type WorkerDatabase } from '@creator-analytics/database'
 import { test as apiTest } from '@creator-analytics/database/testing'
 import type { FakeUpload } from '@creator-analytics/fake-google'
 import { describe, expect, test } from 'vitest'
 import type { Browser } from '../test/browser.ts'
-import { seedChannel, signIn, userIdOf } from '../test/flows.ts'
+import { addMember, seedChannel, signIn } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 import { testBilling } from '../test/stripe.ts'
 import {
@@ -166,7 +161,6 @@ describe('the comparisons a channel would have if it subscribed today', () => {
   })
 })
 
-// Emails no other test file signs in with, as channel-summary.test.ts explains.
 const owner = { sub: '788001', email: 'upgrade-owner@example.com', name: 'An Owner' }
 const member = { sub: '788002', email: 'upgrade-member@example.com', name: 'A Member' }
 
@@ -215,18 +209,15 @@ async function ownedChannel(api: StartedApi, worker: WorkerDatabase) {
   return { browser, channelId }
 }
 
-/** A membership with a role other than owner, as checkout.test.ts inserts one. */
-async function addMember(
+/** Signs in a member of the channel who does not own it. */
+async function signInMember(
   api: StartedApi,
   web: WebDatabase,
   worker: WorkerDatabase,
   channelId: string,
 ): Promise<Browser> {
   const browser = await signIn(api, member)
-  const userId = await userIdOf(web, member.email)
-  await worker.forChannel(channelId, (scope) =>
-    scope.sql.insert(memberships).values({ channelId, userId, role: 'member' as 'owner' }),
-  )
+  await addMember(web, worker, channelId, member.email)
   return browser
 }
 
@@ -306,7 +297,7 @@ describe('seam 1: the upgrade route answers the comparisons a subscription today
       clock.set(noonToday)
       const api = await startApi(web, { billing: testBilling })
       const { channelId } = await ownedChannel(api, worker)
-      const memberBrowser = await addMember(api, web, worker, channelId)
+      const memberBrowser = await signInMember(api, web, worker, channelId)
 
       const response = await upgradeOf(memberBrowser, channelId)
 

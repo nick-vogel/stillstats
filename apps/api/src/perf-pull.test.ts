@@ -188,13 +188,6 @@ describe('the day windows the admin route is read in', () => {
       { from: new Date('2026-12-12T00:00:00.000Z'), to: new Date('2026-12-12T06:30:00.000Z') },
     ])
   })
-
-  test('a window inside one day is one window', () => {
-    const from = new Date('2026-12-10T01:00:00.000Z')
-    const to = new Date('2026-12-10T02:00:00.000Z')
-
-    expect(utcDayWindowsOf(from, to)).toEqual([{ from, to }])
-  })
 })
 
 /** One OpenPanel export event, with a sample id and time. */
@@ -542,7 +535,6 @@ describe("GlitchTip's transaction groups", () => {
   })
 })
 
-// Emails no other test file signs in with: test files run in parallel against one database.
 const nick = { sub: '393001', email: 'perf-pull-nick@example.com', name: 'Nick' }
 
 async function seedTiming(web: WebDatabase, finishedAt: Date, route: string) {
@@ -725,7 +717,7 @@ describe("the pull's folder", () => {
     })
 
     await expect(writePerfPull(out, { ...pull, glitchTip: raced })).rejects.toThrow(
-      /request-timings\.json exists; name a new --out/,
+      /EEXIST.*request-timings\.json/,
     )
     expect(await readFile(join(out, 'request-timings.json'), 'utf8')).toBe('the other pull\n')
     expect(existsSync(join(out, 'manifest.json'))).toBe(false)

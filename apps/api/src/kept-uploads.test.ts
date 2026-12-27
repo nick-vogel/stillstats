@@ -13,7 +13,6 @@ import { describe, expect } from 'vitest'
 import { channelsOf, connect, signIn, userIdOf } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 
-// Emails no other test file signs in with, so parallel files never deadlock on the email index.
 const creator = { sub: '3217001', email: 'kept-uploads@example.com', name: 'Kept Uploads' }
 
 const noonToday = new Date('2026-10-07T19:00:00Z')
@@ -43,10 +42,7 @@ async function connectedCreator(web: WebDatabase, api: StartedApi, uploads: Fake
 
 /** Holds every later YouTube API request until `release` is called. */
 function holdGoogle(api: StartedApi): { release(): void } {
-  let release!: () => void
-  const released = new Promise<void>((resolve) => {
-    release = resolve
-  })
+  const { promise: released, resolve: release } = Promise.withResolvers<void>()
   api.google.onYouTubeApiRequest(() => released)
   return {
     release() {

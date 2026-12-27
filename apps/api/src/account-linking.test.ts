@@ -13,7 +13,6 @@ import { Browser } from '../test/browser.ts'
 import { channelsOf, seedChannel, userIdOf } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 
-// Emails no other test file signs in with: test files run in parallel against one database.
 const firstHolder: GoogleUser = {
   sub: '901001',
   email: 'linking-holder@example.com',
