@@ -33,7 +33,7 @@
 
 ## Confirmed Issues
 
-### 1. The fake Stripe replays and refuses idempotency keys on DELETE, which Stripe ignores (LOW)
+### 1. The fake Stripe replays and refuses idempotency keys on DELETE, which Stripe ignores — LOW
 
 - **Location:** `packages/fake-stripe/src/index.ts:1151`, `:1168`
 - **Attribution:** Pre-existing, exposed. Base already stored DELETE answers under a key (`git show d96407a0:packages/fake-stripe/src/index.ts | grep -n "req.method !== 'GET'"` finds the same guard), but only 2xx answers, and it compared the route only. This branch widens what is stored to 400 and 500 answers and adds the parameter comparison, so a DELETE that reuses a key now replays a stored error too.
@@ -72,7 +72,7 @@ Then say "POST" in the two places that describe the replay: the docblock at `ind
 - **Do not touch:** The caching of 400 answers on POST (Reviewed and Dismissed: Stripe caches a 400 raised after execution begins). The amount in the refund key (Approach decisions).
 - **Proof:** Add to `fake-stripe.test.ts` "a second cancellation of a canceled subscription is refused" a key on both cancels: `client.subscriptions.cancel('sub_fake', {}, { idempotencyKey: 'cancel-twice' })` twice, the second `rejects.toMatchObject({ statusCode: 400 })`. Red on HEAD (the second call resolves with the replayed 200), green after. Run `pnpm vitest run packages/fake-stripe/src/fake-stripe.test.ts packages/retention-engine/src/subscription-cancellation.test.ts`.
 
-### 2. Comment hygiene (LOW, aggregated)
+### 2. Comment hygiene — LOW (aggregated)
 
 - `packages/fake-stripe/src/fake-stripe.test.ts:70` - `// A 500 response on an idempotency key is cached and rejects different parameters on retry.` restates the three assertions below it → delete the line.
 - `packages/retention-engine/src/subscription-cancellation.ts:114-118` - "Stripe caches the result of a POST request, including 500 errors, and refuses the same idempotency key with different parameters. Including the amount lets a retry go through when a refund made by hand lowers what is left between attempts, while the metadata check above keeps any retry from refunding twice." → "Stripe caches a POST's result once the endpoint starts executing, a 500 included, and refuses the key with other parameters. Including the amount lets a retry go through when a refund made by hand lowers what is left between attempts. An unchanged amount keeps the key, so a 500 replays until the alarm: Stripe's error-low-level guide says to treat a 500 as indeterminate and not retry under a new key, since its reconciliation can still make the refund." (Keeps a later reader from "fixing" the replay with a fresh key per attempt, which risks a double refund.)

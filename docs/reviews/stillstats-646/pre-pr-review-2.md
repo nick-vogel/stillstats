@@ -32,7 +32,7 @@ The diff covers `README.md` (+1/−1), `packages/fake-stripe/src/index.ts` (+105
 
 ## Confirmed Issues
 
-### 1. A second page of refunds leaves the cancellation asking for too much (MEDIUM)
+### 1. A second page of refunds leaves the cancellation asking for too much — MEDIUM
 
 - **Location:** `packages/retention-engine/src/subscription-cancellation.ts:100-113`, `packages/fake-stripe/src/index.ts:1064-1072`
 - **Attribution:** Pre-existing, exposed. `git show origin/main:packages/retention-engine/src/subscription-cancellation.ts` at lines 100-105 reads one page for duplicate detection and requests the full unused amount. The same run on the base asked for 467 cents. `git log -S'invoice.amount_paid - refunded'` on this file identifies `3904486a` (stillstats#646 Cap account deletion refunds at what is left unrefunded) as the change that now also uses that single page for the balance.
@@ -64,7 +64,7 @@ Use [Stripe's async iterator](https://docs.stripe.com/api/pagination/auto?lang=n
 - **Do not touch:** Keep the single-page arithmetic from I and the replay behavior from F and K. Leave invoice selection and the job schedule alone.
 - **Proof:** `node docs/reviews/stillstats-646/repro/pages.mjs` fails on HEAD. It must complete with exactly one additional refund of 397 cents.
 
-### 2. The retry instructions promise recovery even when the refund amount stays the same (MEDIUM)
+### 2. The retry instructions promise recovery even when the refund amount stays the same — MEDIUM
 
 - **Location:** `README.md:93`, `packages/retention-engine/src/subscription-cancellation.ts:114-118`
 - **Attribution:** Introduced documentation claim. The base README at line 93 described duplicate detection only. `git log -S'if a manual refund lowered' -- README.md` identifies `3904486a` (stillstats#646 Cap account deletion refunds at what is left unrefunded). The base and HEAD both replayed the failure in this case.
