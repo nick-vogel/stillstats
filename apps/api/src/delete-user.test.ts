@@ -29,6 +29,7 @@ import {
 } from '@creator-analytics/database/testing'
 import { recordingReporter } from '@creator-analytics/reporter'
 import { createRetention, deletionJobData } from '@creator-analytics/retention-engine'
+import { eq } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
 import { channelsOf, connect, savePreferences, signIn, userIdOf } from '../test/flows.ts'
@@ -289,7 +290,7 @@ describe('seam 1: user deletion', () => {
       await recordUserSubscription(tx, { ...event, status: 'canceled' })
     })
     await worker.forChannel(channelId, (tx) =>
-      tx.sql.insert(proEnds).values({ channelId, endedAt: tx.now, purgeAfter: null }),
+      tx.sql.update(proEnds).set({ purgeAfter: null }).where(eq(proEnds.channelId, channelId)),
     )
     await web.asAnonymous((tx) =>
       recordSubscriptionPayment(tx, {

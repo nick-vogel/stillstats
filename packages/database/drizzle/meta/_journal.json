@@ -435,6 +435,13 @@
       "when": 1798364536619,
       "tag": "0061_pend_account_cancellation",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1798382165737,
+      "tag": "0062_purge_window_and_early_renewal",
+      "breakpoints": true
     }
   ]
 }

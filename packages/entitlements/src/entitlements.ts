@@ -32,7 +32,7 @@ export type Plan = (typeof subscriptionPlans)[number]
 // A failed payment changes nothing until Stripe's retries end the subscription (ADR 0022): Stripe
 // holds it `past_due` while it retries. record_user_subscription and pro_state hold the same two
 // (migration 0041).
-const paidStatuses = new Set(['active', 'past_due'])
+export const paidStatuses = new Set(['active', 'past_due'])
 
 // Stripe's two statuses of a subscription that will never charge again. Any other, `past_due`,
 // `unpaid` or `incomplete` included, can still take a payment, so it is live: a second Checkout
@@ -601,7 +601,7 @@ const subscribedSlotSeconds = 10 * 60
 
 /**
  * Records what a Stripe event says of the user's subscription, through the
- * record_user_subscription function (migrations 0041 and 0060). It answers `recorded` for a
+ * record_user_subscription function (migrations 0041, 0060 and 0062). It answers `recorded` for a
  * write, `unchanged` for a repeat or an event that adds nothing, and `no_user` for a missing
  * user or a legacy channel with no owner. Two answers leave the row alone and tell the webhook
  * about another subscription. A paid row answers `other_subscription` unless the event says
