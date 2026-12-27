@@ -1110,4 +1110,87 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
       vi.useRealTimers()
     }
   })
+
+  test('settled flushes rows buffered below batchSize while a flush was in flight', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const { promise: firstFlushBlocked, resolve: releaseFirstFlush } = Promise.withResolvers<void>()
+    let flushCalls = 0
+    const writer = createRequestTimingWriter({
+      database: {
+        asAnonymous: async (work) => {
+          flushCalls += 1
+          if (flushCalls === 1) await firstFlushBlocked
+          return web.asAnonymous(work)
+        },
+      },
+      reporter: recordingReporter(),
+      batchSize: 2,
+      flushIntervalMs: 3_600_000,
+    })
+
+    try {
+      writer.record(sampleTiming('/api/one', 1))
+      writer.record(sampleTiming('/api/two', 2))
+      writer.record(sampleTiming('/api/three', 3))
+      expect(flushCalls).toBe(1)
+
+      const settled = writer.settled()
+      releaseFirstFlush()
+      await settled
+
+      expect(flushCalls).toBe(2)
+      expect((await storedTimingsOf(web)).map(({ route }) => route)).toEqual([
+        '/api/one',
+        '/api/two',
+        '/api/three',
+      ])
+    } finally {
+      releaseFirstFlush()
+      await writer.close()
+    }
+  })
+
+  test('record keeps nothing and starts no flush once close has started', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const { promise: firstFlushBlocked, resolve: releaseFirstFlush } = Promise.withResolvers<void>()
+    let flushCalls = 0
+    const writer = createRequestTimingWriter({
+      database: {
+        asAnonymous: async (work) => {
+          flushCalls += 1
+          if (flushCalls === 1) await firstFlushBlocked
+          return web.asAnonymous(work)
+        },
+      },
+      reporter: recordingReporter(),
+      batchSize: 1,
+      flushIntervalMs: 3_600_000,
+    })
+
+    try {
+      writer.record(sampleTiming('/api/before-close', 1))
+      expect(flushCalls).toBe(1)
+
+      const closing = writer.close()
+      writer.record(sampleTiming('/api/during-close', 2))
+      releaseFirstFlush()
+      await closing
+
+      writer.record(sampleTiming('/api/after-close', 3))
+      await new Promise((resolve) => setImmediate(resolve))
+      await writer.settled()
+
+      expect(flushCalls).toBe(1)
+      expect((await storedTimingsOf(web)).map(({ route }) => route)).toEqual(['/api/before-close'])
+    } finally {
+      releaseFirstFlush()
+      await writer.close()
+    }
+  })
 })
