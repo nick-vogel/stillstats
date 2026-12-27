@@ -323,6 +323,22 @@ describe("the sponsor report's print page", () => {
     expect(report.textContent).toContain('Figures from YouTube, through Stillstats.')
   })
 
+  test("an older video's report gives its data through the 30th day, not the channel's last processed day", async () => {
+    const api = installFakeApi()
+    api.sponsorReport = {
+      ...fakeSponsorReport,
+      video: { ...fakeSponsorReport.video, publishedAt: '2024-03-03T17:00:00.000Z' },
+      windows: fakeSponsorReport.windows.map(({ days, numbers }) => ({ days, numbers })),
+      lastProcessedDay: '2026-11-16',
+    }
+
+    const { container } = await render('videos/video-1/sponsor-report')
+
+    const report = reportOf(container)
+    expect(report.textContent).toContain(`Data through ${longDateOf('2024-04-01')}`)
+    expect(report.textContent).not.toContain(longDateOf('2026-11-16'))
+  })
+
   test('reads every figure: the read sends no figures parameter', async () => {
     const api = installFakeApi()
 
