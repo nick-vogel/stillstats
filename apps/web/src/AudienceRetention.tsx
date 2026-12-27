@@ -1,4 +1,4 @@
-import type { AudienceRetentionPoint } from '@creator-analytics/api-types'
+import type { AudienceRetentionPoint, VideoFormat } from '@creator-analytics/api-types'
 import {
   type FocusEvent,
   type MouseEvent,
@@ -80,20 +80,28 @@ export interface RetentionAnswer {
  * read, the places of its heading and its two charts with their captions, and once landed the
  * charts. The player sits after the heading, first in the section's body, which holds it and the
  * pair of charts: beside the pair from 60rem and above it below that (`app.css`). The body and the
- * pair are always in the page, so the player keeps its place in both. Each chart's explanation is a
+ * pair are always in the page, so the player keeps its place in both. The player's space is always
+ * held, from the first paint and beside a video with no curve, so the plots stay where they are
+ * when the answer lands (stillstats#747). Each chart's explanation is a
  * caption under its time axis, so the plots start level with the player (Nick, 2026-11-12).
  */
 export function AudienceRetention({
   retention,
   player,
+  format = null,
+  durationSeconds = null,
   playhead,
   onMove,
   phoneRetention = false,
 }: {
   /** The answer's retention, or null while the video's detail is read. */
   retention: RetentionAnswer | null
-  /** The video player, or nothing. */
+  /** The video player, or nothing, which leaves its space empty. */
   player: ReactNode
+  /** The video's format as far as the page knows it, which shapes the player's space. */
+  format?: VideoFormat | null
+  /** The video's length as far as the page knows it, for the place of the phone's point row. */
+  durationSeconds?: number | null
   /** The time the video player is at, for the playhead on both charts, or none. */
   playhead?: PlayheadStore
   /** What a pick on either chart does to the video player, given only when the screen holds it. */
@@ -107,8 +115,19 @@ export function AudienceRetention({
   return (
     <section className="video-detail-section">
       {retention ? <h2>{text.heading}</h2> : <Placeholder shape="heading" />}
-      <div className={player ? 'retention-body retention-body-with-player' : 'retention-body'}>
-        {player}
+      <div className="retention-body">
+        {player || (
+          <div
+            className={[
+              'video-player-place',
+              format === 'short' && 'video-player-short',
+              !retention && 'placeholder',
+            ]
+              .filter(Boolean)
+              .join(' ')}
+            aria-hidden="true"
+          />
+        )}
         <div className="retention-pair">
           {retention ? (
             <RetentionCharts
@@ -121,17 +140,50 @@ export function AudienceRetention({
             <>
               <Placeholder shape="chart" />
               <Placeholder shape="axis" />
-              <Placeholder shape="line" />
-              <Placeholder shape="line" />
+              {pointRow && (
+                <div className="retention-point">
+                  <RetentionPointSize {...expectedPointOf(durationSeconds ?? typicalSeconds)} />
+                </div>
+              )}
+              <CaptionPlace>{text.explanation}</CaptionPlace>
+              <Placeholder shape="retention-subheader" />
               <Placeholder shape="chart" />
               <Placeholder shape="axis" />
-              <Placeholder shape="line" />
+              <CaptionPlace>{text.relative}</CaptionPlace>
             </>
           )}
         </div>
       </div>
     </section>
   )
+}
+
+/** A caption's place: its own text, hidden in the fill, so it wraps where the landed one does. */
+function CaptionPlace({ children }: { children: string }) {
+  return (
+    <p className="retention-caption placeholder-note" aria-hidden="true">
+      {children}
+    </p>
+  )
+}
+
+/** The length the point row's place expects of a video the page knows nothing of: 10:00. */
+const typicalSeconds = 600
+
+/** The point row's parts as long as a curve's usually are, before the curve is read. */
+function expectedPointOf(durationSeconds: number) {
+  const point = {
+    elapsedVideoTimeRatio: 1,
+    audienceWatchRatio: 0.999,
+    relativeRetentionPerformance: 0.99,
+  }
+  return {
+    widest: [watchingCardOf(point, durationSeconds), relativeCardOf(point, durationSeconds)] as [
+      HoverCard,
+      HoverCard,
+    ],
+    widestGoTo: goToTextOf(durationSeconds),
+  }
 }
 
 /**
@@ -236,7 +288,7 @@ function RetentionCharts({
           }
           onMove={onMove}
           widest={widest}
-          widestGoTo={onMove && durationSeconds ? goToTextOf(durationSeconds) : null}
+          widestGoTo={durationSeconds ? goToTextOf(durationSeconds) : null}
         />
       )}
       <p className="retention-caption">{text.explanation}</p>
@@ -330,7 +382,10 @@ function RetentionPoint({
   onMove: MovePlayer | undefined
   /** Each part of the row at its longest over every point, or null with no points. */
   widest: [HoverCard, HoverCard] | null
-  /** "Go to" at its longest, or null where the row offers no move. */
+  /**
+   * "Go to" at its longest, or null for a video with no length. The row holds its place whether or
+   * not the player can play, so the plot below stays where it is (stillstats#747).
+   */
   widestGoTo: string | null
 }) {
   // The row's live region, as a plot's (`useSliderGroup`): each "Go to" writes a new node, keyed
@@ -385,20 +440,34 @@ function RetentionPoint({
           </>
         )}
       </div>
-      {/* The row at its longest, unseen and unheard in the shown row's place, so the row is as tall
-          before the first point as at any point, at any text size and width, and a press on the
-          plot below it lands where it was aimed (stillstats#576). */}
-      <div className="retention-point-size" aria-hidden="true" inert>
-        {widest && <PointValue cards={widest} />}
-        {widestGoTo && (
-          <span className={buttonVariants({ variant: 'quiet', className: 'retention-point-go' })}>
-            {widestGoTo}
-          </span>
-        )}
-      </div>
+      <RetentionPointSize widest={widest} widestGoTo={widestGoTo} />
       <p className="visually-hidden" aria-live="polite">
         <span key={spoken.step}>{spoken.text}</span>
       </p>
+    </div>
+  )
+}
+
+/**
+ * The row at its longest, unseen and unheard in the shown row's place, so the row is as tall before
+ * the first point as at any point, at any text size and width, and a press on the plot below it
+ * lands where it was aimed (stillstats#576).
+ */
+function RetentionPointSize({
+  widest,
+  widestGoTo,
+}: {
+  widest: [HoverCard, HoverCard] | null
+  widestGoTo: string | null
+}) {
+  return (
+    <div className="retention-point-size" aria-hidden="true" inert>
+      {widest && <PointValue cards={widest} />}
+      {widestGoTo && (
+        <span className={buttonVariants({ variant: 'quiet', className: 'retention-point-go' })}>
+          {widestGoTo}
+        </span>
+      )}
     </div>
   )
 }
