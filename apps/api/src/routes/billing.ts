@@ -178,6 +178,7 @@ export async function entitlementsAnswerOf(
  * did, then does what the user's route does.
  * GET /api/me/block-preview: what one more block costs, read from Stripe: the subscription's own
  * price, the prorated charge for the rest of the paid period, before tax, and the proration date.
+ * 409 `removal_pending` while a removal is pending, one that only Stripe knows of included.
  * POST /api/me/blocks `{ blocks, prorationDate }`: raises the user's subscription to the block
  * count the preview answered and charges the card at once, prorated from the preview's date
  * (stillstats#17), and once Stripe has applied the raise records its answer at once, so the new
@@ -186,9 +187,10 @@ export async function entitlementsAnswerOf(
  * `payment_action_required` with the invoice's hosted page as `url` for a payment the user must
  * authenticate, whose raise the webhook records once they pay. 409 `blocks_changed` for a count
  * other than one more than Stripe holds, and 409 `preview_expired` for a proration date after now
- * or before the paid period. Both are only for the user's own live paid subscription: a member of
- * a paid channel holds none, and a user without one is refused 409 `not_subscribed` and
- * subscribes through Checkout instead (stillstats#22).
+ * or before the paid period, or a second confirm while Stripe still runs
+ * the first. Both are only for the user's own live paid subscription: a member of a paid channel
+ * holds none, and a user without one is refused 409 `not_subscribed` and subscribes through
+ * Checkout instead (stillstats#22).
  * GET /api/me/block-removal: what one block less means (stillstats#23): the blocks after it, the end
  * of the paid period, read from Stripe, when it takes effect, the user's Pro channels, the newest
  * picks first, and how many of them the slots left cannot hold. POST /api/me/block-removal
@@ -326,6 +328,7 @@ export function billingRoute(
     if (block.removalPending) return refuse(c, 'removal_pending')
     // Outside the transaction, as the Checkout's.
     const preview = await billing.previewBlock({ subscriptionId: block.subscription })
+    if (preview.kind !== 'preview') return refuse(c, preview.kind)
     return c.json({
       blocks: preview.blocks,
       plan: preview.plan,
@@ -355,12 +358,12 @@ export function billingRoute(
     if (added.kind !== 'added') return refuse(c, added.kind)
     // Stripe's answer, recorded now through the webhook's own write and its own reading of the
     // subscription, so the raise, the fill of the new slots and each newly Pro channel's history
-    // download land before the answer. Stamped at the API's clock floored to the whole second,
-    // as Stripe stamps its events: the raise's own event then reads as no older and changes
-    // nothing, and an earlier one at the old quantity reads as older and takes nothing back.
+    // download land before the answer. Stamped with the second Stripe answered, by Stripe's clock,
+    // as its events are: the raise's own event then changes nothing, an earlier one at the old
+    // quantity reads as older and takes nothing back, and a later one, a cancellation say, still
+    // lands when this host's clock runs ahead (stillstats#40).
     const recorded = await database.asAnonymous(async (tx) => {
-      const at = new Date(Math.floor(tx.now.getTime() / 1000) * 1000)
-      const fields = subscriptionSnapshotOf(added.subscription, at)
+      const fields = subscriptionSnapshotOf(added.subscription, added.at)
       if (!fields) throw new Error(`Stripe's answer to the add of a block is not a Stillstats one`)
       await recordSubscription(tx, fields)
       return fields

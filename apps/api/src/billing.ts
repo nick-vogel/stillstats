@@ -102,25 +102,29 @@ export interface Billing {
    * What one more block of the subscription costs, read from Stripe: the price of its item, which
    * it keeps on a rise (ADR 0022), and the preview of its next invoice at one block more from now,
    * the proration date, whose proration lines from that date are the charge for the rest of the
-   * paid period.
+   * paid period. `removal_pending` while a schedule other than a finished removal of Stillstats' is
+   * attached, as `addBlock` answers then, so no price is shown for an add it refuses.
    */
-  previewBlock(block: { subscriptionId: string }): Promise<BlockPreview>
+  previewBlock(block: {
+    subscriptionId: string
+  }): Promise<BlockPreview | { kind: 'removal_pending' }>
   /**
    * Raises the subscription's quantity to `blocks` and charges the proration from the preview's
    * `prorationDate` at once, under an idempotency key that names this add, and answers Stripe's
-   * subscription. The raise applies only once the charge is paid: a declined card voids the
+   * subscription and `at`, the second Stripe answered by its own clock. The raise applies only once the charge is paid: a declined card voids the
    * invoice, which discards the raise, and answers `payment_declined`; a payment that needs the
    * customer to authenticate keeps the invoice and answers its hosted page, `payment_action_required`.
    * A `blocks` other than one more than Stripe holds answers `blocks_changed`, and a proration date
    * after now or before the paid period `preview_expired`; neither updates anything, so a second
-   * click or a stale tab never buys a block nobody previewed.
+   * click or a stale tab never buys a block nobody previewed. A second confirm while Stripe still
+   * runs the first answers `preview_expired` too, since the first settles that price.
    */
   addBlock(block: {
     subscriptionId: string
     blocks: number
     prorationDate: number
   }): Promise<
-    | { kind: 'added'; subscription: Stripe.Subscription }
+    | { kind: 'added'; subscription: Stripe.Subscription; at: Date }
     | { kind: 'blocks_changed' }
     | { kind: 'removal_pending' }
     | { kind: 'preview_expired' }
@@ -239,6 +243,7 @@ export type RemovalRefusal =
 
 /** What one more block costs, as `Billing.previewBlock` reads it from Stripe. */
 export interface BlockPreview {
+  kind: 'preview'
   /** The number of blocks after the add. */
   blocks: number
   /** The plan the item's price bills at. */
@@ -392,6 +397,17 @@ export function createBilling({
       last !== undefined &&
       schedule.current_phase?.start_date === last.start_date
     )
+  }
+
+  /**
+   * The second Stripe answered, by its own clock, which its events are stamped with: the answer's
+   * Date header (RFC 9110, 6.6.1). Stripe documents none, so without a readable one it is this
+   * process's clock.
+   */
+  function answeredAt({ lastResponse }: Stripe.Response<unknown>): Date {
+    const stamped = Date.parse(lastResponse.headers.date ?? '')
+    const at = Number.isNaN(stamped) ? now().getTime() : stamped
+    return new Date(Math.floor(at / 1000) * 1000)
   }
 
   async function releaseFinishedRemoval(scheduleId: string): Promise<boolean> {
@@ -723,6 +739,13 @@ export function createBilling({
     },
     async previewBlock({ subscriptionId }) {
       const block = await blockOf(subscriptionId)
+      // A finished removal is left for the add to release: a preview changes nothing at Stripe.
+      if (
+        block.schedule !== null &&
+        !isFinishedRemoval(await stripe.subscriptionSchedules.retrieve(block.schedule))
+      ) {
+        return { kind: 'removal_pending' }
+      }
       const blocks = block.quantity + 1
       // docs.stripe.com/api/invoices/create_preview, read 2026-11-27, and the #18 spike: the
       // preview of the next invoice with the item at one block more and `create_prorations`
@@ -753,6 +776,7 @@ export function createBilling({
         )
         .reduce((sum, line) => sum + line.amount, 0)
       return {
+        kind: 'preview',
         blocks,
         plan: block.plan,
         price: block.price,
@@ -783,17 +807,29 @@ export function createBilling({
       // subscription, the preview's proration date and the count name one confirm, so a retry of
       // it, a network retry of stripe-node's included, is answered from Stripe's first, and an add
       // again after a decline, from a new preview, is a new attempt.
-      const subscription = await stripe.subscriptions.update(
-        subscriptionId,
-        {
-          items: [{ id: block.itemId, quantity: blocks }],
-          proration_behavior: 'always_invoice',
-          proration_date: prorationDate,
-          payment_behavior: 'pending_if_incomplete',
-        },
-        { idempotencyKey: `add-block-${subscriptionId}-${prorationDate}-${blocks}` },
-      )
-      if (subscription.pending_update === null) return { kind: 'added', subscription }
+      const subscription = await stripe.subscriptions
+        .update(
+          subscriptionId,
+          {
+            items: [{ id: block.itemId, quantity: blocks }],
+            proration_behavior: 'always_invoice',
+            proration_date: prorationDate,
+            payment_behavior: 'pending_if_incomplete',
+          },
+          { idempotencyKey: `add-block-${subscriptionId}-${prorationDate}-${blocks}` },
+        )
+        .catch((error: unknown) => {
+          // docs.stripe.com/error-codes and /error-low-level, read 2026-12-27: Stripe answers 409
+          // to a key another request still runs under, here the same confirm sent twice, and
+          // stripe-node has retried it by now. The first request settles this add.
+          if (error instanceof Stripe.errors.StripeError && error.code === 'idempotency_key_in_use')
+            return null
+          throw error
+        })
+      if (subscription === null) return { kind: 'preview_expired' }
+      if (subscription.pending_update === null) {
+        return { kind: 'added', subscription, at: answeredAt(subscription) }
+      }
       return pendingAddOf(subscription)
     },
     async previewRemoval({ subscriptionId }) {

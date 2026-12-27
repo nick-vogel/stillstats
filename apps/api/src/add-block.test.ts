@@ -9,6 +9,9 @@
 // webhook's event and the API's own record of the raise landing at once on two connections;
 // record_user_subscription takes the user's subscription row first, so they wait on each other in
 // production.
+import { once } from 'node:events'
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import type {
   BlockAddAnswer,
   BlockPreviewAnswer,
@@ -19,7 +22,7 @@ import type {
 import { memberships, type WebDatabase, type WorkerDatabase } from '@creator-analytics/database'
 import { type FindJobs, type TestClock, test } from '@creator-analytics/database/testing'
 import type { FakeStripe } from '@creator-analytics/fake-stripe'
-import { describe, expect } from 'vitest'
+import { describe, expect, onTestFinished } from 'vitest'
 import type { Browser } from '../test/browser.ts'
 import { connectEachItsOwnMinute, seedChannel, signIn, userIdOf } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
@@ -95,6 +98,64 @@ async function addPreviewed(browser: Browser): Promise<Response> {
 
 /** A proration date a confirm sends with no preview read first: now, in Unix seconds. */
 const nowSeconds = () => Math.floor(Date.now() / 1000)
+
+/**
+ * Starts a server in front of the fake Stripe server, which passes each request on unless `answer`
+ * has answered it, for what the fake never answers itself.
+ */
+const inFrontOfStripe =
+  (answer: (req: IncomingMessage, res: ServerResponse) => boolean | Promise<boolean>) =>
+  async (stripe: FakeStripe) => {
+    const server = createServer(async (req, res) => {
+      const chunks: Buffer[] = []
+      for await (const chunk of req) chunks.push(chunk as Buffer)
+      if (await answer(req, res)) return
+      const key = req.headers['idempotency-key']
+      const passed = await fetch(`${stripe.origin}${req.url}`, {
+        method: req.method ?? 'GET',
+        ...(typeof key === 'string' && { headers: { 'idempotency-key': key } }),
+        ...(req.method === 'POST' && { body: Buffer.concat(chunks) }),
+      })
+      const body = await passed.text()
+      res.writeHead(passed.status, { 'content-type': 'application/json' }).end(body)
+    })
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    onTestFinished(() => {
+      server.close()
+      server.closeAllConnections()
+    })
+    const { port } = server.address() as AddressInfo
+    return { host: '127.0.0.1', port, protocol: 'http' as const }
+  }
+
+/**
+ * Holds the first subscription update until `release`, and answers a second one meanwhile as Stripe
+ * answers a key still in use: 409 `idempotency_key_in_use` (docs.stripe.com/error-low-level and
+ * /error-codes, read 2026-12-27). The API's test client makes one attempt, where stripe-node makes
+ * three in production.
+ */
+function heldFirstUpdate() {
+  const held = Promise.withResolvers<void>()
+  const released = Promise.withResolvers<void>()
+  let first = true
+  const start = inFrontOfStripe(async (req, res) => {
+    if (req.method !== 'POST' || !/^\/v1\/subscriptions\/[^/]+$/.test(req.url ?? '')) return false
+    if (first) {
+      first = false
+      held.resolve()
+      await released.promise
+      return false
+    }
+    res.writeHead(409, { 'content-type': 'application/json' }).end(
+      JSON.stringify({
+        error: { type: 'idempotency_error', code: 'idempotency_key_in_use', message: 'In use' },
+      }),
+    )
+    return true
+  })
+  return { start, held: held.promise, release: () => released.resolve() }
+}
 
 /** The invoices the fake Stripe server holds for the test's subscription, newest first. */
 async function invoicesOf(stripe: FakeStripe) {
@@ -404,6 +465,47 @@ describe('seam 1: the owner adds a block, usable at once (stillstats#22)', () =>
     expect(tiersOf(answer, owned)).toEqual(owned.map(() => 'paid'))
   })
 
+  test("with the API's clock 30 seconds ahead of Stripe's, a cancellation Stripe sends after an add is still recorded (stillstats#40)", async ({
+    web,
+    clock,
+  }) => {
+    const api = await startApi(web, { billing: testBilling, clock: clock.now })
+    const { browser, userId } = await subscribedOwner(web, clock, api)
+    // Only the API's clock moves: the fake Stripe server and the events below keep system time.
+    clock.advance(30_000)
+    expect((await addPreviewed(browser)).status).toBe(200)
+    expect((await entitlementsOf(browser)).blocks).toBe(2)
+
+    const ended = await deliverStripeEvent(
+      api,
+      subscriptionDeletedEvent({ userId, quantity: 2, price: keptPrice, endedAt: new Date() }),
+    )
+
+    expect(ended.status).toBe(200)
+    expect(await entitlementsOf(browser)).toMatchObject({ blocks: 0, canSubscribe: true })
+  })
+
+  test("an answer of Stripe's that carries no Date header is recorded by the API's clock, and the raise's own event changes nothing (stillstats#40)", async ({
+    web,
+    clock,
+  }) => {
+    const api = await startApi(web, {
+      billing: testBilling,
+      stripeFront: inFrontOfStripe((_req, res) => {
+        res.sendDate = false
+        return false
+      }),
+    })
+    const { browser, userId } = await subscribedOwner(web, clock, api)
+
+    expect((await addPreviewed(browser)).status).toBe(200)
+
+    expect((await entitlementsOf(browser)).blocks).toBe(2)
+    const raise = subscriptionUpdatedEvent({ userId, quantity: 2, price: keptPrice, periodEnd })
+    expect((await deliverStripeEvent(api, raise)).status).toBe(200)
+    expect((await entitlementsOf(browser)).blocks).toBe(2)
+  })
+
   test('a second confirm of the same preview, as a second click sends, is refused with blocks_changed and buys nothing', async ({
     web,
     clock,
@@ -418,6 +520,49 @@ describe('seam 1: the owner adds a block, usable at once (stillstats#22)', () =>
     expect(again.status).toBe(409)
     expect(await again.json()).toEqual({ refusal: 'blocks_changed' } satisfies RefusalAnswer)
     expect(stripe.subscriptionUpdates).toHaveLength(1)
+    expect((await entitlementsOf(browser)).blocks).toBe(2)
+  })
+
+  test('two confirms of the same preview at once buy one block, and the second is refused with preview_expired while Stripe still runs the first (stillstats#42)', async ({
+    web,
+    clock,
+  }) => {
+    const front = heldFirstUpdate()
+    const api = await startApi(web, { billing: testBilling, stripeFront: front.start })
+    const { browser, stripe } = await subscribedOwner(web, clock, api)
+    const confirm = { blocks: 2, prorationDate: nowSeconds() }
+
+    const adding = addBlock(browser, confirm)
+    await front.held
+    // The second's answer lets the first finish too, one made without asking Stripe included.
+    const second = await addBlock(browser, confirm).finally(front.release)
+    const first = await adding
+
+    expect(first.status).toBe(200)
+    expect(stripe.subscriptionUpdates).toHaveLength(1)
+    expect((await entitlementsOf(browser)).blocks).toBe(2)
+    expect(second.status).toBe(409)
+    expect(await second.json()).toEqual({ refusal: 'preview_expired' } satisfies RefusalAnswer)
+  })
+
+  test('two confirms of the same preview at once buy one block when Stripe answers the second as the first (stillstats#42)', async ({
+    web,
+    clock,
+  }) => {
+    const api = await startApi(web, { billing: testBilling })
+    const { browser, stripe } = await subscribedOwner(web, clock, api)
+    const confirm = { blocks: 2, prorationDate: nowSeconds() }
+
+    const answers = await Promise.all([addBlock(browser, confirm), addBlock(browser, confirm)])
+
+    expect(answers.map(({ status }) => status)).toContain(200)
+    for (const answer of answers) {
+      expect(await answer.json()).toEqual(
+        answer.status === 200 ? { blocks: 2 } : { refusal: 'blocks_changed' },
+      )
+    }
+    expect(stripe.subscriptionUpdates).toHaveLength(1)
+    expect(await stripeQuantityOf(stripe)).toBe(2)
     expect((await entitlementsOf(browser)).blocks).toBe(2)
   })
 
@@ -616,6 +761,31 @@ describe('seam 1: an add and a pending block removal (stillstats#23)', () => {
     expect(stripe.subscriptionUpdates).toEqual([])
   })
 
+  test('a preview while Stripe holds a schedule Stillstats has no record of is refused with removal_pending, as the confirm after it is, and answers no price (stillstats#68)', async ({
+    web,
+    clock,
+  }) => {
+    const api = await startApi(web, { billing: testBilling })
+    const { browser, stripe, owned } = await twoBlockOwner(web, clock, api)
+    stripe.failSchedules(500, 'update', 'release')
+    const removed = await browser.postJson('/api/me/block-removal', {
+      blocks: 1,
+      leaving: [owned[4]],
+    })
+    stripe.failSchedules(null)
+    expect(removed.status).toBe(500)
+    expect((await entitlementsOf(browser)).removal).toBeNull()
+
+    const previewed = await preview(browser)
+    const added = await addBlock(browser, { blocks: 3, prorationDate: nowSeconds() })
+
+    const refused = { status: 409, body: { refusal: 'removal_pending' } satisfies RefusalAnswer }
+    expect({
+      preview: { status: previewed.status, body: await previewed.json() },
+      confirm: { status: added.status, body: await added.json() },
+    }).toEqual({ preview: refused, confirm: refused })
+  })
+
   test("an add after Stripe made the cut but before the cut's event is recorded is refused with removal_pending, and Stripe is asked nothing, so the event still clears the removal", async ({
     web,
     clock,
@@ -646,7 +816,7 @@ describe('seam 1: an add and a pending block removal (stillstats#23)', () => {
     expect([after.blocks, after.canAddBlock]).toEqual([1, true])
   })
 
-  test('an add after the cut, whose schedule the webhook failed to release, releases the finished schedule first, then raises', async ({
+  test('an add after the cut, whose schedule the webhook failed to release, previews a price, releases the finished schedule first, then raises', async ({
     web,
     clock,
   }) => {
@@ -668,13 +838,22 @@ describe('seam 1: an add and a pending block removal (stillstats#23)', () => {
     )
     stripe.failSchedules(null)
 
+    const requestsBefore = stripe.requests.length
+    const previewed = await preview(browser)
+    const releasedByPreview = stripe.requests
+      .slice(requestsBefore)
+      .some(({ path }) => path.endsWith('/release'))
     const added = await addBlock(browser, {
       blocks: 2,
       prorationDate: Math.floor(afterCut.getTime() / 1000),
     })
 
-    expect([cut.status, added.status]).toEqual([500, 200])
-    const release = stripe.requests.findIndex(({ path }) => path.endsWith('/release'))
+    expect([cut.status, previewed.status, added.status]).toEqual([500, 200, 200])
+    expect(((await previewed.json()) as BlockPreviewAnswer).blocks).toBe(2)
+    expect(releasedByPreview).toBe(false)
+    const release = stripe.requests.findIndex(
+      ({ path }, index) => index >= requestsBefore && path.endsWith('/release'),
+    )
     const update = stripe.requests.findIndex(
       ({ method, path }) => method === 'POST' && path === '/v1/subscriptions/sub_test_stillstats',
     )
