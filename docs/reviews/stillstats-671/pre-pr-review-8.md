@@ -157,3 +157,15 @@
 ## Verdict
 
 **Not ready** — 2 MEDIUM breaks proved by execution (0 CRITICAL, 0 HIGH, 2 MEDIUM, 0 LOW). Both Confirmed Issues (1 and 2) are merge blockers and must be remediated before opening or merging the PR.
+
+## Remediation — 2026-12-27
+
+| Finding    | Commit                                                                | Proof                                                                                                                      | Comments added                                                            | Verify verdict             |
+| ---------- | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | -------------------------- |
+| 1 (MEDIUM) | `d3bc0431` Report a missing user's subscription only while it is live | red→green: three tests in `apps/api/src/delete-user-checkout.test.ts`, and `repro/missing-user-ended-event-alerts.test.ts` | 0 new, one sentence of the doc comment of `receiveSubscription` corrected | fixed, proved by execution |
+| 2 (MEDIUM) | `af2e5ccb` Leave a missing user's subscription schedule alone         | red→green: one test in `apps/api/src/delete-user-checkout.test.ts`, and `repro/missing-user-schedule-release.test.ts`      | one sentence of the same doc comment                                      | fixed, proved by execution |
+
+## Approach decisions
+
+- The schedule is left alone only when the user is missing, not for every outcome other than `recorded` and `unchanged`, as the brief's diff had it. A second or a late subscription of a user who is there still has its finished removal released, as before, so its owner can cancel it in the Customer Portal.
+- A Subscribe press that finds its user gone still reports a completed Checkout whose first payment is not through yet: Stripe can still collect it.

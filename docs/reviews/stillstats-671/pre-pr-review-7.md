@@ -132,3 +132,10 @@ Tests added/rewritten: 2 (`apps/api/src/delete-user-checkout.test.ts:251-277` an
 **Not ready to open a PR as-is** (0 CRITICAL, 0 HIGH, 1 MEDIUM, 1 LOW).
 
 **Gate:** Fix Finding 1 (MEDIUM: update `README.md:93` and `README.md:101` to remove the stale webhook-cancellation and dual-path `pend_account_cancellation` claims) before opening the PR. Finding 2 (LOW: tighten `docs/deploy.md:100`'s wording to match `event.type !== 'customer.subscription.deleted'`) can be batched alongside it or left as a minor doc cleanup.
+
+## Remediation — 2026-12-27
+
+| Finding    | Commit                                                                                                                                       | Proof                                                                 | Comments added | Verify verdict             |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- | -------------- | -------------------------- |
+| 1 (MEDIUM) | `adb74633` The README says the webhook only alerts                                                                                           | the brief's two searches found the sentences before and find none now | 0              | fixed, proved by execution |
+| 2 (LOW)    | `d3bc0431` The fix of finding 1 of review 8 makes the sentence in `docs/deploy.md` true: an ended subscription's event is no longer reported | as there                                                              | 0              | fixed                      |
