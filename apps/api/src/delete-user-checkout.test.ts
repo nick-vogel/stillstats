@@ -167,6 +167,22 @@ describe('seam 1: an account deleted while its Checkout is open', () => {
     ])
   })
 
+  test('a subscription a new Checkout finds for an account deleted meanwhile is pended', async ({
+    web,
+    worker,
+  }) => {
+    const { api, stripe } = await startedApi(web, { checkoutWaitMs: 50 })
+    const { browser, userId } = await ownerOf(web, api, leaver)
+    // Older than the sessions a deletion lists, so only the Checkout's search finds it.
+    seedStripeSubscription(stripe, { userId, subscription: 'sub_old' })
+    stripe.setNow(new Date(Date.now() + 5 * 60_000))
+    stripe.beforeCheckoutList(() => deleteAccount(browser))
+
+    await browser.postJson('/api/me/checkout', { plan: 'monthly' })
+
+    expect(await subscriptionsPended(worker)).toEqual(['sub_old'])
+  })
+
   // Two of one user's Checkouts, one paid and one open, as two API processes can leave during a
   // deploy: the fake opens the second itself, since this process would close the first. It is the
   // newer one, which Stripe lists first.
@@ -254,11 +270,12 @@ describe("seam 1: the webhook hears of a deleted account's live subscription", (
     findJobs,
   }) => {
     clock.set(new Date('2026-11-27T12:00:00.000Z'))
-    const { api } = await startedApi(web)
+    const { api, stripe } = await startedApi(web)
     const { browser, userId } = await ownerOf(web, api, leaver)
     await deleteAccount(browser)
-
     const fields = { userId, subscription: 'sub_gone' }
+    seedStripeSubscription(stripe, fields)
+
     await deliver(api, subscriptionCreatedEvent({ ...fields, status: 'active' }))
     await deliver(api, subscriptionUpdatedEvent(fields))
     await deliver(api, subscriptionCheckoutEvent({ ...fields, id: 'cs_gone' }))
@@ -294,13 +311,60 @@ describe("seam 1: the webhook hears of a deleted account's live subscription", (
       (userId: string) => subscriptionUpdatedEvent({ userId, status: 'incomplete_expired' }),
     ],
   ] as const)('%s pends nothing', async ([, bodyOf], { web, worker }) => {
-    const { api } = await startedApi(web)
+    const { api, stripe } = await startedApi(web)
     const { browser, userId } = await ownerOf(web, api, leaver)
     await deleteAccount(browser)
+    seedStripeSubscription(stripe, { userId })
 
     await deliver(api, bodyOf(userId))
 
     expect(await subscriptionsPended(worker)).toEqual([])
+  })
+
+  test('a late event of one that has ended at Stripe pends nothing, so no one is refunded for an old subscription', async ({
+    web,
+    worker,
+  }) => {
+    const { api, stripe } = await startedApi(web)
+    const { browser, userId } = await ownerOf(web, api, leaver)
+    await deleteAccount(browser)
+    const periodStart = new Date('2026-11-01T00:00:00.000Z')
+    stripe.addSubscription({
+      id: 'sub_ended',
+      customer: 'cus_ended',
+      status: 'canceled',
+      periodStart,
+      periodEnd: new Date('2026-12-01T00:00:00.000Z'),
+      endedAt: new Date('2026-11-11T00:00:00.000Z'),
+      amountPaid: 700,
+      metadata: { stillstats_user_id: userId },
+    })
+
+    await deliver(
+      api,
+      subscriptionUpdatedEvent({ userId, subscription: 'sub_ended', created: periodStart }),
+    )
+
+    expect(await subscriptionsPended(worker)).toEqual([])
+  })
+
+  test('an event Stripe cannot be asked about answers 500, and pends when Stripe sends it again', async ({
+    web,
+    worker,
+  }) => {
+    const { api, stripe } = await startedApi(web)
+    const { browser, userId } = await ownerOf(web, api, leaver)
+    await deleteAccount(browser)
+    seedStripeSubscription(stripe, { userId, subscription: 'sub_gone' })
+    const event = subscriptionCheckoutEvent({ userId, subscription: 'sub_gone' })
+
+    stripe.failAll(500)
+    expect((await deliverStripeEvent(api, event)).status).toBe(500)
+    expect(await subscriptionsPended(worker)).toEqual([])
+    stripe.failAll(null)
+    await deliver(api, event)
+
+    expect(await subscriptionsPended(worker)).toEqual(['sub_gone'])
   })
 
   // Its owner can be alive: a disconnect ends the channel, and the subscription goes on paying for

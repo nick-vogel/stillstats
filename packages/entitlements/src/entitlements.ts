@@ -522,7 +522,8 @@ async function sendAccountCancellation(
  * Pends the cancellation of a live subscription Stripe holds for a user whose account is gone, such
  * as one paid on a Checkout open at the deletion, through the pend_account_cancellation function
  * (migration 0061), and sends the same job and alarm as the deletion does. One already pended is
- * not pended twice, and one a user's row names is never pended.
+ * not pended twice, and one a user's row names is never pended. The caller has read at Stripe that
+ * the subscription is live: an ended one would have its unused share refunded.
  */
 export async function pendDeletedAccountCancellation(
   tx: Scoped<'anonymous'>,
@@ -582,9 +583,6 @@ const subscribedSlotSeconds = 10 * 60
  * canceled. A row that is not paid answers `late_other_subscription` for an older event that
  * says active or past due. Only Stripe can say whether that subscription has since ended.
  *
- * A live subscription of a user who does not exist, such as one paid after their account's deletion,
- * is pended for its cancellation and refund in the same transaction.
- *
  * When the stored row turns paid, the function fills the user's free slots with their owned
  * channels in connection order and answers every channel that turned Pro; each one's
  * ensureReportingJob job is sent in the same transaction, so its history downloads now and not at
@@ -616,16 +614,6 @@ export async function recordSubscription(
   const [answer] = result.rows
   if (!answer?.outcome) throw new Error('record_user_subscription answered no outcome')
   await sendTurnedProDownloads(tx, answer.turned_pro ?? [])
-  // Only for a user the event names. A subscription made before blocks names a channel, whose owner
-  // can have disconnected it and still pay for their others. A null status is one not paid yet.
-  if (
-    answer.outcome === 'no_user' &&
-    userId !== null &&
-    status !== null &&
-    !endedStatuses.includes(status)
-  ) {
-    await pendDeletedAccountCancellation(tx, subscription)
-  }
   return answer.outcome
 }
 

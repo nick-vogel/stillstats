@@ -60,7 +60,7 @@ export interface StripeApi {
 
 export interface Billing {
   readonly settings: BillingSettings
-  /** Whether Stripe still holds the subscription as live when its event arrives late. */
+  /** Whether Stripe still holds the subscription as live, asked when its event may be old. */
   isSubscriptionLive(subscriptionId: string): Promise<boolean>
   /**
    * Opens a Checkout Session for the user's subscription to the plan, one block, and answers its
