@@ -36,7 +36,7 @@ const paidStatuses = new Set(['active', 'past_due'])
 // Stripe's two statuses of a subscription that will never charge again. Any other, `past_due`,
 // `unpaid` or `incomplete` included, can still take a payment, so it is live: a second Checkout
 // would bill twice, and an account deletion cancels it.
-const endedStatuses = ['canceled', 'incomplete_expired']
+export const endedStatuses = ['canceled', 'incomplete_expired']
 
 /** The slots of Pro each block gives, the one place the number is written in code (ADR 0024). */
 export const slotsPerBlock = 4

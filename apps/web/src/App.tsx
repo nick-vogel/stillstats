@@ -282,16 +282,21 @@ async function readEntitlements(): Promise<EntitlementsAnswer> {
   return (await response.json()) as EntitlementsAnswer
 }
 
-/** Opens Stripe's Checkout for the user's Pro subscription, one block, as a Google consent opens. */
-async function startCheckout(plan: BillingPlan): Promise<void> {
+/**
+ * Opens Stripe's Checkout for the user's Pro subscription, one block, as a Google consent opens.
+ * Answers false, and opens nothing, for a user the API refuses because they already have one.
+ */
+async function startCheckout(plan: BillingPlan): Promise<boolean> {
   track(checkoutStartedEvent(plan))
   const response = await fetch('/api/me/checkout', {
     ...jsonPost,
     body: JSON.stringify({ plan }),
   })
+  if (response.status === 409) return false
   assertAnswered(response)
   const { url } = (await response.json()) as CheckoutStartAnswer
   window.location.assign(url)
+  return true
 }
 
 /**
@@ -1010,6 +1015,14 @@ export function App({
     clearAlertFrom(proPickAlertOf(channelId))
     setEntitlements(answer)
     track({ name: 'pro_channel_unselected', blocks: totalBlocksOf(answer) })
+  }
+
+  /**
+   * Opens Checkout. A user who already has Pro, whose payment landed after this screen was read, is
+   * charged no second time: the screen reads what is true now and says no error (stillstats#645).
+   */
+  async function subscribe(plan: BillingPlan) {
+    if (!(await startCheckout(plan))) setEntitlements(await readEntitlements())
   }
 
   /**
@@ -1777,7 +1790,7 @@ export function App({
                             start(() => disconnect(channelId), disconnectAlertOf(channelId))
                           }
                           onGiveRevenueConsent={giveRevenueConsent}
-                          onSubscribe={(plan) => start(() => startCheckout(plan))}
+                          onSubscribe={(plan) => start(() => subscribe(plan))}
                           onManage={() => start(openPortal)}
                           onAddBlock={() => startBlockChange(addBlock, addBlockAlert)}
                           blockChanging={blockChanging}
@@ -1850,7 +1863,7 @@ export function App({
                           channelId={shownChannelId}
                           route={route}
                           canUpgrade={canUpgrade}
-                          onSubscribe={(plan) => start(() => startCheckout(plan))}
+                          onSubscribe={(plan) => start(() => subscribe(plan))}
                         />
                       </Suspense>
                     ) : screenShown && route.video && route.sponsorReport ? (

@@ -5,7 +5,8 @@ import type { AddressInfo } from 'node:net'
 /**
  * Stripe's API at the HTTP level, for every test that would otherwise call Stripe, as the real
  * stripe-node client calls it: point the client's `host`, `port` and `protocol` here. It answers
- * `POST /v1/checkout/sessions` with a Checkout Session whose URL is on this server;
+ * `POST /v1/checkout/sessions` with a Checkout Session whose URL is on this server, the sessions'
+ * list, a session's read and its expiry;
  * `POST /v1/billing_portal/sessions` with a Customer Portal session whose URL is on this server;
  * the Customer Portal configurations' list, creation and update; a seeded subscription's reads,
  * its quantity update, the preview of its next invoice, its immediate cancellation, which cancels
@@ -38,7 +39,7 @@ export interface FakeStripe {
   readonly protocol: 'http'
   /** Every request it answered, in the order they arrived, an outage's included. */
   readonly requests: FakeStripeRequest[]
-  /** The form body of every Checkout Session request, in the order they arrived. */
+  /** The form body of every Checkout Session creation, in the order they arrived. */
   readonly checkoutSessions: URLSearchParams[]
   /** The form body of every Customer Portal session request, in the order they arrived. */
   readonly portalSessions: URLSearchParams[]
@@ -91,10 +92,24 @@ export interface FakeStripe {
     metadata: Record<string, string>
     active?: boolean
   }): string
-  /** The clock a cancellation and a schedule's release are stamped with: system time until a test sets it. */
+  /**
+   * A test control for the customer who pays on Stripe's page: completes the session with the
+   * seeded subscription, and answers whether Stripe took it. An expired or a completed session
+   * takes no payment, so it answers false and changes nothing. It sends no event, so the test
+   * delivers the webhook's itself.
+   */
+  completeCheckout(sessionId: string, subscriptionId: string): boolean
+  /** Has the customer pay for the open session, as `completeCheckout` does, just before its expiry lands. */
+  payBeforeExpiry(sessionId: string, subscriptionId: string): void
+  /**
+   * The clock a Checkout Session, a cancellation and a schedule's release are stamped with: system
+   * time until a test sets it.
+   */
   setNow(now: Date): void
-  /** Every later Checkout Session request answers this HTTP status with a Stripe error. */
+  /** Every later Checkout Session creation answers this HTTP status with a Stripe error. */
   failCheckout(status: number): void
+  /** Every later expiry of a Checkout Session answers this HTTP status with a Stripe error; null ends it. */
+  failCheckoutExpiries(status: number | null): void
   /** Every later refund request answers this HTTP status with a Stripe error; null ends it. */
   failRefunds(status: number | null): void
   /** Every later refund list page after the first answers this HTTP status with a Stripe error; null ends it. */
@@ -220,6 +235,18 @@ export interface FakeRefund {
   status?: FakeRefundStatus
   /** Its metadata, none unless given. */
   metadata?: Record<string, string>
+}
+
+interface HeldCheckoutSession {
+  id: string
+  mode: string | null
+  clientReferenceId: string | null
+  customer: string | null
+  metadata: Record<string, string>
+  status: 'open' | 'complete' | 'expired'
+  /** The ID of the subscription its payment made; null until it completes. */
+  subscription: string | null
+  created: number
 }
 
 interface HeldSubscription {
@@ -457,6 +484,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
   const heldRefunds: HeldRefund[] = []
   const prices = new Map<string, Required<FakePrice>>()
   let checkoutFailure: number | null = null
+  let expiryFailure: number | null = null
   let refundFailure: number | null = null
   let laterRefundPageFailure: number | null = null
   let updateFailure: number | null = null
@@ -466,7 +494,8 @@ export async function startFakeStripe(): Promise<FakeStripe> {
   let outage: number | null = null
   let latency: number | null = null
   let now: Date | null = null
-  let sessionCount = 0
+  const heldSessions: HeldCheckoutSession[] = []
+  const paidBeforeExpiry = new Map<string, string>()
   let objectCount = 0
   let origin = ''
   const nextId = (prefix: string) => `${prefix}_fake_${++objectCount}`
@@ -476,18 +505,78 @@ export async function startFakeStripe(): Promise<FakeStripe> {
     if (checkoutFailure !== null) {
       return stripeError(res, checkoutFailure, 'The fake Stripe server failed this Checkout')
     }
-    sessionCount += 1
-    const id = `cs_test_fake_${sessionCount}`
-    json(res, 200, {
-      id,
-      object: 'checkout.session',
+    const session: HeldCheckoutSession = {
+      id: `cs_test_fake_${heldSessions.length + 1}`,
       mode: body.get('mode'),
-      client_reference_id: body.get('client_reference_id'),
+      clientReferenceId: body.get('client_reference_id'),
       customer: body.get('customer'),
+      metadata: metadataOf(body),
       status: 'open',
-      payment_status: 'unpaid',
-      url: `${origin}/c/pay/${id}`,
-    })
+      subscription: null,
+      created: seconds(now ?? new Date()),
+    }
+    heldSessions.push(session)
+    json(res, 200, checkoutSessionObject(session, false))
+  }
+
+  // docs.stripe.com/api/checkout/sessions/object, read 2026-12-27: a session expires 24 hours after
+  // its creation unless its request says otherwise, and has a URL only while it is open.
+  function checkoutSessionObject(session: HeldCheckoutSession, expandsSubscription: boolean) {
+    const paid = session.subscription === null ? undefined : subscriptions.get(session.subscription)
+    return {
+      id: session.id,
+      object: 'checkout.session',
+      mode: session.mode,
+      client_reference_id: session.clientReferenceId,
+      customer: paid?.customer ?? session.customer,
+      metadata: session.metadata,
+      status: session.status,
+      payment_status: session.status === 'complete' ? 'paid' : 'unpaid',
+      subscription: expandsSubscription && paid ? subscriptionObject(paid) : session.subscription,
+      created: session.created,
+      expires_at: session.created + 24 * 60 * 60,
+      url: session.status === 'open' ? `${origin}/c/pay/${session.id}` : null,
+    }
+  }
+
+  // docs.stripe.com/api/checkout/sessions/list and /expire, read 2026-12-27: the list is newest
+  // first, `created` filters it, and only an open session can be expired.
+  function checkoutSessionRoute(
+    res: ServerResponse,
+    url: URL,
+    sessionId: string | null,
+    action: 'list' | 'retrieve' | 'expire',
+  ) {
+    if (action === 'list') {
+      const since = Number(url.searchParams.get('created[gte]') ?? 0)
+      const limit = Number(url.searchParams.get('limit') ?? 10)
+      const after = url.searchParams.get('starting_after')
+      const all = heldSessions.filter(({ created }) => created >= since).reverse()
+      const start = after === null ? 0 : all.findIndex(({ id }) => id === after) + 1
+      const data = all.slice(start, start + limit)
+      return json(res, 200, {
+        object: 'list',
+        data: data.map((each) =>
+          checkoutSessionObject(each, expands(url.searchParams, 'data.subscription')),
+        ),
+        has_more: start + data.length < all.length,
+        url: '/v1/checkout/sessions',
+      })
+    }
+    if (action === 'expire' && expiryFailure !== null) {
+      return stripeError(res, expiryFailure, 'The fake Stripe server failed this expiry')
+    }
+    const session = heldSessions.find(({ id }) => id === sessionId)
+    if (!session) return stripeError(res, 404, `No such checkout.session: '${sessionId}'`)
+    if (action === 'expire') {
+      const subscription = paidBeforeExpiry.get(session.id)
+      if (subscription) Object.assign(session, { status: 'complete', subscription })
+      if (session.status !== 'open') {
+        return stripeError(res, 400, `The session ${session.id} is ${session.status}, not open`)
+      }
+      session.status = 'expired'
+    }
+    json(res, 200, checkoutSessionObject(session, expands(url.searchParams, 'subscription')))
   }
 
   function createPortalSession(body: URLSearchParams, res: ServerResponse) {
@@ -517,6 +606,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
     return {
       id: subscription.id,
       object: 'subscription',
+      created: subscription.periodStart,
       customer: subscription.customer,
       status: subscription.status,
       cancel_at_period_end: subscription.cancelAtPeriodEnd,
@@ -1041,6 +1131,11 @@ export async function startFakeStripe(): Promise<FakeStripe> {
   ) {
     const route = `${req.method} ${url.pathname}`
     if (route === 'POST /v1/checkout/sessions') return createCheckoutSession(body, res)
+    if (route === 'GET /v1/checkout/sessions') return checkoutSessionRoute(res, url, null, 'list')
+    const sessionPath = /^\/v1\/checkout\/sessions\/([^/]+)(\/expire)?$/.exec(url.pathname)
+    if (sessionPath?.[1] && req.method === (sessionPath[2] ? 'POST' : 'GET')) {
+      return checkoutSessionRoute(res, url, sessionPath[1], sessionPath[2] ? 'expire' : 'retrieve')
+    }
     if (route === 'POST /v1/billing_portal/sessions') return createPortalSession(body, res)
     if (route === 'POST /v1/invoices/create_preview') return previewInvoice(body, res)
     const configurationPath = /^\/v1\/billing_portal\/configurations(?:\/([^/]+))?$/.exec(
@@ -1330,8 +1425,22 @@ export async function startFakeStripe(): Promise<FakeStripe> {
     setNow(date) {
       now = date
     },
+    completeCheckout(sessionId, subscriptionId) {
+      const session = heldSessions.find(({ id }) => id === sessionId)
+      if (!session) throw new Error(`The fake Stripe server holds no session ${sessionId}`)
+      if (session.status !== 'open') return false
+      session.status = 'complete'
+      session.subscription = subscriptionId
+      return true
+    },
+    payBeforeExpiry(sessionId, subscriptionId) {
+      paidBeforeExpiry.set(sessionId, subscriptionId)
+    },
     failCheckout(status) {
       checkoutFailure = status
+    },
+    failCheckoutExpiries(status) {
+      expiryFailure = status
     },
     failRefunds(status) {
       refundFailure = status

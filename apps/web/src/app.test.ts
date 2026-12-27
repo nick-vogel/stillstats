@@ -12526,6 +12526,37 @@ describe("the Settings screen's Pro section (creator-analytics#780, stillstats#2
     },
   )
 
+  // A payment whose webhook is late leaves the screen offering Pro to someone who has it: the API
+  // refuses the Checkout, and the screen reads what is true and says no error (stillstats#645).
+  test('a Checkout refused because the user already has Pro redraws Settings from a fresh read, with no alert', async () => {
+    const api = installFakeApi()
+    api.entitlements = entitlementsOf(
+      { canSubscribe: true },
+      { channelId: fakeChannel.id, tier: 'free', canSubscribe: true },
+    )
+    const { container } = await render('settings')
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {})
+    api.entitlements = entitlementsOf(subscribedToOneBlock, {
+      channelId: fakeChannel.id,
+      tier: 'paid',
+    })
+    api.failNext('POST /api/me/checkout', {
+      status: 409,
+      body: { refusal: 'already_subscribed' },
+    })
+
+    try {
+      await click(buttonNamed(container, subscribeTexts.monthly))
+
+      expect(alertOf(container)).toBeNull()
+      expect(subscribeButtons(container)).toEqual([])
+      expect(tierLinesIn(container)).toEqual([channelTierTexts.paid])
+      expect(assign.mock.calls).toEqual([])
+    } finally {
+      assign.mockRestore()
+    }
+  })
+
   describe('the pick of each owned channel (stillstats#21)', () => {
     const fullBlock = { ...subscribedToOneBlock, slotsInUse: 4 }
     const fourPicked = ['c-4', 'c-5', 'c-6', 'c-7'].map((channelId) => ({

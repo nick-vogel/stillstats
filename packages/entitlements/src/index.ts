@@ -7,6 +7,7 @@ export {
   clearPurgeDate,
   createProGrant,
   type Entitlement,
+  endedStatuses,
   endProGrant,
   entitlementOf,
   fillFreeSlot,

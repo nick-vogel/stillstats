@@ -39,6 +39,25 @@ describe('fake Stripe SDK wire conformance', () => {
     })
     expect(session.url).toBe(`${stripe.origin}/c/pay/${session.id}`)
 
+    // The list is newest first, in pages, from a creation time on; only an open session expires or
+    // takes a payment, and neither leaves it a URL.
+    const second = await client.checkout.sessions.create({ mode: 'subscription' })
+    const listed: string[] = []
+    for await (const each of client.checkout.sessions.list({ limit: 1 })) listed.push(each.id)
+    expect(listed).toEqual([second.id, session.id])
+    const none = await client.checkout.sessions.list({ created: { gte: second.created + 1 } })
+    expect(none.data).toEqual([])
+    const expired = await client.checkout.sessions.expire(second.id)
+    expect([expired.status, expired.url]).toEqual(['expired', null])
+    await expect(client.checkout.sessions.expire(second.id)).rejects.toMatchObject({
+      statusCode: 400,
+    })
+    expect(stripe.completeCheckout(second.id, 'sub_fake')).toBe(false)
+    expect(stripe.completeCheckout(session.id, 'sub_fake')).toBe(true)
+    expect(
+      await client.checkout.sessions.retrieve(session.id, { expand: ['subscription'] }),
+    ).toMatchObject({ status: 'complete', url: null, subscription: { id: 'sub_fake' } })
+
     const portal = await client.billingPortal.sessions.create({
       customer: 'cus_fake',
       return_url: 'http://localhost/app/settings',

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { PlanPrice } from '@creator-analytics/api-types'
-import type { Plan } from '@creator-analytics/entitlements'
+import { endedStatuses, type Plan } from '@creator-analytics/entitlements'
 import Stripe from 'stripe'
 import { webAppPath } from './auth.ts'
 
@@ -60,14 +60,22 @@ export interface StripeApi {
 export interface Billing {
   readonly settings: BillingSettings
   /**
-   * Opens a Checkout Session for the user's subscription to the plan, one block, and answers its
-   * URL on Stripe. The customer is the user's earlier one, or null for a user who never subscribed.
+   * Opens a Checkout Session for the user's subscription to the plan, one block, and answers the
+   * URL on Stripe of the one session the user is left with: one already open at the same price,
+   * else the new one. Every other open one is closed first, so two tabs never pay for two
+   * subscriptions (stillstats#645). The customer is the user's earlier one, or null for
+   * a user who never subscribed. When a session of theirs was paid and its subscription is live,
+   * which no event may have said yet, it answers those subscriptions and leaves no session open. A
+   * session Stripe neither closes nor calls paid throws.
    */
   startCheckout(checkout: {
     userId: string
     plan: Plan
     customerId: string | null
-  }): Promise<string>
+  }): Promise<
+    | { kind: 'open'; url: string }
+    | { kind: 'already_subscribed'; subscriptions: Stripe.Subscription[] }
+  >
   /**
    * Opens a Customer Portal session for the user's Stripe customer, on Stillstats' own Portal
    * configuration, in which they change the card, read their invoices, switch between the monthly
@@ -252,6 +260,18 @@ const defaultPriceTimeoutMs = 3_000
 // How long a failed price read is kept: a failure Stripe keeps answering, such as a restricted key
 // with no read on Prices or a wrong price ID, is read and reported once in this window at most.
 const priceFailureMs = 60_000
+
+// How far back a user's Checkout Sessions are read. An open one is at most 24 hours old, when
+// Stripe expires it, and one paid at its last minute has a day more for its event to land.
+const checkoutWindowMs = 48 * 60 * 60 * 1000
+
+// The least time an open Checkout Session has left for it to be answered again, so no one starts to
+// type a card on a page about to expire.
+const checkoutLeftMs = 60 * 60 * 1000
+
+// The session metadata that names the price it sells, so an open session at a price the settings
+// no longer sell is closed and not answered again.
+const priceMetadataKey = 'price'
 
 export function createBilling({
   settings,
@@ -513,6 +533,52 @@ export function createBilling({
     return configuration.id
   }
 
+  /** The live subscription a completed session's payment made; null for any other session. */
+  function subscriptionPaidBy(session: Stripe.Checkout.Session): Stripe.Subscription | null {
+    const { status, subscription } = session
+    if (status !== 'complete' || subscription === null) return null
+    if (typeof subscription === 'string') {
+      throw new Error(`Stripe answered the Checkout Session ${session.id} without its subscription`)
+    }
+    return endedStatuses.includes(subscription.status) ? null : subscription
+  }
+
+  /**
+   * Closes the open session, and answers the live subscription of one the user paid meanwhile.
+   * docs.stripe.com/api/checkout/sessions/expire, read 2026-12-27: only an open session expires, and
+   * no one can complete it after. So a refused expiry is read again, and one still open throws.
+   */
+  async function closeCheckout(sessionId: string): Promise<Stripe.Subscription | null> {
+    try {
+      await stripe.checkout.sessions.expire(sessionId)
+      return null
+    } catch (error) {
+      const session = await stripe.checkout.sessions.retrieve(sessionId, {
+        expand: ['subscription'],
+      })
+      if (session.status === 'open') throw error
+      return subscriptionPaidBy(session)
+    }
+  }
+
+  /**
+   * The user's Pro Checkout Sessions, newest first. Read from Stripe and stored nowhere:
+   * docs.stripe.com/search, read 2026-12-27, names the list APIs for "read-after-write flows that
+   * require immediate data availability", so of two requests at the same moment, the one whose
+   * session came last always finds the other's.
+   */
+  async function checkoutsOf(userId: string): Promise<Stripe.Checkout.Session[]> {
+    const sessions: Stripe.Checkout.Session[] = []
+    for await (const session of stripe.checkout.sessions.list({
+      created: { gte: Math.floor((now().getTime() - checkoutWindowMs) / 1000) },
+      limit: 100,
+      expand: ['data.subscription'],
+    })) {
+      if (session.metadata?.[userMetadataKey] === userId) sessions.push(session)
+    }
+    return sessions
+  }
+
   return {
     settings,
     async startCheckout({ userId, plan, customerId }) {
@@ -523,20 +589,44 @@ export function createBilling({
       // payment_method_configuration, subscription_data.default_tax_rates or invoice_settings,
       // invoice_creation, shipping or any Connect parameter, so none of them is set here. No email
       // or name: Stripe's page asks for them.
-      const session = await stripe.checkout.sessions.create({
+      const price = settings.prices[plan]
+      await stripe.checkout.sessions.create({
         mode: 'subscription',
         // One block: a user buys their first block here, and changes the count in the app.
-        line_items: [{ price: settings.prices[plan], quantity: 1 }],
+        line_items: [{ price, quantity: 1 }],
         managed_payments: { enabled: true },
         client_reference_id: userId,
-        metadata,
+        metadata: { ...metadata, [priceMetadataKey]: price },
         subscription_data: { metadata },
         ...(customerId !== null && { customer: customerId }),
         success_url: settingsPage,
         cancel_url: settingsPage,
       })
-      if (!session.url) throw new Error('Stripe answered a Checkout Session with no URL')
-      return session.url
+      const sessions = await checkoutsOf(userId)
+      const subscriptions = sessions.flatMap((session) => subscriptionPaidBy(session) ?? [])
+      const open = sessions.filter(({ status }) => status === 'open')
+      // The newest session is the user's last click, and says which price. Of its open sessions the
+      // oldest stays, which a click before this one may already have sent the user to.
+      const kept = open
+        .filter(
+          (session, place) =>
+            place === 0 ||
+            (session.metadata?.[priceMetadataKey] === open[0]?.metadata?.[priceMetadataKey] &&
+              session.expires_at * 1000 - now().getTime() >= checkoutLeftMs),
+        )
+        .at(-1)
+      for (const session of open) {
+        if (session === kept) continue
+        const paid = await closeCheckout(session.id)
+        if (paid) subscriptions.push(paid)
+      }
+      if (subscriptions.length > 0) {
+        const paid = kept && (await closeCheckout(kept.id))
+        if (paid) subscriptions.push(paid)
+        return { kind: 'already_subscribed', subscriptions }
+      }
+      if (!kept?.url) throw new Error('Stripe lists no open Checkout Session with a URL')
+      return { kind: 'open', url: kept.url }
     },
     async openPortal({ customerId }) {
       // docs.stripe.com/api/customer_portal/sessions/create, checked 2026-11-17, and `configuration`

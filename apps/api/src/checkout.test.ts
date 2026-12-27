@@ -7,7 +7,12 @@ import type {
   EntitlementsAnswer,
   RefusalAnswer,
 } from '@creator-analytics/api-types'
-import { memberships, type WebDatabase, type WorkerDatabase } from '@creator-analytics/database'
+import {
+  memberships,
+  userSubscriptions,
+  type WebDatabase,
+  type WorkerDatabase,
+} from '@creator-analytics/database'
 import { test } from '@creator-analytics/database/testing'
 import type { FakeStripe } from '@creator-analytics/fake-stripe'
 import { describe, expect } from 'vitest'
@@ -16,6 +21,7 @@ import { seedChannel, signIn, userIdOf } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 import {
   deliverStripeEvent,
+  seedStripeSubscription,
   subscriptionCheckoutEvent,
   subscriptionCreatedEvent,
   subscriptionDeletedEvent,
@@ -185,6 +191,239 @@ describe('seam 1: a user who owns a channel starts a Pro Checkout', () => {
     await checkout(browser, 'annual')
 
     expect(fakeStripeOf(api).checkoutSessions[0]?.get('customer')).toBe('cus_test_back')
+  })
+})
+
+/** The ID of the session whose page Checkout's answer sends the user to. */
+async function sessionOf(response: Response): Promise<string> {
+  expect(response.status).toBe(200)
+  const { url } = (await response.json()) as CheckoutStartAnswer
+  return url.split('/').at(-1) ?? ''
+}
+
+/** The user pays on the session's page; answers whether Stripe took it, and charges them if so. */
+function pay(stripe: FakeStripe, userId: string, session: string, subscription: string): boolean {
+  seedStripeSubscription(stripe, { userId, subscription, customer: `cus_${subscription}` })
+  return stripe.completeCheckout(session, subscription)
+}
+
+function storedSubscriptions(web: WebDatabase, userId: string) {
+  return web.asUser(userId, (scope) =>
+    scope.sql
+      .select({
+        subscription: userSubscriptions.stripeSubscriptionId,
+        status: userSubscriptions.status,
+      })
+      .from(userSubscriptions),
+  )
+}
+
+describe('seam 1: two open Checkouts never leave a user with two subscriptions (stillstats#645)', () => {
+  async function opened(web: WebDatabase) {
+    const api = await startApi(web, { billing: testBilling })
+    const { browser, channelId } = await ownedChannel(api)
+    const userId = await userIdOf(web, owner.email)
+    return { api, browser, channelId, userId, stripe: fakeStripeOf(api) }
+  }
+
+  test('a second Checkout of another plan closes the first, so only one of two tabs can pay', async ({
+    web,
+  }) => {
+    const { browser, userId, stripe } = await opened(web)
+
+    const first = await sessionOf(await checkout(browser, 'monthly'))
+    const second = await sessionOf(await checkout(browser, 'annual'))
+
+    expect(second).not.toBe(first)
+    expect([
+      pay(stripe, userId, first, 'sub_first'),
+      pay(stripe, userId, second, 'sub_second'),
+    ]).toEqual([false, true])
+  })
+
+  test('a second Checkout of the same plan answers the one already open, so a double click never lands on an expired page', async ({
+    web,
+  }) => {
+    const { browser, userId, stripe } = await opened(web)
+
+    const sessions = [
+      await sessionOf(await checkout(browser, 'monthly')),
+      await sessionOf(await checkout(browser, 'monthly')),
+    ]
+
+    expect(new Set(sessions).size).toBe(1)
+    expect(pay(stripe, userId, sessions[0] ?? '', 'sub_once')).toBe(true)
+    // The one the second click opened and no one was sent to is closed too.
+    expect(pay(stripe, userId, 'cs_test_fake_2', 'sub_twice')).toBe(false)
+  })
+
+  test('two Checkouts opened at the same moment leave one that can be paid, and every answer names it', async ({
+    web,
+  }) => {
+    const { browser, userId, stripe } = await opened(web)
+
+    const answers = await Promise.all([
+      checkout(browser, 'monthly'),
+      checkout(browser, 'monthly'),
+      checkout(browser, 'monthly'),
+    ])
+
+    const sessions = await Promise.all(answers.map(sessionOf))
+    expect(new Set(sessions).size).toBe(1)
+    const taken = ['cs_test_fake_1', 'cs_test_fake_2', 'cs_test_fake_3'].filter((session) =>
+      pay(stripe, userId, session, `sub_${session}`),
+    )
+    expect(taken).toEqual([sessions[0]])
+  })
+
+  test("another user's open Checkout, and a tip's, stay open", async ({ web }) => {
+    const { api, browser, userId, stripe } = await opened(web)
+    const other = await signIn(api, member)
+    await seedChannel(api, other, 'UC-other-checkout')
+    const theirs = await sessionOf(await checkout(other, 'monthly'))
+    const tip = await fetch(`${stripe.origin}/v1/checkout/sessions`, {
+      method: 'POST',
+      body: new URLSearchParams({ mode: 'payment', client_reference_id: userId }),
+    })
+    const { id } = (await tip.json()) as { id: string }
+
+    await sessionOf(await checkout(browser, 'monthly'))
+    await sessionOf(await checkout(browser, 'annual'))
+
+    expect(pay(stripe, await userIdOf(web, member.email), theirs, 'sub_theirs')).toBe(true)
+    expect(stripe.completeCheckout(id, 'sub_theirs')).toBe(true)
+  })
+
+  test('a Checkout paid before its event lands is recorded at once and refused with already_subscribed, and nothing else can be paid', async ({
+    web,
+  }) => {
+    const { browser, userId, stripe } = await opened(web)
+    const paid = await sessionOf(await checkout(browser, 'monthly'))
+    expect(pay(stripe, userId, paid, 'sub_paid')).toBe(true)
+
+    const response = await checkout(browser, 'annual')
+
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({ refusal: 'already_subscribed' } satisfies RefusalAnswer)
+    expect(await storedSubscriptions(web, userId)).toEqual([
+      { subscription: 'sub_paid', status: 'active' },
+    ])
+    expect(await entitlementsOf(browser)).toMatchObject({
+      canSubscribe: false,
+      canManage: true,
+      blocks: 1,
+    })
+    expect(pay(stripe, userId, 'cs_test_fake_2', 'sub_again')).toBe(false)
+  })
+
+  test('a Checkout paid while a second one closes it is recorded, and the second is closed too', async ({
+    web,
+  }) => {
+    const { browser, userId, stripe } = await opened(web)
+    const first = await sessionOf(await checkout(browser, 'monthly'))
+    seedStripeSubscription(stripe, { userId, subscription: 'sub_meanwhile' })
+    stripe.payBeforeExpiry(first, 'sub_meanwhile')
+
+    const response = await checkout(browser, 'annual')
+
+    expect(response.status).toBe(409)
+    expect(await storedSubscriptions(web, userId)).toEqual([
+      { subscription: 'sub_meanwhile', status: 'active' },
+    ])
+    expect(pay(stripe, userId, 'cs_test_fake_2', 'sub_second')).toBe(false)
+  })
+
+  test("the late events of a Checkout recorded that way change nothing, and a later one's status still lands", async ({
+    web,
+  }) => {
+    const { api, browser, userId, stripe } = await opened(web)
+    const paid = await sessionOf(await checkout(browser, 'monthly'))
+    pay(stripe, userId, paid, 'sub_paid')
+    await checkout(browser, 'monthly')
+    const fields = { userId, subscription: 'sub_paid', customer: 'cus_sub_paid' }
+
+    await deliverStripeEvent(api, subscriptionCreatedEvent(fields))
+    await deliverStripeEvent(api, subscriptionCheckoutEvent({ ...fields, id: paid }))
+    expect(await storedSubscriptions(web, userId)).toEqual([
+      { subscription: 'sub_paid', status: 'active' },
+    ])
+    await deliverStripeEvent(api, subscriptionDeletedEvent({ ...fields, endedAt: new Date() }))
+
+    expect(await storedSubscriptions(web, userId)).toEqual([
+      { subscription: 'sub_paid', status: 'canceled' },
+    ])
+    expect(api.reporter.reports).toEqual([])
+  })
+
+  test('a paid Checkout whose subscription has ended does not stop the user from subscribing again', async ({
+    web,
+  }) => {
+    const { api, browser, userId, stripe } = await opened(web)
+    const paid = await sessionOf(await checkout(browser, 'monthly'))
+    const endedAt = new Date()
+    stripe.addSubscription({
+      id: 'sub_ended',
+      customer: 'cus_sub_ended',
+      status: 'canceled',
+      periodStart: endedAt,
+      periodEnd: endedAt,
+      endedAt,
+      amountPaid: 700,
+      metadata: { stillstats_user_id: userId },
+      price: testBilling.prices.monthly,
+    })
+    stripe.completeCheckout(paid, 'sub_ended')
+    const fields = { userId, subscription: 'sub_ended', customer: 'cus_sub_ended' }
+    await deliverStripeEvent(api, subscriptionCreatedEvent(fields))
+    await deliverStripeEvent(api, subscriptionDeletedEvent({ ...fields, endedAt }))
+
+    const again = await sessionOf(await checkout(browser, 'monthly'))
+
+    expect(again).not.toBe(paid)
+    expect(pay(stripe, userId, again, 'sub_again')).toBe(true)
+  })
+
+  test('an open Checkout Stripe will not close gives the user no second one', async ({ web }) => {
+    const { browser, stripe } = await opened(web)
+    await sessionOf(await checkout(browser, 'monthly'))
+    stripe.failCheckoutExpiries(500)
+
+    const response = await checkout(browser, 'annual')
+
+    expect(response.status).toBe(500)
+    expect(await response.text()).not.toContain('/c/pay/')
+  })
+
+  test('a Checkout at a price no longer sold is closed, not answered again', async ({ web }) => {
+    const { browser, userId, stripe } = await opened(web)
+    const earlier = await fetch(`${stripe.origin}/v1/checkout/sessions`, {
+      method: 'POST',
+      body: new URLSearchParams({
+        mode: 'subscription',
+        'metadata[stillstats_user_id]': userId,
+        'metadata[plan]': 'monthly',
+        'metadata[price]': 'price_no_longer_sold',
+      }),
+    })
+    const { id } = (await earlier.json()) as { id: string }
+
+    const answered = await sessionOf(await checkout(browser, 'monthly'))
+
+    expect(answered).not.toBe(id)
+    expect(pay(stripe, userId, id, 'sub_earlier')).toBe(false)
+  })
+
+  test('a Checkout about to expire is closed, not answered again', async ({ web, clock }) => {
+    const api = await startApi(web, { billing: testBilling, clock: clock.now })
+    const { browser } = await ownedChannel(api)
+    const stripe = fakeStripeOf(api)
+    const hours = (count: number) => new Date(clock.now().getTime() + count * 60 * 60 * 1000)
+    const [soon, later] = [hours(-23.5), clock.now()]
+    stripe.setNow(soon)
+    const first = await sessionOf(await checkout(browser, 'monthly'))
+    stripe.setNow(later)
+
+    expect(await sessionOf(await checkout(browser, 'monthly'))).not.toBe(first)
   })
 })
 
