@@ -6,9 +6,6 @@
 // spacing the retries an hour apart is the queue's options, which `jobs.test.ts` reads back; here
 // each retry is a handler run on a clock the test moves.
 import { randomUUID } from 'node:crypto'
-import { once } from 'node:events'
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import {
   accountCancellations,
   type DeletionReason,
@@ -211,82 +208,38 @@ describe('seam 2: an account deletion cancels its subscription, and a channel de
     worker,
     clock,
     stripe,
+    retention,
     findJobs,
     reporter,
   }) => {
-    let failNextPage = true
-    const proxy = createServer(async (req, res) => {
-      const url = new URL(req.url ?? '/', stripe.origin)
-      if (
-        failNextPage &&
-        req.method === 'GET' &&
-        url.pathname === '/v1/refunds' &&
-        url.searchParams.has('starting_after')
-      ) {
-        res.writeHead(503, { 'content-type': 'application/json' })
-        res.end(
-          JSON.stringify({ error: { message: 'Second page unavailable', type: 'api_error' } }),
-        )
-        return
-      }
-      const chunks: Buffer[] = []
-      for await (const chunk of req) chunks.push(Buffer.from(chunk))
-      const headers = new Headers()
-      const idempotencyKey = req.headers['idempotency-key']
-      if (typeof idempotencyKey === 'string') headers.set('idempotency-key', idempotencyKey)
-      const upstream = await fetch(url, {
-        ...(req.method ? { method: req.method } : {}),
-        headers,
-        body: chunks.length > 0 ? Buffer.concat(chunks) : null,
-      })
-      res.writeHead(upstream.status, { 'content-type': 'application/json' })
-      res.end(await upstream.text())
-    })
-    proxy.listen(0, stripe.host)
-    await once(proxy, 'listening')
-    const { port } = proxy.address() as AddressInfo
-    try {
-      const canceller = createStripeCanceller({
-        secretKey: 'sk_test_stillstats',
-        stripeApi: { host: stripe.host, port, protocol: 'http', maxNetworkRetries: 0 },
-      })
-      const retention = createRetention({
-        deletionLogKey: 'a deletion log key',
-        reporter,
-        canceller,
-      })
-      const scene = { web, worker, clock, stripe, retention, findJobs }
-      const { paymentIntent } = await paidOwner(scene, 'cancel-owner')
-      for (let i = 0; i < 101; i += 1) {
-        stripe.addRefund({ paymentIntent: paymentIntent ?? '', amount: 3 })
-      }
-      const { cancellationId = '' } = await accountDeleted(scene, 'cancel-owner')
-      const data = { cancellationId }
-
-      await expect(runCancellation(scene, data)).rejects.toThrow()
-      expect(
-        stripe.requests.filter(({ method, path }) => method === 'POST' && path === '/v1/refunds'),
-      ).toEqual([])
-      expect(await pendingCancellations(scene)).toHaveLength(1)
-
-      await worker.asSystem((tx) => retention.accountCancellationAlarm(tx, data))
-      expect(reporter.reports).toEqual([
-        {
-          message:
-            'A subscription cancellation is still pending 12 hours after its account deletion',
-          context: { cancellationId },
-        },
-      ])
-
-      failNextPage = false
-      await runCancellation(scene, data)
-
-      expect(stripe.refunds.map((body) => Number(body.get('amount')))).toEqual([397])
-      expect(await pendingCancellations(scene)).toEqual([])
-    } finally {
-      proxy.closeAllConnections()
-      await new Promise<void>((resolve) => proxy.close(() => resolve()))
+    const scene = { web, worker, clock, stripe, retention, findJobs }
+    const { paymentIntent } = await paidOwner(scene, 'cancel-owner')
+    for (let i = 0; i < 101; i += 1) {
+      stripe.addRefund({ paymentIntent: paymentIntent ?? '', amount: 3 })
     }
+    stripe.failLaterRefundPages(503)
+    const { cancellationId = '' } = await accountDeleted(scene, 'cancel-owner')
+    const data = { cancellationId }
+
+    await expect(runCancellation(scene, data)).rejects.toThrow()
+    expect(
+      stripe.requests.filter(({ method, path }) => method === 'POST' && path === '/v1/refunds'),
+    ).toEqual([])
+    expect(await pendingCancellations(scene)).toHaveLength(1)
+
+    await worker.asSystem((tx) => retention.accountCancellationAlarm(tx, data))
+    expect(reporter.reports).toEqual([
+      {
+        message: 'A subscription cancellation is still pending 12 hours after its account deletion',
+        context: { cancellationId },
+      },
+    ])
+
+    stripe.failLaterRefundPages(null)
+    await runCancellation(scene, data)
+
+    expect(stripe.refunds.map((body) => Number(body.get('amount')))).toEqual([397])
+    expect(await pendingCancellations(scene)).toEqual([])
   })
 
   for (const [reason, cause] of [

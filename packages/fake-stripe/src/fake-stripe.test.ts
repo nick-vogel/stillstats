@@ -132,6 +132,16 @@ describe('fake Stripe SDK wire conformance', () => {
     const firstPage = await client.refunds.list({ payment_intent: paymentIntent, limit: 1 })
     expect(firstPage.data.map(({ id }) => id)).toEqual([canceledId])
     expect(firstPage.has_more).toBe(true)
+    stripe.failLaterRefundPages(503)
+    expect(
+      (await client.refunds.list({ payment_intent: paymentIntent, limit: 1 })).data.map(
+        ({ id }) => id,
+      ),
+    ).toEqual([canceledId])
+    await expect(
+      client.refunds.list({ payment_intent: paymentIntent, limit: 1, starting_after: canceledId }),
+    ).rejects.toMatchObject({ statusCode: 503 })
+    stripe.failLaterRefundPages(null)
     const secondPage = await client.refunds.list({
       payment_intent: paymentIntent,
       limit: 1,

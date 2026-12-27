@@ -97,6 +97,8 @@ export interface FakeStripe {
   failCheckout(status: number): void
   /** Every later refund request answers this HTTP status with a Stripe error; null ends it. */
   failRefunds(status: number | null): void
+  /** Every later refund list page after the first answers this HTTP status with a Stripe error; null ends it. */
+  failLaterRefundPages(status: number | null): void
   /** Every later subscription update answers this HTTP status with a Stripe error; null ends it. */
   failUpdates(status: number | null): void
   /** Every later void of an invoice answers this HTTP status with a Stripe error; null ends it. */
@@ -456,6 +458,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
   const prices = new Map<string, Required<FakePrice>>()
   let checkoutFailure: number | null = null
   let refundFailure: number | null = null
+  let laterRefundPageFailure: number | null = null
   let updateFailure: number | null = null
   let voidFailure: number | null = null
   let scheduleFailure: { status: number; actions: FakeScheduleAction[] } | null = null
@@ -1062,6 +1065,14 @@ export async function startFakeStripe(): Promise<FakeStripe> {
     }
     if (route === 'POST /v1/refunds') return createRefund(body, res)
     if (route === 'GET /v1/refunds') {
+      const startingAfter = url.searchParams.get('starting_after')
+      if (startingAfter !== null && laterRefundPageFailure !== null) {
+        return stripeError(
+          res,
+          laterRefundPageFailure,
+          'The fake Stripe server failed this refund list page',
+        )
+      }
       const paymentIntent = url.searchParams.get('payment_intent')
       const limitParam = url.searchParams.get('limit')
       const limit = limitParam === null ? 10 : Number(limitParam)
@@ -1071,7 +1082,6 @@ export async function startFakeStripe(): Promise<FakeStripe> {
       const all = heldRefunds
         .filter((refund) => paymentIntent === null || refund.paymentIntent === paymentIntent)
         .reverse()
-      const startingAfter = url.searchParams.get('starting_after')
       let start = 0
       if (startingAfter !== null) {
         const cursorIndex = all.findIndex((refund) => refund.id === startingAfter)
@@ -1325,6 +1335,9 @@ export async function startFakeStripe(): Promise<FakeStripe> {
     },
     failRefunds(status) {
       refundFailure = status
+    },
+    failLaterRefundPages(status) {
+      laterRefundPageFailure = status
     },
     failUpdates(status) {
       updateFailure = status
