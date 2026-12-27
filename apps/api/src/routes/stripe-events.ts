@@ -3,6 +3,7 @@ import type { Hono } from 'hono'
 import type Stripe from 'stripe'
 import type { ApiDependencies } from '../app.ts'
 import {
+  failedRefundOf,
   paidTipOf,
   readStripeEvent,
   subscriptionEventOf,
@@ -150,11 +151,25 @@ async function receiveSubscriptionPayment(
 }
 
 /**
+ * A refund that failed after Stripe accepted it reports to GlitchTip with its ID, whoever made it
+ * and whatever it paid back, a deleted account's or one made by hand in the dashboard: nothing
+ * retries it, so someone has to pay the customer another way.
+ */
+function receiveRefund(event: Stripe.Event, { reporter }: EventDependencies): void {
+  const refund = failedRefundOf(event)
+  if (refund === null) return
+  reporter.report({
+    message: 'A Stripe refund failed, so its customer was not paid back',
+    context: { refund },
+  })
+}
+
+/**
  * POST /api/stripe/events: Stripe's webhook, with no session; Stripe's signature stands in for
  * one. With neither the tip's nor Pro's settings the route does not exist; both read the
  * one `STRIPE_WEBHOOK_SECRET`. A delivery that fails verification answers 400 and is never read
- * further. A verified one answers 200, a tip, a subscription, a subscription's payment or none of
- * them, since Stripe reads only the status, unless a write throws: that answers 500, so Stripe delivers again.
+ * further. A verified one answers 200, a tip, a subscription, a subscription's payment, a failed
+ * refund or none of them, since Stripe reads only the status, unless a write throws: that answers 500, so Stripe delivers again.
  */
 export function stripeEventsRoute(
   app: Hono,
@@ -180,6 +195,7 @@ export function stripeEventsRoute(
       await receiveSubscription(read.event, billing, dependencies)
       await receiveSubscriptionPayment(read.event, dependencies)
     }
+    receiveRefund(read.event, dependencies)
     return c.body(null, 200)
   })
 }
