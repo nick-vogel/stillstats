@@ -15,12 +15,18 @@ ENV COREPACK_HOME=/opt/corepack
 RUN corepack enable && corepack prepare pnpm@10.13.1 --activate && chmod -R a+rX /opt/corepack
 WORKDIR /repo
 ENV NODE_ENV=production
-COPY pnpm-lock.yaml ./
-# pnpm fetch reads each patch file the lockfile names.
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
+# pnpm install reads each patch file the lockfile names.
 COPY patches patches
-RUN pnpm fetch --prod
+# Every workspace manifest, which a frozen install checks against the lockfile, and no source, so a
+# change to the source alone installs nothing again.
+COPY --parents apps/*/package.json packages/*/package.json ./
+# The store is a build cache, so no image holds it, and the install takes only the packages the
+# filter names, not every workspace's.
+RUN --mount=type=cache,id=pnpm-store,target=/var/cache/pnpm \
+  pnpm install --frozen-lockfile --store-dir /var/cache/pnpm --prod \
+  --filter "@creator-analytics/worker..."
 COPY . .
-RUN pnpm install --offline --frozen-lockfile --prod --filter "@creator-analytics/worker..."
 USER node
 # Runtime env: STILLSTATS_ENVIRONMENT (production or staging; unset or anything else, the worker
 # refuses to start), DATABASE_URL (the worker's own login role, never the migration role),
