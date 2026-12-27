@@ -29,7 +29,12 @@ export function PublishDayTop({
         <ul className="bars">
           {bars.map(({ id, title, engagedViews, width }) => (
             <li key={id}>
-              <RouteLink className="bars-name" route={routeToVideo(route, id)} navigate={navigate}>
+              <RouteLink
+                className="bars-name"
+                title={title}
+                route={routeToVideo(route, id)}
+                navigate={navigate}
+              >
                 {title}
               </RouteLink>
               <span className="bars-number">{engagedViews}</span>

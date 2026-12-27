@@ -3494,7 +3494,7 @@
 /* A bar's name keeps to one line, cut short with an ellipsis, in every bar list: a publish day
    title, as the launch chart card's titles are and as the list under the summary holds the full
    titles, and a country, US state, city, traffic source or any other name, which a screen reader
-   still hears whole. Its place shows before any name is known and holds one line, so a name that
+   still hears whole and hovering it shows whole (its `title`, stillstats issue 748). Its place shows before any name is known and holds one line, so a name that
    wrapped would make its row taller than its place and move what is under the bars: "South Georgia
    & South Sandwich Islands" took two lines in an Audience card at 320px to 1440px
    (creator-analytics issues 469 and 511). The name's column above may be narrower than the name,

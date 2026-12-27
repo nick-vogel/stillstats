@@ -37,7 +37,9 @@ export function TopBarsSection({
           <ul className="bars">
             {bars.map(({ key, name, engagedViews, share, width }) => (
               <li key={key}>
-                <span className="bars-name">{name}</span>
+                <span className="bars-name" title={name}>
+                  {name}
+                </span>
                 <span className="bars-number">{numberWithShareOf(engagedViews, share)}</span>
                 <Bar width={width} />
               </li>
