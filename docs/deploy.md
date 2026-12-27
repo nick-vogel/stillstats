@@ -28,27 +28,29 @@ The staging build of the extension (`pnpm build:extension:staging`, in the READM
 
 ## Release
 
-Production deploys from a published GitHub release, by `.github/workflows/release.yml`. Write the release as a draft first, from the release note's merge commit on `main`, after that commit's CI run has pushed its images, tagged and titled with the bare version (`2026.11.9`, no `v`). A draft deploys nothing, so the draft is where the tag, the target and the title get read back. Publishing the draft is the deploy. The workflow writes the release body itself (step 3 below). [release-notes.md](release-notes.md) covers the note and the check before publishing.
+Production deploys from a published GitHub release, by `.github/workflows/release.yml`. Write the release as a draft first, from the release note's merge commit on `main`, after that commit's CI run has pushed its images and migrated staging, tagged and titled with the bare version (`2026.11.9`, no `v`). A draft deploys nothing, so the draft is where the tag, the target and the title get read back. Publishing the draft is the deploy. The workflow writes the release body itself (step 4 below). [release-notes.md](release-notes.md) covers the note and the check before publishing.
 
 The workflow runs these steps in order, and a failed step stops every step after it:
 
 1. The release content package's tag check (`pnpm --filter @creator-analytics/releases release-tag-check`), in a checkout of the tagged commit. The tag must equal the newest app release note in that commit. A refused tag fails the run here, before any migration.
 2. A check that the tagged commit's `sha-<commit>` API and worker images are on the registry.
-3. The GitHub release body is replaced with the release note's text, the markdown below its frontmatter.
-4. The production migrations, from the `sha-<commit>` API image, in the `production` Environment.
-5. The version tag (`2026.11.9`) is added to both `sha-<commit>` images and `latest` moves to them, on the registry, so the three tags share one digest.
-6. The production Dokploy deploy webhook of the API, then of the worker.
-7. A check that the running API is the new image: it polls `https://stillstats.com/api/client-settings` for about 5 minutes until the answer's `version` is the tag and its `commit` is the tagged commit's first 7 characters (Dokploy #5496, below).
-8. A check that the new worker started. The worker answers nothing over HTTP, so each start records its version and time in the `worker_start` table, in place of the start before. The check waits up to 5 minutes for a start of the version after the deploy began, and reads the table as the migration role, from the `sha-<commit>` API image (`pnpm --filter @creator-analytics/database worker-start-check`).
+3. A check that the tagged commit's staging migration (`Migrate the staging database`) passed in CI (`pnpm --filter @creator-analytics/releases staging-migration-check`).
+4. The GitHub release body is replaced with the release note's text, the markdown below its frontmatter.
+5. The production migrations, from the `sha-<commit>` API image, in the `production` Environment.
+6. The version tag (`2026.11.9`) is added to both `sha-<commit>` images and `latest` moves to them, on the registry, so the three tags share one digest.
+7. The production Dokploy deploy webhook of the API, then of the worker.
+8. A check that the running API is the new image: it polls `https://stillstats.com/api/client-settings` for about 5 minutes until the answer's `version` is the tag and its `commit` is the tagged commit's first 7 characters (Dokploy #5496, below).
+9. A check that the new worker started. The worker answers nothing over HTTP, so each start records its version and time in the `worker_start` table, in place of the start before. The check waits up to 5 minutes for a start of the version after the deploy began, and reads the table as the migration role, from the `sha-<commit>` API image (`pnpm --filter @creator-analytics/database worker-start-check`).
 
 After a green run, check production as a creator meets it: `https://stillstats.com/releases/<version>` shows the release note. The workflow does not check this page.
 
-An extension tag (`extension-1.0.0`) passes the tag check and deploys nothing; the release body is left as written. A pre-release deploys nothing. The first three steps reference no Environment, so production's secrets reach only the migration and the deploy. Two releases never run at once: the workflow's concurrency group is `production`, and a running release is never cancelled.
+An extension tag (`extension-1.0.0`) passes the tag check and deploys nothing; the release body is left as written. A pre-release deploys nothing. The first four steps reference no Environment, so production's secrets reach only the migration and the deploy. Two releases never run at once: the workflow's concurrency group is `production`, and a running release is never cancelled.
 
 When a step fails:
 
 - The tag check: the tag is not the newest app release note in the commit, or is no valid version. Delete the release. The tag ruleset `release tags: no move, no delete` refuses a move or a delete of a `20*` or `extension-*` tag, from anyone: set it to Disabled in the repository's Settings, Rules, delete the tag, and set it back to Active. Then publish again with the right tag, or from the commit that holds the note.
 - The image check: the merge commit's CI run has not pushed its images yet, or failed. Wait for the run to go green, or fix it, then re-run the failed jobs of the release run.
+- The staging migration check: the tagged commit's staging migration did not pass, is still running, or never ran. If the error links to a job, read its log. Otherwise, look up the tagged commit in Actions. If it is still running, wait for it to pass and re-run the failed jobs of the release run. If it failed for a reason outside the migration itself, re-run the failed jobs of that CI run, then re-run the failed jobs of the release run. Do not re-run a CI run whose commit a newer one has followed onto staging, since its deploy would put the older images back there. Otherwise fix the migration, or pick a commit on `main` whose CI run migrated staging, and publish a new release from it with a version and a note of its own: the refused release's tag stays on its commit, unless you delete it as for the tag check.
 - The migration: production's schema is as the failed migration left it, and the old images still run, since `latest` did not move. Fix the migration in a new release.
 - The deploy or the running-image check: redeploy the application in Dokploy by hand, then read `https://stillstats.com/api/client-settings` until it answers the new version and commit. Re-running the deploy job retags and redeploys again, which is safe.
 - The worker check: its message says which worker started last, or that the database could not be read. Production's API already runs the new version, and `latest` has moved. Re-run the failed job, which retags, redeploys and checks again. When it still fails, redeploy the worker application in Dokploy by hand and check there that its container is new, and read the worker's log in Dokploy: a worker that stops before its jobs run records no start.
@@ -166,7 +168,7 @@ The secrets in each:
 
 Delete the repository-level copies of these five secrets once both Environments hold them. An Environment's secret overrides a repository secret of the same name, but a job with no Environment reads the repository's, so a repository copy of production's values would let a job reach production without the `production` Environment. Until the copies are gone, the staging jobs read whichever values an Environment does not override.
 
-`GITHUB_TOKEN` pushes and pulls the images and writes the release body; it needs no setup.
+`GITHUB_TOKEN` pushes and pulls the images, reads check runs and writes the release body; it needs no setup.
 
 ## Production database roles
 
