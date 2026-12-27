@@ -281,6 +281,65 @@ describe('seam 1: the owner removes a block at the period end (stillstats#23)', 
     ).toEqual([])
   })
 
+  test.for([
+    { trial: 'a trial that still runs', daysAfterNow: 1 },
+    { trial: 'a trial that has ended', daysAfterNow: -1 },
+  ])(
+    "a removal passes the subscription's discounts, tax rates and $trial back to Stripe as far as they still count, and the phase of the cut keeps the discounts and tax rates (stillstats#48)",
+    async ({ daysAfterNow }, { web, clock }) => {
+      const now = new Date(periodEnd.getTime() - 5 * 86_400_000)
+      const api = await startApi(web, { billing: testBilling, clock: () => now })
+      const { browser, userId, owned, stripe } = await subscribedOwner(web, clock, api)
+      const reused = { coupon: null, discount: 'di_reused', promotion_code: null }
+      const trialEnd = now.getTime() / 1000 + daysAfterNow * 86_400
+      seedStripeSubscription(stripe, {
+        userId,
+        price: keptPrice,
+        periodEnd,
+        quantity: 2,
+        phaseSettings: {
+          phase: {
+            discounts: [
+              reused,
+              { coupon: null, discount: null, promotion_code: 'promo_new' },
+              { coupon: 'coupon_new', discount: null, promotion_code: null },
+            ],
+            default_tax_rates: [{ id: 'txr_phase', object: 'tax_rate' }],
+            trial_end: trialEnd,
+          },
+          item: {
+            discounts: [{ ...reused, discount: 'di_item' }],
+            tax_rates: [{ id: 'txr_item', object: 'tax_rate' }],
+          },
+        },
+      })
+
+      const response = await confirm(browser, { blocks: 1, leaving: [owned[5], owned[4]] })
+
+      expect(response.status).toBe(200)
+      const update = scheduleCallsOf(stripe).find(({ action }) => action === 'update')
+      const kept = (phase: number) => ({
+        [`phases[${phase}][discounts][0][discount]`]: 'di_reused',
+        [`phases[${phase}][discounts][1][promotion_code]`]: 'promo_new',
+        [`phases[${phase}][discounts][2][coupon]`]: 'coupon_new',
+        [`phases[${phase}][default_tax_rates][0]`]: 'txr_phase',
+        [`phases[${phase}][items][0][discounts][0][discount]`]: 'di_item',
+        [`phases[${phase}][items][0][tax_rates][0]`]: 'txr_item',
+      })
+      expect(
+        Object.fromEntries(
+          Object.entries(update?.params ?? {}).filter(([name]) =>
+            /discounts|tax_rates|trial/.test(name),
+          ),
+        ),
+      ).toEqual({
+        ...kept(0),
+        ...(daysAfterNow > 0 && { 'phases[0][trial_end]': String(trialEnd) }),
+        ...kept(1),
+      })
+    },
+  )
+
   test('until the period end the blocks stay usable: every channel stays paid, the removal and the chosen channels show with their end date, and no add or second removal is offered', async ({
     web,
     clock,
@@ -460,6 +519,27 @@ describe('seam 1: the owner removes a block at the period end (stillstats#23)', 
       canAddBlock: true,
       canRemoveBlock: true,
     })
+    expect(answer.channels.every(({ leavesAt }) => leavesAt === null)).toBe(true)
+  })
+
+  test('a "Keep the block" that released the schedule after the period end but before Stripe made the cut, and whose record was lost, clears the removal when it is retried (stillstats#65)', async ({
+    web,
+    clock,
+  }) => {
+    const interposed = interposedDatabase(web)
+    const api = await startApi(interposed.database, { billing: testBilling })
+    const { browser, owned, stripe } = await subscribedOwner(web, clock, api)
+    await confirm(browser, { blocks: 1, leaving: [owned[5], owned[4]] })
+    stripe.setNow(new Date(periodEnd.getTime() + 5_000))
+    interposed.beforeRecordAfter(stripe, 'release', lostRecord)
+
+    const lost = await keep(browser)
+    const retried = await keep(browser)
+
+    expect([lost.status, retried.status]).toEqual([500, 200])
+    expect(scheduleCallsOf(stripe).filter(({ action }) => action === 'release')).toHaveLength(1)
+    const answer = (await retried.json()) as EntitlementsAnswer
+    expect(answer).toMatchObject({ blocks: 2, removal: null, canRemoveBlock: true })
     expect(answer.channels.every(({ leavesAt }) => leavesAt === null)).toBe(true)
   })
 

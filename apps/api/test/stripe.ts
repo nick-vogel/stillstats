@@ -472,6 +472,8 @@ export interface SeededSubscriptionFields {
   cancelAtPeriodEnd?: boolean
   /** Stripe's status of it: `active` unless given. */
   status?: string
+  /** What the phase of a schedule made from it answers beside its dates, price and quantity. */
+  phaseSettings?: { phase?: object; item?: object }
 }
 
 /**
@@ -490,6 +492,7 @@ export function seedStripeSubscription(
     periodEnd = new Date('2026-12-17T12:00:00.000Z'),
     cancelAtPeriodEnd = false,
     status = 'active',
+    phaseSettings,
   }: SeededSubscriptionFields,
 ): void {
   stripe.addSubscription({
@@ -504,5 +507,6 @@ export function seedStripeSubscription(
     quantity,
     cancelAtPeriodEnd,
     status,
+    ...(phaseSettings && { phaseSettings }),
   })
 }
