@@ -1,13 +1,13 @@
 import type { BlockRemovalPreviewAnswer } from '@creator-analytics/api-types'
 import { useEffect, useId, useRef, useState } from 'react'
-import { QuietButton } from './QuietButton.tsx'
 import {
   cancelRemovalText,
   confirmRemovalText,
-  defaultLeavingOf,
   losesProTextOf,
   removalLineOf,
-} from './subscribe.ts'
+} from './block-removal.ts'
+import { QuietButton } from './QuietButton.tsx'
+import { defaultLeavingOf } from './subscribe.ts'
 
 /**
  * The chooser "Remove a block" opens in the Pro section (stillstats#23): the day the user's slots
