@@ -16,7 +16,6 @@ import {
   cancelBlockRemoval,
   entitlementOf,
   heldChannelsOf,
-  pendDeletedAccountCancellation,
   pickProChannel,
   portalCustomerOf,
   proAccountOf,
@@ -252,16 +251,13 @@ export function billingRoute(
     // cancellation before the press included, still land. If a newer ended row refuses that, a
     // second pass stamps at the pre-Stripe check floored to the second, so changes from then on land.
     const { subscriptions } = started
+    const withoutUser = new Set<string>()
     const recordAll = async (stamp: (subscription: (typeof subscriptions)[number]) => Date) => {
       for (const subscription of subscriptions) {
         const fields = subscriptionSnapshotOf(subscription, stamp(subscription))
         if (!fields) continue
-        await database.asAnonymous(async (tx) => {
-          // The account was deleted while Stripe answered.
-          if ((await recordSubscription(tx, fields)) === 'no_user') {
-            await pendDeletedAccountCancellation(tx, fields.subscription)
-          }
-        })
+        const outcome = await database.asAnonymous((tx) => recordSubscription(tx, fields))
+        if (outcome === 'no_user') withoutUser.add(fields.subscription)
       }
     }
     await recordAll((subscription) => new Date(subscription.created * 1000))
@@ -272,6 +268,13 @@ export function billingRoute(
     if (!subscribed) {
       const at = new Date(Math.floor(checked.checkedAt.getTime() / 1000) * 1000)
       await recordAll(() => at)
+    }
+    // Reported as the webhook reports it, and never cancelled: only a deletion may cancel.
+    for (const stripeObject of withoutUser) {
+      reporter.report({
+        message: 'A paid Stripe subscription names no user',
+        context: { stripeObject },
+      })
     }
     return refuse(c, 'already_subscribed')
   }

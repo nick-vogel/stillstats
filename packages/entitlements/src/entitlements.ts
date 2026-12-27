@@ -538,11 +538,13 @@ async function sendAccountCancellation(
 }
 
 /**
- * Pends the cancellation of a live subscription Stripe holds for a user whose account is gone, such
- * as one paid on a Checkout open at the deletion, through the pend_account_cancellation function
+ * Pends the cancellation of a live subscription a deletion finds at Stripe once its user is gone,
+ * paid on a Checkout open at the deletion, through the pend_account_cancellation function
  * (migration 0061), and sends the same job and alarm as the deletion does. One already pended is
- * not pended twice, and one a user's row names is never pended. The caller has read at Stripe that
- * the subscription is live: an ended one would have its unused share refunded.
+ * not pended twice, and one a user's row names is never pended. Only a deletion may call it: a
+ * missing user alone is no proof of one, since a database restored from a backup holds no one who
+ * signed up after it. The caller has read at Stripe that the subscription is live: an ended one
+ * would have its unused share refunded.
  */
 export async function pendDeletedAccountCancellation(
   tx: Scoped<'anonymous'>,

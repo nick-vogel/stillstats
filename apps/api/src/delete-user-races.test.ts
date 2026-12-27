@@ -158,6 +158,7 @@ describe('an account deletion beside a payment or another deletion (stillstats#6
       })
 
       expect(await paying).toBe('no_user')
+      // As the deletion does with the paid Checkout it then finds at Stripe.
       await web.asAnonymous((tx) => pendDeletedAccountCancellation(tx, `sub_${userId}`))
       expect(await pendedOf(worker)).toEqual([`sub_${userId}`])
     })

@@ -1,8 +1,4 @@
-import {
-  endedStatuses,
-  pendDeletedAccountCancellation,
-  recordSubscription,
-} from '@creator-analytics/entitlements'
+import { recordSubscription } from '@creator-analytics/entitlements'
 import type { Hono } from 'hono'
 import type Stripe from 'stripe'
 import type { ApiDependencies } from '../app.ts'
@@ -80,11 +76,12 @@ async function receiveTip(
  * channel with no owner, such as one deleted while its owner was on Stripe's page, reports to
  * GlitchTip with the session's or the subscription's ID only; but not a deleted subscription's,
  * since an account deletion cancels its subscription and Stripe then tells of it for a user
- * already gone. One that names such a user, and that Stripe still shows as live, is pended for its
- * cancellation and refund too. A live subscription other than a paid user's own, such as a second
- * Checkout paid in another tab, records nothing and reports the same way, since Stripe charges for
- * it. When the stored subscription is newer and not paid, an older paid event of another
- * subscription reports only if Stripe still shows it as live.
+ * already gone. It cancels and refunds nothing, since a missing user is no proof of a deleted
+ * account: a database restored from a backup holds no one who signed up after it. A live
+ * subscription other than a paid user's own, such as a second Checkout paid in another tab, records
+ * nothing and reports the same way, since Stripe charges for it. When the stored subscription is
+ * newer and not paid, an older paid event of another subscription reports only if Stripe still
+ * shows it as live.
  *
  * An event whose write turns the user's subscription paid sends the history download of each channel it
  * turned Pro in the same transaction (`recordSubscription`), so Pro's impressions and CTR do not
@@ -106,7 +103,6 @@ async function receiveSubscription(
     })
   }
   if (subscribed.kind !== 'subscription') return
-  const { userId, subscription, status } = subscribed.fields
   const outcome = await database.asAnonymous((tx) => recordSubscription(tx, subscribed.fields))
   if (subscribed.unexpectedInterval && outcome !== 'no_user') {
     reporter.report({
@@ -120,17 +116,6 @@ async function receiveSubscription(
       context: { stripeObject: subscribed.stripeObject },
     })
   }
-  // Only for a user the event names. A subscription made before blocks names a channel, whose owner
-  // can have disconnected it and still pay for their others. A null status is one not paid yet.
-  if (
-    outcome === 'no_user' &&
-    userId !== null &&
-    status !== null &&
-    !endedStatuses.includes(status) &&
-    (await billing.isSubscriptionLive(subscription))
-  ) {
-    await database.asAnonymous((tx) => pendDeletedAccountCancellation(tx, subscription))
-  }
   if (outcome === 'other_subscription') {
     reporter.report({
       message: 'A second Stripe subscription names a paid user',
@@ -140,7 +125,10 @@ async function receiveSubscription(
   // docs.stripe.com/webhooks, read 2026-12-27: events can arrive out of order. Check after
   // the transaction in case the subscription has since ended. Let a failed read throw so
   // Stripe retries the delivery.
-  if (outcome === 'late_other_subscription' && (await billing.isSubscriptionLive(subscription))) {
+  if (
+    outcome === 'late_other_subscription' &&
+    (await billing.isSubscriptionLive(subscribed.fields.subscription))
+  ) {
     reporter.report({
       message: 'A live Stripe subscription differs from the one on file',
       context: { stripeObject: subscribed.stripeObject },

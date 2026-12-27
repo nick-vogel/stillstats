@@ -30,7 +30,6 @@ import {
   checkoutSessionEvent,
   deliverStripeEvent,
   type SubscriptionCheckoutFields,
-  seedStripeSubscription,
   stripeSignatureOf,
   subscriptionCheckoutEvent,
   subscriptionCreatedEvent,
@@ -697,8 +696,6 @@ describe("seam 1: a block of Pro covers up to 4 of the user's channels (stillsta
     web,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    if (!api.fakeStripe) throw new Error('The test API started with Pro unset')
-    seedStripeSubscription(api.fakeStripe, { userId: 'no-such-user' })
 
     await deliver(api, subscriptionCheckoutEvent({ userId: 'no-such-user', id: 'cs_test_nobody' }))
 
