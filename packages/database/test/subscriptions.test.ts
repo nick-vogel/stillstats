@@ -273,9 +273,14 @@ describe("record_user_subscription, the end of a user's subscription and the pur
     expect(await stored(web)).toMatchObject({ status: 'active', purgeAfter: null })
   })
 
-  test.for(['unpaid', 'paused', 'trialing', 'incomplete_expired'])(
-    'a paid subscription that turns %s with no purge date given ends Pro at the event: the channel past the granted slots is unpicked, and gets its purge date 30 days later (stillstats#75)',
-    async (status, { web, worker, clock }) => {
+  test.for([
+    { status: 'unpaid', daysLate: 0 },
+    { status: 'paused', daysLate: 0 },
+    { status: 'trialing', daysLate: 40 },
+    { status: 'incomplete_expired', daysLate: 40 },
+  ])(
+    'a paid subscription that turns $status with no purge date given, recorded $daysLate days late, ends Pro: the channel past the granted slots is unpicked, and gets a purge date 30 days ahead (stillstats#75)',
+    async ({ status, daysLate }, { web, worker, clock }) => {
       const ids: string[] = []
       for (let n = 0; n < 5; n += 1) {
         ids.push(await ownedChannel(web, worker, ownerId, new Date(createdAt.getTime() + n)))
@@ -283,7 +288,8 @@ describe("record_user_subscription, the end of a user's subscription and the pur
       await web.asAnonymous(record(ownerId, { ...created, status: 'active' }))
       await grantBlocks(web, { email: `${ownerId}@example.com`, blocks: 1 })
       const turnedAt = new Date(createdAt.getTime() + 86_400_000)
-      clock.set(turnedAt)
+      const recordedAt = new Date(turnedAt.getTime() + daysLate * 86_400_000)
+      clock.set(recordedAt)
 
       await web.asAnonymous(record(ownerId, { ...created, status, eventCreated: turnedAt }))
 
@@ -299,8 +305,8 @@ describe("record_user_subscription, the end of a user's subscription and the pur
       expect(ends).toEqual([
         {
           channelId: ids[4],
-          endedAt: turnedAt,
-          purgeAfter: new Date(turnedAt.getTime() + 30 * 86_400_000),
+          endedAt: recordedAt,
+          purgeAfter: new Date(recordedAt.getTime() + 30 * 86_400_000),
         },
       ])
       const picks = await web.asUser(ownerId, (scope) =>
@@ -1245,6 +1251,33 @@ describe('a block removed at the period end, recorded when Stripe cuts the quant
     expect(await purges(web, ids)).toEqual([null, null, null, null, cutPurge, cutPurge])
     expect(await pickedIdsOf(web)).toEqual(ids.slice(0, 4).sort())
   })
+
+  test.for([
+    { plan: 'monthly', renewals: 'one renewal', closes: '2027-01-17', next: '2027-02-17' },
+    { plan: 'annual', renewals: 'one renewal', closes: '2027-12-17', next: '2028-12-17' },
+    { plan: 'annual', renewals: 'none', closes: '2026-12-17', next: '2027-12-17' },
+  ] as const)(
+    'a cut on the $plan plan after $renewals that Stillstats never heard of gives the purge date 30 days after the period the cut closed',
+    async ({ plan, closes, next }, { web, worker }) => {
+      const ids = await ownedChannels(web, worker, 6)
+      const paid = { ...created, plan, status: 'active' }
+      await web.asAnonymous(recordTurn(ownerId, { ...paid, quantity: 2 }))
+      await web.asUser(ownerId, removal([ids[1] ?? '', ids[5] ?? '']))
+      const closedAt = new Date(`${closes}T12:00:00.000Z`)
+
+      await web.asAnonymous(
+        recordTurn(ownerId, {
+          ...paid,
+          quantity: 1,
+          periodEnd: new Date(`${next}T12:00:00.000Z`),
+          eventCreated: closedAt,
+        }),
+      )
+
+      const purge = new Date(closedAt.getTime() + 30 * 24 * hour)
+      expect(await purges(web, ids)).toEqual([null, purge, null, null, null, purge])
+    },
+  )
 
   test('a cut made outside Stillstats inside the paid period gives the purge date 30 days after that period ends', async ({
     web,

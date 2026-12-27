@@ -2,7 +2,7 @@
 -- from a timestamptz counts calendar days in the session's TimeZone, an hour off across a
 -- daylight-saving change.
 -- stillstats#47: a pending removal's cut counts from its own event when a renewal recorded first
--- moved the stored period end.
+-- moved the stored period end, and any cut does when a renewal never recorded left it behind.
 -- stillstats#75: a paid subscription that turns to any status that is not paid ends Pro, also when
 -- the caller names no purge date.
 CREATE OR REPLACE FUNCTION end_pro_grant(ended_grant uuid, ends_purge_after timestamptz, OUT outcome text)
@@ -365,13 +365,17 @@ BEGIN
       );
     ELSIF was_paid AND next.quantity < stored.quantity THEN
       -- A cut while paid, at the period end the stored row holds (the event's time when it holds
-      -- none), whatever the delivery's delay. A pending removal's cut opens the next period, so when
-      -- the row holds that period's end already, an earlier event recorded it, and the cut's own
-      -- time is when the last one ended. The picks Pro before rank inside the granted and the stored
-      -- paid slots.
+      -- none), whatever the delivery's delay. That end is not the closed period's when an event of
+      -- the renewal was recorded first, so a pending removal's cut finds the next period's end
+      -- there, or when a renewal was never recorded, so the cut's own period ends more than one
+      -- period later. The cut's own time is then when the closed one ended. The picks Pro before
+      -- rank inside the granted and the stored paid slots.
       cut_at := coalesce(stored.current_period_end, event_created);
-      IF stored.removal_schedule_id IS NOT NULL AND period_end <= stored.current_period_end THEN
+      IF stored.removal_schedule_id IS NOT NULL AND period_end <= cut_at THEN
         cut_at := least(cut_at, event_created);
+      ELSIF period_end > cut_at
+        + (CASE next.plan WHEN 'annual' THEN interval '367 days' ELSE interval '32 days' END) THEN
+        cut_at := greatest(cut_at, event_created);
       END IF;
       SELECT coalesce(array_agg(channel_id), array[]::uuid[]) INTO pro_before
         FROM (

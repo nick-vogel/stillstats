@@ -658,6 +658,7 @@ describe('seam 1: two open Checkouts never leave a user with two subscriptions (
     ])
     const purgeDate = Date.parse((await purgeDateNow()) ?? '')
     expect(purgeDate).toBeGreaterThanOrEqual(unpaidAt.getTime() + 30 * day)
+    expect(purgeDate).toBeLessThanOrEqual(Date.now() + 30 * day)
   })
 
   test('a live subscription recorded over a newer ended one is still ended by a cancellation in the same second as the press', async ({
