@@ -519,25 +519,37 @@ describe('seam 1: the owner adds a block, usable at once (stillstats#22)', () =>
     expect(await entitlementsOf(browser)).toMatchObject({ blocks: 0, canSubscribe: true })
   })
 
-  test("an answer of Stripe's that carries no Date header is recorded by the API's clock, and the raise's own event changes nothing (stillstats#40)", async ({
+  test("an answer of Stripe's that carries no Date header is recorded at the API's clock, floored to the second (stillstats#40)", async ({
     web,
     clock,
   }) => {
     const api = await startApi(web, {
       billing: testBilling,
+      clock: clock.now,
       stripeFront: inFrontOfStripe((_req, res) => {
         res.sendDate = false
         return false
       }),
     })
     const { browser, userId } = await subscribedOwner(web, clock, api)
+    clock.advance(30_000)
+    const stamped = new Date(Math.floor(clock.now().getTime() / 1000) * 1000)
 
     expect((await addPreviewed(browser)).status).toBe(200)
 
+    // Only a stamp in that very second ignores the event before it and takes the one in it.
+    const event = { userId, price: keptPrice }
+    const older = new Date(stamped.getTime() - 1000)
+    await deliverStripeEvent(
+      api,
+      subscriptionUpdatedEvent({ ...event, quantity: 1, periodEnd, created: older }),
+    )
     expect((await entitlementsOf(browser)).blocks).toBe(2)
-    const raise = subscriptionUpdatedEvent({ userId, quantity: 2, price: keptPrice, periodEnd })
-    expect((await deliverStripeEvent(api, raise)).status).toBe(200)
-    expect((await entitlementsOf(browser)).blocks).toBe(2)
+    await deliverStripeEvent(
+      api,
+      subscriptionDeletedEvent({ ...event, quantity: 2, endedAt: stamped, created: stamped }),
+    )
+    expect((await entitlementsOf(browser)).blocks).toBe(0)
   })
 
   test('a second confirm of the same preview, as a second click sends, is refused with blocks_changed and buys nothing', async ({
