@@ -229,3 +229,13 @@
 - Finding 1 (**HIGH**, merge blocker): `end_pro_grant` racing with a first `record_user_subscription` corrupts `pro_ends` and leaves over-capacity `pro_picks`.
 - Finding 2 (**MEDIUM**, merge blocker): `create_pro_grant` crashes with unhandled `23503 foreign_key_violation` when racing with account deletion.
 - Finding 3 (**MEDIUM**, merge blocker): `pick_pro_channel` / `fillFreeSlot` racing with a first `record_user_subscription` refuses with `no_free_slot` after waiting for the subscription to commit.
+
+## Remediation — 2026-12-27
+
+| Finding    | Commit                                               | Proof                             | Comments added | Verify verdict |
+| ---------- | ---------------------------------------------------- | --------------------------------- | -------------- | -------------- |
+| 1 (HIGH)   | `e0790d74` and `9082804f`, as finding 1 of review 25 | as there, and this review's repro | as there       | as there       |
+| 2 (MEDIUM) | `a18f4954`, as finding 2 of review 25                | as there, and this review's repro | as there       | as there       |
+| 3 (MEDIUM) | `e0790d74` and `9082804f`, as finding 1 of review 25 | as there, and this review's repro | as there       | as there       |
+
+The approach decisions are in `pre-pr-review-25.md`.
