@@ -3,6 +3,8 @@
 -- daylight-saving change.
 -- stillstats#47: a pending removal's cut counts from its own event when a renewal recorded first
 -- moved the stored period end.
+-- stillstats#75: a paid subscription that turns to any status that is not paid ends Pro, also when
+-- the caller names no purge date.
 CREATE OR REPLACE FUNCTION end_pro_grant(ended_grant uuid, ends_purge_after timestamptz, OUT outcome text)
 LANGUAGE plpgsql
 VOLATILE
@@ -295,6 +297,9 @@ BEGIN
   PERFORM 1 FROM pro_grants WHERE user_id = user_key ORDER BY id FOR UPDATE;
   PERFORM 1 FROM pro_picks WHERE user_id = user_key ORDER BY channel_id FOR UPDATE;
   granted_slots := slots_per_block * granted_blocks(user_key);
+  IF was_paid AND NOT (next.status = ANY (paid_statuses)) THEN
+    ends_purge_after := coalesce(ends_purge_after, event_created + purge_window);
+  END IF;
 
   IF next.status = ANY (paid_statuses) THEN
     IF NOT was_paid OR next.quantity > stored.quantity THEN

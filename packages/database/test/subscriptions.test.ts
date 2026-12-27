@@ -273,6 +273,42 @@ describe("record_user_subscription, the end of a user's subscription and the pur
     expect(await stored(web)).toMatchObject({ status: 'active', purgeAfter: null })
   })
 
+  test.for(['unpaid', 'paused', 'trialing', 'incomplete_expired'])(
+    'a paid subscription that turns %s with no purge date given ends Pro at the event: the channel past the granted slots is unpicked, and gets its purge date 30 days later (stillstats#75)',
+    async (status, { web, worker }) => {
+      const ids: string[] = []
+      for (let n = 0; n < 5; n += 1) {
+        ids.push(await ownedChannel(web, worker, ownerId, new Date(createdAt.getTime() + n)))
+      }
+      await web.asAnonymous(record(ownerId, { ...created, status: 'active' }))
+      await grantBlocks(web, { email: `${ownerId}@example.com`, blocks: 1 })
+      const turnedAt = new Date(createdAt.getTime() + 86_400_000)
+
+      await web.asAnonymous(record(ownerId, { ...created, status, eventCreated: turnedAt }))
+
+      const ends = await web.asUser(ownerId, (scope) =>
+        scope.sql
+          .select({
+            channelId: proEnds.channelId,
+            endedAt: proEnds.endedAt,
+            purgeAfter: proEnds.purgeAfter,
+          })
+          .from(proEnds),
+      )
+      expect(ends).toEqual([
+        {
+          channelId: ids[4],
+          endedAt: turnedAt,
+          purgeAfter: new Date(turnedAt.getTime() + 30 * 86_400_000),
+        },
+      ])
+      const picks = await web.asUser(ownerId, (scope) =>
+        scope.sql.select({ channelId: proPicks.channelId }).from(proPicks),
+      )
+      expect(picks.map(({ channelId }) => channelId).sort()).toEqual(ids.slice(0, 4).sort())
+    },
+  )
+
   test('a new subscription replaces an ended one with its own plan, status and period end, and a paid one clears the purge date', async ({
     web,
     worker,

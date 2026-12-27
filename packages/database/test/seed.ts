@@ -134,7 +134,7 @@ export async function seedChannel(
       scope.sql
         .insert(proEnds)
         .values({ channelId: picked, endedAt: scope.now, purgeAfter: null })
-        .onConflictDoNothing(),
+        .onConflictDoUpdate({ target: proEnds.channelId, set: { purgeAfter: null } }),
     )
   }
   return channelId
