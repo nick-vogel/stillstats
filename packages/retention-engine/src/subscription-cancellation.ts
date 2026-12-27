@@ -97,8 +97,8 @@ export function createStripeCanceller({
 
       // Stripe keeps an idempotency key for 24 hours, and a cancellation can be retried after
       // that, so the refund this cancellation made is looked for by its metadata first. A refund of
-      // another cancellation of ours counts as made too: a late event of a deleted account's
-      // subscription can pend it again once the first cancellation is done (migration 0061).
+      // another cancellation of ours counts as made too: a deletion that finds the subscription at
+      // Stripe can pend it again once the first cancellation is done (migration 0061).
       let refunded = 0
       for await (const refund of stripe.refunds.list({
         payment_intent: paymentIntent,

@@ -20,7 +20,6 @@ import {
   seedStripeSubscription,
   subscriptionCheckoutEvent,
   subscriptionCreatedEvent,
-  subscriptionDeletedEvent,
   subscriptionUpdatedEvent,
   testBilling,
 } from '../test/stripe.ts'
@@ -167,22 +166,6 @@ describe('seam 1: an account deleted while its Checkout is open', () => {
     ])
   })
 
-  test('a subscription a new Checkout finds for an account deleted meanwhile is pended', async ({
-    web,
-    worker,
-  }) => {
-    const { api, stripe } = await startedApi(web, { checkoutWaitMs: 50 })
-    const { browser, userId } = await ownerOf(web, api, leaver)
-    // Older than the sessions a deletion lists, so only the Checkout's search finds it.
-    seedStripeSubscription(stripe, { userId, subscription: 'sub_old' })
-    stripe.setNow(new Date(Date.now() + 5 * 60_000))
-    stripe.beforeCheckoutList(() => deleteAccount(browser))
-
-    await browser.postJson('/api/me/checkout', { plan: 'monthly' })
-
-    expect(await subscriptionsPended(worker)).toEqual(['sub_old'])
-  })
-
   // Two of one user's Checkouts, one paid and one open, as two API processes can leave during a
   // deploy: the fake opens the second itself, since this process would close the first. It is the
   // newer one, which Stripe lists first.
@@ -262,109 +245,65 @@ describe('seam 1: an account deleted while its Checkout is open', () => {
   })
 })
 
-describe("seam 1: the webhook hears of a deleted account's live subscription", () => {
-  test('its three events pend one cancellation, with its job now and its alarm at 12 hours', async ({
+describe('seam 1: Stripe names a user the database does not hold', () => {
+  // A database restored from a backup holds no one who signed up after it, and Stripe goes on naming
+  // them, so a missing user is no proof of a deleted account.
+  test('after a restore from a backup, a subscriber who signed up after it is named in an alert, and is neither cancelled nor refunded', async ({
     web,
     worker,
-    clock,
     findJobs,
   }) => {
-    clock.set(new Date('2026-11-27T12:00:00.000Z'))
     const { api, stripe } = await startedApi(web)
-    const { browser, userId } = await ownerOf(web, api, leaver)
-    await deleteAccount(browser)
-    const fields = { userId, subscription: 'sub_gone' }
+    const fields = { userId: 'signed-up-after-the-backup', subscription: 'sub_after_backup' }
     seedStripeSubscription(stripe, fields)
 
     await deliver(api, subscriptionCreatedEvent({ ...fields, status: 'active' }))
     await deliver(api, subscriptionUpdatedEvent(fields))
-    await deliver(api, subscriptionCheckoutEvent({ ...fields, id: 'cs_gone' }))
+    await deliver(api, subscriptionCheckoutEvent({ ...fields, id: 'cs_after_backup' }))
 
-    const pended = await pendedOf(worker)
-    expect(pended).toEqual([{ id: expect.any(String), subscription: 'sub_gone' }])
-    const data = { cancellationId: pended[0]?.id }
-    const sent = async (name: 'cancelAccountSubscription' | 'accountCancellationAlarm') =>
-      (await findJobs(name)).map((job) => ({ data: job.data, startAfter: job.startAfter }))
-    expect(await sent('cancelAccountSubscription')).toEqual([
-      { data, startAfter: new Date('2026-11-27T12:00:00.000Z') },
+    const alertOf = (stripeObject: string) => ({
+      message: 'A paid Stripe subscription names no user',
+      context: { stripeObject },
+    })
+    expect(api.reporter.reports).toEqual([
+      alertOf('sub_after_backup'),
+      alertOf('sub_after_backup'),
+      alertOf('cs_after_backup'),
     ])
-    expect(await sent('accountCancellationAlarm')).toEqual([
-      { data, startAfter: new Date('2026-11-28T00:00:00.000Z') },
-    ])
+    expect(await subscriptionsPended(worker)).toEqual([])
+    expect(await findJobs('cancelAccountSubscription')).toEqual([])
+    expect(stripe.requests).toEqual([])
   })
 
   test.for([
-    [
-      'one not paid yet',
-      (userId: string) => subscriptionCreatedEvent({ userId, status: 'incomplete' }),
-    ],
-    [
-      'one that has ended',
-      (userId: string) => subscriptionDeletedEvent({ userId, endedAt: new Date() }),
-    ],
-    [
-      'one an update says has ended',
-      (userId: string) => subscriptionUpdatedEvent({ userId, status: 'canceled' }),
-    ],
-    [
-      'one that never got its first payment',
-      (userId: string) => subscriptionUpdatedEvent({ userId, status: 'incomplete_expired' }),
-    ],
-  ] as const)('%s pends nothing', async ([, bodyOf], { web, worker }) => {
-    const { api, stripe } = await startedApi(web)
-    const { browser, userId } = await ownerOf(web, api, leaver)
-    await deleteAccount(browser)
-    seedStripeSubscription(stripe, { userId })
+    ['is not paid yet', 'incomplete'],
+    ['never got its first payment', 'incomplete_expired'],
+    ['has ended', 'canceled'],
+  ] as const)('one that %s charges no one, so it is not reported', async ([, status], { web }) => {
+    const { api } = await startedApi(web)
 
-    await deliver(api, bodyOf(userId))
+    await deliver(api, subscriptionUpdatedEvent({ userId: 'signed-up-after-the-backup', status }))
 
-    expect(await subscriptionsPended(worker)).toEqual([])
+    expect(api.reporter.reports).toEqual([])
   })
 
-  test('a late event of one that has ended at Stripe pends nothing, so no one is refunded for an old subscription', async ({
+  test('one with a schedule leaves the schedule alone, and is answered 200 with Stripe down', async ({
     web,
-    worker,
   }) => {
     const { api, stripe } = await startedApi(web)
-    const { browser, userId } = await ownerOf(web, api, leaver)
-    await deleteAccount(browser)
-    const periodStart = new Date('2026-11-01T00:00:00.000Z')
-    stripe.addSubscription({
-      id: 'sub_ended',
-      customer: 'cus_ended',
-      status: 'canceled',
-      periodStart,
-      periodEnd: new Date('2026-12-01T00:00:00.000Z'),
-      endedAt: new Date('2026-11-11T00:00:00.000Z'),
-      amountPaid: 700,
-      metadata: { stillstats_user_id: userId },
-    })
+    stripe.failAll(500)
 
     await deliver(
       api,
-      subscriptionUpdatedEvent({ userId, subscription: 'sub_ended', created: periodStart }),
+      subscriptionUpdatedEvent({
+        userId: 'signed-up-after-the-backup',
+        subscription: 'sub_after_backup',
+        schedule: 'sub_sched_after_backup',
+      }),
     )
 
-    expect(await subscriptionsPended(worker)).toEqual([])
-  })
-
-  test('an event Stripe cannot be asked about answers 500, and pends when Stripe sends it again', async ({
-    web,
-    worker,
-  }) => {
-    const { api, stripe } = await startedApi(web)
-    const { browser, userId } = await ownerOf(web, api, leaver)
-    await deleteAccount(browser)
-    seedStripeSubscription(stripe, { userId, subscription: 'sub_gone' })
-    const event = subscriptionCheckoutEvent({ userId, subscription: 'sub_gone' })
-
-    stripe.failAll(500)
-    expect((await deliverStripeEvent(api, event)).status).toBe(500)
-    expect(await subscriptionsPended(worker)).toEqual([])
-    stripe.failAll(null)
-    await deliver(api, event)
-
-    expect(await subscriptionsPended(worker)).toEqual(['sub_gone'])
+    expect(stripe.requests).toEqual([])
+    expect(api.reporter.reports).toHaveLength(1)
   })
 
   // Its owner can be alive: a disconnect ends the channel, and the subscription goes on paying for
@@ -379,5 +318,27 @@ describe("seam 1: the webhook hears of a deleted account's live subscription", (
 
     expect(api.reporter.reports).toHaveLength(1)
     expect(await subscriptionsPended(worker)).toEqual([])
+  })
+
+  test('a subscription a new Checkout finds once its user is gone is named in one alert, and is not cancelled', async ({
+    web,
+    worker,
+  }) => {
+    const { api, stripe } = await startedApi(web, { checkoutWaitMs: 50 })
+    const { browser, userId } = await ownerOf(web, api, leaver)
+    // Older than the sessions a deletion lists, so only the Checkout's search finds it.
+    seedStripeSubscription(stripe, { userId, subscription: 'sub_old' })
+    stripe.setNow(new Date(Date.now() + 5 * 60_000))
+    stripe.beforeCheckoutList(() => deleteAccount(browser))
+
+    await browser.postJson('/api/me/checkout', { plan: 'monthly' })
+
+    expect(await subscriptionsPended(worker)).toEqual([])
+    expect(api.reporter.reports).toEqual([
+      {
+        message: 'A paid Stripe subscription names no user',
+        context: { stripeObject: 'sub_old' },
+      },
+    ])
   })
 })

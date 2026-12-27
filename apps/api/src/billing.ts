@@ -686,7 +686,7 @@ export function createBilling({
       }),
     async endAccount(userId, pend, reportFailure) {
       // In turn, so a Checkout this process is still opening for the user is closed too. One another
-      // process opens is the webhook's to pend, once it is paid.
+      // process opens after the list is read is only the webhook's to report, once it is paid.
       const ended = inTurn(userId, async () => {
         for (const session of await checkoutsOf(userId)) {
           try {
