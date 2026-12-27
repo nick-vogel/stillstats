@@ -80,8 +80,9 @@ const searchMine = [
   'Mzjtul0G5T4',
   'PgS5VschX3Y',
 ]
-/** The creator's Shorts in the search save's Shorts shelves, both on the saved Shorts tab. */
-const shelfMine = ['mXOpXnRl91s', 'j1AfECVDLU0']
+/** The creator's Shorts in the search save's Shorts shelves: those the saved Shorts tab holds too. */
+const onShortsTab = new Set(savedVideoIds('channel-shorts'))
+const shelfMine = savedVideoIds('search').filter((id) => onShortsTab.has(id))
 /** The creator's videos among the watch page save's sidebar, none of which carries a channel link. */
 const sidebarMine = ['YZ8MdtxvqiM', 'Mzjtul0G5T4', 'HTLu3CX1Ysw']
 
@@ -491,6 +492,7 @@ describe('the Shorts shelves of search results', () => {
     await showPage({ uploads: mine([...searchMine, ...shelfMine]), morePagePills: true })
 
     expect(shelfTiles()).toHaveLength(15)
+    expect(shelfMine).toHaveLength(2)
     expect(pilledShorts()).toEqual(shelfMine)
     for (const id of shelfMine) {
       const tile = shelfTile(id)
@@ -510,9 +512,11 @@ describe('the Shorts shelves of search results', () => {
   })
 
   test("released, a page whose only match is one of the creator's Shorts shows its pill", async () => {
-    await showPage({ uploads: mine(['j1AfECVDLU0']), morePagePills: true })
+    const only = shelfMine.slice(1)
+    await showPage({ uploads: mine(only), morePagePills: true })
 
-    expect(pilledShorts()).toEqual(['j1AfECVDLU0'])
+    expect(only).toHaveLength(1)
+    expect(pilledShorts()).toEqual(only)
     expect(hosts()).toHaveLength(1)
     expect(events()).toEqual([shownOn('feed', { fromCache: false })])
   })
