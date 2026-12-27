@@ -114,6 +114,10 @@ describe('pend_account_cancellation, the pending cancellation of a user already 
 describe('migration 0061 and the images that run before it (stillstats#671)', () => {
   let database: MigrationDatabase
   const waiting = randomUUID()
+  const [first, second] = [randomUUID(), randomUUID()].toSorted() as [string, string]
+  const third = randomUUID()
+  const twice = 'sub_test_twice'
+  let migrated: { id: string; forced: boolean }[]
 
   beforeAll(async () => {
     database = await migrationDatabase('account_cancellations', '0060_late_other_subscription')
@@ -127,12 +131,36 @@ describe('migration 0061 and the images that run before it (stillstats#671)', ()
         'sub_test_waiting',
         pendedAt,
       ])
+      const hourLater = new Date(pendedAt.getTime() + 60 * 60 * 1000)
+      await setup.query(
+        'insert into account_cancellations values ($1, $4, $6), ($2, $4, $5), ($3, $4, $5)',
+        [third, second, first, twice, pendedAt, hourLater],
+      )
     })
+    await database.asMigrator((migrator) =>
+      migrator.query('alter table account_cancellations force row level security'),
+    )
     await database.migrateOn()
+    const { rows } = await database.asAdmin((admin) =>
+      admin.query<{ id: string; forced: boolean }>(
+        `select a.id, c.relforcerowsecurity as forced
+         from account_cancellations a, pg_class c
+         where c.oid = 'account_cancellations'::regclass and a.stripe_subscription_id = $1`,
+        [twice],
+      ),
+    )
+    migrated = rows
+    await database.asAdmin((setup) =>
+      setup.query('delete from account_cancellations where stripe_subscription_id = $1', [twice]),
+    )
   }, 60_000)
 
   afterAll(async () => {
     await database?.drop()
+  })
+
+  test('keeps the oldest of a subscription pended more than once, under forced row-level security', () => {
+    expect(migrated).toEqual([{ id: first, forced: true }])
   })
 
   test("keeps a cancellation pended before it, and still takes the running API's own and the running worker's removal", async () => {

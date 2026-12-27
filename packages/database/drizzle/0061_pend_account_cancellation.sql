@@ -4,6 +4,15 @@
 -- deletion pends the stored one's.
 --
 -- Pended once at a time: Stripe sends several events of one payment.
+-- Two deletions at once could pend one subscription twice before this, so the oldest is kept. Staging
+-- and production force row-level security, and no policy admits the migration role, so the delete
+-- runs with it lifted, as in 0041, or it deletes nothing.
+ALTER TABLE "account_cancellations" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+DELETE FROM "account_cancellations" later
+USING "account_cancellations" earlier
+WHERE later.stripe_subscription_id = earlier.stripe_subscription_id
+  AND (later.created_at, later.id) > (earlier.created_at, earlier.id);--> statement-breakpoint
+ALTER TABLE "account_cancellations" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "account_cancellations" ADD CONSTRAINT "account_cancellations_stripe_subscription_id_unique" UNIQUE("stripe_subscription_id");--> statement-breakpoint
 CREATE POLICY "account_cancellations_billing" ON "account_cancellations" AS PERMISSIVE FOR INSERT TO "app_billing" WITH CHECK ((nullif(current_setting('app.scope', true), '') = 'anonymous'));--> statement-breakpoint
 -- Runs as app_billing, which may only insert into the table, so the anonymous scope as app_web still
