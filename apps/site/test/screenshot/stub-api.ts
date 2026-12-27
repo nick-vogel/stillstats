@@ -1378,17 +1378,24 @@ export async function startStubApi(
   {
     history: paidAtStart = false,
     whatsNewMarker,
-  }: { history?: boolean; whatsNewMarker?: string } = {},
+    flags: initialFlags = {},
+    layout: initialLayout,
+  }: {
+    history?: boolean
+    whatsNewMarker?: string
+    flags?: Record<string, boolean>
+    layout?: Preferences['layout']
+  } = {},
 ): Promise<StubApi> {
   let history = paidAtStart
-  let flags: Record<string, boolean> = {}
+  let flags: Record<string, boolean> = { ...initialFlags }
   let curveTitle: string | null = null
   // Pro offered: set only by `setTier('free')`, so the homepage screenshot shows no "Upgrade" item.
   let paidTierOffered = false
   // A creator who used Stillstats before layouts, as the reset answers, so no walk state lands on the
   // first-run choice (stillstats#132), which shows only for a user whose preferences hold no layout.
   let preferences: Preferences = {
-    layout: appliedCopyOf('everything'),
+    layout: initialLayout ? structuredClone(initialLayout) : appliedCopyOf('everything'),
     ...(whatsNewMarker === undefined ? {} : { whatsNewMarker }),
   }
   let savedLayouts: SavedLayout[] = [sampleSavedLayout]
