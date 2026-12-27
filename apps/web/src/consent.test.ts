@@ -31,8 +31,10 @@ describe('the text of the consent screens', () => {
 })
 
 describe('the events of the consent screens', () => {
-  test('opening the connection screen records connect_channel_clicked', () => {
-    expect(openedEvent({ consent: 'connection' })).toEqual({ name: 'connect_channel_clicked' })
+  test('opening the connection screen records connect_channel_clicked, and no landing', () => {
+    for (const route of [{}, { upgrade: true }] as const) {
+      expect(openedEvent(connectionRequestOf(route))).toEqual({ name: 'connect_channel_clicked' })
+    }
   })
 
   test('opening the revenue consent screen records give_revenue_consent_clicked, and no channel id', () => {
