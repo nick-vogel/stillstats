@@ -11,30 +11,7 @@ import { CanUpgradeContext } from './can-upgrade.ts'
 import { PreferencesContext } from './preferences.ts'
 import { routeOf } from './route.ts'
 
-const chartGate = vi.hoisted(() => {
-  let pending = true
-  let release!: () => void
-  let blocker = new Promise<void>((resolve) => {
-    release = () => {
-      pending = false
-      resolve()
-    }
-  })
-  return {
-    reset() {
-      pending = true
-      blocker = new Promise<void>((resolve) => {
-        release = () => {
-          pending = false
-          resolve()
-        }
-      })
-    },
-    isPending: () => pending,
-    promise: () => blocker,
-    release: () => release(),
-  }
-})
+const chartGate = await vi.hoisted(async () => (await import('./chunk-gate.ts')).chunkGateOf())
 
 vi.mock('./MetricCharts.tsx', () => ({
   MetricCharts: () => {

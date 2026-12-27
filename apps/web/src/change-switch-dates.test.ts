@@ -19,6 +19,7 @@ import {
   fakeChannel,
   installFakeApi,
   type RenderedApp,
+  readerLocale,
   renderApp,
   settle,
 } from './fake-api.ts'
@@ -33,23 +34,6 @@ afterEach(() => {
   vi.restoreAllMocks()
   localStorage.clear()
 })
-
-/**
- * Reads dates in `locale` wherever the app gives none, as a reader whose browser runs in that
- * locale does. Node's own default is en-US.
- */
-function readerLocale(locale: string): void {
-  const NativeDateTimeFormat = Intl.DateTimeFormat
-  // A class, as the app builds a format with `new`.
-  class ReaderDateTimeFormat extends NativeDateTimeFormat {
-    constructor(locales?: Intl.LocalesArgument, options?: Intl.DateTimeFormatOptions) {
-      super(locales ?? locale, options)
-    }
-  }
-  vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(
-    ReaderDateTimeFormat as unknown as typeof Intl.DateTimeFormat,
-  )
-}
 
 /** The summary's API with the channel bounds and comparison preference given. */
 function switchApi(
@@ -122,15 +106,6 @@ const switchDatesExamples: readonly SwitchDatesExample[] = [
     lastProcessedDay: '2024-02-29',
     creationDay: '2019-02-28',
     enGB: '2 March 2022 to 1 March 2023',
-  },
-  {
-    // The earlier range starts before the channel's creation day, so the cards say "Too new". The
-    // months go back from the actual start (stillstats#533).
-    name: 'Last 12 months on a channel created on 3 May 2026',
-    query: { window: 'last12months' },
-    lastProcessedDay: '2026-12-12',
-    creationDay: '2026-05-03',
-    enGB: '3 May 2025 to 2 May 2026',
   },
 ]
 
@@ -236,11 +211,11 @@ describe("the Change switch's name counts the days of the dates under it (stills
     },
   )
 
-  test.for(['last28', 'last12months'] as const)(
+  test.for(['last28', 'last12months', 'last24months'] as const)(
     'a channel awaiting its first processed day has no switch on %s (stillstats#533)',
     async (window) => {
       readerLocale('en-GB')
-      switchApi({ lastProcessedDay: '2026-12-12', creationDay: '2026-12-15' })
+      switchApi({ lastProcessedDay: '2026-12-12', creationDay: '2026-12-13' })
       rendered = await renderApp(addressOf({ window }))
       expect(rendered.container.querySelector('.controls-bar input[role="switch"]')).toBeNull()
     },

@@ -1,0 +1,44 @@
+# Pre-PR review: stillstats#800 Recheck of findings 1 to 3 (adversarial)
+
+**Branch:** `stillstats-800-web-test-lines` vs `origin/main` (merge-base `0c0b1116261573da28bccba5a0b72ff0d696aaaf`, "Merge pull request #812 from nick-vogel/stillstats-804-scopes-and-refund")
+**Reviewed at:** HEAD `8d9e37e0817d56da755edf5f00021514d508fd26` (`stillstats#800 pre-PR review 3, remediation of findings 1 to 3`), clean checkout, 107 files total (+1,993 / -4,538); 102 non-review files (+1,185 / -4,538, net -3,353 lines)
+**Delta under review:** Recheck of [pre-pr-review-3.md](pre-pr-review-3.md) (`--recheck`). Fix commits after `0968fd79cb324283edbdb243a016cffda8ade335` (`stillstats#800 pre-PR review 3, adversarial pass`) matching `pre-PR review 3 finding`: `cbc0da33fba56acbac543621161b5f5b81cb7f14` (finding 1), `11295a1f937fc95ee505b55e5a3531dbf69a4b26` (finding 2), and `c1ceb37c4b936b20808d90ed2a1b7f738a7a2b5f` (finding 3), 3 test files, +21 / -2.
+**Reviewed against:** [pre-pr-review-3.md](pre-pr-review-3.md) (findings 1 to 3, their remediation briefs, closure table, and Approach decisions), `AGENTS.md`, and `.claude/rules/` (`public-repository.md`, `testing.md`)
+**Date:** 2026-12-27
+**Reviewer:** Gemini 4 Neon (high), adversarial pass (re-check)
+
+## What was verified and how
+
+| Check                                                 | Method                                                                                                                                                                                                    | Result                                                                                                                                                                                                                                                                                                                     |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fix scope and commit match                            | `git log --reverse --format='%H %s' 0968fd79..HEAD --grep "pre-PR review 3 finding"`, `git diff --stat cbc0da33^ c1ceb37c`, `git show --stat 8d9e37e0`                                                    | Exact match with the review 3 closure table: `cbc0da33` (`apps/web/src/sponsor-report.test.ts`, +16 / -0), `11295a1f` (`apps/web/src/consent.test.ts`, +4 / -2), and `c1ceb37c` (`apps/web/src/app-upgrade-and-feedback.test.ts`, +1 / -0). `8d9e37e0` updates only `docs/reviews/stillstats-800/pre-pr-review-3.md`.      |
+| 1. Finding 1 preserved proof and parent-vs-HEAD check | `node docs/reviews/stillstats-800/repro/coverage.mjs report` plus uncached parent (`cbc0da33^`) vs HEAD (`8d9e37e0`) Vitest runs in `mktemp -d` with and without the `SponsorReport.tsx` mutation         | Held (closed). Preserved proof exited 0 (`AssertionError: expected 'Back to videoSave as PDFFigures to in…' to contain 'Data through April 1, 2024'`). Clean: parent 39/39, HEAD 40/40. Mutated: parent passed 39/39 (missed regression), HEAD failed 1/40 on the restored older-video render test.                        |
+| 2. Finding 2 preserved proof and parent-vs-HEAD check | `node docs/reviews/stillstats-800/repro/coverage.mjs consent` plus uncached parent (`11295a1f^`) vs HEAD (`8d9e37e0`) Vitest runs in `mktemp -d` with and without the `consent.ts` mutation               | Held (closed). Preserved proof exited 0 (`AssertionError: expected { …(2) } to deeply equal { name: 'connect_channel_clicked' }`). Clean: parent 11/11, HEAD 11/11. Mutated: parent passed 11/11 (missed regression), HEAD failed 1/11 on `opening the connection screen records connect_channel_clicked, and no landing`. |
+| 3. Finding 3 preserved proof and parent-vs-HEAD check | `node docs/reviews/stillstats-800/repro/coverage.mjs feedback` plus uncached parent (`c1ceb37c^`) vs HEAD (`8d9e37e0`) Vitest runs in `mktemp -d` with and without the `admin-feedback.ts` mutation       | Held (closed). Preserved proof exited 0 (`AssertionError: expected true to be false // Object.is equality`). Clean: parent 76/76, HEAD 77/77. Mutated: parent passed 76/76 (missed regression), HEAD failed 1/77 on `on an unknown message, a "Done" change keeps the old state and alerts`.                               |
+| Affected test suites on HEAD                          | `pnpm exec vitest run apps/web/src/sponsor-report.test.ts apps/web/src/consent.test.ts apps/web/src/app-upgrade-and-feedback.test.ts apps/web/src/admin-feedback.test.ts`                                 | Passed: 4 files, 135 tests passed (40 in `sponsor-report.test.ts`, 11 in `consent.test.ts`, 77 in `app-upgrade-and-feedback.test.ts`, 7 in `admin-feedback.test.ts`).                                                                                                                                                      |
+| Static, lint, privacy, and diff checks                | `pnpm --dir apps/web typecheck`, `pnpm lint`, `pnpm exec biome check` on the 3 changed files, `pnpm check:private`, `pnpm check:private --range origin/main..HEAD`, `git diff --check cbc0da33^ c1ceb37c` | All exited 0. Zero Biome diagnostics on the 3 changed files. Local Node was v26.3.0 (above the project's `>=24.22.1 <25` engine warning).                                                                                                                                                                                  |
+
+**Overall:** All three MEDIUM findings from review 3 are closed by execution, and parent-versus-HEAD runs on all three changed files show zero regressions. Every fix matches its remediation brief and recorded approach decisions, adding zero comments and touching no production code. Finding 4 (LOW) remains deferred and had no fix commit to recheck.
+
+## Prior-review closure
+
+Three fully fixed, zero partial, one untouched (deferred LOW), zero closed through documentation alone.
+
+- **1 (MEDIUM), closed (`cbc0da33`).** `apps/web/src/sponsor-report.test.ts:326-340` restores the older-video render with a March 3, 2024 Pacific publish date (`2024-03-03T17:00:00.000Z`), three complete windows (no `partialDays`), and `lastProcessedDay: '2026-11-16'`, asserting `Data through ${longDateOf('2024-04-01')}` explicitly and rejecting `longDateOf('2026-11-16')`. Preserves the existing partial-window render, helper tests, print source check, and failure cases.
+- **2 (MEDIUM), closed (`11295a1f`).** `apps/web/src/consent.test.ts:34-38` loops `openedEvent(connectionRequestOf(route))` over `{}` and `{ upgrade: true }`, asserting exact equality with `{ name: 'connect_channel_clicked' }` for both so an upgrade landing cannot leak into the opening event. Preserves the no-landing path, continuation checks, revenue consent checks, and upgrade redirect tests.
+- **3 (MEDIUM), closed (`c1ceb37c`).** `apps/web/src/app-upgrade-and-feedback.test.ts:1248` adds `['an unknown message', { status: 404, body: { error: 'not_found' } }]` to the Done failure table, verifying the checkbox stays unchecked and `doneFailedText` alerts when saving Done on a stale message. Preserves the 500 and dropped-connection rows, both successful PUT and DELETE verbs, and the list read failure tests.
+- **4 (LOW), deferred.** Thumbnail Arabic-digit locale coverage in `apps/web/src/thumbnail.test.ts:51-54` remains deferred from review 3 and had no fix commit.
+
+## Confirmed Issues
+
+None.
+
+## Reviewed and Dismissed
+
+- held: 1. `apps/web/src/sponsor-report.test.ts:326-340` (`cbc0da33`) passed 40/40 clean on HEAD (vs 39/39 on `cbc0da33^`) and caught the `SponsorReport.tsx` channel-date mutation on both the preserved proof (`coverage.mjs report`) and the uncached parent-vs-HEAD run.
+- held: 2. `apps/web/src/consent.test.ts:34-38` (`11295a1f`) passed 11/11 clean on HEAD (vs 11/11 on `11295a1f^`) and caught the `consent.ts` leaked-landing mutation on both the preserved proof (`coverage.mjs consent`) and the uncached parent-vs-HEAD run.
+- held: 3. `apps/web/src/app-upgrade-and-feedback.test.ts:1248` (`c1ceb37c`) passed 77/77 clean on HEAD (vs 76/76 on `c1ceb37c^`) and caught the `admin-feedback.ts` 5xx-only mutation on both the preserved proof (`coverage.mjs feedback`) and the uncached parent-vs-HEAD run.
+
+## Verdict
+
+No proven break. Zero CRITICAL, zero HIGH, zero MEDIUM, and zero new LOW findings. Findings 1 to 3 from `pre-pr-review-3.md` are closed with zero regressions; finding 4 (LOW) remains a deferred follow-up.

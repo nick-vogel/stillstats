@@ -2,7 +2,7 @@
 // Limits: a held import stands in for a slow download. Chrome checks pointer targeting and Tab.
 import { act } from 'react'
 import { expect, test, vi } from 'vitest'
-import { pickerApi, renderApp, settle } from './fake-api.ts'
+import { renderPhoneFilters, settle, setViewport } from './fake-api.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 const download = vi.hoisted(() => Promise.withResolvers<void>())
@@ -12,29 +12,8 @@ vi.mock(import('./VideoSheets.tsx'), async (original) => {
 })
 
 test('the first press blocks other openers immediately and can be dismissed while the sheet downloads', async () => {
-  const api = pickerApi()
-  api.clientSettings = {
-    ...api.clientSettings,
-    flags: { ...api.clientSettings.flags, release_phone_controls: true },
-  }
-  api.listHistory = { firstDay: '2026-01-01', newestDay: '2026-12-12' }
-  const { happyDOM } = window as unknown as {
-    happyDOM: { setViewport: (size: { width: number; height: number }) => void }
-  }
-  happyDOM.setViewport({ width: 375, height: 812 })
-  const app = await renderApp('?window=last28')
+  const { app, filters: opener } = await renderPhoneFilters()
   try {
-    const opener = await vi.waitFor(
-      async () => {
-        await settle()
-        const found = app.container.querySelector<HTMLButtonElement>(
-          '.video-list [aria-label="Filters"]',
-        )
-        if (!found) throw new Error('No Filters button')
-        return found
-      },
-      { timeout: 5000 },
-    )
     await act(async () => opener.click())
     await settle()
     const pending = document.querySelector('[role="dialog"][aria-modal="true"]')
@@ -56,6 +35,6 @@ test('the first press blocks other openers immediately and can be dismissed whil
   } finally {
     download.resolve()
     app.unmount()
-    happyDOM.setViewport({ width: 1024, height: 768 })
+    setViewport({ width: 1024, height: 768 })
   }
 })

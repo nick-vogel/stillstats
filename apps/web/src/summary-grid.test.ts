@@ -124,18 +124,6 @@ describe('placementsOf', () => {
     ])
   })
 
-  test('the charts after a metric card of their height start their own row', () => {
-    const placed = placementsOf([
-      { type: 'views', width: 4, rows: 1 },
-      { type: 'charts', width: 8, rows: 1 },
-    ])
-
-    expect(placed.map(({ type, column, row }) => [type, column, row])).toEqual([
-      ['views', 1, 1],
-      ['charts', 1, 2],
-    ])
-  })
-
   test('"Get more views" and the charts of one height still share a row', () => {
     const placed = placementsOf([
       { type: 'getMoreViews', width: 4, rows: 1 },
@@ -169,10 +157,6 @@ const fullView = {
     .filter((type): type is MetricCardType => isMetricCard(type))
     .map((type) => ({ type, label: type, text: '1' })),
   subscribersCard: { label: 'Subscribers', text: '1' },
-  currencyNote: null,
-  noFormatNote: null,
-  historyNote: null,
-  purgeNote: null,
 }
 
 /** A built-in layout as applying it stores it. */

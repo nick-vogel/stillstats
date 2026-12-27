@@ -23,7 +23,7 @@ import type {
 } from '@creator-analytics/api-types'
 import { describe, expect, onTestFinished, test, vi } from 'vitest'
 import { everythingSaved, revenueOnlySaved } from './layout-seeds.ts'
-import { everyMetric, type MetricSet } from './metric-set.ts'
+import type { MetricSet } from './metric-set.ts'
 import { metricSetOf } from './preferences.ts'
 import { revenueText } from './revenue.ts'
 import {
@@ -130,6 +130,24 @@ const unreported = { ...answer, revenue: { currency: 'USD', reported: false } } 
 /** A list whose revenue answered, for a channel Google answered a revenue row for. */
 const reported = { ...answer, revenue: { currency: 'USD', reported: true } } as const
 
+const withHistory = { ...answer, history: { firstDay: '2026-09-01', newestDay: '2026-10-04' } }
+
+const allOn = { views: true, watchTime: true, revenue: true }
+
+const consentedAt = '2026-10-01T00:00:00Z'
+
+/** A channel `id`, without revenue consent unless `revenueConsentedAt` says when it was given. */
+function channelOf(id: string, revenueConsentedAt: string | null = null): ListedChannel {
+  return { id, youtubeChannelId: 'UC1', title: 'A channel', handle: null, revenueConsentedAt }
+}
+
+const labelsOf = (shown: ReturnType<typeof listColumnsShownOf>) =>
+  shown.map(({ column }) => column.label)
+
+/** The cell a row's numbers hold under `label`, or none on a row with no numbers. */
+const cellNamed = (cells: ReturnType<typeof metricCellsOf>, label: string) =>
+  cells.kind === 'numbers' ? cells.cells.find((cell) => cell.label === label) : undefined
+
 describe('the columns the list shows for its switches', () => {
   const shown = (views: boolean, watchTime: boolean, revenue = false) =>
     listColumnsShownOf({ views, watchTime, revenue }).map(({ column, narrowOnly }) => [
@@ -166,18 +184,6 @@ describe('the columns the list shows for its switches', () => {
       ['Published', false],
       ['Engaged views', false],
       ['Views', false],
-      ['Average viewed', false],
-      ['Subscribers gained', false],
-    ])
-  })
-
-  test('with watch hours alone on, watch hours shows at every width and views only on a narrow screen', () => {
-    expect(shown(false, true)).toEqual([
-      ['Format', false],
-      ['Published', false],
-      ['Engaged views', false],
-      ['Views', true],
-      ['Watch hours', false],
       ['Average viewed', false],
       ['Subscribers gained', false],
     ])
@@ -229,17 +235,6 @@ describe('the columns the list shows for its switches', () => {
     ).not.toContain('Ads')
   })
 
-  test('with revenue off, RPM is gone with Revenue, in every window and with the sources shown', () => {
-    for (const window of ['lifetime', 'last28', 'first7'] as const) {
-      const labels = listColumnsShownOf(
-        { views: true, watchTime: true, revenue: false },
-        { window, sources: true },
-      ).map(({ column }) => column.label)
-      expect(labels).not.toContain('Revenue')
-      expect(labels).not.toContain('RPM')
-    }
-  })
-
   test('with revenue on, Revenue and then RPM show at every width after watch hours and before average viewed', () => {
     expect(shown(true, true, true)).toEqual([
       ['Format', false],
@@ -274,15 +269,6 @@ describe('whether a row shows its numbers or the not-processed text', () => {
       colSpan: 5,
       narrowOnlyCell: false,
     })
-  })
-
-  test('with watch hours alone on, the not-processed text spans four columns beside the narrow-only views cell', () => {
-    expect(
-      metricCellsOf(
-        { ...row, awaitingProcessing: true },
-        { views: false, watchTime: true, revenue: false },
-      ),
-    ).toMatchObject({ kind: 'not-processed', colSpan: 4, narrowOnlyCell: true })
   })
 
   const video = {
@@ -333,8 +319,7 @@ describe('whether a row shows its numbers or the not-processed text', () => {
   })
 
   test('with revenue on, a row that carries no revenue, or a list that names no currency, shows an empty revenue cell', () => {
-    const cellOf = (cells: ReturnType<typeof metricCellsOf>) =>
-      cells.kind === 'numbers' ? cells.cells.find(({ label }) => label === 'Revenue') : undefined
+    const cellOf = (cells: ReturnType<typeof metricCellsOf>) => cellNamed(cells, 'Revenue')
     expect(
       cellOf(
         metricCellsOf(video, { ...bothOff, revenue: true }, { locale: 'en-US', currency: 'USD' }),
@@ -353,7 +338,7 @@ describe('whether a row shows its numbers or the not-processed text', () => {
     const earning = { ...video, engagedViews: 2500, estimatedRevenue: 12.5 }
     const rpmCellOf = (currency: 'USD' | 'EUR', locale: string) => {
       const cells = metricCellsOf(earning, { ...bothOff, revenue: true }, { locale, currency })
-      return cells.kind === 'numbers' ? cells.cells.find(({ label }) => label === 'RPM') : undefined
+      return cellNamed(cells, 'RPM')
     }
 
     expect(rpmCellOf('USD', 'en-US')).toEqual({ label: 'RPM', text: '$5.00', narrowOnly: false })
@@ -378,9 +363,7 @@ describe('whether a row shows its numbers or the not-processed text', () => {
         { ...bothOff, revenue: true },
         { locale: 'en-US', currency: 'USD', adsAndPremiumOnly },
       )
-      return cells.kind === 'numbers'
-        ? cells.cells.find(({ label }) => label === 'RPM')?.text
-        : undefined
+      return cellNamed(cells, 'RPM')?.text
     }
 
     expect(rpmTextOf(earning, true)).toBe('$3.00')
@@ -396,9 +379,7 @@ describe('whether a row shows its numbers or the not-processed text', () => {
         { ...bothOff, revenue: true },
         { locale: 'en-US', currency },
       )
-      return cells.kind === 'numbers'
-        ? cells.cells.find(({ label }) => label === 'RPM')?.text
-        : undefined
+      return cellNamed(cells, 'RPM')?.text
     }
 
     expect(rpmTextOf({ ...video, engagedViews: 0, estimatedRevenue: 5 }, 'USD')).toBe('')
@@ -784,50 +765,8 @@ describe('the sort of a column heading', () => {
   )
 
   test.each([
-    'lifetime',
-    'last7',
-    'last28',
-    'last90',
-    'last365',
-    'first1',
-    'first7',
-    'first28',
-    'first90',
-    'first365',
-  ] as const)('the Watch hours heading sorts by watch time in %s', (window) => {
-    expect(listHeadingSortOf(column('Watch hours'), window, '-estimatedMinutesWatched')).toEqual({
-      direction: 'descending',
-      next: 'estimatedMinutesWatched',
-    })
-    expect(listHeadingSortOf(column('Watch hours'), window, '-publishedAt')).toEqual({
-      direction: 'none',
-      next: '-estimatedMinutesWatched',
-    })
-  })
-
-  test.each([
-    'lifetime',
-    'last7',
-    'last28',
-    'last90',
-    'last365',
-    'first1',
-    'first7',
-    'first28',
-    'first90',
-    'first365',
-  ] as const)('the Revenue heading sorts by estimated revenue in %s', (window) => {
-    expect(listHeadingSortOf(column('Revenue'), window, '-estimatedRevenue')).toEqual({
-      direction: 'descending',
-      next: 'estimatedRevenue',
-    })
-    expect(listHeadingSortOf(column('Revenue'), window, '-publishedAt')).toEqual({
-      direction: 'none',
-      next: '-estimatedRevenue',
-    })
-  })
-
-  test.each([
+    ['Watch hours', 'estimatedMinutesWatched'],
+    ['Revenue', 'estimatedRevenue'],
     ['Ads', 'estimatedAdRevenue'],
     ['YouTube Premium', 'estimatedRedPartnerRevenue'],
     ['Other sources', 'otherSources'],
@@ -869,7 +808,6 @@ describe('the repackaging view event (creator-analytics#943)', () => {
     const event = repackagingViewTracker()({ sort: '-ctr' })
 
     expect(event).toEqual({ name: 'repackaging_view_opened', sort: '-ctr' })
-    expect(Object.keys(event ?? {}).sort()).toEqual(['name', 'sort'])
   })
 
   test('a second CTR or impressions sort in the session sends none', () => {
@@ -899,7 +837,6 @@ describe('the repackaging view event for a traffic source (creator-analytics#944
     const event = repackagingViewTracker()({ trafficSource: 'YT_SEARCH' })
 
     expect(event).toEqual({ name: 'repackaging_view_opened', source: 'YT_SEARCH' })
-    expect(Object.keys(event ?? {}).sort()).toEqual(['name', 'source'])
   })
 
   test('a traffic source after a CTR sort, and a CTR sort after a traffic source, send none', () => {
@@ -957,7 +894,6 @@ describe('the event a control change sends', () => {
       range: { from: '2026-09-01', to: '2026-10-01' },
     })
     expect(event).toEqual({ name: 'video_window_changed', window: 'custom', days: 31 })
-    expect(Object.keys(event ?? {}).sort()).toEqual(['days', 'name', 'window'])
   })
 
   test('a sort change sends the sort only, with its direction', () => {
@@ -1072,13 +1008,7 @@ describe('the query a list read sends', () => {
   })
 
   test('the list read of an address with a traffic source and a minimum sends both, and keys a read of its own', () => {
-    const channel: ListedChannel = {
-      id: 'channel-filters',
-      youtubeChannelId: 'UC-filters',
-      title: 'A channel',
-      handle: null,
-      revenueConsentedAt: null,
-    }
+    const channel = channelOf('channel-filters')
     const plain = listReadOf(defaultRoute, channel, {})
     const filtered = listReadOf(
       listRouteOf('?trafficSource=RELATED_VIDEO&minImpressions=100'),
@@ -1106,16 +1036,6 @@ describe('the query a list read sends', () => {
 describe('how many rows the list expects for a read (creator-analytics#325)', () => {
   const page3Unsized: Route = { ...defaultRoute, window: 'first28', page: 3 }
   const page3: Route = { ...page3Unsized, pageSize: 25 }
-  /** A channel `id` without revenue consent. */
-  function channelOf(id: string): ListedChannel {
-    return {
-      id,
-      youtubeChannelId: 'UC1',
-      title: 'A channel',
-      handle: null,
-      revenueConsentedAt: null,
-    }
-  }
   /** Remembers `rows` for the read the list sends for `route` of `channel`. */
   function remember(channel: ListedChannel, route: Route, rows: number) {
     rememberListRowsOf(channel.id, listReadOf(route, channel, {}).query, rows)
@@ -1176,13 +1096,7 @@ describe('how many rows the list expects for a read (creator-analytics#325)', ()
   ] as const)(
     'a sort by %s, which the list reads newest first, expects the rows that read answered',
     (_, sort, saved) => {
-      const channel: ListedChannel = {
-        id: `c-rewritten${sort}`,
-        youtubeChannelId: 'UC1',
-        title: 'A channel',
-        handle: null,
-        revenueConsentedAt: null,
-      }
+      const channel = channelOf(`c-rewritten${sort}`)
       const sorted: Route = { ...page3, sort }
       // The list remembers its answer under the query it sends, through listRouteFor's rewrite.
       rememberListRowsOf(channel.id, listReadOf(sorted, channel, saved).query, 7)
@@ -1196,16 +1110,6 @@ describe('how many bars the publish day top expects for a read (creator-analytic
   const first1Unsized: Route = { ...defaultRoute, window: 'first1' }
   const first1: Route = { ...first1Unsized, pageSize: 25 }
 
-  /** A channel `id` without revenue consent. */
-  function channelOf(id: string): ListedChannel {
-    return {
-      id,
-      youtubeChannelId: 'UC1',
-      title: 'A channel',
-      handle: null,
-      revenueConsentedAt: null,
-    }
-  }
   /** Remembers `rows` publish day bars for the read the list sends for `route` of `channel`. */
   function remember(channel: ListedChannel, route: Route, rows: number) {
     rememberPublishDayTopRowsOf(channel.id, listReadOf(route, channel, {}).query, rows)
@@ -1650,7 +1554,6 @@ describe('the route after a failed save lost column switches', () => {
 })
 
 describe('the route the list reads', () => {
-  const allOn = { views: true, watchTime: true, revenue: true }
   const withoutConsent = { ...allOn, revenue: false }
 
   test.each([
@@ -1849,8 +1752,6 @@ describe("the list's revenue sources button", () => {
 })
 
 describe("the list's traffic source select and minimum impressions field (creator-analytics#944)", () => {
-  const withHistory = { ...answer, history: { firstDay: '2026-09-01', newestDay: '2026-10-04' } }
-
   test('show where the answer carries the history, and not where it does not, whatever the plan', () => {
     expect(
       historyFiltersShownOf(
@@ -1976,9 +1877,7 @@ describe("the currency the list's Revenue cells are in", () => {
       locale: 'en-US',
       currency: listRevenueCurrencyOf(landed),
     })
-    return cells.kind === 'numbers'
-      ? cells.cells.find(({ label }) => label === 'Revenue')?.text
-      : undefined
+    return cellNamed(cells, 'Revenue')?.text
   }
 
   test("is the answer's, so a monetized channel whose video earned nothing shows $0.00", () => {
@@ -2000,13 +1899,7 @@ describe("the currency the list's Revenue cells are in", () => {
 })
 
 describe('the list read the video list and the detail screen share', () => {
-  const consented: ListedChannel = {
-    id: 'c-1',
-    youtubeChannelId: 'UC1',
-    title: 'A channel',
-    handle: null,
-    revenueConsentedAt: '2026-10-01T00:00:00Z',
-  }
+  const consented = channelOf('c-1', consentedAt)
   const notConsented: ListedChannel = { ...consented, revenueConsentedAt: null }
 
   test('reads the page, window, sort and format of the address, with the saved page size and visibility', () => {
@@ -2235,16 +2128,7 @@ describe("a paid channel's impressions and CTR columns (creator-analytics#785)",
 })
 
 describe('the columns of the list in Revenue only (stillstats#103)', () => {
-  const consented: ListedChannel = {
-    id: 'c-revenue-only',
-    youtubeChannelId: 'UC1',
-    title: 'A channel',
-    handle: null,
-    revenueConsentedAt: '2026-10-01T00:00:00Z',
-  }
-  const labelsOf = (shown: ReturnType<typeof listColumnsShownOf>) =>
-    shown.map(({ column }) => column.label)
-  const allOn = { views: true, watchTime: true, revenue: true }
+  const consented = channelOf('c-revenue-only', consentedAt)
 
   test('with revenue consent, the columns after the video are Published and Revenue, with no column a narrow screen adds', () => {
     const shown = listColumnsShownOf(allOn, {
@@ -2350,15 +2234,6 @@ describe('the columns of the list in Revenue only (stillstats#103)', () => {
     ).toEqual({ kind: 'numbers', cells: [] })
   })
 
-  test('with consent, the note above the list says the channel is outside the YouTube Partner Program, or that no revenue is reported, as in Everything', () => {
-    const switches = listSwitchesOf(revenueOnlySaved, true)
-
-    expect(revenueNoteOf({ ...answer, revenue: { refusal: 'not_monetized' } }, switches)).toBe(
-      revenueText.notMonetized,
-    )
-    expect(revenueNoteOf(unreported, switches)).toBe(revenueText.noRevenue)
-  })
-
   test("a row's cells are its revenue, and its sources while they show; a video awaiting processing spans only those", () => {
     const earning = {
       ...row,
@@ -2415,13 +2290,7 @@ describe('the columns of the list in Revenue only (stillstats#103)', () => {
 })
 
 describe('the route the list reads in Revenue only (stillstats#103)', () => {
-  const consented: ListedChannel = {
-    id: 'c-revenue-only-route',
-    youtubeChannelId: 'UC1',
-    title: 'A channel',
-    handle: null,
-    revenueConsentedAt: '2026-10-01T00:00:00Z',
-  }
+  const consented = channelOf('c-revenue-only-route', consentedAt)
 
   test.for([
     '-engagedViews',
@@ -2519,8 +2388,6 @@ describe('the route the list reads in Revenue only (stillstats#103)', () => {
 })
 
 describe('the controls of the list in Revenue only (stillstats#103)', () => {
-  const withHistory = { ...answer, history: { firstDay: '2026-09-01', newestDay: '2026-10-04' } }
-
   test('offer no column switch, with or without revenue consent, where Everything offers them as before', () => {
     expect(optionalColumnsOf(true, metricSetOf(revenueOnlySaved))).toEqual([])
     expect(optionalColumnsOf(false, metricSetOf(revenueOnlySaved))).toEqual([])
@@ -2570,19 +2437,8 @@ describe('the controls of the list in Revenue only (stillstats#103)', () => {
 // A mixed metric set (stillstats#125): the list shows the columns whose metric is in the set, and
 // the rules Revenue only and Everything follow decide the rest.
 describe('the list with a mixed metric set (stillstats#125)', () => {
-  const consented: ListedChannel = {
-    id: 'c-mixed-set',
-    youtubeChannelId: 'UC1',
-    title: 'A channel',
-    handle: null,
-    revenueConsentedAt: '2026-10-01T00:00:00Z',
-  }
-  const labelsOf = (shown: ReturnType<typeof listColumnsShownOf>) =>
-    shown.map(({ column }) => column.label)
-  const allOn = { views: true, watchTime: true, revenue: true }
   const engagedAndRevenue: MetricSet = new Set(['engagedViews', 'revenue'])
   const watchAndRevenue: MetricSet = new Set(['watchTime', 'revenue'])
-  const withHistory = { ...answer, history: { firstDay: '2026-09-01', newestDay: '2026-10-04' } }
 
   test('with engaged views and revenue, the columns after the video are Format, Published, Engaged views, Revenue and RPM, with no column a narrow screen adds', () => {
     const shown = listColumnsShownOf(allOn, {
@@ -2657,12 +2513,5 @@ describe('the list with a mixed metric set (stillstats#125)', () => {
     expect(
       historyFiltersShownOf(withHistory, 'filters-mixed-set', true, {}, engagedAndRevenue),
     ).toBe(false)
-  })
-
-  test('the list read carries the set its saved preferences give', () => {
-    expect(listReadOf(defaultRoute, consented, revenueOnlySaved).metrics).toBe(
-      metricSetOf(revenueOnlySaved),
-    )
-    expect(listReadOf(defaultRoute, consented, {}).metrics).toBe(everyMetric)
   })
 })

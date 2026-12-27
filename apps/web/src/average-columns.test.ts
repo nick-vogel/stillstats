@@ -9,10 +9,9 @@
 // the browser walk's (`pnpm test:browser`); numbers-table.test.ts holds the columns as pure rules.
 
 import { appliedCopyOf, type ChannelDay, type Layout } from '@creator-analytics/api-types'
-import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
-import { type FakeApi, installFakeApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
+import { click, type FakeApi, installFakeApi, type RenderedApp, renderApp } from './fake-api.ts'
 import { daysOf, readingAt } from './summary-charts-fixture.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
@@ -52,11 +51,6 @@ const figured = daysOf('2026-10-03', 2, (i) => ({
 async function render(address = ''): Promise<HTMLElement> {
   rendered = await renderApp(address)
   return rendered.container
-}
-
-async function click(element: HTMLElement): Promise<void> {
-  await act(async () => element.click())
-  await settle()
 }
 
 function tableIn(container: HTMLElement): HTMLTableElement {

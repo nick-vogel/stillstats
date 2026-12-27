@@ -26,29 +26,16 @@ function point(
 }
 
 describe('the audience retention chart', () => {
-  test('with no point above 1, draws the 100% line at the top edge', () => {
-    expect(retentionChartsOf([point(0.01, 1), point(1, 0.4)])?.fullLineY).toBe(0)
+  test('has its top and its 100% line at 1 with no point above 1, and its 50% line at the middle', () => {
+    const charts = retentionChartsOf([point(0.01, 1), point(1, 0.4)])
+
+    expect(charts).toEqual({ top: 1, fullLineY: 0, halfLineY: 50 })
   })
 
   test('raises its top to the highest point above 1, so a rewatched part stays on the chart', () => {
     const charts = retentionChartsOf([point(0.01, 0.9), point(0.5, 1.25), point(1, 0.5)])
 
     expect(charts).toEqual({ top: 1.25, fullLineY: 20, halfLineY: 60 })
-  })
-
-  test('draws the 50% line at half the height of the 100% line, at the middle with no point above 1', () => {
-    expect(retentionChartsOf([point(0.01, 1), point(1, 0.4)])?.halfLineY).toBe(50)
-  })
-
-  test('keeps the 50% line at half the height of the 100% line when a rewatched part raises the top', () => {
-    expect(retentionChartsOf([point(0.01, 0.9), point(0.5, 1.25), point(1, 0.5)])?.halfLineY).toBe(
-      60,
-    )
-  })
-
-  test('has its top at 1 with no point above 1, and at the highest point a rewatched part raises', () => {
-    expect(retentionChartsOf([point(0.01, 1), point(1, 0.4)])?.top).toBe(1)
-    expect(retentionChartsOf([point(0.01, 0.9), point(0.5, 1.25), point(1, 0.5)])?.top).toBe(1.25)
   })
 
   test('is absent when Google has too few views to draw the curve', () => {
@@ -88,10 +75,6 @@ describe('a time label', () => {
     expect(timeLabelOf(754, 'hi-IN-u-nu-deva')).toBe('१२:३४')
     expect(timeLabelOf(3723, 'hi-IN-u-nu-deva')).toBe('१:०२:०३')
   })
-
-  test('keeps Latin digits in a locale that writes them', () => {
-    expect(timeLabelOf(3723, 'fr-FR')).toBe('1:02:03')
-  })
 })
 
 describe('the time axis under the retention charts', () => {
@@ -121,16 +104,6 @@ describe('the time axis under the retention charts', () => {
     expect(labels(17)).toEqual(['0%', '25%', '50%', '75%', '100%'])
     expect(labels(11)).toEqual(['0%', '50%', '100%'])
     expect(labels(5)).toEqual(['0%', '100%'])
-  })
-
-  test('labels the share of the video without a common duration', () => {
-    expect(retentionAxisOf(null, 40, 'en-US').map(({ label }) => label)).toEqual([
-      '0%',
-      '25%',
-      '50%',
-      '75%',
-      '100%',
-    ])
   })
 })
 

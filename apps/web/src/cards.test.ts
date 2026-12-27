@@ -163,14 +163,6 @@ const revenue = {
 } as const
 
 describe('the estimated revenue card', () => {
-  test.each(['consent_missing', 'not_monetized'] as const)(
-    'chooses the revenue chart when revenue answered, and no chart with the refusal %s',
-    (refusal) => {
-      expect(revenueCardOf(revenue, 9365, true, 'en-US').chart).toBe('revenue')
-      expect(revenueCardOf({ refusal }, 9365, false, 'en-US')).not.toHaveProperty('chart')
-    },
-  )
-
   test('shows the revenue in USD, with RPM as the smaller line', () => {
     expect(revenueCardOf(revenue, 9365, true, 'en-US')).toEqual({
       label: 'Estimated revenue',
@@ -189,21 +181,6 @@ describe('the estimated revenue card', () => {
       chart: 'revenue',
       detailChart: 'rpm',
     })
-  })
-
-  // creator-analytics#356: the RPM line chooses the RPM chart, which ends on the same number in
-  // running total mode.
-  test('its RPM line chooses the RPM chart', () => {
-    expect(revenueCardOf(revenue, 9365, true, 'en-US').detailChart).toBe('rpm')
-  })
-
-  test.each([
-    ['there are no engaged views', revenueCardOf(revenue, 0, true, 'en-US')],
-    ['revenue consent is missing', revenueCardOf({ refusal: 'consent_missing' }, 9365, false)],
-    ['the channel is not monetized', revenueCardOf({ refusal: 'not_monetized' }, 9365, false)],
-    ['YouTube reports no revenue', revenueCardOf({ ...revenue, estimatedRevenue: 0 }, 9365, false)],
-  ])('has no line that chooses the RPM chart when %s', (_, card) => {
-    expect(card).not.toHaveProperty('detailChart')
   })
 
   // creator-analytics#357: $30.50 from ads and $4.25 from YouTube Premium, $34.75 over 9,365
@@ -274,7 +251,6 @@ describe('the estimated revenue card', () => {
     ).text
 
     expect(text).toBe('UZS 62,193,167.99')
-    expect(text.indexOf(' ')).toBe(3)
   })
 
   test('the amount keeps the no-break space the locale groups its digits with', () => {
@@ -339,24 +315,8 @@ describe('the estimated revenue card in each view (stillstats#102)', () => {
       ).toMatchObject({
         message: true,
       })
-      expect(
-        revenueCardOf(revenue, 9365, true, 'en-US', { metrics: metricSetOf(revenueOnlySaved) }),
-      ).not.toHaveProperty('detail')
     },
   )
-})
-
-describe('the estimated revenue card in a metric set (stillstats#124)', () => {
-  test('drops its RPM line when the set holds revenue without engaged views, and keeps it with both', () => {
-    expect(
-      revenueCardOf(revenue, 9365, true, 'en-US', { metrics: metricSetOf(revenueOnlySaved) }),
-    ).toEqual({ label: 'Estimated revenue', text: '$42.80', chart: 'revenue' })
-    expect(
-      revenueCardOf(revenue, 9365, true, 'en-US', {
-        metrics: new Set(['engagedViews', 'revenue'] as const),
-      }),
-    ).toMatchObject({ detail: 'RPM: $4.57', detailChart: 'rpm' })
-  })
 })
 
 describe('whether YouTube reported revenue over the days', () => {

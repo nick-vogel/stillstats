@@ -22,7 +22,6 @@ import {
   revenueSourcesOf,
   rpmAdsAndPremiumOnlyOf,
   saveTracker,
-  settingOf,
   settledOf,
   sidebarOpenOf,
   themeOnViewOf,
@@ -38,20 +37,6 @@ import {
   revertAddressAfterFailedSave,
   routeAfterFailedSave,
 } from './route.ts'
-
-describe('the value a setting takes', () => {
-  test("the address's value wins over the saved preference and the default", () => {
-    expect(settingOf('aggregate', 'daily', 'daily')).toBe('aggregate')
-  })
-
-  test('the saved preference wins over the default', () => {
-    expect(settingOf(undefined, 'aggregate', 'daily')).toBe('aggregate')
-  })
-
-  test('with neither, the default', () => {
-    expect(settingOf(undefined, undefined, 'daily')).toBe('daily')
-  })
-})
 
 describe("the charts' mode", () => {
   test('is the saved mode when the address carries none', () => {
@@ -70,13 +55,6 @@ describe("the charts' mode", () => {
 // The chart choice became a set in stillstats#289. The old single chart card, which the app no
 // longer writes (stillstats#298) but a creator may still hold, stands in for a set nobody saved.
 describe('the chart choice, the set of charts the creator chose', () => {
-  test('is the saved set', () => {
-    expect(chartChoiceOf(defaultRoute, { chartChoice: ['watchTime', 'ctr'] })).toEqual([
-      'watchTime',
-      'ctr',
-    ])
-  })
-
   test('is the saved set over a different saved chart card', () => {
     expect(chartChoiceOf(defaultRoute, { chartChoice: ['ctr'], chartCard: 'revenue' })).toEqual([
       'ctr',
@@ -109,26 +87,6 @@ describe('the save of a chart choice', () => {
     })
   })
 
-  // The subscriber charts sit in the fixed chart order: subscribers gained after the views chart,
-  // net subscribers last (stillstats#294).
-  test('writes the subscriber charts in the fixed chart order', () => {
-    expect(
-      chartChoiceSaveOf(['subscribers', 'ctr', 'subscribersGained', 'views', 'watchTime']),
-    ).toEqual({
-      chartChoice: ['watchTime', 'views', 'subscribersGained', 'ctr', 'subscribers'],
-    })
-  })
-
-  // The average view duration chart sits after subscribers gained and before impressions
-  // (stillstats#295).
-  test('writes the average view duration chart in the fixed chart order', () => {
-    expect(
-      chartChoiceSaveOf(['impressions', 'averageViewDuration', 'subscribersGained', 'revenue']),
-    ).toEqual({
-      chartChoice: ['revenue', 'subscribersGained', 'averageViewDuration', 'impressions'],
-    })
-  })
-
   test('writes a set of no chart as the empty set', () => {
     expect(chartChoiceSaveOf([])).toEqual({ chartChoice: [] })
   })
@@ -145,10 +103,6 @@ describe("the video list's page size", () => {
 
   test("is the address's size over a saved one", () => {
     expect(pageSizeOf(listRouteOf('?pageSize=25'), { pageSize: 50 })).toBe(25)
-  })
-
-  test("is the address's default size, 10, over a saved one", () => {
-    expect(pageSizeOf(listRouteOf('?pageSize=10'), { pageSize: 25 })).toBe(10)
   })
 })
 
@@ -272,25 +226,6 @@ describe('the theme on view', () => {
       'system',
     )
   })
-
-  test("goes back to the server's after a failed save", () => {
-    const confirmed = { theme: 'light' } as const
-    const after = preferencesAfterFailedSave({ theme: 'dark' }, { theme: 'dark' }, confirmed)
-
-    expect(themeOnViewOf(after, true, 'light')).toBe('light')
-  })
-
-  test('goes back to System after a failed save, when the server held no theme', () => {
-    const after = preferencesAfterFailedSave({ theme: 'dark' }, { theme: 'dark' }, {})
-
-    expect(themeOnViewOf(after, true, 'dark')).toBe('system')
-  })
-
-  test("goes back to the page's copy after a failed save, when the read failed too", () => {
-    const after = preferencesAfterFailedSave({ theme: 'light' }, { theme: 'light' }, {})
-
-    expect(themeOnViewOf(after, false, 'dark')).toBe('dark')
-  })
 })
 
 describe('the preferences after a save that failed', () => {
@@ -314,19 +249,6 @@ describe('the preferences after a save that failed', () => {
     expect(
       preferencesAfterFailedSave({ currency: 'JPY' }, { currency: 'EUR' }, { currency: 'USD' }),
     ).toEqual({ currency: 'JPY' })
-  })
-
-  test('put the theme back, and leave it when the failed save did not carry it', () => {
-    expect(
-      preferencesAfterFailedSave({ theme: 'dark' }, { theme: 'dark' }, { theme: 'light' }),
-    ).toEqual({ theme: 'light' })
-    expect(
-      preferencesAfterFailedSave(
-        { currency: 'EUR', theme: 'dark' },
-        { currency: 'EUR' },
-        { currency: 'USD', theme: 'dark' },
-      ),
-    ).toEqual({ currency: 'USD', theme: 'dark' })
   })
 })
 

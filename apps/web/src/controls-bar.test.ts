@@ -16,7 +16,7 @@ import {
   untouchedRangeDraft,
   windowPickedOf,
 } from './controls-bar.ts'
-import { customRangeErrorOf, customRangeText, prefillOf } from './custom-range.ts'
+import { customRangeText } from './custom-range.ts'
 import { everythingSaved, revenueOnlySaved } from './layout-seeds.ts'
 import { everyMetric, type MetricSet } from './metric-set.ts'
 import { metricSetOf } from './preferences.ts'
@@ -26,41 +26,9 @@ const channelScreen: Route = { ...defaultRoute, page: 3, window: 'last28', forma
 const detailScreen: Route = { ...channelScreen, video: 'vid-1' }
 const audienceScreen: Route = { ...channelScreen, audience: true }
 
-describe('the date range in the bar', () => {
-  test('on the Audience screen, offers the calendar windows and a custom range, and neither lifetime nor a window after publish', () => {
-    expect(barWindowOptionsOf(audienceScreen).map(({ value }) => value)).toEqual([
-      'last7',
-      'last28',
-      'last90',
-      'last12months',
-      'last24months',
-      'custom',
-    ])
-  })
-
-  test.each([
-    ['the channel screen', channelScreen],
-    ["a video's detail screen", detailScreen],
-  ])('on %s, offers the windows after publish too', (_screen, route) => {
-    expect(barWindowOptionsOf(route).map(({ value }) => value)).toContain('first7')
-  })
-})
-
 describe('the date range in the bar in each view (stillstats#102)', () => {
   const valuesOf = (route: Route, metrics: MetricSet) =>
     barWindowOptionsOf(route, metrics).map(({ value }) => value)
-
-  test('on the channel screen in Revenue only, offers lifetime, the calendar windows and a custom range, and no window after publish', () => {
-    expect(valuesOf(channelScreen, metricSetOf(revenueOnlySaved))).toEqual([
-      'lifetime',
-      'last7',
-      'last28',
-      'last90',
-      'last12months',
-      'last24months',
-      'custom',
-    ])
-  })
 
   test('on the channel screen in Revenue only, an address that carries a window after publish keeps that window, and no other', () => {
     const values = valuesOf({ ...channelScreen, window: 'first7' }, metricSetOf(revenueOnlySaved))
@@ -69,19 +37,7 @@ describe('the date range in the bar in each view (stillstats#102)', () => {
     expect(values).toContain('last28')
   })
 
-  test('on the channel screen in Everything, offers every window after publish, which Revenue only leaves out', () => {
-    const afterPublish = ['first1', 'first7', 'first28', 'first90', 'first365']
-
-    expect(valuesOf(channelScreen, metricSetOf(everythingSaved))).toEqual(
-      expect.arrayContaining(afterPublish),
-    )
-    expect(valuesOf(channelScreen, metricSetOf(revenueOnlySaved))).not.toEqual(
-      expect.arrayContaining(['first1']),
-    )
-  })
-
   test("Revenue only leaves the windows after publish out on the channel screen alone: a video's detail screen keeps them, and the Audience screen keeps its calendar windows", () => {
-    expect(valuesOf(channelScreen, metricSetOf(revenueOnlySaved))).not.toContain('first7')
     expect(valuesOf(detailScreen, metricSetOf(revenueOnlySaved))).toEqual(
       valuesOf(detailScreen, metricSetOf(everythingSaved)),
     )
@@ -161,9 +117,9 @@ describe('Last 12 months and Last 24 months in the bar (stillstats#496)', () => 
     '%s keeps Last 365 days while it is active and drops it on another window',
     ([_screen, screen]) => {
       const onLast365 = valuesOf({ ...screen, window: 'last365' })
-      expect(onLast365).toContain('last365')
-      expect(onLast365).toContain('last12months')
-      expect(onLast365).toContain('last24months')
+      expect(
+        onLast365.slice(onLast365.indexOf('last90') + 1, onLast365.indexOf('custom') + 1),
+      ).toEqual(['last12months', 'last24months', 'last365', 'custom'])
       expect(valuesOf({ ...screen, window: 'last12months' })).not.toContain('last365')
     },
   )
@@ -180,10 +136,6 @@ describe('the format in the bar', () => {
 
   test("is left out on a video's detail screen", () => {
     expect(barShowsFormat(detailScreen)).toBe(false)
-  })
-
-  test('shows on the Audience screen', () => {
-    expect(barShowsFormat(audienceScreen)).toBe(true)
   })
 })
 
@@ -328,9 +280,6 @@ describe('the custom range fields in the bar', () => {
 
   test("the fields opened before the bounds land show the window's days once they land", () => {
     const opened = windowPickedOf(channelScreen, 'custom', null)
-    expect(rangeFieldsOf(opened.draft, channelScreen, bounds).fields).toEqual(
-      prefillOf(channelScreen, bounds),
-    )
     expect(rangeFieldsOf(opened.draft, channelScreen, bounds).fields).toEqual({
       from: '2026-09-10',
       to: '2026-10-07',
@@ -342,9 +291,6 @@ describe('the custom range fields in the bar', () => {
     const typed = dayTypedOf(opened.draft, channelScreen, bounds, { to: '2026-10-09' })
     const { draft, move } = appliedOf(typed, channelScreen, bounds, 'en-GB')
     expect(move).toBeNull()
-    expect(draft.error?.text).toBe(
-      customRangeErrorOf(prefillOf(channelScreen, bounds).from, '2026-10-09', bounds, 'en-GB'),
-    )
     expect(draft.error?.text).toBe(
       'YouTube has processed data up to 7 October 2026. Pick that day or an earlier one.',
     )
@@ -434,9 +380,12 @@ describe('the custom range Popover in the bar', () => {
     })
   })
 
-  test('closed without Apply on a custom range, the select stays on "Custom range" beside the compact button', () => {
+  test('closed without Apply on a custom range, with an error on view, the select stays on "Custom range" beside the compact button', () => {
     const opened = windowPickedOf(onCustom, 'custom', bounds)
-    const draft = dismissedOf(opened.draft, onCustom)
+    const typed = dayTypedOf(opened.draft, onCustom, bounds, { to: '2026-10-09' })
+    const erred = appliedOf(typed, onCustom, bounds, 'en-GB')
+    expect(rangeFieldsOf(erred.draft, onCustom, bounds).error).not.toBeNull()
+    const draft = dismissedOf(erred.draft, onCustom)
     expect(rangeFieldsOf(draft, onCustom, bounds)).toEqual({
       window: 'custom',
       open: false,
@@ -453,25 +402,6 @@ describe('the custom range Popover in the bar', () => {
       open: true,
       fields: applied,
       applied,
-      error: null,
-    })
-  })
-
-  test('days typed and an error Apply answered, then closed, reopen on the applied range with no error', () => {
-    const opened = windowPickedOf(onCustom, 'custom', bounds)
-    const typed = dayTypedOf(opened.draft, onCustom, bounds, { to: '2026-10-09' })
-    const erred = appliedOf(typed, onCustom, bounds, 'en-GB')
-    expect(rangeFieldsOf(erred.draft, onCustom, bounds)).toMatchObject({
-      open: true,
-      error: 'YouTube has processed data up to 7 October 2026. Pick that day or an earlier one.',
-    })
-
-    const closed = dismissedOf(erred.draft, onCustom)
-    const reopened = windowPickedOf(onCustom, 'custom', bounds)
-    expect(rangeFieldsOf(closed, onCustom, bounds).error).toBeNull()
-    expect(rangeFieldsOf(reopened.draft, onCustom, bounds)).toMatchObject({
-      open: true,
-      fields: applied,
       error: null,
     })
   })
@@ -526,25 +456,6 @@ describe('a day picked on the custom range Calendar', () => {
     })
   })
 
-  test('a channel switch drops the day picked and the error Apply answered on the other channel', () => {
-    const channelA: Route = { ...defaultRoute, channel: 'c-1' }
-    const channelB: Route = { ...defaultRoute, channel: 'c-2' }
-    const opened = windowPickedOf(channelA, 'custom', bounds)
-    const picked = dayPickedOf(opened.draft, channelA, bounds, '2026-09-20')
-    const { draft } = appliedOf(picked, channelA, bounds, 'en-GB')
-    expect(rangeFieldsOf(draft, channelA, bounds).error).toBe(customRangeText.emptyField)
-
-    const kept = draftOnViewOf(draft, channelB)
-    expect(kept).toEqual(untouchedRangeDraft)
-    expect(rangeFieldsOf(kept, channelB, bounds)).toEqual({
-      window: 'last28',
-      open: false,
-      fields: null,
-      applied: null,
-      error: null,
-    })
-  })
-
   test('on a custom range, the first pick starts a new range in place of the applied one', () => {
     const onCustom: Route = {
       ...channelScreen,
@@ -554,6 +465,15 @@ describe('a day picked on the custom range Calendar', () => {
     const opened = windowPickedOf(onCustom, 'custom', bounds)
     const picked = dayPickedOf(opened.draft, onCustom, bounds, '2026-08-03')
     expect(rangeFieldsOf(picked, onCustom, bounds).fields).toEqual({ from: '2026-08-03', to: '' })
+  })
+
+  test('a day picked is dropped on a channel switch', () => {
+    const channelA: Route = { ...defaultRoute, channel: 'c-1' }
+    const opened = windowPickedOf(channelA, 'custom', bounds)
+    const picked = dayPickedOf(opened.draft, channelA, bounds, '2026-09-20')
+
+    expect(rangeFieldsOf(picked, channelA, bounds).open).toBe(true)
+    expect(rangeFieldsOf(picked, { ...channelA, channel: 'c-2' }, bounds).open).toBe(false)
   })
 
   test('two days picked, then Apply, move to the custom range on the first page and send video_window_changed', () => {
