@@ -317,3 +317,14 @@ function hasFlags(body: unknown): body is Pick<ClientSettingsAnswer, 'flags'> {
 
 - **Merge blocker:** Finding 1 (MEDIUM) — fix `feed`'s `drawnIn` tracking so unreported `ahead` passes do not collide with later reported navigations or clobber the standing page's state.
 - **Follow-ups:** Findings 2, 3, and 4 (LOW) — clock-back guard in `morePagePills`, clearing future-dated entries in `keptFlag`, and rejecting arrays in `hasFlags`.
+
+## Remediation — 2026-12-26
+
+| Finding       | Commit                                                                                  | Proof                                                                                             | Comments added                                     | Verify verdict                                   |
+| ------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------ |
+| 1 (MEDIUM)    | `e73a715c` A detour to another search made a later one keep the last one's Shorts pills | red→green: three new tests in `feed.test.ts`, and `ahead-drawn-in.test.ts` by the brief's command | the doc comments of the two records and their type | fixed, proved by execution                       |
+| 2, 3, 4 (LOW) | none                                                                                    | none                                                                                              | 0                                                  | left as they are, and listed in the pull request |
+
+## Approach decisions
+
+- The page a pass drew is known by its URL and navigation number together. A pass ahead of WXT's report has a record of its own, cleared by the first sweep after the URL leaves that page. The brief's promotion of that record was left out: with it removed, every test still passed, since the first pass on a standing answer after the report writes the page's own record.
