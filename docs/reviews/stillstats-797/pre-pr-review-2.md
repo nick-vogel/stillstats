@@ -33,7 +33,7 @@ One fully fixed, zero partial, two untouched, zero closed through documentation 
 
 ## Confirmed Issues
 
-### 1. The saved proof can report two catches after only one distinct test fails (LOW [outside re-check])
+### 1. The saved proof can report two catches after only one distinct test fails — LOW
 
 - **Location:** `docs/reviews/stillstats-797/repro/request-timing-coverage.mjs:15-45,53-77`.
 - **Attribution:** Introduced by `9bb98c4f` (stillstats#797 pre-PR review 1). The file is absent at the merge-base. The history search for `const mode = process.env.MUTATE_MODE` identifies that review commit alone. The fix left it untouched.
