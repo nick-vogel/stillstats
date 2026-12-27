@@ -205,3 +205,20 @@ Tests added: 5 (`admin-grants.test.ts`: 1, `settings.test.ts`: 1, `can-upgrade.t
 
 - **Must fix before opening PR:** Finding 1 (MEDIUM) — add the missing failing-fallback test(s) for `removeAdminGrant`'s 404 `readAdminGrants()` fallback in `apps/web/src/admin-grants.test.ts` (`test-every-fallback-path`).
 - **Optional / follow-up:** Finding 2 (LOW — pin `TZ` in the 3 `settings.test.ts` tests that fail under `TZ=Pacific/Auckland`) and Finding 3 (LOW — two comment hygiene updates in `App.tsx:797-798` and `Upgrade.tsx:200`).
+
+## Remediation — 2026-12-27
+
+| Finding                             | Commit                                                                                   | Proof                                                                                                                                             | Comments added | Verify verdict      |
+| ----------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ------------------- |
+| 1 (MEDIUM)                          | `9c3b38a2` Three cases where the read after the 404 fails, never answers, or answers 404 | green on the code as it is, which was right; all three red with the 404 branch off, and all three red without the check that the read gave a list | 0              | proved by execution |
+| 2 (LOW), and finding 1 of review 30 | `5b6de8ff` The two fixtures end at noon on the reader's own clock                        | `settings.test.ts` passes in UTC, Los Angeles, Auckland and Kiritimati; three tests failed in Auckland before                                     | 0              | proved by execution |
+| 3 (LOW)                             | `01be35d8` Two comments name the current rule                                            | read against `upgradeOfferedFor`                                                                                                                  | 0              | read                |
+
+## Approach decisions
+
+- Finding 2: a fixture at local noon, as review 30 asks and as the file does elsewhere, in place of a pinned time zone.
+- #72: the free granted slot is read in the web app and not in the API's `canSubscribe`, which an ended channel's "Open Settings" link reads too. Settings is where the free slot is picked, so the link has to stay.
+
+## Left as LOW
+
+- Finding 2 of review 30: with two removals close together, the slower answer can bring the other's row back until the next reload or click. The Grants screen did this before too. The second read of the list makes that moment longer. The database is right throughout.
