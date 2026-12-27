@@ -929,6 +929,7 @@ describe('the New badge toggle (#63)', () => {
   it('changes the toggle and NOTHING else on new-badge-selected', () => {
     let before = run(initialToolState(), ...fill('A', 'first.png'), ...fill('B', 'second.png'))
     before = toolReducer(before, { type: 'title-changed', slot: 'A', title: 'Six months of this' })
+    before = toolReducer(before, { type: 'mode-selected', mode: 'shorts' })
     before = toolReducer(before, { type: 'preview-selected', preview: 'grayscale' })
     before = toolReducer(before, { type: 'conversion-selected', conversion: 'red' })
     assert.equal(before.newBadge, 'show')
