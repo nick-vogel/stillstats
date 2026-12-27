@@ -535,6 +535,7 @@ describe('the Shorts shelves of search results', () => {
       load('search')
       await showPage({ uploads: mine([...searchMine, ...shelfMine]), morePagePills })
 
+      expect(flagAsks()).toHaveLength(1)
       expect(pilledShorts()).toEqual([])
       expect(document.documentElement.outerHTML).toBe(page)
       expect(events()).toEqual(sentEvents)
@@ -547,6 +548,7 @@ describe('the Shorts shelves of search results', () => {
 
     await showPage({ uploads: mine(shelfMine) })
 
+    expect(flagAsks()).toHaveLength(1)
     expect(uploadsReads()).toEqual([])
     expect(hosts()).toEqual([])
   })
@@ -579,6 +581,7 @@ describe('the Shorts shelves of search results', () => {
           release = resolve
         }),
     })
+    expect(flagAsks()).toHaveLength(1)
     stop()
 
     release(true)
@@ -718,10 +721,17 @@ describe('the Shorts shelves of search results', () => {
   })
 
   test('the flag is asked only where a Shorts shelf stands in the results: not on them without one, nor on the home feed or the watch page as saved', async () => {
+    const shelfOf = shelfTile(shelfMine[0] as string).parentElement as Element
+    const short = shelfTile(shelfMine[0] as string)
     for (const tile of shelfTiles()) tile.remove()
-    await showPage({ uploads: mine(searchMine), morePagePills: true })
+    await showPage({ uploads: mine([...searchMine, ...shelfMine]), morePagePills: true })
     expect(hosts()).toHaveLength(7)
     expect(flagAsks()).toEqual([])
+    // The same page asks once YouTube draws one of the shelf's Shorts.
+    shelfOf.append(short)
+    await youtubeChanges()
+    expect(flagAsks()).toHaveLength(1)
+    expect(pillHostsIn(short)).toHaveLength(1)
     stop()
 
     for (const [name, ids] of [
