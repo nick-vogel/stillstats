@@ -25,7 +25,7 @@ const channel: FakeChannel = {
   createdAt: '2019-03-01T06:00:00Z',
   uploads: [],
   countries: {
-    DE: { engagedViews: 640, views: 910 },
+    DE: { engagedViews: 640, views: 1060 },
     US: { engagedViews: 3150, views: 4300 },
     ZZ: { engagedViews: 900, views: 950 },
     IN: { engagedViews: 1420, views: 2100 },
@@ -115,7 +115,7 @@ describe("the Audience answer's countries", () => {
       { code: 'US', engagedViews: 3150, views: 4300 },
       { code: 'IN', engagedViews: 1420, views: 2100 },
       { code: 'ZZ', engagedViews: 900, views: 950 },
-      { code: 'DE', engagedViews: 640, views: 910 },
+      { code: 'DE', engagedViews: 640, views: 1060 },
       { code: 'FR', engagedViews: 640, views: 820 },
     ])
     expect(
