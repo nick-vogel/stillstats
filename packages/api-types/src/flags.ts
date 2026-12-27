@@ -24,14 +24,17 @@ export interface OpsFlag {
 export type FlagDefinition = ReleaseFlag | OpsFlag
 
 /**
- * The registry: every flag Stillstats has. The API reads each one's value, and the web app reads
- * the values from the client settings. Each release flag leaves with its epic's removal ticket.
+ * The registry: every flag Stillstats has. The API reads each one's value, and the web app and the
+ * extension's background read the values from the client settings. Each release flag leaves with its
+ * epic's removal ticket.
  */
 export const flags = [
   // Both on in staging from their first ticket, as for stillstats#495 (stillstats#569), so each
   // ticket of the epic shows there as it merges.
   { name: 'release_phone_controls', kind: 'release', default: false, epic: 'stillstats#568' },
   { name: 'release_phone_retention', kind: 'release', default: false, epic: 'stillstats#568' },
+  // Read by the extension, not the web app: the engaged views pill's new places on www.youtube.com.
+  { name: 'release_more_page_pills', kind: 'release', default: false, epic: 'stillstats#760' },
 ] as const satisfies readonly FlagDefinition[]
 
 export type FlagName = (typeof flags)[number]['name']
