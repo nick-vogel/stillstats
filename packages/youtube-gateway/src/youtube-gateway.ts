@@ -925,9 +925,9 @@ export function createYouTubeGateway({
   /**
    * Atomically reserves up to `want` usable units in Postgres `quota_usage` for a wave in one
    * short transaction before Google HTTP calls begin. Unused or unanswered units are refunded in
-   * the post-wave flush; a process crash or failed refund between reservation and flush leaves up
-   * to one wave's pre-reserved units counted until the Pacific quota day rolls over (a conservative
-   * over-count, not reconciled automatically).
+   * the post-wave flush. A failed refund leaves up to one wave's unspent units counted, and a
+   * process crash up to those of every wave in flight, until the Pacific quota day rolls over (a
+   * conservative over-count, not reconciled automatically).
    */
   async function reserveSharedUpTo(
     tx: Scoped<'user' | 'channel'>,
