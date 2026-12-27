@@ -16,15 +16,13 @@ import {
   removalLineOf,
 } from './block-removal.ts'
 import { preferencesResetEvent } from './preferences.ts'
+import { grantedBlocksTextOf, proPurgeTextOf, proSlotsTextOf } from './pro-section.ts'
 import {
   channelsLoadingTextOf,
   consentGivenTextOf,
   currencyChangedEvent,
   currencyOptionsOf,
-  grantedBlocksTextOf,
   proChannelSelectedEvent,
-  proPurgeTextOf,
-  proSlotsTextOf,
   rpmSourcesToggledEvent,
   settingsOpenedEvent,
 } from './settings.ts'

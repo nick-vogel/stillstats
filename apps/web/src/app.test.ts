@@ -162,6 +162,14 @@ import {
 import { saveAsNewLayoutText, saveLayoutText } from './layout-edit.ts'
 import { everythingSaved, layoutSavedOf, revenueOnlySaved } from './layout-seeds.ts'
 import { failedSaveNotice, toastCloseLabel } from './preferences.ts'
+import {
+  grantedBlocksTextOf,
+  pickChannelText,
+  proPurgeTextOf,
+  proSlotsTextOf,
+  slotsFullText,
+  unpickChannelText,
+} from './pro-section.ts'
 import { longDateOf, notProcessedText } from './processing.ts'
 import { relativeName } from './retention.ts'
 import { comparisonText, pickerText } from './retention-comparison.ts'
@@ -175,17 +183,11 @@ import {
 import {
   channelTierTexts,
   currencySavedNotice,
-  grantedBlocksTextOf,
   noFreeSlotText,
-  pickChannelText,
   preferencesResetNotice,
   proHeading,
-  proPurgeTextOf,
-  proSlotsTextOf,
-  slotsFullText,
   themeLabel,
   themeOptions,
-  unpickChannelText,
   unpickWarning,
 } from './settings.ts'
 import { settingsName } from './settings-name.ts'

@@ -16,6 +16,14 @@ import { channelTitleOf } from './channel-picker.ts'
 import { ListSelect } from './ListSelect.tsx'
 import { LoadingStatus, Placeholder } from './Placeholder.tsx'
 import { rpmAdsAndPremiumOnlyOf, usePreferences } from './preferences.ts'
+import {
+  grantedBlocksTextOf,
+  pickChannelText,
+  proPurgeTextOf,
+  proSlotsTextOf,
+  slotsFullText,
+  unpickChannelText,
+} from './pro-section.ts'
 import { QuietButton } from './QuietButton.tsx'
 import { SegmentedControl } from './SegmentedControl.tsx'
 import { Switch } from './Switch.tsx'
@@ -28,22 +36,16 @@ import {
   currencyChangedEvent,
   currencyLabel,
   currencyOptionsOf,
-  grantedBlocksTextOf,
   noChannelText,
-  pickChannelText,
   proHeading,
-  proPurgeTextOf,
-  proSlotsTextOf,
   resetPreferencesButton,
   rpmSourcesHint,
   rpmSourcesLabel,
   rpmSourcesToggledEvent,
   settingsHeading,
   settingsOpenedEvent,
-  slotsFullText,
   themeLabel,
   themeOptions,
-  unpickChannelText,
 } from './settings.ts'
 import {
   addBlockText,
