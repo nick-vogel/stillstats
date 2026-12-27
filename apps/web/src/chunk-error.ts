@@ -35,20 +35,33 @@ function readTimestamp(storage: ReloadStorage | undefined): number | null {
   }
 }
 
-function writeTimestamp(storage: ReloadStorage | undefined, timestamp: number): void {
-  if (!storage) return
+/**
+ * Stores the time of the reload, and answers whether the next page load will read it. Storage can
+ * be full, or blocked by the browser.
+ */
+function writeTimestamp(storage: ReloadStorage | undefined, timestamp: number): boolean {
+  if (!storage) return false
   try {
     storage.setItem(reloadGuardKey, String(timestamp))
   } catch {
-    // Storage can be blocked in private browsing; the guard simply skips persistence.
+    return false
   }
+  return readTimestamp(storage) === timestamp
+}
+
+/** Whether a reload, the page's own or the creator's, loaded this page. */
+function pageLoadedByReload(): boolean {
+  const [navigation] = performance.getEntriesByType('navigation')
+  return navigation !== undefined && (navigation as PerformanceNavigationTiming).type === 'reload'
 }
 
 /**
  * Listens for Vite's `vite:preloadError` event when an open tab requests a chunk hash removed by a
  * newer deploy. Reloads the page at most once inside `guardWindowMs` so the tab fetches the new
  * entry HTML and chunk map without ever looping; a second failure inside the window is left alone
- * so the surrounding `ChunkErrorBoundary` catches and reports it.
+ * so the surrounding `ChunkErrorBoundary` catches and reports it. A page that cannot store the
+ * reload's time reloads only when no reload loaded it, since the next page load would know of
+ * nothing to stop it.
  */
 export function installPreloadErrorHandler({
   target = typeof window === 'undefined' ? undefined : window,
@@ -56,12 +69,14 @@ export function installPreloadErrorHandler({
   reload = () => window.location.reload(),
   now = () => Date.now(),
   guardWindowMs = defaultGuardWindowMs,
+  loadedByReload = pageLoadedByReload,
 }: {
   target?: PreloadErrorTarget | undefined
   storage?: ReloadStorage | undefined
   reload?: () => void
   now?: () => number
   guardWindowMs?: number
+  loadedByReload?: () => boolean
 } = {}): () => void {
   if (!target) return () => {}
   let reloadedInMemory = false
@@ -71,8 +86,8 @@ export function installPreloadErrorHandler({
     if (reloadedInMemory || (lastReload !== null && currentTime - lastReload < guardWindowMs)) {
       return
     }
+    if (!writeTimestamp(storage, currentTime) && loadedByReload()) return
     reloadedInMemory = true
-    writeTimestamp(storage, currentTime)
     event.preventDefault()
     reload()
   }

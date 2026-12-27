@@ -156,6 +156,58 @@ describe('lazy chunk load failure recovery', () => {
     expect(second.defaultPrevented).toBe(false)
   })
 
+  test('a page that loads again inside the guard window, its chunk still missing, does not reload a second time', () => {
+    const store = new Map<string, string>()
+    const storage = {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        store.set(key, value)
+      },
+    }
+    const reload = vi.fn()
+    let clock = 100_000
+    // Each page load installs its own handler, and only the storage outlives the page.
+    const loadPageMissingChunk = () => {
+      const target = new EventTarget()
+      installPreloadErrorHandler({ target, storage, reload, now: () => clock })
+      target.dispatchEvent(new Event('vite:preloadError', { cancelable: true }))
+    }
+
+    loadPageMissingChunk()
+    clock += 5_000
+    loadPageMissingChunk()
+
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  test('a page that cannot store the reload does not reload again once a reload loaded it', () => {
+    const reload = vi.fn()
+    const loadPageMissingChunk = (loadedByReload: boolean) => {
+      const target = new EventTarget()
+      installPreloadErrorHandler({
+        target,
+        storage: {
+          getItem: () => null,
+          setItem: () => {
+            throw new DOMException('The quota has been exceeded.', 'QuotaExceededError')
+          },
+        },
+        reload,
+        loadedByReload: () => loadedByReload,
+      })
+      const event = new Event('vite:preloadError', { cancelable: true })
+      target.dispatchEvent(event)
+      return event
+    }
+
+    loadPageMissingChunk(false)
+    const afterReload = loadPageMissingChunk(true)
+
+    expect(reload).toHaveBeenCalledTimes(1)
+    // Left to Vite, the error reaches the boundary, which shows its alert.
+    expect(afterReload.defaultPrevented).toBe(false)
+  })
+
   test('a browser whose sessionStorage getter throws SecurityError still installs the handler, mounts the app, and falls back to the in-memory reload guard', async () => {
     installFakeApi()
     const originalDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
