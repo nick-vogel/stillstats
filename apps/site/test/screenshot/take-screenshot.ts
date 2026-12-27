@@ -18,12 +18,11 @@
 // Chromium's page_handler.cc passes it to its WebP encoder too, with 80 as the default.
 import { spawn } from 'node:child_process'
 import { readFileSync, realpathSync } from 'node:fs'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { type Layout, layoutFormatVersion } from '@creator-analytics/api-types'
 import { readReleaseContent } from '@creator-analytics/releases'
+import { browserSocketUrl, launchChrome } from './headless-chrome.ts'
 import { startStubApi } from './stub-api.ts'
 
 const viewport = { width: 1280, height: 1232, deviceScaleFactor: 1.5 }
@@ -33,8 +32,6 @@ const productionFlagsPath = fileURLToPath(
   new URL('../../../api/flags/production.json', import.meta.url),
 )
 const repositoryRoot = fileURLToPath(new URL('../../../../', import.meta.url))
-const chromePath =
-  process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 
 function run(command: string, args: string[], env: NodeJS.ProcessEnv): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -55,20 +52,6 @@ function buildEnvironment(): NodeJS.ProcessEnv {
 }
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-
-/** Chrome writes the port it chose, and the browser's path, to DevToolsActivePort. */
-async function browserSocketUrl(profile: string): Promise<string> {
-  for (let attempt = 0; attempt < 100; attempt++) {
-    try {
-      const [port, path] = (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')
-      if (port && path) return `ws://127.0.0.1:${port}${path}`
-    } catch {
-      // Not written yet.
-    }
-    await delay(100)
-  }
-  throw new Error('Chrome did not open its DevTools port')
-}
 
 interface Protocol {
   send(method: string, params?: object, sessionId?: string): Promise<Record<string, unknown>>
@@ -130,21 +113,9 @@ const readyCheck = `(async () => {
 })()`
 
 async function capture(origin: string): Promise<Buffer> {
-  const profile = await mkdtemp(join(tmpdir(), 'stillstats-screenshot-'))
-  const chrome = spawn(
-    chromePath,
-    [
-      '--headless',
-      '--remote-debugging-port=0',
-      `--user-data-dir=${profile}`,
-      '--no-first-run',
-      '--no-default-browser-check',
-      'about:blank',
-    ],
-    { stdio: 'ignore' },
-  )
+  const chrome = await launchChrome('stillstats-screenshot-')
   try {
-    const browser = await connect(await browserSocketUrl(profile))
+    const browser = await connect(await browserSocketUrl(chrome.profile))
     const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank' })
     const { sessionId } = (await browser.send('Target.attachToTarget', {
       targetId,
@@ -187,8 +158,7 @@ async function capture(origin: string): Promise<Buffer> {
     browser.close()
     return Buffer.from(data, 'base64')
   } finally {
-    chrome.kill()
-    await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+    chrome.close()
   }
 }
 

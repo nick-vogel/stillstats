@@ -11,6 +11,7 @@ import { dayCtrOf, daysCarryHistory, impressionsOf } from './history.ts'
 import type { Option } from './ListSelect.tsx'
 import type { ProductEvent } from './landing.ts'
 import { heldDaysLabelOf } from './processing.ts'
+import { dayTextOf } from './utc-format.ts'
 import {
   averageViewPercentageOf,
   axisLabelOf,
@@ -109,11 +110,6 @@ function monthStartOf(day: string, months = 0): string {
   return start.toISOString().slice(0, 10)
 }
 
-/** A date in the reader's locale, its calendar fields the Pacific reporting day's own. */
-function dateTextOf(day: string, options: Intl.DateTimeFormatOptions, locale?: string): string {
-  return dateOf(day).toLocaleDateString(locale, { ...options, timeZone: 'UTC' })
-}
-
 type Grouped = Exclude<ChartGrouping, 'day'>
 
 /**
@@ -143,7 +139,7 @@ const periodRules: Record<
     numberOf: (day) => Math.floor(daysFrom('1970-01-05', day) / 7),
     nameOf: (start, locale, withYear) =>
       chartGroupingText.weekOf(
-        dateTextOf(
+        dayTextOf(
           start,
           { day: 'numeric', month: 'short', ...(withYear ? { year: 'numeric' } : {}) },
           locale,
@@ -154,7 +150,7 @@ const periodRules: Record<
     startOf: (day) => monthStartOf(day),
     lengthOf: (start) => daysFrom(start, monthStartOf(start, 1)),
     numberOf: (day) => yearNumberOf(day) * 12 + monthNumberOf(day),
-    nameOf: (start, locale) => dateTextOf(start, { month: 'short', year: 'numeric' }, locale),
+    nameOf: (start, locale) => dayTextOf(start, { month: 'short', year: 'numeric' }, locale),
   },
   quarter: {
     startOf: (day) => monthStartOf(day, -(dateOf(day).getUTCMonth() % 3)),
@@ -163,7 +159,7 @@ const periodRules: Record<
     nameOf: (start, locale) =>
       chartGroupingText.quarterOf(
         Math.floor(dateOf(start).getUTCMonth() / 3) + 1,
-        dateTextOf(start, { year: 'numeric' }, locale),
+        dayTextOf(start, { year: 'numeric' }, locale),
       ),
   },
 }
@@ -390,7 +386,7 @@ export function axisNameOf(period: Period, before: Period | undefined, locale?: 
     return periodNameOf(period, locale)
   }
   const yearChanged = before !== undefined && yearOf(before.start) !== yearOf(period.start)
-  return dateTextOf(
+  return dayTextOf(
     period.start,
     {
       day: 'numeric',

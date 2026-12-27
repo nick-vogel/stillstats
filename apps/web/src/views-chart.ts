@@ -2,6 +2,7 @@ import type { ChannelDay, ChartMode, RevenueAmounts, VideoDay } from '@creator-a
 import type { HoverCard } from './chart-slider.ts'
 import { impressionsOf } from './history.ts'
 import type { ProductEvent } from './landing.ts'
+import { dayTextOf } from './utc-format.ts'
 
 /**
  * A channel summary's day, with its net subscribers, gained less lost, once the summary lays them on
@@ -170,10 +171,7 @@ export function axisLabelOf(day: ChartDay, locale?: string): string {
   const dayAfterPublish = dayAfterPublishOf(day)
   if (dayAfterPublish !== undefined) return `Day ${dayAfterPublish}`
   // The day is a Pacific reporting day, written as it is, whatever the screen's time zone.
-  return new Date(`${day.day}T00:00:00Z`).toLocaleDateString(locale, {
-    dateStyle: 'medium',
-    timeZone: 'UTC',
-  })
+  return dayTextOf(day.day, { dateStyle: 'medium' }, locale)
 }
 
 /**
