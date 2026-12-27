@@ -381,10 +381,9 @@ export function createApi({
   // still be paid, and one paid whose events have not landed.
   signedIn.delete('/me', async (c) => {
     const userId = c.get('user').id
-    const { revokedAtGoogle } = await database.asUser(userId, async (tx) => {
-      await requestAccountCancellation(tx)
-      return accounts.deleteUser(tx)
-    })
+    const { revokedAtGoogle } = await database.asUser(userId, (tx) =>
+      accounts.deleteUser(tx, () => requestAccountCancellation(tx)),
+    )
     await billing?.endAccount(
       userId,
       (subscription) =>
