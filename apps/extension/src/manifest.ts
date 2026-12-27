@@ -71,9 +71,10 @@ export function manifestOf({ browser, mode }: { browser: string; mode: string })
         // Firefox's built-in data consent, which `data_collection_permissions` drives, starts at 140.
         strict_min_version: '140.0',
         data_collection_permissions: {
-          // Every API request carries the creator's stillstats.com session cookie, and the video ids
-          // it sends come from Studio's links: Mozilla's `websiteContent` names links and cookies
-          // (creator-analytics#100, the definition re-read 2026-10-17).
+          // Every API request but the public client settings' carries the creator's stillstats.com
+          // session cookie, and the video ids it sends come from Studio's links: Mozilla's
+          // `websiteContent` names links and cookies (creator-analytics#100, the definition re-read
+          // 2026-10-17).
           required: ['authenticationInfo', 'websiteContent'],
           // The usage events. Mozilla allows this category only as optional.
           optional: ['technicalAndInteraction'],

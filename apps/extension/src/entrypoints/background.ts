@@ -7,6 +7,7 @@ import { firstRunOnInstalled } from '../first-run.ts'
 import { heldInstallEvent, indexedDbInstallHold } from '../held-install.ts'
 import { hostAccessOf } from '../host-access.ts'
 import { type AddHostAccessRequest, watchWithheldHostAccess } from '../host-access-request.ts'
+import { indexedDbFlagKeep, keptFlag } from '../kept-flag.ts'
 import type { BackgroundRequest, Settled } from '../messages.ts'
 import { createProductApi } from '../product-api.ts'
 import { usageEventSettled, usageEventsAllowed } from '../usage-events.ts'
@@ -77,6 +78,11 @@ export default defineBackground(() => {
     productApi,
     hostAccess: hostAccess.granted,
     youtubeAccess: youtubeAccess.granted,
+    morePagePills: keptFlag({
+      keep: indexedDbFlagKeep(globalThis.indexedDB, 'release_more_page_pills'),
+      readFlag: () => productApi.readFlag('release_more_page_pills'),
+      now: Date.now,
+    }),
     settle,
     installEvent,
   })

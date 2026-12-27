@@ -247,6 +247,102 @@ describe('sending a usage event', () => {
   )
 })
 
+describe('reading a feature flag', () => {
+  const settingsReply = (flags: Record<string, boolean>) =>
+    Response.json({ environment: 'production', version: null, flags })
+
+  test('the read is a GET of the public client settings with no session cookie, no body and nothing in its address', async () => {
+    const api = fakeApi(settingsReply({ release_more_page_pills: true }))
+    const product = createProductApi({ origin, fetch: api.fetch, now: clock().now })
+
+    await product.readFlag('release_more_page_pills')
+
+    expect(api.requests).toEqual([
+      {
+        url: `${origin}/api/client-settings`,
+        method: 'GET',
+        credentials: 'omit',
+        contentType: null,
+        accessClientId: null,
+        accessClientSecret: null,
+        body: null,
+      },
+    ])
+  })
+
+  test.each([
+    ['on', { release_more_page_pills: true }, true],
+    ['off', { release_more_page_pills: false }, false],
+    ['off when the API knows no such flag', { release_phone_controls: true }, false],
+  ])('the answer says the flag is %s', async (_, flags, on) => {
+    const api = fakeApi(settingsReply(flags))
+    const product = createProductApi({ origin, fetch: api.fetch, now: clock().now })
+
+    expect(await product.readFlag('release_more_page_pills')).toBe(on)
+  })
+
+  test.each([
+    [
+      'an error',
+      () => Response.json({ flags: { release_more_page_pills: true } }, { status: 500 }),
+    ],
+    ['a body that is no JSON', () => new Response('<!doctype html>')],
+    ['a body with no flags', () => Response.json({ environment: 'production' })],
+    ['a null body', () => Response.json(null)],
+    ['a dropped request', () => new TypeError('Failed to fetch')],
+  ])('%s reads no value', async (_, reply) => {
+    const api = fakeApi(reply(), settingsReply({ release_more_page_pills: true }))
+    const product = createProductApi({ origin, fetch: api.fetch, now: clock().now })
+
+    expect(await product.readFlag('release_more_page_pills')).toBeUndefined()
+    // The client keeps no failure of its own: the next read asks again and is answered.
+    expect(await product.readFlag('release_more_page_pills')).toBe(true)
+  })
+
+  test("a settings read answered 401, as by a proxy in front of the API, leaves the creator's kept reads alone", async () => {
+    const api = fakeApi(channelsReply(), new Response(null, { status: 401 }))
+    const product = createProductApi({ origin, fetch: api.fetch, now: clock().now })
+    await product.readChannels()
+
+    expect(await product.readFlag('release_more_page_pills')).toBeUndefined()
+    expect(await product.readChannels()).toEqual({ state: 'signed-in', channels: [channel] })
+    expect(api.requests).toHaveLength(2)
+  })
+
+  test(
+    'a read the API never answers reads no value once the bound passes',
+    async () => {
+      const product = createProductApi({
+        origin,
+        // Answers the first request, so the test tells a bound read from one that never asks.
+        fetch: answerThenHang(settingsReply({ release_more_page_pills: true })),
+        now: clock().now,
+        answerWithinMs: shortBoundMs,
+      })
+      expect(await product.readFlag('release_more_page_pills')).toBe(true)
+
+      expect(await product.readFlag('release_more_page_pills')).toBeUndefined()
+    },
+    hangTestTimeoutMs,
+  )
+
+  test("the staging build's Access headers go with it, or staging's gate would answer it", async () => {
+    const api = fakeApi(settingsReply({}))
+    const product = createProductApi({
+      origin,
+      fetch: api.fetch,
+      now: clock().now,
+      headers: { 'CF-Access-Client-Id': 'id.access', 'CF-Access-Client-Secret': 'secret' },
+    })
+
+    await product.readFlag('release_more_page_pills')
+
+    expect(api.requests).toMatchObject([
+      { accessClientId: 'id.access', accessClientSecret: 'secret' },
+    ])
+  })
+})
+
 const studioChannelId = 'UC123'
 
 const videoAnswer: VideoListAnswer = {
