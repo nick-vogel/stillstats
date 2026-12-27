@@ -122,3 +122,14 @@
 
 - **Merge blocker:** Finding 1 (MEDIUM) — `docs/reviews/stillstats-671/pre-pr-review-13.md:66-68` fails `pnpm lint` and blocks CI (`.github/workflows/ci.yml:85`). Format the file with Biome before merging.
 - **Follow-up:** Finding 2 (LOW) — `packages/database/test/account-cancellations.test.ts:67-75` leaves its `clock` fixture unpinned and fails if the host clock steps backward between `seedChannel` and `recordUserSubscription`.
+
+## Remediation — 2026-12-27
+
+| Finding    | Commit                                                 | Proof                                                        | Comments added | Verify verdict      |
+| ---------- | ------------------------------------------------------ | ------------------------------------------------------------ | -------------- | ------------------- |
+| 1 (MEDIUM) | `0926784b` The record is formatted, and so is this one | `pnpm lint` fails before and passes after                    | 0              | proved by execution |
+| 2 (LOW)    | `a76eb64c` The test pins its clock to the event's time | red→green: `repro/account-cancellations-clock-step-back.mjs` | 0              | proved by execution |
+
+## Approach decisions
+
+- Finding 2: with the clock pinned, the event can keep its fixed time, so the helper's new argument from the first commit is taken back and the change against `main` is two lines.
