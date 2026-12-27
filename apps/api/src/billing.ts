@@ -476,10 +476,11 @@ export function createBilling({
    * `requires_payment_method` for a card error such as a decline, `requires_action` for a payment
    * the customer must authenticate. A decline voids the invoice at once, since "To cancel a
    * pending update, you need to void the invoice the update created", so it is never paid later
-   * for a block the user was told was not added; a void that fails throws, and Stripe voids the
-   * invoice itself once the update expires, within 23 hours. One that needs action keeps the
-   * invoice, which the user pays on its hosted page, and the webhook records the raise once Stripe
-   * applies it. Any other payment state throws, and voids nothing.
+   * for a block the user was told was not added; the same confirm sent twice can void it between
+   * two reads here, which is the same decline. A void that fails otherwise throws, and Stripe
+   * voids the invoice itself once the update expires, within 23 hours. One that needs action keeps
+   * the invoice, which the user pays on its hosted page, and the webhook records the raise once
+   * Stripe applies it. Any other payment state throws, and voids nothing.
    */
   async function pendingAddOf(subscription: Stripe.Subscription) {
     const { latest_invoice: latest } = subscription
@@ -503,10 +504,14 @@ export function createBilling({
       }
       return { kind: 'payment_action_required', url: invoice.hosted_invoice_url } as const
     }
+    const voidedSince = async () => (await stripe.invoices.retrieve(invoiceId)).status === 'void'
     if (status === 'requires_payment_method') {
-      await stripe.invoices.voidInvoice(invoiceId)
+      await stripe.invoices.voidInvoice(invoiceId).catch(async (error: unknown) => {
+        if (!(await voidedSince().catch(() => false))) throw error
+      })
       return { kind: 'payment_declined' } as const
     }
+    if (status === 'canceled' && (await voidedSince())) return { kind: 'payment_declined' } as const
     throw new Error(`The invoice ${invoiceId} of a pending add has a PaymentIntent ${status}`)
   }
 

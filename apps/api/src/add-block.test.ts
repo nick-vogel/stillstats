@@ -432,6 +432,104 @@ describe('seam 1: the owner adds a block, usable at once (stillstats#22)', () =>
     expect(await stripeQuantityOf(stripe)).toBe(1)
   })
 
+  test('two confirms of the same declined add at once are both refused with payment_declined when both void its invoice', async ({
+    web,
+    clock,
+  }) => {
+    const bothRead = Promise.withResolvers<void>()
+    const bothVoid = Promise.withResolvers<void>()
+    let reads = 0
+    let voids = 0
+    const api = await startApi(web, {
+      billing: testBilling,
+      stripeFront: inFrontOfStripe(async (req) => {
+        if (req.method === 'GET' && subscriptionPath.test(req.url ?? '')) {
+          reads += 1
+          if (reads === 2) bothRead.resolve()
+          await bothRead.promise
+        }
+        if (req.url?.endsWith('/void')) {
+          voids += 1
+          if (voids === 2) bothVoid.resolve()
+          await bothVoid.promise
+        }
+        return false
+      }),
+    })
+    const { browser, stripe } = await subscribedOwner(web, clock, api)
+    stripe.setCard('sub_test_stillstats', 'declines')
+    const confirm = { blocks: 2, prorationDate: nowSeconds() }
+
+    const answers = await Promise.all([addBlock(browser, confirm), addBlock(browser, confirm)])
+
+    expect(voids).toBe(2)
+    expect(await Promise.all(answers.map((answer) => answer.json()))).toEqual([
+      { refusal: 'payment_declined' },
+      { refusal: 'payment_declined' },
+    ] satisfies RefusalAnswer[])
+    expect(answers.map(({ status }) => status)).toEqual([402, 402])
+    expect((await entitlementsOf(browser)).blocks).toBe(1)
+  })
+
+  test.for([
+    { invoice: 'void', status: 402 },
+    { invoice: 'open', status: 500 },
+  ])(
+    'a pending add whose PaymentIntent is canceled answers $status once its invoice, read again, is $invoice',
+    async ({ invoice, status }, { web, clock }) => {
+      const api = await startApi(web, {
+        billing: testBilling,
+        stripeFront: async (stripe) =>
+          inFrontOfStripe(async (req, res) => {
+            if (!req.url?.startsWith('/v1/payment_intents/')) return false
+            if (invoice === 'void') {
+              const [pending] = await invoicesOf(stripe)
+              await fetch(`${stripe.origin}/v1/invoices/${pending?.id}/void`, { method: 'POST' })
+            }
+            res
+              .writeHead(200, { 'content-type': 'application/json' })
+              .end(JSON.stringify({ id: 'pi_test', status: 'canceled' }))
+            return true
+          })(stripe),
+      })
+      const { browser, stripe } = await subscribedOwner(web, clock, api)
+      stripe.setCard('sub_test_stillstats', 'declines')
+
+      const response = await addPreviewed(browser)
+
+      expect(response.status).toBe(status)
+      expect((await invoicesOf(stripe))[0]?.status).toBe(invoice)
+    },
+  )
+
+  test("a void that fails while the invoice cannot be read again answers 500 with the void's failure reported", async ({
+    web,
+    clock,
+  }) => {
+    let voided = false
+    const api = await startApi(web, {
+      billing: testBilling,
+      stripeFront: inFrontOfStripe((req, res) => {
+        if (req.url?.endsWith('/void')) voided = true
+        else if (voided && req.url?.startsWith('/v1/invoices/')) {
+          res.writeHead(503, { 'content-type': 'application/json' }).end('{"error":{}}')
+          return true
+        }
+        return false
+      }),
+    })
+    const { browser, stripe } = await subscribedOwner(web, clock, api)
+    stripe.setCard('sub_test_stillstats', 'declines')
+    stripe.failVoids(500)
+
+    expect((await addPreviewed(browser)).status).toBe(500)
+    expect(api.reporter.reports).toEqual([
+      expect.objectContaining({
+        error: expect.objectContaining({ message: 'The fake Stripe server failed this void' }),
+      }),
+    ])
+  })
+
   test('a proration date after now, or before the paid period, is refused 409 preview_expired, and nothing is updated', async ({
     web,
     clock,
