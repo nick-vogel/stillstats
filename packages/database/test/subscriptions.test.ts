@@ -333,6 +333,39 @@ describe("record_user_subscription, the end of a user's subscription and the pur
     expect(await stored(web)).toEqual(before)
   })
 
+  test.for(['incomplete', 'canceled'] as const)(
+    'only paid events of another subscription older than a stored %s row need a Stripe check (stillstats#644)',
+    async (status, { web, worker }) => {
+      const channel = await ownedChannel(web, worker, ownerId)
+      const other = await ownedChannel(web, worker, 'subscriptions-other-user')
+      await web.asAnonymous(
+        record('subscriptions-other-user', { ...completed, subscription: 'sub_test_other' }),
+      )
+      const eventCreated = new Date(createdAt.getTime() + 1000)
+      await web.asAnonymous(record(ownerId, { ...created, status, eventCreated }))
+      const rows = () => web.asUser(ownerId, (scope) => scope.sql.select().from(userSubscriptions))
+      const before = await rows()
+      expect(before).toMatchObject([{ stripeSubscriptionId: 'sub_test_a', status }])
+
+      const late = { ...created, subscription: 'sub_test_late' }
+      for (const [eventStatus, outcome] of [
+        [null, 'unchanged'],
+        ['incomplete', 'unchanged'],
+        ['unpaid', 'unchanged'],
+        ['canceled', 'unchanged'],
+        ['active', 'late_other_subscription'],
+        ['past_due', 'late_other_subscription'],
+      ] as const) {
+        const result = await web.asAnonymous(recordTurn(ownerId, { ...late, status: eventStatus }))
+        expect(result, String(eventStatus)).toEqual({ outcome, turnedPro: [] })
+        expect(await rows()).toEqual(before)
+      }
+      expect(await pickedIdsOf(web)).toEqual([])
+      expect(await web.asUser(ownerId, proStateOf(channel))).toBe(false)
+      expect(await web.asUser('subscriptions-other-user', proStateOf(other))).toBe(true)
+    },
+  )
+
   test('an older event of another subscription never replaces a new one not paid yet', async ({
     web,
     worker,
@@ -345,7 +378,7 @@ describe("record_user_subscription, the end of a user's subscription and the pur
     const before = await stored(web)
 
     const late = { ...created, status: 'active', eventCreated: createdAt }
-    expect(await web.asAnonymous(record(ownerId, late))).toBe('unchanged')
+    expect(await web.asAnonymous(record(ownerId, late))).toBe('late_other_subscription')
     expect(await stored(web)).toEqual(before)
     expect(before).toMatchObject({ subscription: 'sub_test_b', status: 'incomplete' })
   })
@@ -399,7 +432,7 @@ describe("record_user_subscription, the end of a user's subscription and the pur
         recordTurn(ownerId, { ...created, status: 'active', eventCreated: createdAt }),
       )
 
-      expect(lateFromFirst).toEqual({ outcome: 'unchanged', turnedPro: [] })
+      expect(lateFromFirst).toEqual({ outcome: 'late_other_subscription', turnedPro: [] })
       expect(await web.asUser(ownerId, readSubscriptions)).toEqual(before)
       expect(before).toMatchObject([{ subscription: 'sub_test_b', status: endedStatus }])
       for (const channelId of [firstChannel, secondChannel]) {

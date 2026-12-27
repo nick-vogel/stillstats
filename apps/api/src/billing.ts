@@ -60,6 +60,8 @@ export interface StripeApi {
 
 export interface Billing {
   readonly settings: BillingSettings
+  /** Whether Stripe still holds the subscription as live when its event arrives late. */
+  isSubscriptionLive(subscriptionId: string): Promise<boolean>
   /**
    * Opens a Checkout Session for the user's subscription to the plan, one block, and answers its
    * URL on Stripe. Every open one from before it is closed first, so two tabs never pay for two
@@ -840,6 +842,12 @@ export function createBilling({
       )
     },
     releaseFinishedRemoval,
+    async isSubscriptionLive(subscriptionId) {
+      // docs.stripe.com/api/subscriptions/retrieve, read 2026-12-27: GET /v1/subscriptions/:id
+      // gives the current status, even when the event names a Checkout Session.
+      const { status } = await stripe.subscriptions.retrieve(subscriptionId)
+      return !endedStatuses.includes(status)
+    },
     readPrices(report) {
       if (failedAt !== null && now().getTime() - failedAt < priceFailureMs) {
         return Promise.resolve(null)
