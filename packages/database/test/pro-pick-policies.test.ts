@@ -3,8 +3,8 @@ import pg from 'pg'
 import { describe, expect, test } from 'vitest'
 import { databaseUrls } from './harness.ts'
 
-// stillstats#21: pick_pro_channel and unpick_pro_channel run as app_pro_pick, whose policies on
-// memberships, user_subscriptions, pro_picks and pro_ends admit only the user scope's own rows,
+// stillstats#21: pick_pro_channel, unpick_pro_channel, schedule_block_removal and
+// cancel_block_removal run as app_pro_pick, whose policies on memberships, user_subscriptions, pro_picks and pro_ends admit only the user scope's own rows,
 // and the pro_ends rows and earlier owners' picks of the channels the scope user owns. The
 // functions filter by the scope user themselves, so no call of theirs shows a policy that admits
 // too much. app_pro_pick has no login member, so the harness's `app` role cannot reach it: this
@@ -12,9 +12,9 @@ import { databaseUrls } from './harness.ts'
 // the functions run as, and reads and writes under its policies alone, in one transaction that
 // rolls back.
 //
-// Limits: the reads here run as app_pro_pick from the admin's session, not through the two
+// Limits: the reads and writes here run as app_pro_pick from the admin's session, not through the
 // functions, so they show what the policies admit and say nothing of what the functions do with
-// it; pro-picks.test.ts covers the functions through the user scope.
+// it; pro-picks.test.ts and block-removals.test.ts cover the functions through the user scope.
 
 const owner = `pro-pick-policy-owner-${randomUUID()}`
 const other = `pro-pick-policy-other-${randomUUID()}`

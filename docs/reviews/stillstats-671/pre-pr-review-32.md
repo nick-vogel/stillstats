@@ -27,7 +27,7 @@
 
 ## Confirmed Issues
 
-### 1. Comment hygiene - LOW (aggregated)
+### 1. Comment hygiene — LOW (aggregated)
 
 - `packages/database/src/subscriptions.ts:62` (pre-existing, untouched file header in modified file; `comments-must-be-load-bearing`, `leave-the-code-better`) - `Only pick_pro_channel and unpick_pro_channel run as \`app_pro_pick\` (migration 0042).`->`Only pick_pro_channel, unpick_pro_channel (migration 0042), schedule_block_removal and cancel_block_removal (migration 0045) run as \`app_pro_pick\`.`
 - `packages/database/src/subscriptions.ts:183-186` (pre-existing, JSDoc directly above modified `proPicks` policies; `comments-must-be-load-bearing`, `leave-the-code-better`) - `Three paths write it: the webhook's fill, through record_user_subscription, the owner's own pick and unpick, through pick_pro_channel and unpick_pro_channel (migration 0042), which run as \`app_pro_pick\` in the user scope, and a Pro grant's fill, through create_pro_grant (migration 0044), which runs as \`app_pro_grant\` in the admin scope.`-> Also name`schedule_block_removal`and`cancel_block_removal`(migration 0045,`app_pro_pick`, marking and clearing `leaves_with_removal`) and `end_pro_grant`(migration 0048,`app_pro_grant`, unpicking over-capacity picks in the admin and system scopes).
