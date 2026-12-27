@@ -70,20 +70,23 @@ function firstListButtonIn(popup: HTMLElement | null): HTMLButtonElement | null 
 /**
  * Keeps the second press of a double press off the page (stillstats#598). A choice, Apply and Close
  * take the picker away at once, so that press lands on what was under it, such as a video's link.
- * A key's click has no `detail` and always goes through.
+ * Its `mousedown` goes too, since that alone opens a select and focuses an input. A key's click has
+ * no `detail` and always goes through.
  */
 function ignoreSecondPress() {
   const until = performance.now() + 400
-  window.addEventListener(
-    'click',
-    (event) => {
-      if (event.detail && event.timeStamp < until) {
-        event.preventDefault()
-        event.stopPropagation()
-      }
-    },
-    { capture: true, once: true },
-  )
+  for (const type of ['mousedown', 'click'] as const) {
+    window.addEventListener(
+      type,
+      (event) => {
+        if (event.detail && event.timeStamp < until) {
+          event.preventDefault()
+          event.stopPropagation()
+        }
+      },
+      { capture: true, once: true },
+    )
+  }
 }
 
 function ChoiceRow({

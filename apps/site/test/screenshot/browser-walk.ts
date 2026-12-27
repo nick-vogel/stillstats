@@ -10891,8 +10891,9 @@ try {
   // on Close lands on the page under it. Each case presses twice at one point, by mouse at 1440x900
   // and by touch at 375x812 with the video list under the sheet. Fails when the address is not the
   // one a single press leaves, or when the page takes the second press. The presses the page takes
-  // are counted by a listener of the walk's own on the page's root, so a press that lands on plain
-  // text counts too. A press half a second later reaches the page again.
+  // are counted by listeners of the walk's own on the page's root, so a press that lands on plain
+  // text counts too, its mousedown and its click apart, as a select opens on the first alone. A
+  // press half a second later reaches the page again.
   for (const { name, size, mobile } of pickerSizes.filter(({ name }) =>
     ['1440x900', '375x812'].includes(name),
   )) {
@@ -10916,7 +10917,9 @@ try {
             button?.scrollIntoView({ block: 'nearest' })
             const box = button?.getBoundingClientRect()
             window.pagePresses = 0
-            document.getElementById('root').addEventListener('click', () => window.pagePresses++)
+            for (const type of ['mousedown', 'click']) {
+              document.getElementById('root').addEventListener(type, () => window.pagePresses++)
+            }
             return box ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : null
           })()`)
           if (!named) throw new Error(`In ${where} the picker has no such button`)
@@ -10931,7 +10934,7 @@ try {
             throw new Error(`In ${where} the page is left at ${JSON.stringify(after)}`)
           }
           await pressAt(5, 5)
-          if ((await evaluate('window.pagePresses')) !== 1) {
+          if ((await evaluate('window.pagePresses')) !== 2) {
             throw new Error(`In ${where} the page does not take a later press`)
           }
         }
