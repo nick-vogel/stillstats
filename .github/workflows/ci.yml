@@ -95,11 +95,18 @@ jobs:
   # production turns a flag on, as a flip PR does, it runs the suite again with production's values,
   # which the API's test harness and the web app's fake API answer. The shards run the suite with
   # every flag at its registry default.
+  #
+  # It runs in shards of its own. On one runner it was the last job to end in 194 of 212 green pull
+  # request runs from 2026-12-20 to 2026-12-27, 320s at the median.
   flag-values:
-    name: Production flag values
+    name: Production flag values, shard ${{ matrix.shard }} of ${{ strategy.job-total }}
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
     services:
       postgres:
         image: postgres:18-alpine
@@ -146,7 +153,7 @@ jobs:
       # avoids re-running extension, worker, and package suites independent of flag values.
       - name: Run the flag-dependent suites with production's flag values
         if: steps.production.outputs.differs == 'true'
-        run: pnpm test apps/api apps/web apps/site
+        run: pnpm test apps/api apps/web apps/site --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
   # Non-app tooling suites split out of default `pnpm test` (scripts, Biome lint plugin fixtures,
   # and eval graders). None need Postgres or `pnpm build`, and all feed the required `check` job.
