@@ -609,6 +609,13 @@ export function App({
   const [removalPreview, setRemovalPreview] = useState<BlockRemovalPreviewAnswer | null>(null)
   // A block's add, removal or keep is under way, whose buttons wait for it (stillstats#56, E).
   const [blockChanging, setBlockChanging] = useState(false)
+  const [openingCheckout, setOpeningCheckout] = useState(false)
+  // Back from Stripe can restore this page from the back/forward cache, buttons still disabled.
+  useEffect(() => {
+    const enable = (event: PageTransitionEvent) => event.persisted && setOpeningCheckout(false)
+    window.addEventListener('pageshow', enable)
+    return () => window.removeEventListener('pageshow', enable)
+  }, [])
   // Whether the first read of the preferences has landed or failed. Not `saved`, which a change
   // made before the read sets, while the server's switches are still unknown.
   const [preferencesRead, setPreferencesRead] = useState(() => signedInBootstrap !== null)
@@ -1020,9 +1027,18 @@ export function App({
   /**
    * Opens Checkout. A user who already has Pro, whose payment landed after this screen was read, is
    * charged no second time: the screen reads what is true now and says no error (stillstats#645).
+   * The subscribe buttons stay disabled until the browser leaves for Stripe, since a second press
+   * opens another Checkout and closes the one the browser is on its way to.
    */
   async function subscribe(plan: BillingPlan) {
-    if (!(await startCheckout(plan))) setEntitlements(await readEntitlements())
+    setOpeningCheckout(true)
+    let opened = false
+    try {
+      opened = await startCheckout(plan)
+      if (!opened) setEntitlements(await readEntitlements())
+    } finally {
+      if (!opened) setOpeningCheckout(false)
+    }
   }
 
   /**
@@ -1791,6 +1807,7 @@ export function App({
                           }
                           onGiveRevenueConsent={giveRevenueConsent}
                           onSubscribe={(plan) => start(() => subscribe(plan))}
+                          openingCheckout={openingCheckout}
                           onManage={() => start(openPortal)}
                           onAddBlock={() => startBlockChange(addBlock, addBlockAlert)}
                           blockChanging={blockChanging}
@@ -1864,6 +1881,7 @@ export function App({
                           route={route}
                           canUpgrade={canUpgrade}
                           onSubscribe={(plan) => start(() => subscribe(plan))}
+                          openingCheckout={openingCheckout}
                         />
                       </Suspense>
                     ) : screenShown && route.video && route.sponsorReport ? (

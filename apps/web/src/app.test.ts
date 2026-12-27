@@ -12526,6 +12526,59 @@ describe("the Settings screen's Pro section (creator-analytics#780, stillstats#2
     },
   )
 
+  test.for(['settings', 'upgrade'] as const)(
+    'a second press on %s while Checkout opens sends no second request, and a page brought back by Back can subscribe again',
+    async (screen) => {
+      const api = installFakeApi()
+      api.entitlements = entitlementsOf(
+        { canSubscribe: true },
+        { channelId: fakeChannel.id, tier: 'free', canSubscribe: true },
+      )
+      const { container } = await render(screen)
+      const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {})
+      const checkouts = () => api.requests.filter(({ path }) => path === '/api/me/checkout').length
+
+      try {
+        const [monthly, annual] = [subscribeTexts.monthly, subscribeTexts.annual].map((text) =>
+          buttonNamed(container, text),
+        )
+        // Each press is its own event, and no answer lands between them.
+        for (const button of [monthly, monthly, annual]) act(() => button?.click())
+        await click(monthly as HTMLButtonElement)
+        expect(checkouts()).toBe(1)
+
+        await act(async () => {
+          window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
+        })
+        await click(annual as HTMLButtonElement)
+        expect(checkouts()).toBe(2)
+      } finally {
+        assign.mockRestore()
+      }
+    },
+  )
+
+  test('a Checkout that fails to open can be pressed again', async () => {
+    const api = installFakeApi()
+    api.entitlements = entitlementsOf(
+      { canSubscribe: true },
+      { channelId: fakeChannel.id, tier: 'free', canSubscribe: true },
+    )
+    const { container } = await render('settings')
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {})
+    api.failNext('POST /api/me/checkout', { status: 500, body: {} })
+
+    try {
+      await click(buttonNamed(container, subscribeTexts.monthly))
+      expect(assign.mock.calls).toEqual([])
+      await click(buttonNamed(container, subscribeTexts.monthly))
+
+      expect(assign.mock.calls).toEqual([[fakeCheckoutUrl]])
+    } finally {
+      assign.mockRestore()
+    }
+  })
+
   // A payment whose webhook is late leaves the screen offering Pro to someone who has it: the API
   // refuses the Checkout, and the screen reads what is true and says no error (stillstats#645).
   test('a Checkout refused because the user already has Pro redraws Settings from a fresh read, with no alert', async () => {

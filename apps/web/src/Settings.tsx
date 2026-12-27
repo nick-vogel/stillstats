@@ -94,6 +94,7 @@ export function Settings({
   onDisconnect,
   onGiveRevenueConsent,
   onSubscribe,
+  openingCheckout,
   onManage,
   onAddBlock,
   blockChanging,
@@ -123,6 +124,8 @@ export function Settings({
   onDisconnect: (channelId: string) => void
   onGiveRevenueConsent: (channelId: string) => void
   onSubscribe: (plan: BillingPlan) => void
+  /** Checkout is opening: the subscribe buttons are disabled until the browser leaves for it. */
+  openingCheckout: boolean
   onManage: () => void
   /** Adds a block to the user's subscription, once the user confirms its price. */
   onAddBlock: () => void
@@ -289,6 +292,7 @@ export function Settings({
                     className="button"
                     type="button"
                     key={plan}
+                    disabled={openingCheckout}
                     onClick={() => onSubscribe(plan)}
                   >
                     {subscribeTexts[plan]}

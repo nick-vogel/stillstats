@@ -99,8 +99,8 @@ export interface FakeStripe {
    * delivers the webhook's itself.
    */
   completeCheckout(sessionId: string, subscriptionId: string): boolean
-  /** Has the customer pay for the open session, as `completeCheckout` does, just before its expiry lands. */
-  payBeforeExpiry(sessionId: string, subscriptionId: string): void
+  /** Runs the action once, before the session's next expiry is handled, as a request that lands first. */
+  beforeCheckoutExpiry(sessionId: string, action: () => unknown): void
   /**
    * The clock a Checkout Session, a cancellation and a schedule's release are stamped with: system
    * time until a test sets it.
@@ -500,7 +500,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
   let latency: number | null = null
   let now: Date | null = null
   const heldSessions: HeldCheckoutSession[] = []
-  const paidBeforeExpiry = new Map<string, string>()
+  const beforeExpiry = new Map<string, () => unknown>()
   let objectCount = 0
   let origin = ''
   const nextId = (prefix: string) => `${prefix}_fake_${++objectCount}`
@@ -546,7 +546,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
 
   // docs.stripe.com/api/checkout/sessions/list and /expire, read 2026-12-27: the list is newest
   // first, `created` filters it, and only an open session can be expired.
-  function checkoutSessionRoute(
+  async function checkoutSessionRoute(
     res: ServerResponse,
     url: URL,
     sessionId: string | null,
@@ -577,8 +577,9 @@ export async function startFakeStripe(): Promise<FakeStripe> {
     const session = heldSessions.find(({ id }) => id === sessionId)
     if (!session) return stripeError(res, 404, `No such checkout.session: '${sessionId}'`)
     if (action === 'expire') {
-      const subscription = paidBeforeExpiry.get(session.id)
-      if (subscription) Object.assign(session, { status: 'complete', subscription })
+      const act = beforeExpiry.get(session.id)
+      beforeExpiry.delete(session.id)
+      await act?.()
       if (session.status !== 'open') {
         return stripeError(res, 400, `The session ${session.id} is ${session.status}, not open`)
       }
@@ -1462,8 +1463,8 @@ export async function startFakeStripe(): Promise<FakeStripe> {
       session.subscription = subscriptionId
       return true
     },
-    payBeforeExpiry(sessionId, subscriptionId) {
-      paidBeforeExpiry.set(sessionId, subscriptionId)
+    beforeCheckoutExpiry(sessionId, action) {
+      beforeExpiry.set(sessionId, action)
     },
     failCheckout(status) {
       checkoutFailure = status

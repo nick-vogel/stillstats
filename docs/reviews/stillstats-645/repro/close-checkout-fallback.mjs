@@ -49,6 +49,10 @@ const server = createServer((req, res) => {
       url: '/v1/checkout/sessions',
     })
   }
+  // Added with the fix of review 2 finding 1, which also searches the user's subscriptions.
+  if (req.method === 'GET' && url.pathname === '/v1/subscriptions/search') {
+    return send(200, { object: 'search_result', data: [], has_more: false, next_page: null })
+  }
   if (req.method === 'POST' && url.pathname === '/v1/checkout/sessions/cs_test_1/expire') {
     return send(500, { error: { type: 'api_error', message: 'ORIGINAL_EXPIRE_FAILURE' } })
   }

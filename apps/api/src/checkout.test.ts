@@ -201,6 +201,11 @@ async function sessionOf(response: Response): Promise<string> {
   return url.split('/').at(-1) ?? ''
 }
 
+/** The plan of the session's metadata, from the request that opened it. */
+function planOf(stripe: FakeStripe, session: string): string | null | undefined {
+  return stripe.checkoutSessions[Number(session.split('_').at(-1)) - 1]?.get('metadata[plan]')
+}
+
 /** The user pays on the session's page; answers whether Stripe took it, and charges them if so. */
 function pay(
   stripe: FakeStripe,
@@ -237,54 +242,51 @@ describe('seam 1: two open Checkouts never leave a user with two subscriptions (
     return { api, browser, channelId, userId, stripe: fakeStripeOf(api) }
   }
 
-  test('a second Checkout of another plan closes the first, so only one of two tabs can pay', async ({
+  test.for(['annual', 'monthly'] as const)(
+    'a second Checkout, of the %s plan, closes the first of the monthly one, so only one of two tabs can pay',
+    async (plan, { web }) => {
+      const { browser, userId, stripe } = await opened(web)
+
+      const first = await sessionOf(await checkout(browser, 'monthly'))
+      const second = await sessionOf(await checkout(browser, plan))
+
+      expect([
+        pay(stripe, userId, first, 'sub_first'),
+        pay(stripe, userId, second, 'sub_second'),
+      ]).toEqual([false, true])
+    },
+  )
+
+  test('Checkouts opened at the same moment each answer the plan asked for, and leave the last one alone to be paid', async ({
     web,
   }) => {
     const { browser, userId, stripe } = await opened(web)
+    const plans = ['monthly', 'annual', 'monthly', 'annual'] as const
+    // Every session is open before the first request lists them.
+    stripe.delay(50)
 
-    const first = await sessionOf(await checkout(browser, 'monthly'))
-    const second = await sessionOf(await checkout(browser, 'annual'))
-
-    expect(second).not.toBe(first)
-    expect([
-      pay(stripe, userId, first, 'sub_first'),
-      pay(stripe, userId, second, 'sub_second'),
-    ]).toEqual([false, true])
-  })
-
-  test('a second Checkout of the same plan answers the one already open, so a double click never lands on an expired page', async ({
-    web,
-  }) => {
-    const { browser, userId, stripe } = await opened(web)
-
-    const sessions = [
-      await sessionOf(await checkout(browser, 'monthly')),
-      await sessionOf(await checkout(browser, 'monthly')),
-    ]
-
-    expect(new Set(sessions).size).toBe(1)
-    expect(pay(stripe, userId, sessions[0] ?? '', 'sub_once')).toBe(true)
-    // The one the second click opened and no one was sent to is closed too.
-    expect(pay(stripe, userId, 'cs_test_fake_2', 'sub_twice')).toBe(false)
-  })
-
-  test('two Checkouts opened at the same moment leave one that can be paid, and every answer names it', async ({
-    web,
-  }) => {
-    const { browser, userId, stripe } = await opened(web)
-
-    const answers = await Promise.all([
-      checkout(browser, 'monthly'),
-      checkout(browser, 'monthly'),
-      checkout(browser, 'monthly'),
-    ])
+    const answers = await Promise.all(plans.map((plan) => checkout(browser, plan)))
 
     const sessions = await Promise.all(answers.map(sessionOf))
-    expect(new Set(sessions).size).toBe(1)
-    const taken = ['cs_test_fake_1', 'cs_test_fake_2', 'cs_test_fake_3'].filter((session) =>
-      pay(stripe, userId, session, `sub_${session}`),
-    )
-    expect(taken).toEqual([sessions[0]])
+    expect(sessions.map((session) => planOf(stripe, session))).toEqual(plans)
+    expect(sessions.filter((session) => pay(stripe, userId, session, `sub_${session}`))).toEqual([
+      'cs_test_fake_4',
+    ])
+  })
+
+  test('a Checkout opened while an earlier one closes the others stays open', async ({ web }) => {
+    const { browser, userId, stripe } = await opened(web)
+    const first = await sessionOf(await checkout(browser, 'monthly'))
+    let last = ''
+    stripe.beforeCheckoutExpiry(first, async () => {
+      last = await sessionOf(await checkout(browser, 'monthly'))
+    })
+
+    const second = await sessionOf(await checkout(browser, 'annual'))
+
+    expect(
+      [first, second, last].filter((session) => pay(stripe, userId, session, `sub_${session}`)),
+    ).toEqual([last])
   })
 
   test("another user's open Checkout, and a tip's, stay open", async ({ web }) => {
@@ -328,22 +330,22 @@ describe('seam 1: two open Checkouts never leave a user with two subscriptions (
     expect(pay(stripe, userId, 'cs_test_fake_2', 'sub_again')).toBe(false)
   })
 
-  test('a Checkout paid while a second one closes it is recorded, and the second is closed too', async ({
-    web,
-  }) => {
-    const { browser, userId, stripe } = await opened(web)
-    const first = await sessionOf(await checkout(browser, 'monthly'))
-    seedStripeSubscription(stripe, { userId, subscription: 'sub_meanwhile' })
-    stripe.payBeforeExpiry(first, 'sub_meanwhile')
+  test.for(['annual', 'monthly'] as const)(
+    'a Checkout paid while a second one, of the %s plan, closes it is recorded, and the second is closed too',
+    async (plan, { web }) => {
+      const { browser, userId, stripe } = await opened(web)
+      const first = await sessionOf(await checkout(browser, 'monthly'))
+      stripe.beforeCheckoutExpiry(first, () => pay(stripe, userId, first, 'sub_meanwhile'))
 
-    const response = await checkout(browser, 'annual')
+      const response = await checkout(browser, plan)
 
-    expect(response.status).toBe(409)
-    expect(await storedSubscriptions(web, userId)).toEqual([
-      { subscription: 'sub_meanwhile', status: 'active' },
-    ])
-    expect(pay(stripe, userId, 'cs_test_fake_2', 'sub_second')).toBe(false)
-  })
+      expect(response.status).toBe(409)
+      expect(await storedSubscriptions(web, userId)).toEqual([
+        { subscription: 'sub_meanwhile', status: 'active' },
+      ])
+      expect(pay(stripe, userId, 'cs_test_fake_2', 'sub_second')).toBe(false)
+    },
+  )
 
   test('the late events of a Checkout recorded that way still land, a cancellation from before the second press included', async ({
     web,
