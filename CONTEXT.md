@@ -35,7 +35,7 @@ The Google OAuth grant that lets the product read one channel's data on a user's
 _Avoid_: Integration, link
 
 **Revenue consent**:
-A separate, opt-in connection step that grants access to a channel's revenue data. `apps/api/src/channel-summary.test.ts`, `apps/api/src/video-revenue.test.ts` and `apps/web/src/app.test.ts` hold what a channel without it shows.
+A separate, opt-in connection step that grants access to a channel's revenue data. `apps/api/src/channel-summary.test.ts`, `apps/api/src/video-revenue.test.ts` and `apps/web/src/app-*.test.ts` hold what a channel without it shows.
 _Avoid_: Monetization scope (in product language)
 
 **Consent screen**:
@@ -67,7 +67,7 @@ Where the channel summary draws its **Layout**'s cards: 12 columns on a wide scr
 _Avoid_: Dashboard, canvas, board
 
 **Edit mode**:
-The state of the channel summary in which the creator adds, removes, moves and resizes the **Layout**'s **Cards** on the **Grid**, and sets the Audience and Retention switches. `apps/web/src/app.test.ts`, `apps/web/src/layout-edit.ts` and `apps/site/test/screenshot/browser-walk.ts` hold how it starts, moves and resizes cards, and ends.
+The state of the channel summary in which the creator adds, removes, moves and resizes the **Layout**'s **Cards** on the **Grid**, and sets the Audience and Retention switches. `apps/web/src/app-edit-mode.test.ts`, `apps/web/src/layout-edit.ts` and `apps/site/test/screenshot/browser-walk.ts` hold how it starts, moves and resizes cards, and ends.
 _Avoid_: Customize mode, design mode, editing the dashboard
 
 **Metric set**:

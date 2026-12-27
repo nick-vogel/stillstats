@@ -125,7 +125,7 @@ function linkLabelled(container: HTMLElement, label: string): HTMLAnchorElement 
 }
 
 /**
- * Each retention plot, found by its slider role and approved name, as `app.test.ts` does: on a
+ * Each retention plot, found by its slider role and approved name, as `app-*.test.ts` does: on a
  * screen that holds the video player, the name ends with the sentence on moving it.
  */
 function retentionPlots(

@@ -1,7 +1,7 @@
 // Limits: these tests cover the upload markers as pure functions: where each marker sits, which
 // uploads share a tile, each marker's shape and text alternative, a tile's rows, and where a key
 // moves focus. No test here draws a marker or hears VoiceOver read one; components.test.ts renders
-// the row's markup, app.test.ts drives its keys and its card in happy-dom, the browser walk draws it
+// the row's markup, app-*.test.ts drives its keys and its card in happy-dom, the browser walk draws it
 // in Chrome, and Nick's VoiceOver pass covers the reading.
 import { addDays, type SummaryUpload } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'

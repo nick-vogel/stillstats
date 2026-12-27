@@ -1,6 +1,6 @@
 // Limits: these tests cover the two YouTube addresses, the links' names and their events as pure
 // values. They open no page: Google documents neither address, so whether each reaches the right
-// Studio screen rests on the maintainer's check by hand (stillstats#100). app.test.ts renders the
+// Studio screen rests on the maintainer's check by hand (stillstats#100). app-*.test.ts renders the
 // links and clicks them.
 import { describe, expect, test } from 'vitest'
 import { editLinkOf } from './studio-edit-link.ts'
