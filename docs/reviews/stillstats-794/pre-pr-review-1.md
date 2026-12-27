@@ -72,3 +72,32 @@ No test was added or removed. Each test edit swaps a sample value, and no assert
 ## Verdict
 
 Not ready. Four MEDIUM findings to fix, and two LOW.
+
+## Approach decisions
+
+- A value outside the sample format takes the sample the nearest file already uses for the same thing: `ownvideo002` goes with `Sample video 2`, and `ownvideo001` is the watch page's video.
+- `youtube-player.test.ts` numbers its videos on from the `samplevid01` it already had.
+- Prose that names a value describes it instead, as `apps/extension/test/fixtures/studio/README.md` does.
+
+## Remediation — 2026-12-27
+
+Each proof is a search of every tracked file for the replaced text: it matched before the fix and finds nothing after. The searched text is not quoted here. These are removals, so no test was added.
+
+| Finding    | Commit                                                           | Proof                                                                                        | Comments added | Verify verdict      |
+| ---------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | -------------- | ------------------- |
+| 1 (MEDIUM) | `607bf0f8` a test title was not a sample                         | Search, and `pnpm exec vitest run apps/extension/src/product-api.test.ts`                    | 0              | proved by execution |
+| 2 (MEDIUM) | `d13206e0` a kept review script held an ID that was not a sample | Search. The script reports the same four open cases before and after                         | 0              | proved by execution |
+| 3 (MEDIUM) | `76e76271` the YouTube fixture README named a company            | Search                                                                                       | 0              | proved by execution |
+| 6 (MEDIUM) | `30a962ec` a title and two IDs were outside the sample format    | Search for each of the three, and `pnpm exec vitest run apps/web/src/youtube-player.test.ts` | 0              | proved by execution |
+| 4 (LOW)    | not worked                                                       |                                                                                              |                | deferred            |
+| 5 (LOW)    | not worked                                                       |                                                                                              |                | deferred            |
+
+After the fixes, `pnpm lint`, `pnpm typecheck`, `pnpm check:private` on the tree and the range, the extension suite (1,204 tests), the web suite (4,600) and `pnpm test:tooling` (300) pass. The API, database and site suites were not run in this round, which changed no file of theirs.
+
+### Known regressions, deferred
+
+None.
+
+### Rework briefs
+
+None.
