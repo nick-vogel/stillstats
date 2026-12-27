@@ -5,20 +5,12 @@
 
 import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { installFakeApi, type RenderedApp, renderApp } from './fake-api.ts'
+import { installFakeApi, type RenderedApp, renderApp, setViewport } from './fake-api.ts'
 import { click } from './toggletip-presses.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
 let rendered: RenderedApp | null = null
-
-/** happy-dom's window, 1024px wide unless a test sets it; the header's Menu shows on a narrow one. */
-function setViewport(viewport: { width: number; height: number }): void {
-  const { happyDOM } = window as unknown as {
-    happyDOM: { setViewport(size: typeof viewport): void }
-  }
-  happyDOM.setViewport(viewport)
-}
 
 afterEach(() => {
   rendered?.unmount()

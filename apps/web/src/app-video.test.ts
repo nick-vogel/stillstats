@@ -698,7 +698,7 @@ describe('the Theme control on Settings (creator-analytics#691)', () => {
   test('a change before the read lands wins over the read', async () => {
     localStorage.setItem(themeCopyKey, 'light')
     const api = installFakeApi({ theme: 'light' })
-    const read = api.hold('GET /api/me/preferences')
+    const read = api.hold('GET /api/me/preferences', { answerAt: 'request' })
     const { container } = await render('settings')
 
     await click(radioNamed(themeGroup(container), 'Dark'))
@@ -1094,6 +1094,12 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
       expect(cardsIn(container).map(({ text }) => text)).toEqual([message])
       expect(container.querySelector('.metric-charts')).toBeNull()
       expect(container.querySelector('.numbers-table')).toBeNull()
+      // The summary's notes only: the video list says the same of revenue in a note of its own.
+      expect(
+        [...container.querySelectorAll('.summary-grid p.note, .summary-grid ~ p.note')].map(
+          ({ textContent }) => textContent,
+        ),
+      ).toEqual([])
     },
   )
 

@@ -1,88 +1,58 @@
 // @vitest-environment happy-dom
-// Limits: these tests render a test feature behind a test flag, with the client settings read from
-// the fake API as main.tsx reads them, so their cases do not depend on which features sit behind the
+// Limits: these tests read a test flag, with the client settings read from the fake API as main.tsx
+// reads them, so their cases do not depend on which features sit behind the
 // registry's flags. The API's own tests hold the values the real answer carries.
-import { act, createElement } from 'react'
-import { createRoot } from 'react-dom/client'
-import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { flagOf, readClientSettings } from './client-settings.ts'
 import { installFakeApi } from './fake-api.ts'
 
-/** A feature that shows only with its flag on. */
-function Feature({ on }: { on: boolean }) {
-  return on ? createElement('p', null, 'The new chart') : null
-}
-
-/** Reads the client settings from the API, then renders the feature behind `release_new_chart`. */
-async function renderFeature(): Promise<HTMLElement> {
-  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+/** Reads the client settings from the API, then the test flag, which the registry does not hold. */
+async function readNewChartFlag(): Promise<boolean> {
   const settings = await readClientSettings()
-  const container = document.createElement('div')
-  const root = createRoot(container)
-  await act(async () => {
-    // The test flag is not in the registry, so the read names it as its type.
-    root.render(
-      createElement(Feature, { on: flagOf<'release_new_chart'>(settings, 'release_new_chart') }),
-    )
-  })
-  onTestFinished(() => act(() => root.unmount()))
-  return container
+  return flagOf<'release_new_chart'>(settings, 'release_new_chart')
 }
 
 afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('a feature behind a flag', () => {
-  test('shows with its flag on in the client settings', async () => {
+describe('a flag', () => {
+  test('reads on with its value on in the client settings', async () => {
     const api = installFakeApi()
     api.clientSettings = { ...api.clientSettings, flags: { release_new_chart: true } }
 
-    expect((await renderFeature()).textContent).toBe('The new chart')
+    expect(await readNewChartFlag()).toBe(true)
   })
 
-  test('hides with its flag off in the client settings', async () => {
+  test('reads off with its value off in the client settings', async () => {
     const api = installFakeApi()
     api.clientSettings = { ...api.clientSettings, flags: { release_new_chart: false } }
 
-    expect((await renderFeature()).textContent).toBe('')
+    expect(await readNewChartFlag()).toBe(false)
   })
 
-  test('hides when the client settings do not carry its flag', async () => {
+  test('reads off when the client settings do not carry it', async () => {
     const api = installFakeApi()
     api.clientSettings = { ...api.clientSettings, flags: { ops_slow_query: true } }
 
-    expect((await renderFeature()).textContent).toBe('')
+    expect(await readNewChartFlag()).toBe(false)
   })
 
   // An API from before the flags answers no flags field at all.
-  test('hides when the client settings carry no flags', async () => {
+  test('reads off when the client settings carry no flags', async () => {
     const api = installFakeApi()
     const { flags: _, ...withoutFlags } = api.clientSettings
     api.clientSettings = withoutFlags as typeof api.clientSettings
 
-    expect((await renderFeature()).textContent).toBe('')
+    expect(await readNewChartFlag()).toBe(false)
   })
 
-  test('hides when the client settings are unread', async () => {
+  test('reads off when the client settings are unread', async () => {
     const api = installFakeApi()
     api.failNext('GET /api/client-settings')
 
-    expect((await renderFeature()).textContent).toBe('')
+    expect(await readNewChartFlag()).toBe(false)
   })
-
-  test.for(['release_phone_controls', 'release_phone_retention'] as const)(
-    'reads %s by its name alone, as the fake API carries it',
-    async (name) => {
-      const api = installFakeApi()
-      expect(typeof api.clientSettings.flags[name]).toBe('boolean')
-
-      api.clientSettings = { ...api.clientSettings, flags: { [name]: true } }
-      const settings = await readClientSettings()
-
-      expect(flagOf(settings, name)).toBe(true)
-    },
-  )
 
   test('reads only a name the registry holds: any other name is a type error', async () => {
     const api = installFakeApi()

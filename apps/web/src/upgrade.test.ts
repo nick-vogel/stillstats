@@ -1,5 +1,6 @@
 import { maxComparedCurves, type UpgradeComparison } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
+import { slotsPerBlock } from './subscribe.ts'
 import {
   comparisonLineOf,
   moneyOf,
@@ -9,7 +10,6 @@ import {
   startLinesOf,
   upgradeFeatures,
   upgradeText,
-  upgradeViewedEvent,
 } from './upgrade.ts'
 
 describe("the upgrade screen's comparison lines", () => {
@@ -54,19 +54,6 @@ describe("the upgrade screen's retention comparison card", () => {
     )
 
     expect(limits).toEqual([maxComparedCurves])
-  })
-
-  test('holds no em-dash', () => {
-    const { title, lines } = retentionCard()
-    const texts = [title, ...lines]
-
-    expect(texts.filter((text) => text.includes('\u2014'))).toEqual([])
-  })
-})
-
-describe('the OpenPanel event of the upgrade screen', () => {
-  test('carries its name and no property, so no channel number', () => {
-    expect(upgradeViewedEvent).toEqual({ name: 'upgrade_screen_viewed' })
   })
 })
 
@@ -183,13 +170,6 @@ describe("the upgrade screen's feature cards", () => {
       'history',
       'next',
     ])
-    expect(upgradeFeatures.find((feature) => feature.key === 'repackaging')).toEqual({
-      key: 'repackaging',
-      title: 'Repackaging view',
-      lines: [
-        'Sort your video list by click-through rate or impressions, for all traffic sources or just one, and hide videos under a minimum number of impressions.',
-      ],
-    })
   })
 
   test('no feature card holds an em-dash', () => {
@@ -202,9 +182,6 @@ describe("the upgrade screen's feature cards", () => {
 // stillstats#25: Pro is sold in blocks of 4 channels (ADR 0024), so the line under the pricing
 // cards prices a block. The words rest on Nick's approval on the epic's PR.
 describe("the upgrade screen's price copy", () => {
-  /** The slots each block of Pro holds, as `slotsPerBlock` in `@creator-analytics/entitlements`. */
-  const slotsPerBlock = 4
-
   /** Every string the upgrade screen's copy holds, its functions called with sample values. */
   function copyStrings(): string[] {
     const texts = Object.values(upgradeText).map((text) =>

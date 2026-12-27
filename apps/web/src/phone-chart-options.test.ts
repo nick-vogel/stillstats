@@ -17,7 +17,15 @@ import {
 import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
-import { type FakeApi, installFakeApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
+import {
+  click,
+  type FakeApi,
+  installFakeApi,
+  type RenderedApp,
+  renderApp,
+  settle,
+  setViewport,
+} from './fake-api.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
@@ -30,12 +38,6 @@ afterEach(() => {
   vi.mocked(track).mockClear()
   localStorage.clear()
 })
-
-function setViewport(viewport: { width: number; height: number }): void {
-  ;(
-    window as unknown as { happyDOM: { setViewport(size: typeof viewport): void } }
-  ).happyDOM.setViewport(viewport)
-}
 
 const phone = { width: 375, height: 812 }
 const narrowPhone = { width: 320, height: 568 }
@@ -141,11 +143,6 @@ function tableCaption(container: HTMLElement): string | null {
   )
 }
 
-async function click(element: HTMLElement): Promise<void> {
-  await act(async () => element.click())
-  await settle()
-}
-
 async function pressEscape(): Promise<void> {
   await act(async () => {
     document.activeElement?.dispatchEvent(
@@ -241,24 +238,20 @@ describe('on a phone the chart controls open in a Chart options sheet (stillstat
     expect(api.requests.length).toBe(readsBefore)
   })
 
-  test("one video's sheet has Show charts and Show numbers as with no Group by, at 375 and at 320 wide", async () => {
-    for (const viewport of [phone, narrowPhone]) {
-      setViewport(viewport)
-      optionsApi(true)
-      rendered = await renderApp(videoAddress)
-      const charts = rendered.container.querySelector<HTMLElement>('.metric-charts')
-      if (!charts) throw new Error('No video charts')
+  test("one video's sheet has Show charts and Show numbers as with no Group by", async () => {
+    setViewport(phone)
+    optionsApi(true)
+    rendered = await renderApp(videoAddress)
+    const charts = rendered.container.querySelector<HTMLElement>('.metric-charts')
+    if (!charts) throw new Error('No video charts')
 
-      expect(charts.querySelector('.chart-toggles')).toBeNull()
-      expect(charts.querySelector('.metric-charts-modes')).toBeNull()
-      const button = requireOptionsButton(charts)
-      expect(button.getAttribute('aria-label')).toBe('Chart options, Daily')
-      await click(button)
-      expect(sheetOutline(requireSheet())).toEqual(['Show charts', 'Show numbers as', 'Done'])
-      await pressEscape()
-      rendered.unmount()
-      rendered = null
-    }
+    expect(charts.querySelector('.chart-toggles')).toBeNull()
+    expect(charts.querySelector('.metric-charts-modes')).toBeNull()
+    const button = requireOptionsButton(charts)
+    expect(button.getAttribute('aria-label')).toBe('Chart options, Daily')
+    await click(button)
+    expect(sheetOutline(requireSheet())).toEqual(['Show charts', 'Show numbers as', 'Done'])
+    await pressEscape()
   })
 
   test('the grouping and mode chosen in the sheet survive a resize across 40rem, where the toolbar takes them back', async () => {

@@ -129,15 +129,6 @@ test("on a paid channel with revenue, a video's placeholder holds the cards and 
   expect(held).toEqual(landed)
 })
 
-/** happy-dom's own window API, which sets the viewport its media queries read. */
-function setViewport(width: number): void {
-  ;(
-    window as unknown as {
-      happyDOM: { setViewport(size: { width: number; height: number }): void }
-    }
-  ).happyDOM.setViewport({ width, height: 812 })
-}
-
 /**
  * What decides where the retention section's two plots stand: the player's space before them, by
  * whether it is there and whether it is a Short's, and the kinds of row from the first plot to the
@@ -173,7 +164,7 @@ describe("the retention section holds the player's space from the first paint (s
   ]
   const detail = 'GET /api/channels/c-1/videos/video-1'
 
-  afterEach(() => setViewport(1024))
+  afterEach(() => fakes.setViewport({ width: 1024, height: 812 }))
 
   test.each([
     { width: 1280, format: 'video' as const, short: false },
@@ -183,7 +174,7 @@ describe("the retention section holds the player's space from the first paint (s
   ])(
     'at $width wide, a $format lands with its player, its plots and every row between them where their places were',
     async ({ width, format, short }) => {
-      setViewport(width)
+      fakes.setViewport({ width, height: 812 })
       const api = fakes.installFakeApi()
       api.clientSettings = {
         ...api.clientSettings,

@@ -1,9 +1,10 @@
-import type { VideoRow } from '@creator-analytics/api-types'
 import { createChartCursor } from '@tanstack/charts/cursor'
 import { resolveChartCursorFocus, resolveChartPointerFocus } from '@tanstack/charts/cursor/host'
 import { createChartScene, findNearestPoint } from '@tanstack/charts/scene'
 import { describe, expect, test } from 'vitest'
+import { rulesOf } from './chart-scene-fixture.ts'
 import { type LaunchChart, launchChartOf } from './launch-chart.ts'
+import { complete, partial, row, unprocessed } from './launch-chart-fixture.ts'
 import {
   launchCursorStateOf,
   launchPlotDefinitionOf,
@@ -28,47 +29,6 @@ function dotsOf(nodes: readonly unknown[]): Dot[] {
     return children ? dotsOf(children) : []
   })
 }
-
-type Rule = { kind: 'rule'; y1: number; y2: number }
-
-/** Every rule the scene paints. */
-function rulesOf(nodes: readonly unknown[]): Rule[] {
-  return nodes.flatMap((node) => {
-    const { kind, children } = node as { kind: string; children?: unknown[] }
-    if (kind === 'rule') return [node as Rule]
-    return children ? rulesOf(children) : []
-  })
-}
-
-function row(id: string, engagedViewsByDay: number[], partial?: VideoRow['partial']): VideoRow {
-  return {
-    id,
-    title: `Title ${id}`,
-    thumbnailUrl: null,
-    thumbnails: [],
-    durationSeconds: null,
-    publishedAt: '2026-09-01T15:00:00Z',
-    scheduled: false,
-    privacy: 'public',
-    format: 'video',
-    engagedViews: 0,
-    views: 0,
-    subscribersGained: 0,
-    estimatedMinutesWatched: 0,
-    awaitingProcessing: false,
-    engagedViewsByDay,
-    ...(partial ? { partial } : {}),
-  }
-}
-
-/** Twenty-eight days of `value`, with `overrides` at their day (1 the publish day). */
-function days28(value: number, overrides: Record<number, number> = {}): number[] {
-  return Array.from({ length: 28 }, (_, i) => overrides[i + 1] ?? value)
-}
-
-const complete = row('a', days28(0, { 1: 40, 2: 10, 28: 20 }))
-const partial = row('b', [10, 0, 0, 0, 0, 0, 0, 0, 0, 5], { days: 10, of: 28 })
-const unprocessed = row('c', [], { days: 0, of: 28 })
 
 describe("the launch chart's lines", () => {
   test("are one per drawn row, in the page's order, each in its color position's colour, thin", () => {
