@@ -1983,7 +1983,7 @@ describe('a change before the first preferences read lands', () => {
 })
 
 describe('the warning a "Reset preferences" asks first', () => {
-  test('names the view, the theme and the RPM switch among what goes back to its default (creator-analytics#456, #691, stillstats#101)', async () => {
+  test('names the layout, the theme and the RPM switch among what goes back to its default, and says saved layouts stay (creator-analytics#456, #691, stillstats#191)', async () => {
     const asked: string[] = []
     vi.stubGlobal('confirm', (message: string) => {
       asked.push(message)
@@ -1995,7 +1995,7 @@ describe('the warning a "Reset preferences" asks first', () => {
     await click(buttonNamed(container, 'Reset preferences'))
 
     expect(asked).toEqual([
-      'Reset your preferences? The view, page size, columns, charts, currency, the theme, the unlisted switch and the RPM switch go back to their defaults.',
+      'Reset your preferences? The layout, page size, columns, charts, currency, the theme, the unlisted switch and the RPM switch go back to their defaults. Your saved layouts stay.',
     ])
   })
 })

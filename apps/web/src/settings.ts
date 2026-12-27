@@ -78,11 +78,11 @@ export const settingsOpenedEvent: ProductEvent = { name: 'settings_opened' }
 
 // The strings are approved word for word in creator-analytics#72, the warning again in #456, which
 // names the RPM switch, again by Nick on 2026-11-12 in creator-analytics#642, which names the
-// theme (creator-analytics#691), and again in stillstats#101, which names the view. Change them
-// only with Nick.
+// theme (creator-analytics#691), and again in stillstats#191, which names the layout in place
+// of the view and says saved layouts stay. Change them only with Nick.
 export const resetPreferencesButton = 'Reset preferences'
 export const resetPreferencesWarning =
-  'Reset your preferences? The view, page size, columns, charts, currency, the theme, the unlisted switch and the RPM switch go back to their defaults.'
+  'Reset your preferences? The layout, page size, columns, charts, currency, the theme, the unlisted switch and the RPM switch go back to their defaults. Your saved layouts stay.'
 export const preferencesResetNotice = 'Your preferences are reset.'
 
 // Approved word for word in the #64 browser walk on 2026-10-11. Change it only with Nick. The toast
