@@ -1,4 +1,4 @@
-import { recordSubscription } from '@creator-analytics/entitlements'
+import { endedStatuses, recordSubscription } from '@creator-analytics/entitlements'
 import type { Hono } from 'hono'
 import type Stripe from 'stripe'
 import type { ApiDependencies } from '../app.ts'
@@ -74,9 +74,9 @@ async function receiveTip(
  * there. One with no item records nothing and reports to GlitchTip with the subscription's ID on
  * every event, whether or not its user exists. One that names a user that no longer exists, or a
  * channel with no owner, such as one deleted while its owner was on Stripe's page, reports to
- * GlitchTip with the session's or the subscription's ID only; but not a deleted subscription's,
- * since an account deletion cancels its subscription and Stripe then tells of it for a user
- * already gone. It cancels and refunds nothing, since a missing user is no proof of a deleted
+ * GlitchTip with the session's or the subscription's ID only; but not one that has ended or is not
+ * paid yet, which charges no one, and which Stripe still tells of once an account deletion has
+ * cancelled it. It cancels and refunds nothing, since a missing user is no proof of a deleted
  * account: a database restored from a backup holds no one who signed up after it. A live
  * subscription other than a paid user's own, such as a second Checkout paid in another tab, records
  * nothing and reports the same way, since Stripe charges for it. When the stored subscription is
@@ -110,7 +110,8 @@ async function receiveSubscription(
       context: { stripeObject: subscribed.stripeObject },
     })
   }
-  if (outcome === 'no_user' && event.type !== 'customer.subscription.deleted') {
+  const { status } = subscribed.fields
+  if (outcome === 'no_user' && status !== null && !endedStatuses.includes(status)) {
     reporter.report({
       message: 'A paid Stripe subscription names no user',
       context: { stripeObject: subscribed.stripeObject },

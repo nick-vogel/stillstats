@@ -275,6 +275,18 @@ describe('seam 1: Stripe names a user the database does not hold', () => {
     expect(stripe.requests).toEqual([])
   })
 
+  test.for([
+    ['is not paid yet', 'incomplete'],
+    ['never got its first payment', 'incomplete_expired'],
+    ['has ended', 'canceled'],
+  ] as const)('one that %s charges no one, so it is not reported', async ([, status], { web }) => {
+    const { api } = await startedApi(web)
+
+    await deliver(api, subscriptionUpdatedEvent({ userId: 'signed-up-after-the-backup', status }))
+
+    expect(api.reporter.reports).toEqual([])
+  })
+
   // Its owner can be alive: a disconnect ends the channel, and the subscription goes on paying for
   // their other channels.
   test('one made before blocks, whose channel is gone, is reported and pends nothing', async ({
