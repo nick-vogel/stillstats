@@ -472,8 +472,8 @@ export function windowDaysOf(
  * up to ten. A custom range holds the periods its own days fall in (`periodCountOf`). Under a
  * grouping (stillstats#336), `bounds`, the channel's days from its last answer when there is one,
  * start and end Lifetime and a calendar window as the API does (`prefillOf`). Otherwise a window holds
- * the most periods its days (`windowDaysOf`) can fall in (`mostPeriodsOf`), and Lifetime the whole
- * box.
+ * the most periods its days (`windowDaysOf`) can fall in (`mostPeriodsOf`), a month window's days
+ * at the most they can be, and Lifetime the whole box.
  */
 export function numbersTableRowsOf(
   choice: WindowChoice,
@@ -498,6 +498,8 @@ function periodsExpectedOf(
     const { from, to } = prefillOf(choice, bounds)
     return from === '' ? null : periodCountOf(from, to, grouping)
   }
-  const days = windowDaysOf(choice)
+  const { window } = choice
+  const days =
+    window === 'last12months' ? 366 : window === 'last24months' ? 731 : windowDaysOf(choice)
   return days === null ? null : mostPeriodsOf(days, grouping)
 }
