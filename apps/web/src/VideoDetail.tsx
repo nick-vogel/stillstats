@@ -313,7 +313,8 @@ function VideoDetailBreakdowns({ answer }: { answer: VideoDetailAnswer }) {
  * one element in it, so the video player there stays in the page across a step: a moved or
  * detached frame reloads. The player shows once an answer holds it, beside a retention curve
  * (`holdsVideoPlayer`), and nothing loads from YouTube before that. When the last answer held it,
- * it stays while a step or a window change is read, until the next answer lands. In Revenue only
+ * it stays while a step or a window change is read, until the next answer lands. Its space is held
+ * throughout (stillstats#747). In Revenue only
  * (stillstats#104), the screen shows what the video earned and nothing else: the head without
  * "Sponsor report", and none of audience retention, its player, or the breakdowns
  * (`detailSectionsOf`), so nothing loads from YouTube there at all. The cards toggle the charts
@@ -452,6 +453,8 @@ export function VideoDetailScreen({
                 />
               )
             }
+            format={head?.format ?? null}
+            durationSeconds={head?.durationSeconds ?? null}
             playhead={playhead}
             onMove={playerVideo && cannotPlay === null ? moves.move : undefined}
             phoneRetention={phoneRetention}
