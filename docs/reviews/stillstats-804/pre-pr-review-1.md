@@ -24,6 +24,7 @@
 ## Approach decisions
 
 - Return `{ ok: true } | { ok: false; refusal: 'connection_revoked' }` from `TokenVault.attach` when `written.length === 0`, mirroring `TokenVault.addScopes` at `packages/token-vault/src/token-vault.ts:1005-1007`. Map that refusal in `Accounts.claimChannel` (`packages/accounts/src/accounts.ts:121-125`) to `{ ok: false, refusal: 'channel_disconnecting' }` before enqueuing `ensureReportingJob`, matching the non-racy path in `apps/api/src/connect.test.ts:141-156`.
+- The reconnect race tests sit in `apps/api/src/revenue-consent-race.test.ts` beside the revenue consent ones and share its `revokedDuring` helper, which now takes the write to wait for (`insert into` or `update`), so the suite migrates no second database.
 
 ## Confirmed Issues
 
@@ -183,3 +184,17 @@ Tests added: 9 (2 in `apps/api/src/revenue-consent-race.test.ts`, 7 in `apps/api
 ## Verdict
 
 **Not ready.** One **MEDIUM** finding (Finding 1: `TokenVault.attach` silent-ok on concurrent revocation during reconnect) blocks the PR. One **LOW** finding (Finding 2: missing human step in `apps/api/src/revenue-consent-race.test.ts`'s `// Limits:` header) can be fixed alongside it or deferred. Zero CRITICAL or HIGH findings.
+
+## Remediation — 2026-12-27
+
+| Finding | Commit | Proof | Comments added | Verify verdict |
+| --- | --- | --- | --- | --- |
+| 1 (MEDIUM) | `32b3a43b` a reconnect whose connection ended meanwhile said connected and stored nothing | red→green: `pnpm exec vitest run --config docs/reviews/stillstats-804/repro/attach-race.config.mts`, the two reconnect cases in `apps/api/src/revenue-consent-race.test.ts`, and "a new grant does not make a revoked connection active again" in `packages/token-vault/src/token-vault.test.ts` | 0 new, 3 existing ones updated | proved by execution |
+| 2 (LOW) | not worked | | | deferred: this pass covers MEDIUM and above |
+
+- The landing case also checks that only the first connect enqueued `ensureReportingJob` for the channel. Before the fix that case stopped at its landing check, so the job check was proved separately: with the refusal moved below the enqueue in `claimChannel`, it failed with 2 jobs in place of 1.
+- On Node 24.22.1 the full suite passed (8,969 passed and 2 expected failures), as did `pnpm test:tooling`, `pnpm test:evals`, `pnpm typecheck`, `pnpm lint` and `pnpm build`. One comment line was then removed from `revenue-consent-race.test.ts`, and only that file was rerun (4 passed). The browser walk was not run.
+
+### Known regressions, deferred
+
+None.
