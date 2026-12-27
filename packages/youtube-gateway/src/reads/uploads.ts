@@ -51,7 +51,7 @@ export interface ChannelUploads {
 // checked 2026-10-07). A videos.list call by id documents no maximum, and its maxResults, 1 to 50,
 // "is not supported for use in conjunction with the id parameter" (videos.list page, checked
 // 2026-10-07), so 50 ids a call is an assumption that page size holds for ids too.
-const maxItemsPerCall = 50
+export const maxItemsPerCall = 50
 
 /** Each size in a playlist item's `snippet.thumbnails` with a URL and a positive whole width. */
 function thumbnailSizesOf(
@@ -93,9 +93,6 @@ function isUploadPrivacy(value: string | null | undefined): value is UploadPriva
  */
 export const uploads: ReadDefinition<Record<string, never>, ChannelUploads> = {
   needs: ['youtube.readonly'],
-  // Versioned since an upload gained its duration, then its privacy, then every thumbnail size, then
-  // whether it embeds and whether it is made for kids: a value cached in an older shape is never
-  // read as the new one.
   cacheKey: () => 'uploads:v5',
   cacheWindowMs: 6 * hourMs,
   // Every cold video list and channel summary waits on this read, 5.0 s of Google time for a
@@ -190,9 +187,6 @@ export const uploads: ReadDefinition<Record<string, never>, ChannelUploads> = {
     const batchOutcomes = await Promise.all(videoFetches)
     for (const outcome of batchOutcomes) {
       if (!outcome.ok) throw outcome.error
-    }
-    for (const outcome of batchOutcomes) {
-      if (!outcome.ok) continue
       for (const { id, status, contentDetails } of outcome.videos) {
         if (!id) continue
         const privacy = status?.privacyStatus

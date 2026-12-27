@@ -1,10 +1,6 @@
 import { packageContentRoot, type Release, readReleaseContent } from './read-release-content.ts'
 import { compareVersions, isAppVersion } from './version.ts'
 
-export interface RollbackCheck {
-  version: string
-}
-
 function listOf(versions: readonly string[]): string {
   if (versions.length <= 1) return versions.join('')
   return `${versions.slice(0, -1).join(', ')} and ${versions.at(-1)}`
@@ -15,7 +11,7 @@ function listOf(versions: readonly string[]): string {
  * newer app release removed something the target's code still needs. It throws, with a message
  * for the workflow's log, as `checkReleaseTag` does.
  */
-export function checkRollback(target: string, releases: readonly Release[]): RollbackCheck {
+export function checkRollback(target: string, releases: readonly Release[]): void {
   if (!isAppVersion(target)) {
     throw new Error(
       `The rollback target "${target}" is not a valid app version (CalVer YYYY.M.D or YYYY.M.D.N).`,
@@ -39,7 +35,6 @@ export function checkRollback(target: string, releases: readonly Release[]): Rol
       `A rollback to ${target} would go back past ${listOf(removals)}, ${which}. The code of ${target} may not fit the production schema after it, so fix forward in a new release instead.`,
     )
   }
-  return { version: target }
 }
 
 /**
@@ -47,6 +42,6 @@ export function checkRollback(target: string, releases: readonly Release[]): Rol
  * the newest release tag, so the content holds every release production may have run. A refused
  * rollback throws, as `checkRollback` does.
  */
-export function rollbackFor(target: string, root: string = packageContentRoot): RollbackCheck {
-  return checkRollback(target, readReleaseContent(root).releases)
+export function rollbackFor(target: string, root: string = packageContentRoot): void {
+  checkRollback(target, readReleaseContent(root).releases)
 }

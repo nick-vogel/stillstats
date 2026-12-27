@@ -169,6 +169,7 @@ export function isTokenIdentifierAlg(value: unknown): value is TokenIdentifierAl
   return typeof value === 'string' && Object.hasOwn(tokenIdentifiers, value)
 }
 
+// The kind is part of the input, so no identifier of one kind matches an HMAC of another.
 export function identifierHmacOf(
   identifierKey: string,
   kind: GoogleIdentifierKind,
@@ -484,6 +485,18 @@ interface GoogleTokenOptions {
   callTimeoutMs?: number | undefined
 }
 
+function storedTokensOf(
+  keys: TokenKeys,
+  channelId: string,
+  { accessToken, accessTokenExpiresAt, refreshToken, keyVersion }: typeof connections.$inferSelect,
+): Tokens {
+  return {
+    accessToken: decryptToken(keys, { ciphertext: accessToken, keyVersion }, channelId),
+    accessTokenExpiresAt,
+    refreshToken: decryptToken(keys, { ciphertext: refreshToken, keyVersion }, channelId),
+  }
+}
+
 /** The calls to Google's token endpoint, and the sealing of the tokens it issues. */
 function googleTokens({ google, keys, callTimeoutMs = googleCallTimeoutMs }: GoogleTokenOptions) {
   function unanswered(cause: unknown, message = 'Google did not answer a token endpoint call') {
@@ -561,11 +574,7 @@ function googleTokens({ google, keys, callTimeoutMs = googleCallTimeoutMs }: Goo
     refresh: 'always' | 'when_expiring',
   ): Promise<Tokens | null> {
     const { keyVersion } = stored
-    const tokens: Tokens = {
-      accessToken: decryptToken(keys, { ciphertext: stored.accessToken, keyVersion }, channelId),
-      accessTokenExpiresAt: stored.accessTokenExpiresAt,
-      refreshToken: decryptToken(keys, { ciphertext: stored.refreshToken, keyVersion }, channelId),
-    }
+    const tokens = storedTokensOf(keys, channelId, stored)
     let fresh = tokens
     const expiring = tokens.accessTokenExpiresAt.getTime() - refreshMarginMs <= tx.now.getTime()
     if (refresh === 'always' || expiring) {
@@ -706,19 +715,7 @@ export function createConnectionAuthority(options: GoogleTokenOptions): Connecti
         const refusal = authorityRefusal(statusOf(stored), needs)
         if (refusal) return { ok: false as const, refusal }
         const { keyVersion } = stored
-        const tokens: Tokens = {
-          accessToken: decryptToken(
-            keys,
-            { ciphertext: stored.accessToken, keyVersion },
-            channelId,
-          ),
-          accessTokenExpiresAt: stored.accessTokenExpiresAt,
-          refreshToken: decryptToken(
-            keys,
-            { ciphertext: stored.refreshToken, keyVersion },
-            channelId,
-          ),
-        }
+        const tokens = storedTokensOf(keys, channelId, stored)
         const expiring = tokens.accessTokenExpiresAt.getTime() - refreshMarginMs <= tx.now.getTime()
         if (!expiring && keyVersion !== keys.current) {
           await tx.sql
@@ -759,8 +756,6 @@ export function createConnectionAuthority(options: GoogleTokenOptions): Connecti
               throw error
             },
           )
-          // Avoid unhandled rejection warnings if no follower awaits before leader catches.
-          refresh.catch(() => {})
           refreshInFlight.set(flightKey, refresh)
         }
         try {
@@ -835,11 +830,6 @@ export function createTokenVault({
   const grantTokens = new WeakMap<UnclaimedGrant, GrantSecrets>()
   const { requestToken, sealed } = googleTokens({ google, keys, callTimeoutMs })
   const connectionAuthority = createConnectionAuthority({ google, keys, callTimeoutMs })
-
-  // The kind is part of the input, so no identifier of one kind matches an HMAC of another.
-  function identifierHmac(kind: GoogleIdentifierKind, identifier: string): string {
-    return identifierHmacOf(identifierKey, kind, identifier)
-  }
 
   /** Replaces the channel's identifiers with the grant's: its subject and its refresh token's. */
   async function storeIdentifiers(tx: Scoped<'user'>, channelId: string, grant: GrantSecrets) {
@@ -1025,7 +1015,7 @@ export function createTokenVault({
         await tx.sql.insert(securityEvents).values({
           id: eventId,
           kind,
-          hmac: identifierHmac(kind, identifier),
+          hmac: identifierHmacOf(identifierKey, kind, identifier),
           receivedAt: tx.now,
         })
         await tx.enqueue('securityEvent', { eventId })
@@ -1071,8 +1061,6 @@ export function createTokenVault({
       return connectionAuthority.withAuthority(tx, source, needs, call)
     },
 
-    withScopedAuthority(runScope, channelId, needs, call) {
-      return connectionAuthority.withScopedAuthority(runScope, channelId, needs, call)
-    },
+    withScopedAuthority: connectionAuthority.withScopedAuthority,
   }
 }

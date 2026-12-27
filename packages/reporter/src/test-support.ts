@@ -1,7 +1,7 @@
 // Shared by the reporter's tests only. The package exports neither this module nor its fixtures.
 
 // The recording transport lives in the testing entry, so the API's tests read what leaves too.
-export { recordingTransport, sentTransactions } from '../test/testing.ts'
+export { recordingTransport, sentEvents, sentTransactions } from '../test/testing.ts'
 
 export const refreshToken = '1//0gAbCdEf-refresh-token-from-google'
 export const accessToken = 'ya29.a0AfB_access-token-from-google'

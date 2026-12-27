@@ -50,7 +50,7 @@ export function cleanFeedbackText(text: string): string {
 
 /**
  * The text's length in code points, so an emoji counts as one, and the API's limit and the form's
- * counter never disagree.
+ * counter never disagree. A saved layout's name is counted the same way.
  */
 export function feedbackLengthOf(text: string): number {
   return [...text].length

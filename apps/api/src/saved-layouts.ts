@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import {
   cleanLayoutName,
+  feedbackLengthOf,
   isLayout,
   isPlainObject,
   type Layout,
-  layoutNameLengthOf,
   type SavedLayout,
   type SavedLayoutCreate,
   type SavedLayoutUpdate,
@@ -21,7 +21,7 @@ function nameOf(value: unknown): string | undefined {
   // A character is one or two UTF-16 units, so a longer string is over the limit; it is refused
   // before the count, which builds one string per character.
   if (name.length > 2 * savedLayoutNameLimit) return undefined
-  const length = layoutNameLengthOf(name)
+  const length = feedbackLengthOf(name)
   return length >= 1 && length <= savedLayoutNameLimit ? name : undefined
 }
 

@@ -16,34 +16,20 @@ export const rosterRole = pgRole('app_roster')
 // counts a user's own feedback messages, which the user scope may send and must not read.
 export const feedbackCountRole = pgRole('app_feedback_count')
 
-// Owns the record_user_subscription and record_user_subscription_payment functions, and the
-// retired channel ones that raise, and nothing else, and no login role is a member of it. Stripe's
-// webhook writes a user's subscription, its channel picks and its paid invoices in the anonymous
-// scope, which reads and writes no row of any of them itself.
+// Each role below owns only the functions named here, and no login role is a member of it.
+// record_user_subscription, record_user_subscription_payment and the retired channel ones, which
+// raise: Stripe's webhook calls them in the anonymous scope, which touches none of their rows.
 export const billingRole = pgRole('app_billing')
-
-// Owns the pro_state function and nothing else, and no login role is a member of it. A channel's
-// Pro state is the rank of its pick inside its owner's capacity, which needs the owner's
-// subscription and other picks, which neither a member's user scope nor a channel scope may read.
+// pro_state: it ranks a pick by its owner's subscription and other picks, which neither a member's
+// user scope nor a channel scope may read.
 export const proStateRole = pgRole('app_pro_state')
-
-// Owns the pick_pro_channel and unpick_pro_channel functions and nothing else, and no login role is
-// a member of it. A pick is checked against the user's free slots under a lock on their
-// subscription row, which the user scope reads and may not lock as app_web, and it writes the
-// user's picks and their owned channels' pro_ends rows, which the user scope writes none of itself.
+// The pick, the unpick and the block removal: they lock the user's subscription row and write picks
+// and pro_ends, which the user scope may not do as app_web.
 export const proPickRole = pgRole('app_pro_pick')
-
-// Owns the Pro grant functions (create_pro_grant, end_pro_grant, pro_grant_end_of,
-// pro_grants_list) and nothing else, and no login role is a member of it. The admin scope gives a
-// user blocks without a purchase and removes them, and the system scope ends a grant at its end
-// date; each finds the user by email, locks their subscription row and writes their picks and
-// pro_ends rows, which neither scope reads or writes as app_web or app_worker.
+// The Pro grant functions: they read a user by email, lock the subscription row and write picks and
+// pro_ends, which neither the admin nor the system scope may do as app_web or app_worker.
 export const proGrantRole = pgRole('app_pro_grant')
-
-// Owns the record_free_period trigger function and nothing else, and no login role is a member of
-// it. Every leave and return of Pro writes a pro_ends row, in whichever scope and definer role the
-// change runs, and the trigger writes the channel's free_periods beside it, which no scope writes
-// itself.
+// The record_free_period trigger: it writes free_periods, which no scope writes itself.
 export const freePeriodRole = pgRole('app_free_period')
 
 export type SettingName = 'app.scope' | 'app.user_id' | 'app.channel_id' | 'app.now'
@@ -69,6 +55,11 @@ export function olderThan(
   interval: `${number} ${'day' | 'days' | 'month' | 'months' | 'year' | 'years'}`,
 ): SQL {
   return sql`${column} < ((${scopeNow()} at time zone 'UTC') - interval '${sql.raw(interval)}') at time zone 'UTC'`
+}
+
+/** The values as a quoted SQL list, for a check that a column holds one of them. */
+export function oneOf(values: readonly string[]): SQL {
+  return sql.raw(values.map((value) => `'${value}'`).join(', '))
 }
 
 export function isScopeUser(userId: SQLWrapper): SQL {
@@ -99,6 +90,11 @@ function commandPolicy(name: string, command: PolicyCommand, to: PgRole, admitte
   if (command === 'insert') return pgPolicy(name, { for: command, to, withCheck: admitted })
   const config = { for: command, to, using: admitted }
   return pgPolicy(name, command === 'all' ? { ...config, withCheck: admitted } : config)
+}
+
+/** Admits every row to `app_web` in the anonymous scope, to insert only. */
+export function anonymousInsertPolicy(table: string): PgPolicy {
+  return commandPolicy(`${table}_anonymous_insert`, 'insert', webRole, inScope('anonymous'))
 }
 
 export function webPolicy(
@@ -186,6 +182,15 @@ export function proGrantPolicy(table: string, command: 'select' | 'update' | 'al
     to: proGrantRole,
     using: admitted,
     ...(command === 'select' ? {} : { withCheck: admitted }),
+  })
+}
+
+/** Admits every row to `app_pro_state`, to read only, in the two scopes pro_state answers in. */
+export function proStatePolicy(table: string): PgPolicy {
+  return pgPolicy(`${table}_pro_state`, {
+    for: 'select',
+    to: proStateRole,
+    using: sql`(${inScope('user')} or ${inScope('channel')})`,
   })
 }
 

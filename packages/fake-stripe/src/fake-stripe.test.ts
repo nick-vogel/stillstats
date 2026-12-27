@@ -246,6 +246,21 @@ describe('fake Stripe SDK wire conformance', () => {
     expect(voided.status).toBe('void')
     expect((await client.subscriptions.retrieve('sub_fake')).pending_update).toBeNull()
 
+    stripe.setCard('sub_fake', 'needs_authentication')
+    const waiting = await client.subscriptions.update('sub_fake', {
+      items: [{ id: itemId, quantity: 2 }],
+      payment_behavior: 'pending_if_incomplete',
+      proration_behavior: 'always_invoice',
+      expand: ['latest_invoice.payments'],
+    })
+    expect(waiting.pending_update).toBeTruthy()
+    expect(waiting.items.data[0]?.quantity).toBe(1)
+    const waitingInvoice = waiting.latest_invoice as Stripe.Invoice
+    expect(waitingInvoice.status).toBe('open')
+    const waitingIntent = waitingInvoice.payments?.data[0]?.payment.payment_intent as string
+    expect((await client.paymentIntents.retrieve(waitingIntent)).status).toBe('requires_action')
+    await client.invoices.voidInvoice(waitingInvoice.id)
+
     stripe.setCard('sub_fake', 'pays')
     const paid = await client.subscriptions.update('sub_fake', {
       items: [{ id: itemId, quantity: 2 }],
@@ -312,6 +327,19 @@ describe('fake Stripe SDK wire conformance', () => {
       ],
     })
     expect(updated.phases).toHaveLength(2)
+
+    stripe.enterNextPhase(created.id)
+    const [first, second] = updated.phases
+    expect((await client.subscriptionSchedules.retrieve(created.id)).current_phase).toEqual({
+      start_date: first?.end_date,
+      end_date: second?.end_date,
+    })
+    const [advanced] = (await client.subscriptions.retrieve('sub_fake')).items.data
+    expect(advanced).toMatchObject({
+      quantity: 1,
+      current_period_start: seconds(periodEnd),
+      current_period_end: seconds(new Date('2027-01-01T00:00:00Z')),
+    })
 
     const released = await client.subscriptionSchedules.release(created.id)
     expect(released.status).toBe('released')

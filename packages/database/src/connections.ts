@@ -4,7 +4,6 @@ import {
   index,
   integer,
   jsonb,
-  pgPolicy,
   pgTable,
   text,
   timestamp,
@@ -12,11 +11,10 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core'
 import {
-  inScope,
+  anonymousInsertPolicy,
   isScopeUser,
   rosterPolicy,
   webPolicy,
-  webRole,
   workerScopePolicy,
 } from './access.ts'
 import { users } from './auth.ts'
@@ -125,11 +123,7 @@ export const securityEvents = pgTable(
     receivedAt: timestamp('received_at', { withTimezone: true }).notNull(),
   },
   () => [
-    pgPolicy('security_events_anonymous_insert', {
-      for: 'insert',
-      to: webRole,
-      withCheck: inScope('anonymous'),
-    }),
+    anonymousInsertPolicy('security_events'),
     workerScopePolicy('security_events', 'system', 'select'),
     workerScopePolicy('security_events', 'system', 'delete'),
   ],

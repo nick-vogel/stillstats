@@ -4,10 +4,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { migrate as runMigrations } from 'drizzle-orm/node-postgres/migrator'
-import pg from 'pg'
+import type pg from 'pg'
 import { installJobs, type JobQueue } from '../src/jobs.ts'
 import { forceRowLevelSecurity } from '../src/migrate.ts'
 import { databaseUrls } from './harness.ts'
+import { urlOf, withPool } from './pools.ts'
 
 // Staging and production run a migration on a database that the release before left with
 // row-level security forced on every table, which a worker's test database never is mid-migration.
@@ -83,23 +84,7 @@ export async function migrationDatabase(
 ): Promise<MigrationDatabase> {
   const database = `${name}_${randomUUID().replaceAll('-', '')}`
   const urls = databaseUrls()
-  const urlFor = (url: string, role?: string) => {
-    const next = new URL(url)
-    next.pathname = `/${database}`
-    if (role) {
-      next.username = role
-      next.password = role
-    }
-    return next.toString()
-  }
-  const withPool = async <T>(url: string, work: (pool: pg.Pool) => Promise<T>) => {
-    const pool = new pg.Pool({ connectionString: url })
-    try {
-      return await work(pool)
-    } finally {
-      await pool.end()
-    }
-  }
+  const urlFor = (url: string, role?: string) => urlOf(url, database, role)
 
   const folder = migrationsThrough(lastTag)
   const wholeFolder = migrationsThrough()
@@ -129,4 +114,24 @@ export async function migrationDatabase(
       rmSync(wholeFolder, { recursive: true, force: true })
     },
   }
+}
+
+/** Whether a session of this database waits on a lock in a statement like `call`, until `settled`. */
+export async function seenWaiting(
+  pool: pg.Pool,
+  settled: () => boolean,
+  call: string,
+): Promise<boolean> {
+  const deadline = Date.now() + 5_000
+  while (!settled() && Date.now() < deadline) {
+    const { rows } = await pool.query(
+      `select 1 from pg_stat_activity
+        where datname = current_database() and pid <> pg_backend_pid()
+          and wait_event_type = 'Lock' and query like $1`,
+      [call],
+    )
+    if (rows.length > 0) return true
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  return false
 }

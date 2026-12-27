@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { check, text, timestamp } from 'drizzle-orm/pg-core'
+import { oneOf } from './access.ts'
 import { channelOwned } from './channel-owned.ts'
 
 // The set is written out here because this package does not depend on the API types. The API's
@@ -34,9 +35,7 @@ export const sponsorReportFigureChoices = channelOwned(
     extraConfig: (t) => [
       check(
         'sponsor_report_figures_figures',
-        sql`cardinality(${t.figures}) > 0 and ${t.figures} <@ array[${sql.raw(
-          sponsorReportFigures.map((figure) => `'${figure}'`).join(', '),
-        )}]::text[]`,
+        sql`cardinality(${t.figures}) > 0 and ${t.figures} <@ array[${oneOf(sponsorReportFigures)}]::text[]`,
       ),
     ],
   },

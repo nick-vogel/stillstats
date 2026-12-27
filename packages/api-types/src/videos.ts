@@ -7,8 +7,8 @@ import type { Visibility } from './preferences.ts'
  * The calendar month windows: calendar months ending on the channel's last processed day, whose
  * day count varies across leap years (`calendarWindowRangeOf`, stillstats#496).
  */
-export const calendarMonthWindows = ['last12months', 'last24months'] as const
-export type CalendarMonthWindow = (typeof calendarMonthWindows)[number]
+const calendarMonthWindows = ['last12months', 'last24months'] as const
+type CalendarMonthWindow = (typeof calendarMonthWindows)[number]
 
 /** Whether a window is one of the calendar month windows (`last12months`, `last24months`). */
 export function isCalendarMonthWindow(window: VideoWindow): window is CalendarMonthWindow {
@@ -347,8 +347,8 @@ export interface VideoRow {
   engagedViews: number
   views: number
   /**
-   * A percentage from 0 to 100, as Google reports it. Never added or averaged, so absent in a
-   * window after publish, where each video's numbers are its days added.
+   * A percent, as Google reports it, which can pass 100 on a Short that loops. Never added or
+   * averaged, so absent in a window after publish, where each video's numbers are its days added.
    */
   averageViewPercentage?: number
   subscribersGained: number
@@ -430,11 +430,7 @@ export interface VideoListRevenue {
    * 403 (#119, W21). The rows still carry their revenue, 0 for each.
    */
   reported: boolean
-  /**
-   * Never present, so `refusal` tells this from a `RevenueRefusal`: a plain union lets an answer
-   * carry a refusal and a currency together, as TypeScript checks a literal's extra properties
-   * against every member of a union with no discriminant.
-   */
+  /** Never present, as on `ChannelRevenue`, so `refusal` tells this from a `RevenueRefusal`. */
   refusal?: never
 }
 

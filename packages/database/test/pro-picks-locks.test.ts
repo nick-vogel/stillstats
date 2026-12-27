@@ -3,9 +3,14 @@ import { eq, sql } from 'drizzle-orm'
 import type pg from 'pg'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { openWebDatabase, openWorkerDatabase } from '../src/open.ts'
-import { channels, memberships, proEnds, proPicks } from '../src/schema.ts'
+import { memberships, proEnds, proPicks } from '../src/schema.ts'
 import type { Scoped, WebDatabase, WorkerDatabase } from '../src/scopes.ts'
-import { type MigrationDatabase, migrationDatabase, noJobs } from './migration-database.ts'
+import {
+  type MigrationDatabase,
+  migrationDatabase,
+  noJobs,
+  seenWaiting,
+} from './migration-database.ts'
 import {
   endGrant,
   grantBlocks,
@@ -14,7 +19,8 @@ import {
   recordUserSubscription,
   unpickChannel,
 } from './pro.ts'
-import { seedUser } from './seed.ts'
+import { proStatesOf } from './scope-answers.ts'
+import { ownedChannel, seedUser } from './seed.ts'
 
 // stillstats#21: pick_pro_channel and unpick_pro_channel lock before they read, so two tabs picking
 // the last free slot at once leave one picked and the other refused. The harness's `test` runs
@@ -56,22 +62,8 @@ function withDatabases<T>(work: (databases: Databases) => Promise<T>): Promise<T
 }
 
 /** Connects a channel the user owns, `minutesAgo` minutes before now, and answers it. */
-async function connectChannel(
-  { worker }: Databases,
-  ownerId: string,
-  minutesAgo: number,
-): Promise<string> {
-  const channelId = randomUUID()
-  await worker.forChannel(channelId, async (scope) => {
-    await scope.sql.insert(channels).values({ id: channelId, youtubeChannelId: `UC${channelId}` })
-    await scope.sql.insert(memberships).values({
-      channelId,
-      userId: ownerId,
-      role: 'owner',
-      createdAt: new Date(now.getTime() - minutesAgo * 60 * 1000),
-    })
-  })
-  return channelId
+function connectChannel({ web, worker }: Databases, ownerId: string, minutesAgo: number) {
+  return ownedChannel(web, worker, ownerId, new Date(now.getTime() - minutesAgo * 60 * 1000))
 }
 
 /**
@@ -105,39 +97,6 @@ async function ownerWithChannels(
   return { ownerId, ids }
 }
 
-function proStatesOf({ web }: Databases, ownerId: string, ids: string[]) {
-  return web.asUser(ownerId, async (scope) => {
-    const states: boolean[] = []
-    for (const id of ids) {
-      const { rows } = await scope.sql.execute<{ pro: boolean }>(
-        sql`select pro_state(${id}::uuid) as pro`,
-      )
-      states.push(rows[0]?.pro === true)
-    }
-    return states
-  })
-}
-
-/** Whether a session of this database waits on a lock in a pick or an unpick, until `settled`. */
-async function seenWaiting(
-  pool: pg.Pool,
-  settled: () => boolean,
-  call = '%pro_channel(%',
-): Promise<boolean> {
-  const deadline = Date.now() + 5_000
-  while (!settled() && Date.now() < deadline) {
-    const { rows } = await pool.query(
-      `select 1 from pg_stat_activity
-        where datname = current_database() and pid <> pg_backend_pid()
-          and wait_event_type = 'Lock' and query like $1`,
-      [call],
-    )
-    if (rows.length > 0) return true
-    await new Promise((resolve) => setTimeout(resolve, 20))
-  }
-  return false
-}
-
 type Change = (scope: Scoped<'user'>) => Promise<PickAnswer>
 
 /**
@@ -145,37 +104,20 @@ type Change = (scope: Scoped<'user'>) => Promise<PickAnswer>
  * another, until `second` is seen waiting on a lock or has answered, then runs `meanwhile`; answers
  * both, and whether `second` waited.
  */
-async function whileTheFirstHolds(
+function whileTheFirstHolds(
   { pool, web }: Databases,
   ownerId: string,
   first: Change,
   second: Change,
-  meanwhile: () => Promise<unknown> = async () => {},
+  meanwhile?: () => Promise<unknown>,
 ) {
-  let release = () => {}
-  const released = new Promise<void>((resolve) => {
-    release = resolve
-  })
-  let answered = () => {}
-  const firstAnswered = new Promise<void>((resolve) => {
-    answered = resolve
-  })
-  const firstScope = web.asUser(ownerId, async (scope) => {
-    const answer = await first(scope)
-    answered()
-    await released
-    return answer
-  })
-  await Promise.race([firstAnswered, firstScope])
-  let settled = false
-  const secondScope = web.asUser(ownerId, second).finally(() => {
-    settled = true
-  })
-  const waited = await seenWaiting(pool, () => settled)
-  await meanwhile()
-  release()
-  const [firstAnswer, secondAnswer] = await Promise.all([firstScope, secondScope])
-  return { first: firstAnswer, second: secondAnswer, waited }
+  return holding(
+    pool,
+    (hold) => web.asUser(ownerId, (scope) => first(scope).then(hold)),
+    () => web.asUser(ownerId, second),
+    '%pro_channel(%',
+    meanwhile,
+  )
 }
 
 describe('the locks of pick_pro_channel and unpick_pro_channel, on connections of their own (stillstats#21)', () => {
@@ -196,7 +138,13 @@ describe('the locks of pick_pro_channel and unpick_pro_channel, on connections o
         second: { outcome: 'no_free_slot', turnedPro: [] },
         waited: true,
       })
-      expect(await proStatesOf(databases, ownerId, ids)).toEqual([true, true, true, true, false])
+      expect(await proStatesOf(databases.web, ownerId, ids)).toEqual([
+        true,
+        true,
+        true,
+        true,
+        false,
+      ])
     })
   })
 
@@ -272,7 +220,7 @@ describe('the locks of pick_pro_channel and unpick_pro_channel, on connections o
         second: { outcome: 'unpicked', turnedPro: [] },
         waited: true,
       })
-      expect(await proStatesOf(databases, ownerId, ids)).toEqual([false, true, true, true])
+      expect(await proStatesOf(databases.web, ownerId, ids)).toEqual([false, true, true, true])
     })
   })
 })
@@ -310,13 +258,15 @@ function purgesOf({ web }: Databases, ownerId: string, ids: string[]) {
 
 /**
  * Runs `first` and holds its transaction open while `second` runs, until `second` is seen waiting
- * on a lock in a statement like `call`, or has answered; answers both, and whether `second` waited.
+ * on a lock in a statement like `call`, or has answered, then runs `meanwhile`; answers both, and
+ * whether `second` waited.
  */
 async function holding<A, B>(
   pool: pg.Pool,
   first: (hold: <T>(answer: T) => Promise<T>) => Promise<A>,
   second: () => Promise<B>,
   call: string,
+  meanwhile: () => Promise<unknown> = async () => {},
 ) {
   let release = () => {}
   const released = new Promise<void>((resolve) => {
@@ -337,6 +287,7 @@ async function holding<A, B>(
     settled = true
   })
   const waited = await seenWaiting(pool, () => settled, call)
+  await meanwhile()
   release()
   const [firstAnswer, secondAnswer] = await Promise.all([firstScope, secondScope])
   return { first: firstAnswer, second: secondAnswer, waited }
@@ -362,7 +313,13 @@ describe('the locks of a user with grants and no subscription row (stillstats#24
         second: { outcome: 'no_free_slot', turnedPro: [] },
         waited: true,
       })
-      expect(await proStatesOf(databases, ownerId, ids)).toEqual([true, true, true, true, false])
+      expect(await proStatesOf(databases.web, ownerId, ids)).toEqual([
+        true,
+        true,
+        true,
+        true,
+        false,
+      ])
     })
   })
 
@@ -383,7 +340,7 @@ describe('the locks of a user with grants and no subscription row (stillstats#24
         second: 'ended',
         waited: true,
       })
-      expect(await proStatesOf(databases, ownerId, ids)).toEqual([false, false, false, false])
+      expect(await proStatesOf(databases.web, ownerId, ids)).toEqual([false, false, false, false])
       expect(await purgesOf(databases, ownerId, ids)).toEqual(ids.map(() => purgeAfter))
     })
   })
@@ -408,7 +365,7 @@ describe('the locks of a user with grants and no subscription row (stillstats#24
         second: { outcome: 'no_free_slot', turnedPro: [] },
         waited: true,
       })
-      expect(await proStatesOf(databases, ownerId, ids)).toEqual([false, false, false, false])
+      expect(await proStatesOf(databases.web, ownerId, ids)).toEqual([false, false, false, false])
       expect(await purgesOf(databases, ownerId, ids)).toEqual([
         purgeAfter,
         purgeAfter,
@@ -494,7 +451,10 @@ describe('two firsts of a user with no subscription row and no grant, at once (s
         expect(answers.waited).toBe(true)
         expect(answers.first.turnedPro).toEqual(ids.slice(0, 4))
         expect(answers.second.turnedPro).toEqual(ids.slice(4, 8))
-        expect(await proStatesOf(databases, ownerId, ids)).toEqual([...Array(8).fill(true), false])
+        expect(await proStatesOf(databases.web, ownerId, ids)).toEqual([
+          ...Array(8).fill(true),
+          false,
+        ])
       })
     },
   )
@@ -515,7 +475,7 @@ describe("a granted user's first subscription, still open (stillstats#60)", () =
       )
 
       expect(answers).toMatchObject({ first: { outcome: 'recorded' }, second: 'ended' })
-      expect(await proStatesOf(databases, ownerId, ids)).toEqual([
+      expect(await proStatesOf(databases.web, ownerId, ids)).toEqual([
         ...Array(4).fill(true),
         ...Array(4).fill(false),
       ])
@@ -547,7 +507,9 @@ describe("a granted user's first subscription, still open (stillstats#60)", () =
       )
 
       expect(answers.second).toEqual({ outcome: 'picked', turnedPro: [fifth] })
-      expect(await proStatesOf(databases, ownerId, [...ids, fifth])).toEqual(Array(5).fill(true))
+      expect(await proStatesOf(databases.web, ownerId, [...ids, fifth])).toEqual(
+        Array(5).fill(true),
+      )
     })
   })
 })

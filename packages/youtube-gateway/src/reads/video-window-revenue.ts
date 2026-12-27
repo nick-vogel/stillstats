@@ -6,8 +6,7 @@ import { metricsOf } from './result-table.ts'
 // a one-id `video==` filter and the three revenue metrics, one row.
 /**
  * One video's revenue and its ad and YouTube Premium sources over the range, in the request's
- * currency, and zeros when Google answers no row. Needs the monetary scope; Google answers a channel
- * outside the YouTube Partner Program with zeros as often as with a 403 (Nick's walk of 2026-10-10).
+ * currency, and zeros when Google answers no row. Needs the monetary scope.
  */
 export const videoWindowRevenue = oneVideoRead<Revenue, OneVideoRevenueRequest>({
   cacheKeyPrefix: 'videoWindowRevenue',

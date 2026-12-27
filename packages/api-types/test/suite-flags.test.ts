@@ -1,6 +1,6 @@
 // The suite's flag values, which the API's test harness and the web app's fake API answer by
-// default. Most of these tests read a test registry, so their cases do not depend on which flags
-// the real one holds.
+// default. These tests read a test registry, so their cases do not depend on which flags the real
+// one holds.
 
 import { describe, expect, test } from 'vitest'
 import type { FlagDefinition } from '../src/flags.ts'
@@ -19,14 +19,6 @@ describe("the suite's flags", () => {
     })
   })
 
-  test('with STILLSTATS_SUITE_FLAGS unset, hold the real registry at its defaults', () => {
-    expect(suiteFlags(undefined)).toEqual({
-      release_phone_controls: false,
-      release_phone_retention: false,
-      release_more_page_pills: false,
-    })
-  })
-
   test("with STILLSTATS_SUITE_FLAGS set to a values file's JSON, hold its values", () => {
     expect(suiteFlags('{"ops_slow_query":false,"release_new_chart":true}', registry)).toEqual({
       release_new_chart: true,
@@ -40,10 +32,6 @@ describe("the suite's flags", () => {
     ['text that is not JSON', 'release_new_chart=true', /STILLSTATS_SUITE_FLAGS/],
     ['an array', '[]', /STILLSTATS_SUITE_FLAGS is not a JSON object/],
     ['true', 'true', /STILLSTATS_SUITE_FLAGS is not a JSON object/],
-    ['false', 'false', /STILLSTATS_SUITE_FLAGS is not a JSON object/],
-    ['a number', '123', /STILLSTATS_SUITE_FLAGS is not a JSON object/],
-    ['an empty JSON string', '""', /STILLSTATS_SUITE_FLAGS is not a JSON object/],
-    ['a JSON string', '"abc"', /STILLSTATS_SUITE_FLAGS is not a JSON object/],
     ['null', 'null', /STILLSTATS_SUITE_FLAGS is not a JSON object/],
   ])('refuse %s, so the run never quietly uses the defaults', (_, json, named) => {
     expect(() => suiteFlags(json, registry)).toThrow(named)

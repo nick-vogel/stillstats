@@ -108,8 +108,6 @@ export interface FakeStripe {
    * header are stamped with: system time until a test sets it.
    */
   setNow(now: Date): void
-  /** Every later Checkout Session creation answers this HTTP status with a Stripe error. */
-  failCheckout(status: number): void
   /** Every later expiry of a Checkout Session answers this HTTP status with a Stripe error; null ends it. */
   failCheckoutExpiries(status: number | null): void
   /** Every later read of one Checkout Session answers this HTTP status with a Stripe error; null ends it. */
@@ -184,8 +182,6 @@ export interface FakeSubscription {
    * a partial payment, or 0 for none.
    */
   amountPaid: number
-  /** `usd` unless given. */
-  currency?: string
   /** Whether its latest invoice is paid in full, true unless given; an unpaid one is open. */
   invoicePaid?: boolean
   /** When Stripe canceled it, for one seeded as already canceled; null unless given. */
@@ -222,12 +218,13 @@ export interface FakePrice {
    * `unit_amount`.
    */
   unitAmount: number | null
-  /** `usd` unless given. */
-  currency?: string
   /** `month` unless given. */
   interval?: 'month' | 'year'
-  /** The product it prices, `prod_fake_stillstats` unless given. */
-  product?: string
+}
+
+interface HeldPrice extends Required<FakePrice> {
+  currency: string
+  product: string
 }
 
 /**
@@ -396,7 +393,7 @@ function lineObject(
     quantity: number
     subscription: string
     itemId: string
-    price: Required<FakePrice> | undefined
+    price: HeldPrice | undefined
   },
 ) {
   return {
@@ -428,9 +425,7 @@ function lineObject(
 function after(start: number, interval: string, count: number): number {
   const date = new Date(start * 1000)
   if (interval === 'year') date.setUTCFullYear(date.getUTCFullYear() + count)
-  else if (interval === 'month') date.setUTCMonth(date.getUTCMonth() + count)
-  else if (interval === 'week') date.setUTCDate(date.getUTCDate() + 7 * count)
-  else date.setUTCDate(date.getUTCDate() + count)
+  else date.setUTCMonth(date.getUTCMonth() + count)
   return seconds(date)
 }
 
@@ -496,8 +491,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
   const paymentIntents = new Map<string, { status: string }>()
   const cards = new Map<string, FakeCard>()
   const heldRefunds: HeldRefund[] = []
-  const prices = new Map<string, Required<FakePrice>>()
-  let checkoutFailure: number | null = null
+  const prices = new Map<string, HeldPrice>()
   let expiryFailure: number | null = null
   let checkoutReadFailure: number | null = null
   let refundFailure: number | null = null
@@ -518,9 +512,6 @@ export async function startFakeStripe(): Promise<FakeStripe> {
 
   function createCheckoutSession(body: URLSearchParams, res: ServerResponse) {
     checkoutSessions.push(body)
-    if (checkoutFailure !== null) {
-      return stripeError(res, checkoutFailure, 'The fake Stripe server failed this Checkout')
-    }
     const session: HeldCheckoutSession = {
       id: `cs_test_fake_${heldSessions.length + 1}`,
       mode: body.get('mode'),
@@ -1067,7 +1058,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
 
   // The fields of docs.stripe.com/api/prices/object that a Stillstats read touches, checked
   // 2026-11-19: `unit_amount` and `unit_amount_decimal` are set only for `billing_scheme=per_unit`.
-  function priceObject(price: Required<FakePrice>) {
+  function priceObject(price: HeldPrice) {
     const perUnit = price.unitAmount !== null
     return {
       id: price.id,
@@ -1396,7 +1387,6 @@ export async function startFakeStripe(): Promise<FakeStripe> {
       periodStart,
       periodEnd,
       amountPaid,
-      currency = 'usd',
       invoicePaid = true,
       canceledAt,
       endedAt,
@@ -1419,7 +1409,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
         subscription: id,
         status: invoicePaid ? 'paid' : 'open',
         amountPaid,
-        currency,
+        currency: 'usd',
         paymentIntent,
         lines: [
           {
@@ -1452,14 +1442,9 @@ export async function startFakeStripe(): Promise<FakeStripe> {
       })
       return { paymentIntent }
     },
-    addPrice({
-      id,
-      unitAmount,
-      currency = 'usd',
-      interval = 'month',
-      product = 'prod_fake_stillstats',
-    }) {
-      prices.set(id, { id, unitAmount, currency, interval, product })
+    addPrice({ id, unitAmount, interval = 'month' }) {
+      const product = 'prod_fake_stillstats'
+      prices.set(id, { id, unitAmount, currency: 'usd', interval, product })
     },
     addRefund({ paymentIntent, amount, status = 'succeeded', metadata = {} }) {
       const invoice = [...invoices.values()].find((held) => held.paymentIntent === paymentIntent)
@@ -1504,9 +1489,6 @@ export async function startFakeStripe(): Promise<FakeStripe> {
     },
     beforeCheckoutList(action) {
       beforeList = action
-    },
-    failCheckout(status) {
-      checkoutFailure = status
     },
     failCheckoutExpiries(status) {
       expiryFailure = status

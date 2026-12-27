@@ -1,8 +1,8 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { describe, expect } from 'vitest'
 import { consentStates } from '../src/schema.ts'
-import type { Scoped, ScopeKind } from '../src/scopes.ts'
 import { test } from './harness.ts'
+import { refusalOf } from './scope-answers.ts'
 import { seedUser } from './seed.ts'
 
 /** A consent state's row for the user, a connect unless `change` says otherwise. */
@@ -15,18 +15,6 @@ function stateOf(userId: string, now: Date, change: Partial<typeof consentStates
     expiresAt: new Date(now.getTime() + 600_000),
     ...change,
   }
-}
-
-/** The error the statement fails with, in a transaction of its own, or undefined if it runs. */
-function refusalOf(scope: Scoped<ScopeKind>, statement: (tx: Scoped<ScopeKind>['sql']) => unknown) {
-  return scope.sql
-    .transaction(async (attempt) => {
-      await statement(attempt)
-    })
-    .then(
-      () => undefined,
-      (error: unknown) => error,
-    )
 }
 
 // creator-analytics#907: a connect's landing is a name from a fixed set, and only a connect has one
@@ -59,7 +47,7 @@ describe('the consent_states landing check, as app_web', () => {
     await seedUser(web, 'consent-user-a')
 
     const refusal = await web.asUser('consent-user-a', (scope) =>
-      refusalOf(scope, (tx) =>
+      refusalOf(scope, ({ sql: tx }) =>
         tx.insert(consentStates).values(stateOf('consent-user-a', scope.now, change as never)),
       ),
     )

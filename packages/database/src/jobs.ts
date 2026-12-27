@@ -1,4 +1,5 @@
 import { errorTrackingReporter, type Reporter } from '@creator-analytics/reporter'
+import { isInternalId } from '@creator-analytics/reporter/scrub'
 import { sql } from 'drizzle-orm'
 import type pg from 'pg'
 import { type ConstructorOptions, type Db, fromDrizzle, PgBoss } from 'pg-boss'
@@ -39,7 +40,7 @@ export type JobName = (typeof jobNames)[number]
  * The queues pg-boss sends a job to on a cron expression, in UTC. The migrate step writes each
  * schedule, and the worker's cron pass sends the jobs.
  */
-export const jobSchedules: Partial<Record<JobName, string>> = {
+const jobSchedules: Partial<Record<JobName, string>> = {
   cacheSweep: '0 * * * *',
   deletionLogRetention: '0 3 * * *',
   deletionRequestRetention: '0 3 * * *',
@@ -61,7 +62,7 @@ export const jobSchedules: Partial<Record<JobName, string>> = {
  * ride out a Stripe outage, the last one before the deletion's alarm at 12 hours reports it; an
  * account deletion's cancellation retries the same way before its own alarm.
  */
-export const queueOptions: Partial<Record<JobName, { retryLimit: number; retryDelay: number }>> = {
+const queueOptions: Partial<Record<JobName, { retryLimit: number; retryDelay: number }>> = {
   activeUserCount: { retryLimit: 6, retryDelay: 300 },
   cancelSubscription: { retryLimit: 11, retryDelay: 3600 },
   cancelAccountSubscription: { retryLimit: 11, retryDelay: 3600 },
@@ -109,14 +110,7 @@ export interface JobQueue {
 
 export const jobSchema = 'pgboss'
 
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-/** Whether a value has the form of an internal id: a uuid, which no YouTube id is. */
-export function isInternalId(value: string): boolean {
-  return uuidPattern.test(value)
-}
-
-export class JobDataError extends Error {
+class JobDataError extends Error {
   constructor(name: JobName, key: string) {
     super(`Job ${name} refused its ${key}: job data holds internal ids only`)
     this.name = 'JobDataError'
@@ -139,7 +133,7 @@ export function jobDataOf<const Key extends string>(
 }
 
 /** Runs pg-boss statements through the pool's own connections, as its login role. */
-export function poolDb(pool: pg.Pool): Db {
+function poolDb(pool: pg.Pool): Db {
   return { executeSql: (text, values) => pool.query(text, values) }
 }
 
@@ -148,7 +142,7 @@ export function transactionDb(tx: DrizzleTransaction): Db {
   return fromDrizzle(tx, sql)
 }
 
-export type JobRunnerOptions = Pick<ConstructorOptions, 'supervise' | 'schedule'> & {
+type JobRunnerOptions = Pick<ConstructorOptions, 'supervise' | 'schedule'> & {
   reporter?: Reporter
 }
 
