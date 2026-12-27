@@ -62,6 +62,7 @@ export type PlaceholderShape =
   | 'operating-systems-heading'
   | 'subscribers-heading'
   | 'video-subscribers-heading'
+  | 'retention-subheader'
   | 'text'
   | 'audience-empty-text'
   | 'publish-day-empty-text'
