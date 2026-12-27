@@ -30,6 +30,7 @@ export type BackgroundRequest =
   | { type: 'read-uploads'; youtubeChannelId: string }
   | { type: 'usage-event'; event: ExtensionEvent }
   | { type: 'youtube-access' }
+  | { type: 'more-page-pills' }
 
 /** True once a usage event is settled: sent, or not allowed to be sent. */
 export type Settled = boolean
@@ -45,6 +46,11 @@ export interface BackgroundAnswer {
    * removal.
    */
   'youtube-access': boolean
+  /**
+   * Whether the engaged views pill's new places on www.youtube.com are released
+   * (`release_more_page_pills`, stillstats#760). False when the flag was not read.
+   */
+  'more-page-pills': boolean
 }
 
 export type AskBackground = <R extends BackgroundRequest>(
