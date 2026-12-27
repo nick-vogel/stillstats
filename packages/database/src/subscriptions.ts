@@ -59,7 +59,8 @@ function proStatePolicy(table: string) {
 
 /**
  * Admits to `app_pro_pick` in a user scope the rows the condition names, for the command given.
- * Only pick_pro_channel and unpick_pro_channel run as `app_pro_pick` (migration 0042).
+ * pick_pro_channel and unpick_pro_channel (migration 0042), schedule_block_removal and
+ * cancel_block_removal (migration 0045) run as `app_pro_pick`, and nothing else does.
  */
 function proPickPolicy(table: string, command: 'select' | 'update' | 'all', condition: SQL) {
   const admitted = inScope('user', condition)
@@ -177,11 +178,11 @@ export const proGrants = pgTable(
  * and ranks inside its user's capacity, 4 slots for each live paid block, by `pickedAt` and then
  * the order the channels were connected (pro_state, migration 0041). A disconnect ends the
  * membership at once, so the slot frees before the deletion cascades the pick away. Three paths
- * write it: the webhook's fill, through record_user_subscription, the owner's own pick and
- * unpick, through pick_pro_channel and unpick_pro_channel (migration 0042), which run as
- * `app_pro_pick` in the user scope, and a Pro grant's fill, through create_pro_grant (migration
- * 0044), which runs as `app_pro_grant` in the admin scope. The channel's members and the picking user read it, and the
- * channel scope reads its own channel's.
+ * write it: the webhook, through record_user_subscription; the owner's own pick, unpick and block
+ * removal, through the four functions that run as `app_pro_pick` in the user scope; and a Pro
+ * grant's creation and end, through create_pro_grant and end_pro_grant, which run as
+ * `app_pro_grant`. The channel's members and the picking user read it, and the channel scope reads
+ * its own channel's.
  */
 export const proPicks = pgTable(
   'pro_picks',
@@ -217,6 +218,16 @@ export const proPicks = pgTable(
       'all',
       sql`(${isScopeUser(t.userId)} or ${t.channelId} in ${userOwnedChannelIds})`,
     ),
+    // A new pick is of a channel the user owns (stillstats#55). An update keeps the wider rule: a
+    // block removal's schedule and cancel mark every pick of the user, and a disconnected channel's
+    // pick, owned by no one, stays until the worker deletes the channel. Migration 0064 grants the
+    // role no update of `channel_id`, so none moves a pick to another channel.
+    pgPolicy('pro_picks_pro_pick_insert_owned', {
+      as: 'restrictive',
+      for: 'insert',
+      to: proPickRole,
+      withCheck: sql`${t.channelId} in ${userOwnedChannelIds}`,
+    }),
     // A grant's creation fills the user's free slots, as a turn to paid does.
     proGrantPolicy('pro_picks', 'all'),
   ],
