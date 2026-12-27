@@ -558,6 +558,65 @@ describe('seam 1: the owner adds a block, usable at once (stillstats#22)', () =>
     expect((await entitlementsOf(browser)).blocks).toBe(0)
   })
 
+  test("a block is added when the second Stripe answers in is before the subscription's last recorded event", async ({
+    web,
+    clock,
+  }) => {
+    const recorded = new Date(Math.floor(Date.now() / 1000) * 1000)
+    const api = await startApi(web, {
+      billing: testBilling,
+      stripeFront: inFrontOfStripe((_req, res) => {
+        res.setHeader('date', new Date(recorded.getTime() - 1000).toUTCString())
+        return false
+      }),
+    })
+    const { browser, userId, owned } = await subscribedOwner(web, clock, api)
+    const event = { userId, price: keptPrice, periodEnd }
+    await deliverStripeEvent(
+      api,
+      subscriptionUpdatedEvent({ ...event, quantity: 1, created: recorded }),
+    )
+
+    const added = await addPreviewed(browser)
+
+    expect(added.status).toBe(200)
+    const answer = await entitlementsOf(browser)
+    expect(answer.blocks).toBe(2)
+    expect(tiersOf(answer, owned)).toEqual(owned.map(() => 'paid'))
+    // Stamped in that second and no later, so a cancellation in it still lands.
+    await deliverStripeEvent(
+      api,
+      subscriptionDeletedEvent({ ...event, quantity: 2, endedAt: recorded, created: recorded }),
+    )
+    expect((await entitlementsOf(browser)).blocks).toBe(0)
+  })
+
+  test('an event Stripe sends while an add runs is not overwritten by the add, whose answer is older', async ({
+    web,
+    clock,
+  }) => {
+    const front = heldFirstUpdate()
+    const api = await startApi(web, { billing: testBilling, stripeFront: front.start })
+    const { browser, userId } = await subscribedOwner(web, clock, api)
+    const adding = addBlock(browser, { blocks: 2, prorationDate: nowSeconds() })
+    await front.held
+    const created = new Date(Date.now() + 5_000)
+    await deliverStripeEvent(
+      api,
+      subscriptionDeletedEvent({
+        userId,
+        quantity: 1,
+        price: keptPrice,
+        endedAt: created,
+        created,
+      }),
+    ).finally(front.release)
+
+    await adding
+
+    expect((await entitlementsOf(browser)).blocks).toBe(0)
+  })
+
   test('a second confirm of the same preview, as a second click sends, is refused with blocks_changed and buys nothing', async ({
     web,
     clock,

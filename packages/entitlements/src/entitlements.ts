@@ -148,6 +148,7 @@ async function ownSubscriptionOf(tx: Scoped<'user'>) {
       periodEnd: userSubscriptions.currentPeriodEnd,
       removalSchedule: userSubscriptions.removalScheduleId,
       removalQuantity: userSubscriptions.removalQuantity,
+      updatedAt: userSubscriptions.updatedAt,
     })
     .from(userSubscriptions)
   return subscription
@@ -180,6 +181,8 @@ export interface BlockSubscription {
   quantity: number
   /** Whether a block removal is pending at the period end (stillstats#23). */
   removalPending: boolean
+  /** The second of the last recorded news of it; an older event changes nothing. */
+  updatedAt: Date
 }
 
 /**
@@ -194,6 +197,7 @@ export async function blockSubscriptionOf(tx: Scoped<'user'>): Promise<BlockSubs
     subscription: subscription.subscription,
     quantity: subscription.quantity,
     removalPending: subscription.removalSchedule !== null,
+    updatedAt: subscription.updatedAt,
   }
 }
 

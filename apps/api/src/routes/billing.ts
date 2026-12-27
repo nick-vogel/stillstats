@@ -358,9 +358,11 @@ export function billingRoute(
     // download land before the answer. Stamped with the second Stripe answered, by Stripe's clock,
     // as its events are: the raise's own event then changes nothing, an earlier one at the old
     // quantity reads as older and takes nothing back, and a later one, a cancellation say, still
-    // lands when this host's clock runs ahead (stillstats#40).
+    // lands when this host's clock runs ahead (stillstats#40). Never before the news the row held
+    // when Stripe was asked, which this answer follows even where its second reads as earlier.
+    const at = new Date(Math.max(added.at.getTime(), block.updatedAt.getTime()))
     const recorded = await database.asAnonymous(async (tx) => {
-      const fields = subscriptionSnapshotOf(added.subscription, added.at)
+      const fields = subscriptionSnapshotOf(added.subscription, at)
       if (!fields) throw new Error(`Stripe's answer to the add of a block is not a Stillstats one`)
       await recordSubscription(tx, fields)
       return fields
