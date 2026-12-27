@@ -12,7 +12,7 @@ import {
   type subscriptionPlans,
   userSubscriptions,
 } from '@creator-analytics/database'
-import { and, asc, desc, eq, notInArray, type SQL, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, notInArray, sql } from 'drizzle-orm'
 
 export type Tier = 'free' | 'paid'
 
@@ -497,8 +497,8 @@ const accountCancellationAlarmMs = 12 * hourMs
 export async function requestAccountCancellation(
   tx: Scoped<'user'>,
 ): Promise<{ cancellationId: string } | null> {
-  // record_user_subscription and create_pro_grant take this lock first (migration 0063): a user with
-  // no subscription yet has no row to lock.
+  // Whatever records the user's subscription, picks a channel, or makes or ends a grant takes this
+  // lock first (migration 0063): a user with no subscription yet has no row to lock.
   await tx.sql.execute(
     sql`select pg_advisory_xact_lock(hashtext('user_subscriptions'), hashtext(${setting('app.user_id')}))`,
   )
@@ -696,8 +696,8 @@ export type GrantAnswer = { ok: true; grantId: string } | { ok: false; refusal: 
 
 /**
  * The admin gives the user whose email is given `blocks` blocks of Pro, ending at `endsAt` or
- * never, through the create_pro_grant function (migration 0044). The email is compared
- * lower-cased. A grant is no subscription: it calls no Stripe and sends OpenPanel nothing. Its
+ * never, through the create_pro_grant function (migrations 0044, 0048 and 0063). The email is
+ * compared lower-cased. A grant is no subscription: it calls no Stripe and sends OpenPanel nothing. Its
  * blocks fill the user's free slots with their unpicked owned channels in connection order, as a
  * purchase does, and each channel that turns Pro has its history download sent now. A grant with
  * an end sends its proGrantEnd job for that time, in the same transaction.
