@@ -262,7 +262,7 @@ None.
 
 ## Remediation — 2026-12-27
 
-| Finding | Commit | Proof | Comments added | Verify verdict |
-| --- | --- | --- | --- | --- |
-| 1 (MEDIUM) | `473a235a` Both confirms read one block before either raises it | the test fails with the `idempotencyKey` option removed: two updates, not one | 1, on the test's helper | proved by execution |
-| 2 (LOW) | `d5dd8523` One event before the stamped second is ignored, one in it lands | the test fails with the stamp a minute late, with system time in place of the API's clock, and without the floor | 1, in the test | proved by execution |
+| Finding    | Commit                                                                     | Proof                                                                                                            | Comments added          | Verify verdict      |
+| ---------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ----------------------- | ------------------- |
+| 1 (MEDIUM) | `473a235a` Both confirms read one block before either raises it            | the test fails with the `idempotencyKey` option removed: two updates, not one                                    | 1, on the test's helper | proved by execution |
+| 2 (LOW)    | `d5dd8523` One event before the stamped second is ignored, one in it lands | the test fails with the stamp a minute late, with system time in place of the API's clock, and without the floor | 1, in the test          | proved by execution |
