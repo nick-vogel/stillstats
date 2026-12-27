@@ -391,6 +391,31 @@ describe('seam 1: the owner removes a block at the period end (stillstats#23)', 
     },
   )
 
+  test('a plan switched as the removal reaches Stripe refuses the removal with blocks_changed and releases its schedule', async ({
+    web,
+    clock,
+  }) => {
+    let switchMeanwhile: (() => void) | null = null
+    const api = await startApi(web, {
+      billing: testBilling,
+      stripeFront: inFrontOfStripe((req) => {
+        if (req.method === 'POST' && req.url === '/v1/subscription_schedules') switchMeanwhile?.()
+        return false
+      }),
+    })
+    const { browser, userId, owned, stripe } = await subscribedOwner(web, clock, api)
+    const annual = 'price_test_removal_annual'
+    stripe.addPrice({ id: annual, unitAmount: 6000, interval: 'year' })
+    switchMeanwhile = () =>
+      seedStripeSubscription(stripe, { userId, price: annual, periodEnd, quantity: 2 })
+
+    const removed = await confirm(browser, { blocks: 1, leaving: [owned[5], owned[4]] })
+
+    expect(removed.status).toBe(409)
+    expect(await removed.json()).toEqual({ refusal: 'blocks_changed' } satisfies RefusalAnswer)
+    expect(scheduleCallsOf(stripe).map(({ action }) => action)).toEqual(['create', 'release'])
+  })
+
   test('until the period end the blocks stay usable: every channel stays paid, the removal and the chosen channels show with their end date, and no add or second removal is offered', async ({
     web,
     clock,
