@@ -175,6 +175,8 @@ export function SummaryGrid({
             key={item.key}
             data-card-type={item.type}
             data-section-row={sectionRow}
+            // The short card's "(?)" is placed against its card.
+            className={item.type === 'getMoreViews' ? 'relative' : undefined}
             style={style}
           >
             {children(item)}

@@ -100,7 +100,6 @@ import {
   confirmRemovalText,
   losesProTextOf,
   pendingRemovalTextOf,
-  portalWaitsText,
 } from './block-removal.ts'
 import { pickerLabel } from './channel-picker.ts'
 import { chartLabelOf, sliderTextOf } from './chart-slider.ts'
@@ -163,6 +162,14 @@ import {
 import { saveAsNewLayoutText, saveLayoutText } from './layout-edit.ts'
 import { everythingSaved, layoutSavedOf, revenueOnlySaved } from './layout-seeds.ts'
 import { failedSaveNotice, toastCloseLabel } from './preferences.ts'
+import {
+  grantedBlocksTextOf,
+  pickChannelText,
+  proPurgeTextOf,
+  proSlotsTextOf,
+  slotsFullText,
+  unpickChannelText,
+} from './pro-section.ts'
 import { longDateOf, notProcessedText } from './processing.ts'
 import { relativeName } from './retention.ts'
 import { comparisonText, pickerText } from './retention-comparison.ts'
@@ -176,17 +183,11 @@ import {
 import {
   channelTierTexts,
   currencySavedNotice,
-  grantedBlocksTextOf,
   noFreeSlotText,
-  pickChannelText,
   preferencesResetNotice,
   proHeading,
-  proPurgeTextOf,
-  proSlotsTextOf,
-  slotsFullText,
   themeLabel,
   themeOptions,
-  unpickChannelText,
   unpickWarning,
 } from './settings.ts'
 import { settingsName } from './settings-name.ts'
@@ -1984,7 +1985,7 @@ describe('a change before the first preferences read lands', () => {
 })
 
 describe('the warning a "Reset preferences" asks first', () => {
-  test('names the view, the theme and the RPM switch among what goes back to its default (creator-analytics#456, #691, stillstats#101)', async () => {
+  test('names the layout, the theme and the RPM switch among what goes back to its default, and says saved layouts stay (creator-analytics#456, #691, stillstats#191)', async () => {
     const asked: string[] = []
     vi.stubGlobal('confirm', (message: string) => {
       asked.push(message)
@@ -1996,7 +1997,7 @@ describe('the warning a "Reset preferences" asks first', () => {
     await click(buttonNamed(container, 'Reset preferences'))
 
     expect(asked).toEqual([
-      'Reset your preferences? The view, page size, columns, charts, currency, the theme, the unlisted switch and the RPM switch go back to their defaults.',
+      'Reset your preferences? The layout, page size, columns, charts, currency, the theme, the unlisted switch and the RPM switch go back to their defaults. Your saved layouts stay.',
     ])
   })
 })
@@ -3341,7 +3342,7 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
     expect(cardsIn(container).map(({ label }) => label)).toEqual(['Estimated revenue'])
     expect(notesIn(container)).not.toContain(historyNote)
     expect(
-      notesIn(container).some((note) => note?.startsWith('Your subscription has ended.')),
+      notesIn(container).some((note) => note?.startsWith('This channel is no longer on Pro.')),
     ).toBe(true)
     expect(headingsIn(container)).toEqual(['Estimated revenue'])
   })
@@ -13084,7 +13085,7 @@ describe('"Remove a block" in the Pro section (stillstats#23)', () => {
     expect(proSectionLinesIn(container)).toEqual(
       expect.arrayContaining([
         pendingRemovalTextOf({ blocks: 1, endsAt: fakePeriodEnd }, 2),
-        portalWaitsText,
+        'To add another block, or to cancel or change your plan in the Customer Portal, keep the block or wait until it ends.',
       ]),
     )
     expect(buttonsNamed(container, addBlockText)).toEqual([])
@@ -15570,7 +15571,7 @@ describe('an ended channel and the Customer Portal (creator-analytics#787)', () 
     return api
   }
 
-  const purgeNote = `Your subscription has ended. This history is deleted on ${longDateOf('2026-12-17')}.`
+  const purgeNote = `This channel is no longer on Pro. This history is deleted on ${longDateOf('2026-12-17')}.`
 
   function purgeNotesIn(container: HTMLElement) {
     return [...container.querySelectorAll('p.note')].filter(({ textContent }) =>
@@ -15578,13 +15579,13 @@ describe('an ended channel and the Customer Portal (creator-analytics#787)', () 
     )
   }
 
-  function subscribeAgainLinksIn(container: HTMLElement): HTMLAnchorElement[] {
+  function openSettingsLinksIn(container: HTMLElement): HTMLAnchorElement[] {
     return [...container.querySelectorAll('a')].filter(
-      (each) => each.textContent === 'Subscribe again',
+      (each) => each.textContent === 'Open Settings',
     )
   }
 
-  test('the owner of an ended channel sees its history cards, the note on its purge date and the subscribe-again link, which opens Settings with its two subscribe buttons', async () => {
+  test('the owner of an ended channel sees its history cards, the note on its purge date and the "Open Settings" link, which opens Settings with its two subscribe buttons', async () => {
     endedApi('owner')
     const { container } = await render('?window=last28')
 
@@ -15599,8 +15600,8 @@ describe('an ended channel and the Customer Portal (creator-analytics#787)', () 
       { label: 'Impressions click-through rate', text: '5.0%', detail: null },
     ])
     expect(purgeNotesIn(container)).toHaveLength(1)
-    const [link] = subscribeAgainLinksIn(container)
-    if (!link) throw new Error('No subscribe-again link')
+    const [link] = openSettingsLinksIn(container)
+    if (!link) throw new Error('No "Open Settings" link')
     expect(link.getAttribute('href')).toBe('/settings')
 
     await click(link)
@@ -15613,12 +15614,12 @@ describe('an ended channel and the Customer Portal (creator-analytics#787)', () 
     ).toEqual([subscribeTexts.monthly, subscribeTexts.annual])
   })
 
-  test('another member of an ended channel sees the note on its purge date and no subscribe-again link', async () => {
+  test('another member of an ended channel sees the note on its purge date and no "Open Settings" link', async () => {
     endedApi('member')
     const { container } = await render('?window=last28')
 
     expect(purgeNotesIn(container)).toHaveLength(1)
-    expect(subscribeAgainLinksIn(container)).toEqual([])
+    expect(openSettingsLinksIn(container)).toEqual([])
   })
 
   test("the owner of an ended channel sees its list's own impressions and CTR columns, with no sample mark (creator-analytics#915)", async () => {
@@ -15645,7 +15646,7 @@ describe('an ended channel and the Customer Portal (creator-analytics#787)', () 
     }
     const { container } = await render('?window=last28')
 
-    expect(container.textContent).not.toContain('Your subscription has ended')
+    expect(container.textContent).not.toContain('no longer on Pro')
   })
 
   test('the owner of a paid channel sees "Manage subscription" on Settings, whose click sends customer_portal_opened with no property and goes to the user\'s Portal the API answered', async () => {

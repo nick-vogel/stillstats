@@ -8,7 +8,7 @@ import { createContext, use } from 'react'
  * offered (no billing settings), for a paid channel, for another member, for a free channel of
  * their own while their subscription is live (a slot of it is the way to Pro), and for a channel
  * the answer does not name. It decides the upgrade screen's pricing cards, the sidebar's "Upgrade"
- * item and an ended channel's subscribe-again link.
+ * item and an ended channel's "Open Settings" link.
  */
 export function canUpgradeOf(
   entitlements: EntitlementsAnswer | null,

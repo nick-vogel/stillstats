@@ -45,6 +45,9 @@ export function pendingRemovalTextOf(
   return `1 block ends ${ends}. You then have ${(totalBlocks - 1) * slotsPerBlock} Pro slots.`
 }
 
-/** The note while a removal is pending, when the Customer Portal cannot cancel or switch plans. */
+/**
+ * The note while a removal is pending, when no block can be added and the Customer Portal cannot
+ * cancel or switch plans. Approved by Nick word for word in stillstats#46.
+ */
 export const portalWaitsText =
-  'To cancel or change your plan in the Customer Portal, keep the block or wait until it ends.'
+  'To add another block, or to cancel or change your plan in the Customer Portal, keep the block or wait until it ends.'
