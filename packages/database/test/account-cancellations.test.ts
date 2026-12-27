@@ -36,7 +36,7 @@ const readPended = (scope: Scoped<ScopeKind>) => scope.sql.select().from(account
 
 const ownerId = 'cancellation-owner'
 
-/** The owner's paid subscription, as an event of Stripe's created now records it. */
+/** The owner's paid subscription, as an event of Stripe's created then records it. */
 const subscriptionOf = (subscription: string, eventCreated: Date) => ({
   userId: ownerId,
   customer: 'cus_test_owner',
