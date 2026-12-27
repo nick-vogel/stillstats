@@ -12,7 +12,7 @@ import {
   type WorkerDatabase,
 } from '@creator-analytics/database'
 import { type MigrationDatabase, migrationDatabase } from '@creator-analytics/database/testing'
-import { markRevokedByGoogle } from '@creator-analytics/token-vault'
+import { type ConsentIntent, markRevokedByGoogle } from '@creator-analytics/token-vault'
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 import { channelsOf, connect, giveRevenueConsent, signIn, userIdOf } from '../test/flows.ts'
 import { startApi } from '../test/start-api.ts'
@@ -29,12 +29,15 @@ afterAll(async () => {
   await database?.drop()
 })
 
-/** Whether another session waits on a lock to update a connection. */
-async function isConnectionUpdateWaiting() {
+type ConnectionWrite = 'insert into' | 'update'
+
+/** Whether another session waits on a lock to write a connection. */
+async function isConnectionWriteWaiting(write: ConnectionWrite) {
   return database.asAdmin(async (admin) => {
     const { rows } = await admin.query(
       `select 1 from pg_stat_activity where datname = current_database()
-         and wait_event_type = 'Lock' and query like 'update "connections"%'`,
+         and wait_event_type = 'Lock' and query like $1`,
+      [`${write} "connections"%`],
     )
     return rows.length > 0
   })
@@ -42,12 +45,13 @@ async function isConnectionUpdateWaiting() {
 
 /**
  * Runs `consent` while a security event's revocation of the channel is written but not committed,
- * and commits it once the consent waits to update the connection: after the consent read the
- * connection as active, and before its own update matches a row.
+ * and commits it once the consent's `write` waits for the connection: after the consent read the
+ * connection as active, and before its own write matches a row.
  */
 async function revokedDuring<T>(
   worker: WorkerDatabase,
   channelId: string,
+  write: ConnectionWrite,
   consent: () => Promise<T>,
 ): Promise<T> {
   let consenting: Promise<T> | undefined
@@ -55,7 +59,7 @@ async function revokedDuring<T>(
     await markRevokedByGoogle(tx, { channelId })
     consenting = consent()
     consenting.catch(() => {})
-    await vi.waitFor(async () => expect(await isConnectionUpdateWaiting()).toBe(true), {
+    await vi.waitFor(async () => expect(await isConnectionWriteWaiting(write)).toBe(true), {
       timeout: 10_000,
       interval: 20,
     })
@@ -83,6 +87,24 @@ async function connectedCreators(web: WebDatabase, test: string) {
   return { api, other, creator: await connected('creator') }
 }
 
+async function consentedGrant(
+  { vault }: Awaited<ReturnType<typeof startApi>>,
+  web: WebDatabase,
+  userId: string,
+  intent: ConsentIntent,
+) {
+  const { authorizationUrl } = await web.asUser(userId, (tx) =>
+    vault.beginConsent(tx, intent, 'choose'),
+  )
+  const redirect = await fetch(authorizationUrl, { redirect: 'manual' })
+  const callback = new URL(redirect.headers.get('location') ?? '')
+  const consent = await web.asUser(userId, (tx) =>
+    vault.completeConsent(tx, Object.fromEntries(callback.searchParams)),
+  )
+  if (!consent.ok) throw new Error(`The consent was refused: ${consent.refusal}`)
+  return consent.grant
+}
+
 /** What the channel's scope reads of its connection. */
 function storedOf(worker: WorkerDatabase, channelId: string) {
   return worker.forChannel(channelId, async (tx) => ({
@@ -100,20 +122,10 @@ describe('a connection that ends while its revenue consent is being stored (stil
       const { channelId, youtubeChannelId, userId } = creator
       const before = await storedOf(worker, channelId)
       const othersBefore = await storedOf(worker, other.channelId)
-      const { authorizationUrl } = await web.asUser(userId, (tx) =>
-        api.vault.beginConsent(tx, { purpose: 'revenue', channelId }, 'choose'),
-      )
-      const redirect = await fetch(authorizationUrl, { redirect: 'manual' })
-      const callback = new URL(redirect.headers.get('location') ?? '')
-      const consent = await web.asUser(userId, (tx) =>
-        api.vault.completeConsent(tx, Object.fromEntries(callback.searchParams)),
-      )
-      if (!consent.ok) throw new Error(`The consent was refused: ${consent.refusal}`)
+      const grant = await consentedGrant(api, web, userId, { purpose: 'revenue', channelId })
 
-      const added = await revokedDuring(worker, channelId, () =>
-        web.asUser(userId, (tx) =>
-          api.vault.addScopes(tx, channelId, { grant: consent.grant, youtubeChannelId }),
-        ),
+      const added = await revokedDuring(worker, channelId, 'update', () =>
+        web.asUser(userId, (tx) => api.vault.addScopes(tx, channelId, { grant, youtubeChannelId })),
       )
 
       expect(added).toEqual({ ok: false, refusal: 'connection_revoked' })
@@ -131,13 +143,62 @@ describe('a connection that ends while its revenue consent is being stored (stil
       const worker = await openWorkerDatabase(pool, { jobs })
       const { creator } = await connectedCreators(web, 'landing')
 
-      const landedOn = await revokedDuring(worker, creator.channelId, () =>
+      const landedOn = await revokedDuring(worker, creator.channelId, 'update', () =>
         giveRevenueConsent(creator.browser, creator.channelId),
       )
 
       expect(Object.fromEntries(landedOn.searchParams)).toEqual({
         revenue_error: 'connection_revoked',
       })
+    })
+  })
+})
+
+describe('a connection that ends while a reconnect is being stored (stillstats#804)', () => {
+  test('attach answers connection_revoked and stores nothing', async () => {
+    await database.asApp(async (pool) => {
+      const web = await openWebDatabase(pool, { jobs })
+      const worker = await openWorkerDatabase(pool, { jobs })
+      const { api, creator, other } = await connectedCreators(web, 'attach')
+      const { channelId, youtubeChannelId, userId } = creator
+      const before = await storedOf(worker, channelId)
+      const othersBefore = await storedOf(worker, other.channelId)
+      const grant = await consentedGrant(api, web, userId, { purpose: 'connect' })
+
+      const attached = await revokedDuring(worker, channelId, 'insert into', () =>
+        web.asUser(userId, (tx) => api.vault.attach(tx, channelId, { grant, youtubeChannelId })),
+      )
+
+      expect(attached).toEqual({ ok: false, refusal: 'connection_revoked' })
+      expect(await storedOf(worker, channelId)).toEqual({
+        ...before,
+        connections: before.connections.map((row) => ({ ...row, status: 'revoked' })),
+      })
+      expect(await storedOf(worker, other.channelId)).toEqual(othersBefore)
+    })
+  })
+
+  test('the creator lands on channel_disconnecting, and only the first connect asks for a reporting job', async () => {
+    await database.asApp(async (pool) => {
+      const send = vi.fn<JobQueue['send']>(() => Promise.resolve(null))
+      const web = await openWebDatabase(pool, { jobs: { ...jobs, send } })
+      const worker = await openWorkerDatabase(pool, { jobs })
+      const { creator } = await connectedCreators(web, 'reconnect')
+
+      const landedOn = await revokedDuring(worker, creator.channelId, 'insert into', () =>
+        connect(creator.browser),
+      )
+
+      expect(Object.fromEntries(landedOn.searchParams)).toEqual({
+        connect_error: 'channel_disconnecting',
+      })
+      const reportingJobs = send.mock.calls.filter(
+        ([, name, data]) =>
+          name === 'ensureReportingJob' &&
+          'channelId' in data &&
+          data.channelId === creator.channelId,
+      )
+      expect(reportingJobs).toHaveLength(1)
     })
   })
 })

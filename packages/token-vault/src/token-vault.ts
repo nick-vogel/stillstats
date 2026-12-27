@@ -243,9 +243,13 @@ export interface TokenVault {
   /**
    * For accounts and memberships only: stores the grant as the channel's connection. It stores the
    * connection scopes, and a revenue scope only when the active connection already held it. Each
-   * scope the connection held keeps the time it was granted.
+   * scope the connection held keeps the time it was granted. A refusal changes nothing.
    */
-  attach(tx: Scoped<'user'>, channelId: string, grant: IdentifiedGrant): Promise<void>
+  attach(
+    tx: Scoped<'user'>,
+    channelId: string,
+    grant: IdentifiedGrant,
+  ): Promise<{ ok: true } | { ok: false; refusal: 'connection_revoked' }>
   /**
    * For accounts only: replaces an active connection's tokens with a revenue grant's, which holds
    * the connection's scopes and more. Each scope the connection held keeps the time it was
@@ -988,7 +992,9 @@ export function createTokenVault({
           setWhere: eq(connections.status, 'active'),
         })
         .returning({ channelId: connections.channelId })
-      if (written.length > 0) await storeIdentifiers(tx, channelId, tokensOf(grant))
+      if (written.length === 0) return { ok: false, refusal: 'connection_revoked' }
+      await storeIdentifiers(tx, channelId, tokensOf(grant))
+      return { ok: true }
     },
 
     async addScopes(tx, channelId, { grant }) {
