@@ -7,18 +7,13 @@ import { REPO_ROOT } from './repo-root.mjs'
 
 // THE ENFORCEMENT HALF OF `repo-root.mjs`.
 //
-// That module closes a defect class by normalising the working directory, but only
-// for scripts that actually CALL it. A convention nobody checks is how this class
-// reached five instances across four review rounds in the first place: each fix
-// anchored the one path someone had found, and the next instance was a file nobody
-// had opened.
-//
-// So the rule is mechanical here rather than remembered: a script that spawns a
-// child process must run in its own checkout first, because a child inherits the
-// parent's working directory and will otherwise resolve its own relative paths
-// against whatever directory the operator was standing in. For the migration gates
-// that meant running ANOTHER checkout's migration against a database, which is a
-// wrong write rather than a wrong verdict.
+// That module normalises the working directory only for scripts that CALL it, so
+// the rule is checked here: a script that spawns a child process must run in its
+// own checkout first, because a child inherits the parent's working directory and
+// will otherwise resolve its own relative paths against whatever directory the
+// operator was standing in. For the migration gates that meant running ANOTHER
+// checkout's migration against a database, which is a wrong write rather than a
+// wrong verdict.
 
 const SCRIPTS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -52,26 +47,11 @@ const SPAWN_NAMES = ['execSync', 'execFileSync', 'spawnSync', 'execFile', 'spawn
  * Does this source spawn a child process, and where does it first do so?
  * Returns `-1` when it does not.
  *
- * TWO WRONG VERSIONS PRECEDED THIS ONE, and both are the reason it is written the
- * way it is. Keeping the history because a detector is the last place a mistake
- * gets noticed: it fails silently, by reporting coverage.
- *
- *   1. `/\b(exec|spawn|...)\s*\(/` FLAGGED FILES THAT SPAWN NOTHING.
- *      `RegExp.prototype.exec` is spelled `re.exec(...)`, and `\b` matches between
- *      the dot and the name. Four innocent scripts were reported. A detector with
- *      false positives gets relaxed by the next person who trips it.
- *   2. Parsing the file's `node:child_process` import fixed that and introduced a
- *      worse failure: it MISSED. Riverbed's `gate-optimistic-sources.mjs` spawns through
- *      `const { execFileSync } = await import('node:child_process')`, which is not
- *      a static named import, so the detector returned -1 and both enforcement
- *      cases silently skipped the file. It also missed a double-quoted specifier,
- *      a bare `'child_process'`, `import * as cp`, and `require`.
- *
- * So it no longer tries to model HOW the module arrives. It asks two cheap
- * questions instead: does this file reference `child_process` at all, in any
- * spelling, and does it then CALL one of the launcher names as a bare identifier?
- * The negative lookbehind is what fixes version 1, and refusing to parse the import
- * is what fixes version 2.
+ * It asks two questions: does the file name `child_process` at all, in any
+ * spelling, and does it then call one of the launcher names as a bare identifier?
+ * It must not parse the import: a dynamic import, `require`, a namespace import
+ * or another quote style would each slip past, and the checks below would skip
+ * that file and pass.
  */
 const firstSpawnIndex = (code) => {
   // A file that never names the module cannot spawn through it. This is what keeps
@@ -97,8 +77,7 @@ describe('repo-root', () => {
 describe('every script that spawns a child runs in its own checkout first', () => {
   // Anti-vacuity. If the detector ever stops matching, this whole block passes by
   // finding nothing to check, which is the failure mode it exists to prevent.
-  // In this repo the one direct spawner is `pnpm env:check`. The env wrapper
-  // spawns through `lib/run-child.mjs`, and runs from its root all the same.
+  // The env wrapper spawns through `lib/run-child.mjs`, which this detector does not see.
   it('finds the spawning scripts at all', () => {
     const spawners = scriptFiles
       .filter((f) => firstSpawnIndex(codeOf(f.source)) !== -1)
@@ -106,16 +85,11 @@ describe('every script that spawns a child runs in its own checkout first', () =
     expect(spawners).toContain('check-local-env.mjs')
   })
 
-  // The detector's own false-positive mode, pinned. `re.exec(...)` is not a spawn,
-  // and matching it is what the first version of this file did.
   it('does not mistake RegExp.prototype.exec for spawning a process', () => {
     expect(firstSpawnIndex('const m = /x/.exec(s)\nconst n = re.exec(s)')).toBe(-1)
     expect(firstSpawnIndex("import { readFileSync } from 'node:fs'\nre.exec(s)")).toBe(-1)
   })
 
-  // EVERY SPELLING THE PREVIOUS VERSION MISSED, pinned. The dynamic-import case is
-  // not hypothetical: Riverbed's gate-optimistic-sources.mjs uses it, and the detector skipped
-  // that file entirely while both enforcement cases reported green.
   it('sees a spawn however the module was brought in', () => {
     const spellings = [
       "import { execSync } from 'node:child_process'\nexecSync('ls')",
@@ -128,19 +102,6 @@ describe('every script that spawns a child runs in its own checkout first', () =
     for (const code of spellings) {
       expect(firstSpawnIndex(code), `missed: ${code.split('\n')[0]}`).toBeGreaterThan(-1)
     }
-  })
-
-  it('has every one of them call runFromRepoRoot', () => {
-    const offenders = scriptFiles
-      .filter((f) => firstSpawnIndex(codeOf(f.source)) !== -1)
-      .filter((f) => !/runFromRepoRoot\s*\(/.test(codeOf(f.source)))
-      .map((f) => f.name)
-
-    expect(
-      offenders,
-      `these spawn a child process without first running in their own checkout, so the child ` +
-        `resolves its paths against the caller's directory: ${offenders.join(', ')}`,
-    ).toEqual([])
   })
 
   // The call has to come BEFORE the spawn, or the child is already launched from

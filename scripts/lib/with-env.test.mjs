@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
+import { testTempDir } from './test-temp-dir.mjs'
 import {
   childEnv,
   localEnvFile,
@@ -91,9 +91,9 @@ describe('childEnv', () => {
 describe('localEnvSource', () => {
   /** A checkout whose package.json names `creator-analytics`, and a secrets repo that may hold its file. */
   function setup({ withFile }) {
-    const root = mkdtempSync(join(tmpdir(), 'with-env-root-'))
+    const root = testTempDir('with-env-root-')
     writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'creator-analytics' }))
-    const dir = mkdtempSync(join(tmpdir(), 'with-env-envs-'))
+    const dir = testTempDir('with-env-envs-')
     if (withFile) {
       mkdirSync(join(dir, 'creator-analytics'))
       writeFileSync(join(dir, 'creator-analytics', 'local.env'), '')
@@ -127,14 +127,16 @@ describe('outerSpawn', () => {
   }
 
   // `sops exec-env` takes one file and one command string for `/bin/sh -c`. The wrapper builds
-  // the string itself, so an argument pnpm appends survives.
+  // the string itself, so an argument pnpm appends survives, and a quote inside it cannot end the
+  // shell string.
   it('runs the inner step inside sops exec-env when the secrets repo has the file', () => {
-    expect(outerSpawn({ ...base, envFile: '/srv/envs/creator-analytics/local.env' })).toEqual({
+    const envFile = '/srv/envs/creator-analytics/local.env'
+    expect(outerSpawn({ ...base, envFile, args: ["a'; env; '"] })).toEqual({
       command: 'sops',
       args: [
         'exec-env',
-        '/srv/envs/creator-analytics/local.env',
-        `'${NODE}' '/repo/scripts/with-env.mjs' '--inner' 'migrate' '--verbose'`,
+        envFile,
+        `'${NODE}' '/repo/scripts/with-env.mjs' '--inner' 'migrate' 'a'\\''; env; '\\'''`,
       ],
     })
   })
@@ -146,54 +148,24 @@ describe('outerSpawn', () => {
       args: ['/repo/scripts/with-env.mjs', '--inner', 'migrate', '--verbose'],
     })
   })
-
-  it('quotes an argument so a quote inside it cannot end the shell string', () => {
-    const { args } = outerSpawn({ ...base, envFile: '/f', args: ["a'; env; '"] })
-    expect(args[2]).toMatch(/'a'\\''; env; '\\'''$/)
-  })
 })
 
 describe('profileArgv', () => {
   // Each runs its package's own script through `pnpm --filter`, the same script CI and the images
   // run bare, with the arguments pnpm appends last.
-  it("runs the database package's migrate for migrate", () => {
-    expect(profileArgv({ profile: 'migrate', args: ['--verbose'] })).toEqual([
+  it.each([
+    ['migrate', 'database', 'migrate'],
+    ['build:extension:staging', 'extension', 'build:staging'],
+    ['cold-cache-walk', 'api', 'cold-cache-walk'],
+    ['perf-pull', 'api', 'perf-pull'],
+  ])("runs, for %s, the %s package's %s", (profile, name, script) => {
+    expect(profileArgv({ profile, args: ['--out', 'a.json'] })).toEqual([
       'pnpm',
       '--filter',
-      '@creator-analytics/database',
-      'migrate',
-      '--verbose',
-    ])
-  })
-
-  it("runs the extension package's build:staging for build:extension:staging", () => {
-    expect(profileArgv({ profile: 'build:extension:staging', args: [] })).toEqual([
-      'pnpm',
-      '--filter',
-      '@creator-analytics/extension',
-      'build:staging',
-    ])
-  })
-
-  it("runs the API package's cold-cache-walk for cold-cache-walk", () => {
-    expect(profileArgv({ profile: 'cold-cache-walk', args: ['--out', 'walk.json'] })).toEqual([
-      'pnpm',
-      '--filter',
-      '@creator-analytics/api',
-      'cold-cache-walk',
+      `@creator-analytics/${name}`,
+      script,
       '--out',
-      'walk.json',
-    ])
-  })
-
-  it("runs the API package's perf-pull for perf-pull", () => {
-    expect(profileArgv({ profile: 'perf-pull', args: ['--from', '2026-12-11'] })).toEqual([
-      'pnpm',
-      '--filter',
-      '@creator-analytics/api',
-      'perf-pull',
-      '--from',
-      '2026-12-11',
+      'a.json',
     ])
   })
 
@@ -207,7 +179,7 @@ describe('profileArgv', () => {
 describe('strayEnvFiles', () => {
   /** A checkout with the extension's folder, holding the named files. */
   function checkout(files) {
-    const root = mkdtempSync(join(tmpdir(), 'with-env-stray-'))
+    const root = testTempDir('with-env-stray-')
     mkdirSync(join(root, 'apps', 'extension'), { recursive: true })
     for (const file of files) writeFileSync(join(root, file), '')
     return root
@@ -263,13 +235,13 @@ describe('strayEnvFiles', () => {
 
 describe('readDotenv', () => {
   it('parses the root .env', () => {
-    const root = mkdtempSync(join(tmpdir(), 'with-env-dotenv-'))
+    const root = testTempDir('with-env-dotenv-')
     writeFileSync(join(root, '.env'), 'A=1\nB=\n')
     expect(readDotenv(root)).toEqual({ A: '1', B: '' })
   })
 
   it('is null when the checkout has no .env', () => {
-    expect(readDotenv(mkdtempSync(join(tmpdir(), 'with-env-dotenv-')))).toBeNull()
+    expect(readDotenv(testTempDir('with-env-dotenv-'))).toBeNull()
   })
 })
 
@@ -303,7 +275,7 @@ describe('package.json', () => {
   // Anti-vacuity: every profile has its script, and each wrapped script names a known profile.
   it('runs every profile, and only a known profile, through the wrapper', () => {
     const wrapped = Object.values(scripts)
-      .map((line) => /^node scripts\/with-env\.mjs (\S+)$/.exec(line)?.[1])
+      .map((line) => /^node scripts\/with-env\.mjs (.+)$/.exec(line)?.[1])
       .filter(Boolean)
     expect(wrapped.sort()).toEqual(Object.keys(PROFILES).sort())
   })

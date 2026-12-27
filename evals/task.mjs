@@ -58,7 +58,8 @@ async function main() {
   } else {
     const result = await grade(task, { tree })
     process.stdout.write(result.output)
-    process.exit(result.code)
+    // Not process.exit, which on macOS drops what a piped write has not sent yet.
+    process.exitCode = result.code
   }
 }
 

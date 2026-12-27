@@ -181,7 +181,8 @@ async function main() {
   } finally {
     rmSync(parent, { recursive: true, force: true })
   }
-  process.exit(failed === 0 ? 0 : 1)
+  // Not process.exit, which on macOS drops what a piped write has not sent yet.
+  process.exitCode = failed === 0 ? 0 : 1
 }
 
 await main()
