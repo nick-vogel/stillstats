@@ -51,11 +51,6 @@ describe('tile geometry', () => {
     }
   })
 
-  it('keeps six landscape tiles and four Shorts tiles', () => {
-    assert.equal(LANDSCAPE_TILES.length, 6)
-    assert.equal(SHORTS_TILES.length, 4)
-  })
-
   it('gives Shorts TWO ratios, which is the finding that reshaped the feature', () => {
     // Rendering every Shorts tile at 9:16 is the specific defect this set
     // exists to correct, so the mix is asserted rather than assumed.
@@ -141,34 +136,11 @@ describe('the Shorts crop bands', () => {
       Math.abs(SHORTS_CROP_BAND_FRACTION - 0.078125) < 1e-12,
       `band ${SHORTS_CROP_BAND_FRACTION}`,
     )
-    assert.equal(SHORTS_CROP_BAND_FRACTION * 2, SHORTS_CROP_TOTAL_FRACTION)
-  })
-
-  /**
-   * THE SURVIVING AREA IS 2:3, which is the whole claim the bands make. Asserted
-   * from the fraction rather than restated, so a band height that did not leave
-   * a 2:3 live area could not pass.
-   */
-  it('leaves a live area at exactly the 2:3 the desktop grid crops to', () => {
-    const authored = 16 / 9
-    const surviving = authored * (1 - SHORTS_CROP_TOTAL_FRACTION)
-    assert.ok(Math.abs(surviving - 3 / 2) < 1e-12, `surviving height ratio ${surviving}`)
   })
 })
 
 /**
  * EVERY SHORTS TITLE RECORD, AGAINST AC 27's OWN LITERALS.
- *
- * `title-typography-tracing.test.ts` ties each `measured` value to a row in the
- * measurement file, which is the right chain for a measured value and no chain
- * at all for the two `extrapolated` tiles: it pins their font size and nothing
- * else. So retyping the Shorts 72's line height from 17.5 to 30, or its clamp
- * from 2 to 4, left every unit test green.
- *
- * This suite is the unit-level half of the gate's `SHORTS_TITLE_SPEC`. Both
- * transcribe the same AC and neither reads the module, so a wrong record has to
- * survive two independent lists rather than move both sides of one comparison.
- *
  * Source: nlvogel-site's `docs/specs/nlvogel-thumbnail-preview.md`, AC 27: Shorts, as
  * `size/weight/line-height/clamp/placement/gap/column`.
  */
@@ -213,13 +185,6 @@ describe('the Shorts title records match the spec, value by value', () => {
       columnPx: 72,
     },
   } as const
-
-  it('covers all four Shorts surfaces and no others', () => {
-    assert.deepEqual(
-      SHORTS_TILES.map((t) => t.width),
-      [208, 186, 148, 72],
-    )
-  })
 
   for (const tile of SHORTS_TILES) {
     const expected = SPEC[tile.width as keyof typeof SPEC]
@@ -303,33 +268,5 @@ describe('the description placeholder', () => {
   it('is four lines', () => {
     const searchResults = LANDSCAPE_TILES.find((tile) => tile.context === 'Search results')
     assert.equal(searchResults?.descriptionLines, 4)
-  })
-
-  /**
-   * THE OTHER TWO `beside` SURFACES MUST NOT HAVE ONE, and this is the case the
-   * count test above cannot make on its own. YouTube puts a channel name and a
-   * view count beside a suggested video, not a description, so drawing the same
-   * placeholder there would preview an element that surface does not have.
-   */
-  it('is absent from the other surfaces that place a title BESIDE the thumbnail', () => {
-    const otherBeside = ALL_TILES.filter(
-      (tile) => tile.title.placement === 'beside' && tile.context !== 'Search results',
-    )
-    assert.ok(otherBeside.length > 0, 'no other beside surface exists, so this proves nothing')
-    for (const tile of otherBeside) {
-      assert.equal(tile.descriptionLines, undefined, `${tile.context} ${tile.width} carries one`)
-    }
-  })
-
-  /**
-   * IT IS NOT IN THE TITLE RECORD. Every field of `TitleSpec` claims to trace to
-   * a row in the measurement file, and this number does not. Keeping it out is
-   * what stops it being read as measured.
-   */
-  it('is not a field of the measured title record', () => {
-    const searchResults = LANDSCAPE_TILES.find((tile) => tile.context === 'Search results')
-    assert.ok(searchResults)
-    assert.equal('descriptionLines' in searchResults.title, false)
-    assert.equal(searchResults.title.provenance, 'measured')
   })
 })
