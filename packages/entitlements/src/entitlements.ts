@@ -601,7 +601,7 @@ const subscribedSlotSeconds = 10 * 60
 
 /**
  * Records what a Stripe event says of the user's subscription, through the
- * record_user_subscription function (migrations 0041 and 0060). It answers `recorded` for a
+ * record_user_subscription function (migrations 0041, 0060 and 0062). It answers `recorded` for a
  * write, `unchanged` for a repeat or an event that adds nothing, and `no_user` for a missing
  * user or a legacy channel with no owner. Two answers leave the row alone and tell the webhook
  * about another subscription. A paid row answers `other_subscription` unless the event says
