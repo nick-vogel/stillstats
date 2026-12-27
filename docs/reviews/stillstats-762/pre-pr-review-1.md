@@ -30,7 +30,7 @@
 
 ## Confirmed Issues
 
-### 1. The home feed never considers a Shorts shelf (MEDIUM)
+### 1. The home feed never considers a Shorts shelf — MEDIUM
 
 - **Location:** `apps/extension/src/surfaces/feed.ts:79-101`
 - **Attribution:** Introduced scope gap. The base mapped home to `lockups(homeFeedIn)`. The first addition of `shelfShorts` in `git log -S'shelfShorts' 2b0db372..HEAD` is `7c38fa34` (stillstats#762 show the engaged views pill on my Shorts in the Shorts shelves of search, behind the flag). It registers the new kind only for search.
@@ -57,7 +57,7 @@ Obtain a sanitized home save containing a shelf. Register the shelf kind alongsi
 - **Do not touch:** The player or channel tab ownership checks and the inner-tile rule (dismissal A).
 - **Proof:** `pnpm exec vitest run --config docs/reviews/stillstats-762/repro/shelves.config.mjs -t 'review home'` fails with 0 instead of 1. If home uses different markup, replace the transplant with that saved home shelf and demonstrate red then green on it.
 
-### 2. An expired on value draws a new pill after the flag turns off (MEDIUM)
+### 2. An expired on value draws a new pill after the flag turns off — MEDIUM
 
 - **Location:** `apps/extension/src/surfaces/more-page-pills.ts:19-36`, `apps/extension/src/surfaces/feed.ts:178-210`
 - **Attribution:** Introduced. The base has no tab flag reader. `git log -S'const stands = answeredAt' 2b0db372..HEAD` identifies `7c38fa34` (search shelves, above). The one-hour deployment claim first appears in `6e28dd74` (stillstats#762 let the extension's background read the release flag, at most once an hour and with no cookie), found with `git log -S'up to an hour after' 2b0db372..HEAD`.
@@ -87,7 +87,7 @@ Withhold new shelf placements while an expired decision refreshes. Schedule the 
 - **Do not touch:** The event reporter counts what was really drawn. Prevent the stale placement at the source. Keep the cookie-free request and shared cache (dismissal B).
 - **Proof:** `pnpm exec vitest run --config docs/reviews/stillstats-762/repro/shelves.config.mjs -t 'review expired' --silent=false` must give zero first-pass pills and one event total. Run the same command with `-t 'review idle'` to observe when a quiet tab refreshes.
 
-### 3. New test literals copy the creator's Short IDs into public code (MEDIUM)
+### 3. New test literals copy the creator's Short IDs into public code — MEDIUM
 
 - **Location:** `apps/extension/src/surfaces/feed.test.ts:83-84,513,515`
 - **Attribution:** Pre-existing, exposed. A base search finds the two values only in the saved search and channel Shorts HTML. `git log -S'const shelfMine' 2b0db372..HEAD` locates the new source literals in `7c38fa34` (search shelves, above).
@@ -110,7 +110,7 @@ Derive the two expected IDs independently from the intersection of the saved sea
 - **Do not touch:** The matching implementation (dismissal A). No broad fixture rewrite is needed to remove these copies.
 - **Proof:** `node docs/reviews/stillstats-762/repro/fixture-ids.mjs` reported 2 shared IDs and 3 added lines. Require 0 added lines with IDs and both search tests green. This checks the resulting diff only.
 
-### 4. Six shelf cases pass when the entire shelf implementation is absent (MEDIUM)
+### 4. Six shelf cases pass when the entire shelf implementation is absent — MEDIUM
 
 - **Location:** `apps/extension/src/surfaces/feed.test.ts:520-548,569-584,606-623`
 - **Attribution:** Introduced. The base feed had no flag branch. Searches with `git log -S` for the four test names all identify `7c38fa34` (search shelves, above). There is no earlier fix whose regression proof they preserve.
