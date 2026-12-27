@@ -1083,12 +1083,37 @@ describe('seam 1: an add and a pending block removal (stillstats#23)', () => {
     expect(stripe.subscriptionUpdates).toEqual([])
   })
 
+  test('a preview while Stripe holds a schedule Stillstats has no record of is refused with removal_pending, as the confirm after it is, and answers no price (stillstats#68)', async ({
+    web,
+    clock,
+  }) => {
+    const api = await startApi(web, { billing: testBilling })
+    const { browser, stripe, owned } = await twoBlockOwner(web, clock, api)
+    stripe.failSchedules(500, 'update', 'release')
+    const removed = await browser.postJson('/api/me/block-removal', {
+      blocks: 1,
+      leaving: [owned[4]],
+    })
+    stripe.failSchedules(null)
+    expect(removed.status).toBe(500)
+    expect((await entitlementsOf(browser)).removal).toBeNull()
+
+    const previewed = await preview(browser)
+    const added = await addBlock(browser, { blocks: 3, prorationDate: nowSeconds() })
+
+    const refused = { status: 409, body: { refusal: 'removal_pending' } satisfies RefusalAnswer }
+    expect({
+      preview: { status: previewed.status, body: await previewed.json() },
+      confirm: { status: added.status, body: await added.json() },
+    }).toEqual({ preview: refused, confirm: refused })
+  })
+
   test.for([
-    { status: 'released', answers: [200, 200] },
-    { status: 'completed', answers: [200, 200] },
-    { status: 'canceled', answers: [409, 409] },
+    { status: 'released', answers: [200, 200, 200] },
+    { status: 'completed', answers: [200, 200, 200] },
+    { status: 'canceled', answers: [409, 409, 409] },
   ])(
-    'an add and a removal answer $answers when the schedule they read of is $status by the time they read it',
+    'a preview, a removal and an add answer $answers when the schedule they read of is $status by the time they read it',
     async ({ status, answers }, { web, clock }) => {
       const api = await startApi(web, {
         billing: testBilling,
@@ -1108,10 +1133,11 @@ describe('seam 1: an add and a pending block removal (stillstats#23)', () => {
       stripe.failSchedules(null)
       const requestsBefore = stripe.requests.length
 
+      const previewed = await preview(browser)
       const removal = await browser.fetch('/api/me/block-removal')
       const added = await addBlock(browser, { blocks: 3, prorationDate: nowSeconds() })
 
-      expect([removal.status, added.status]).toEqual(answers)
+      expect([previewed.status, removal.status, added.status]).toEqual(answers)
       expect(
         stripe.requests.slice(requestsBefore).filter(({ path }) => path.endsWith('/release')),
       ).toEqual([])
@@ -1193,7 +1219,7 @@ describe('seam 1: an add and a pending block removal (stillstats#23)', () => {
     },
   )
 
-  test('an add after the cut, whose schedule the webhook failed to release, releases the finished schedule first, then raises', async ({
+  test('an add after the cut, whose schedule the webhook failed to release, previews a price, releases the finished schedule first, then raises', async ({
     web,
     clock,
   }) => {
@@ -1215,13 +1241,22 @@ describe('seam 1: an add and a pending block removal (stillstats#23)', () => {
     )
     stripe.failSchedules(null)
 
+    const requestsBefore = stripe.requests.length
+    const previewed = await preview(browser)
+    const releasedByPreview = stripe.requests
+      .slice(requestsBefore)
+      .some(({ path }) => path.endsWith('/release'))
     const added = await addBlock(browser, {
       blocks: 2,
       prorationDate: Math.floor(afterCut.getTime() / 1000),
     })
 
-    expect([cut.status, added.status]).toEqual([500, 200])
-    const release = stripe.requests.findIndex(({ path }) => path.endsWith('/release'))
+    expect([cut.status, previewed.status, added.status]).toEqual([500, 200, 200])
+    expect(((await previewed.json()) as BlockPreviewAnswer).blocks).toBe(2)
+    expect(releasedByPreview).toBe(false)
+    const release = stripe.requests.findIndex(
+      ({ path }, index) => index >= requestsBefore && path.endsWith('/release'),
+    )
     const update = stripe.requests.findIndex(
       ({ method, path }) => method === 'POST' && path === '/v1/subscriptions/sub_test_stillstats',
     )
