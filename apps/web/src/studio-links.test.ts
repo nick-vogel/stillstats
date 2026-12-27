@@ -3,7 +3,8 @@
 // Studio screen rests on the maintainer's check by hand (stillstats#100). app.test.ts renders the
 // links and clicks them.
 import { describe, expect, test } from 'vitest'
-import { editLinkOf, studioLinkOpenedEvent, uploadLinkOf } from './studio-links.ts'
+import { editLinkOf } from './studio-edit-link.ts'
+import { studioLinkOpenedEvent, uploadLinkOf } from './studio-links.ts'
 
 describe('"Get more views" (stillstats#100)', () => {
   test("opens YouTube's upload screen, named for what it does and that it opens a new tab", () => {

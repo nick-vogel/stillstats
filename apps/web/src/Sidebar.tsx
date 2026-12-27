@@ -44,7 +44,9 @@ import {
   sidebarToggleLabelOf,
   toolLinkOf,
 } from './sidebar.ts'
+import { getMoreViewsText } from './studio-links.ts'
 import { hideSupportLabel, supportHeading } from './support.ts'
+import { UploadLinkHelp } from './UploadLinkHelp.tsx'
 import { hideUpgradeLabel, upgradeLinkText } from './upgrade-prompt.ts'
 
 /**
@@ -201,7 +203,7 @@ export function Sidebar({
           </SidebarMenuButton>
         </SidebarMenuItem>
         {newTabLinks.map(({ text, icon: Icon, href, label, event }) => (
-          <SidebarMenuItem key={text}>
+          <SidebarMenuItem key={text} className="flex items-center">
             <SidebarMenuButton
               tooltip={text}
               className="sidebar-tool"
@@ -219,6 +221,7 @@ export function Sidebar({
               <span>{text}</span>
               <ExternalLink aria-hidden="true" className="sidebar-external-icon" />
             </SidebarMenuButton>
+            {text === getMoreViewsText && !collapsed && <UploadLinkHelp layer="top" />}
           </SidebarMenuItem>
         ))}
       </SidebarMenu>

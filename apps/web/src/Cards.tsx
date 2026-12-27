@@ -8,6 +8,7 @@ import type { ChartCardChoice } from './metric-charts.ts'
 import { QuietButton } from './QuietButton.tsx'
 import { getMoreViewsText, type StudioLink } from './studio-links.ts'
 import { Toggletip } from './Toggletip.tsx'
+import { UploadLinkHelp } from './UploadLinkHelp.tsx'
 
 type ConsentProps = { onGiveRevenueConsent: () => void } | { onGiveRevenueConsent?: undefined }
 
@@ -159,21 +160,28 @@ export function Cards({
  * A link out to YouTube as a short card, one line high: the channel summary's "Get more views"
  * (stillstats#123), a card of the summary's grid (stillstats#127). The whole card is the link, which
  * opens YouTube in a new tab with an external link icon after its text; a click sends its event and
- * leaves the rest to the browser.
+ * leaves the rest to the browser. Its "(?)" (stillstats#531) lies over the link, just after the
+ * centred text or, on a narrow card, at the card's end, so the card keeps its size.
  */
 export function ShortCard({ link }: { link: StudioLink }) {
   return (
-    <a
-      className="short-card"
-      href={link.href}
-      target="_blank"
-      rel="noopener"
-      aria-label={link.label}
-      onClick={() => track(link.event)}
-    >
-      {link.text}
-      <ExternalLink aria-hidden="true" className="short-card-icon" />
-    </a>
+    <>
+      <a
+        className="short-card"
+        href={link.href}
+        target="_blank"
+        rel="noopener"
+        aria-label={link.label}
+        onClick={() => track(link.event)}
+      >
+        {link.text}
+        <ExternalLink aria-hidden="true" className="short-card-icon" />
+      </a>
+      <UploadLinkHelp
+        layer="page"
+        className="absolute! inset-y-0 left-[min(50%+4.5rem,100%-1.5rem)] my-auto!"
+      />
+    </>
   )
 }
 

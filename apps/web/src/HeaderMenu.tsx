@@ -17,7 +17,9 @@ import {
   sidebarLinksOf,
   toolLinkOf,
 } from './sidebar.ts'
+import { getMoreViewsText } from './studio-links.ts'
 import { hideSupportLabel, hideSupportText, supportHeading } from './support.ts'
+import { UploadLinkHelp } from './UploadLinkHelp.tsx'
 import { hideUpgradeLabel, upgradeLinkText } from './upgrade-prompt.ts'
 
 export interface HeaderMenuProps {
@@ -165,7 +167,7 @@ export function HeaderMenu({
                 ),
             )}
             {newTabLinks.map(({ text, icon: Icon, href, label, event }) => (
-              <li key={text}>
+              <li key={text} className="flex items-center">
                 <a
                   href={href}
                   target="_blank"
@@ -177,6 +179,7 @@ export function HeaderMenu({
                   {text}
                   <ExternalLink aria-hidden="true" className="sidebar-external-icon" />
                 </a>
+                {text === getMoreViewsText && <UploadLinkHelp layer="top" />}
               </li>
             ))}
           </ul>
