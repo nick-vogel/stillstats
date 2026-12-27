@@ -794,8 +794,8 @@ export function App({
   const shownChannelId = channelOnView ? channelOnView.id : null
   // Whether the channel on view is offered a purchase: not until the entitlements answer lands.
   const canUpgrade = upgradeOfferedFor(entitlements, shownChannelId)
-  // The sidebar's "Upgrade" item, for the channel on view: its owner's while it is free and the
-  // Pro is offered, until the item is hidden (creator-analytics#907). Its dismissal lives
+  // The sidebar's "Upgrade" item, for the channel on view: its owner's while it is free, Pro
+  // is offered and no granted slot is free, until the item is hidden (creator-analytics#907). Its dismissal lives
   // only in the preferences, unlike the support prompt's, which the support answer carries too, so
   // it waits for the server's preferences, and a failed read keeps it hidden for the visit.
   const knownPreferences = serverPreferencesKnown ? (saved ?? {}) : null
