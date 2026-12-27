@@ -123,6 +123,8 @@ To run it by hand, see the steps of the `images` job; `smoke-run.ts` reads `DATA
 
 The migrations run before the new images start, so the old images run against the new schema for the length of a deploy, and for longer if the deploy fails. Every migration has to keep the running images working.
 
+A migration that changes `record_user_subscription` drops and creates it in the same transaction, restoring its owner and grants, rather than using `CREATE OR REPLACE` (stillstats#51). A webhook call from the running API that waits on a migration lock resumes with the function OID it started with. With `CREATE OR REPLACE` it finishes under the old body and answers 200, while dropping and creating the function makes it fail so Stripe delivers the event again to the new body.
+
 The rule spans a release, because production runs the last release's images against the new release's schema. A change that removes a column, a table or a route ships as two releases: an expand release first, which adds what replaces it and stops using the old one, and a remove release later, which removes it. The remove release's note sets `removes: true` and says what went, so [a rollback](#rollback) never goes back past it.
 
 An agent drafts each app release note from the pull requests merged since the last release, by the procedure in [release-notes.md](release-notes.md).

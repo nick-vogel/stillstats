@@ -79,11 +79,13 @@ type Checked<T> =
  * and hold no live subscription, which a second one would bill twice. Answers their customer, kept
  * from an ended subscription, so a return buys as the same customer.
  */
-async function checkoutCheck(tx: Scoped<'user'>): Promise<Checked<{ customerId: string | null }>> {
+async function checkoutCheck(
+  tx: Scoped<'user'>,
+): Promise<Checked<{ customerId: string | null; checkedAt: Date }>> {
   const account = await proAccountOf(tx)
   if (account.ownedChannels.length === 0) return { refusal: 'not_owner' }
   if (account.subscribed) return { refusal: 'already_subscribed' }
-  return { customerId: await stripeCustomerOf(tx) }
+  return { customerId: await stripeCustomerOf(tx), checkedAt: tx.now }
 }
 
 /** Whether the user may open the Customer Portal: they hold a live subscription. */
@@ -245,12 +247,24 @@ export function billingRoute(
     // Outside the transaction, so a slow Stripe never holds one open.
     const started = await billing.startCheckout({ userId, plan, customerId: checked.customerId })
     if (started.kind === 'open') return c.json({ url: started.url } satisfies CheckoutStartAnswer)
-    // Paid, and its event has not landed: recorded now, as an add of a block is, so Settings shows
-    // Pro when it reads again. Stamped at the subscription's own creation, which no event of it is
-    // older than, so the webhook's events still land after it.
-    for (const subscription of started.subscriptions) {
-      const fields = subscriptionSnapshotOf(subscription, new Date(subscription.created * 1000))
-      if (fields) await database.asAnonymous((tx) => recordSubscription(tx, fields))
+    // Paid, and its event has not landed: stamped at creation first so late events of it, a
+    // cancellation before the press included, still land. If a newer ended row refuses that, a
+    // second pass stamps at the pre-Stripe check floored to the second, so changes from then on land.
+    const { subscriptions } = started
+    const recordAll = async (stamp: (subscription: (typeof subscriptions)[number]) => Date) => {
+      for (const subscription of subscriptions) {
+        const fields = subscriptionSnapshotOf(subscription, stamp(subscription))
+        if (fields) await database.asAnonymous((tx) => recordSubscription(tx, fields))
+      }
+    }
+    await recordAll((subscription) => new Date(subscription.created * 1000))
+    const subscribed = await database.asUser(
+      userId,
+      async (tx) => (await proAccountOf(tx)).subscribed,
+    )
+    if (!subscribed) {
+      const at = new Date(Math.floor(checked.checkedAt.getTime() / 1000) * 1000)
+      await recordAll(() => at)
     }
     return refuse(c, 'already_subscribed')
   }

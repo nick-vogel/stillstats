@@ -350,6 +350,98 @@ describe("record_user_subscription, the end of a user's subscription and the pur
     expect(before).toMatchObject({ subscription: 'sub_test_b', status: 'incomplete' })
   })
 
+  test.for(['canceled', 'unpaid'] as const)(
+    'an older active event of a first subscription never replaces a newer %s second one or clears its purge dates (stillstats#643)',
+    async (endedStatus, { web, worker }) => {
+      const firstChannel = await ownedChannel(web, worker, ownerId)
+      const secondChannel = await ownedChannel(
+        web,
+        worker,
+        ownerId,
+        new Date(createdAt.getTime() + 60_000),
+      )
+      // Another user's paid channel beside it, so the user scope is shown to read only its own.
+      const otherChannel = await ownedChannel(web, worker, 'subscriptions-other-user')
+      await web.asAnonymous(
+        record('subscriptions-other-user', { ...completed, subscription: 'sub_test_other' }),
+      )
+
+      const firstEndedAt = new Date('2026-11-18T12:00:00.000Z')
+      const firstPurge = new Date('2026-12-18T12:00:00.000Z')
+      const secondStartedAt = new Date('2026-11-19T12:00:00.000Z')
+      const secondEndedAt = new Date('2026-11-20T12:00:00.000Z')
+      const secondPurge = new Date('2026-12-20T12:00:00.000Z')
+
+      await web.asAnonymous(record(ownerId, completed))
+      await web.asAnonymous(
+        record(ownerId, { ...ended, purgeAfter: firstPurge, eventCreated: firstEndedAt }),
+      )
+      const secondSub: Recorded = {
+        customer: 'cus_test_a',
+        subscription: 'sub_test_b',
+        plan: 'annual',
+        status: 'active',
+        periodEnd: new Date('2027-11-19T12:00:00.000Z'),
+        eventCreated: secondStartedAt,
+      }
+      await web.asAnonymous(record(ownerId, secondSub))
+      await web.asAnonymous(
+        record(ownerId, {
+          ...secondSub,
+          status: endedStatus,
+          purgeAfter: secondPurge,
+          eventCreated: secondEndedAt,
+        }),
+      )
+
+      const before = await web.asUser(ownerId, readSubscriptions)
+      const lateFromFirst = await web.asAnonymous(
+        recordTurn(ownerId, { ...created, status: 'active', eventCreated: createdAt }),
+      )
+
+      expect(lateFromFirst).toEqual({ outcome: 'unchanged', turnedPro: [] })
+      expect(await web.asUser(ownerId, readSubscriptions)).toEqual(before)
+      expect(before).toMatchObject([{ subscription: 'sub_test_b', status: endedStatus }])
+      for (const channelId of [firstChannel, secondChannel]) {
+        expect(await web.asUser(ownerId, proStateOf(channelId))).toBe(false)
+        expect(await web.asUser(ownerId, purgeOf(channelId))).toEqual(secondPurge)
+      }
+      expect(await web.asUser(ownerId, proStateOf(otherChannel))).toBe(false)
+    },
+  )
+
+  test('a genuine new subscription still replaces an ended one, also at the same second as its end (stillstats#643)', async ({
+    web,
+    worker,
+  }) => {
+    const channelId = await paidChannel(web, worker)
+    const endedAt = new Date('2026-11-20T12:00:00.000Z')
+    await web.asAnonymous(record(ownerId, { ...ended, eventCreated: endedAt }))
+    const newPeriodEnd = new Date('2027-11-20T12:00:00.000Z')
+
+    const sameSecond = await web.asAnonymous(
+      recordTurn(ownerId, {
+        customer: 'cus_test_a',
+        subscription: 'sub_test_b',
+        plan: 'annual',
+        status: 'active',
+        periodEnd: newPeriodEnd,
+        eventCreated: endedAt,
+      }),
+    )
+
+    expect(sameSecond).toEqual({ outcome: 'recorded', turnedPro: [channelId] })
+    expect(await stored(web)).toEqual({
+      customer: 'cus_test_a',
+      subscription: 'sub_test_b',
+      plan: 'annual',
+      status: 'active',
+      periodEnd: newPeriodEnd,
+      purgeAfter: null,
+    })
+    expect(await web.asUser(ownerId, proStateOf(channelId))).toBe(true)
+  })
+
   test("an older event of the stored subscription fills what the row holds as null, so a new subscription's Checkout first keeps its period end", async ({
     web,
     worker,

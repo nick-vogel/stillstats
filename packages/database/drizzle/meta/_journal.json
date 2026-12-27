@@ -414,6 +414,13 @@
       "when": 1798226043782,
       "tag": "0058_year_report_metrics_rpm",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1798358934128,
+      "tag": "0059_older_other_subscription_event",
+      "breakpoints": true
     }
   ]
 }
