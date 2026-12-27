@@ -104,7 +104,8 @@ export const userSubscriptions = pgTable(
     currentPeriodEnd: timestamp('current_period_end', { withTimezone: true }),
     /**
      * When Stripe created the newest event the row holds, which orders the events it delivers
-     * unordered: an older one of the same subscription only fills a null plan or period end.
+     * unordered: an older one of the same subscription only fills a null plan or period end, and
+     * an older one of another subscription never replaces the row.
      */
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
     /** The Stripe schedule of a pending block removal; null with none pending. */

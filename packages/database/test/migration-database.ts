@@ -61,6 +61,8 @@ function migrationsThrough(lastTag?: string): string {
 export interface MigrationDatabase {
   /** Runs `work` on a pool as the server's admin, past every policy: setup only. */
   asAdmin<T>(work: (pool: pg.Pool) => Promise<T>): Promise<T>
+  /** Runs `work` on a pool as the migration role, `app_migrator`. */
+  asMigrator<T>(work: (pool: pg.Pool) => Promise<T>): Promise<T>
   /** Runs `work` on a pool as the test's login role, which the product's scopes open on. */
   asApp<T>(work: (pool: pg.Pool) => Promise<T>): Promise<T>
   /**
@@ -111,6 +113,7 @@ export async function migrationDatabase(
 
   return {
     asAdmin: (work) => withPool(urlFor(urls.admin), work),
+    asMigrator: (work) => withPool(urlFor(urls.admin, 'app_migrator'), work),
     asApp: (work) => withPool(urlFor(urls.app), work),
     migrateOn: () =>
       withPool(urlFor(urls.admin, 'app_migrator'), async (migrator) => {
