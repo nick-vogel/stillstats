@@ -639,13 +639,13 @@
   max-width: min(100%, var(--reading-width));
 }
 
-/* The upgrade screen (creator-analytics issue 913), as the mock Nick approved on staging on 2026-11-19.
-   It keeps the reading width, which holds two 15rem cards in a row and so the feature cards two
-   to a row, the last one alone when the count is odd, and one column on a narrow screen. */
-.upgrade {
+/* The upgrade screen (creator-analytics issue 913). Its cards fill the screen's width (stillstats
+   issue 758); the line under its heading and the prices note keep the reading width, as .app p
+   does. */
+.upgrade,
+.upgrade-pricing-place {
   display: grid;
   gap: 1.5rem;
-  max-width: min(100%, var(--reading-width));
 }
 
 .upgrade-intro {
@@ -661,10 +661,13 @@
   text-transform: uppercase;
 }
 
+/* As many columns as fit 15rem cards, and three at most, since a column is never narrower than a
+   third of the row less its two gaps. auto-fill keeps the empty tracks, so the two pricing cards
+   sit on the feature cards' first two columns and keep a card's width. */
 .upgrade-features,
 .upgrade-plans {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(max(15rem, (100% - 2rem) / 3), 1fr));
   gap: 1rem;
   margin: 0;
   padding: 0;
@@ -699,20 +702,39 @@
 }
 
 .upgrade-feature h2,
-.upgrade-plan h2 {
+.upgrade-plan h2,
+.upgrade-plan-place h2 {
   font-size: 1.125rem;
   letter-spacing: -0.01em;
 }
 
 .upgrade-feature p,
 .upgrade-plan-detail,
-.upgrade-prices-note {
+.upgrade-prices-note,
+.upgrade-prices-note-place {
   font-size: 0.9375rem;
 }
 
-.upgrade-comparisons {
+/* The count over its place, the longest lines it can show, hidden, so the card is as tall before
+   the answer as after it, whatever it says (stillstats issue 758). */
+.upgrade-counts {
+  display: grid;
+  align-items: start;
+}
+
+.upgrade-counts > * {
+  grid-area: 1 / 1;
+}
+
+.upgrade-comparisons-place {
+  visibility: hidden;
+}
+
+.upgrade-comparisons,
+.upgrade-comparisons-place {
   display: grid;
   gap: 0.375rem;
+  max-width: var(--reading-width);
   margin: 0.25rem 0 0;
   padding: 0;
   list-style: none;
@@ -726,7 +748,8 @@
 }
 
 /* The badge sits over the card's top right edge, so the card is its containing block. */
-.upgrade-plan {
+.upgrade-plan,
+.upgrade-plan-place {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -742,6 +765,18 @@
 .upgrade-plan-recommended {
   padding: calc(1.5rem - 1px);
   border: 2px solid var(--accent);
+}
+
+/* A pricing card's place, and the prices note's: the card's own box and text, hidden in the fill, so
+   each wraps where it does and is as tall (stillstats issue 758). */
+.upgrade-plan-place {
+  border-color: var(--line);
+  background: var(--line);
+}
+
+.upgrade-plan-place > *,
+.upgrade-prices-note-place > * {
+  visibility: hidden;
 }
 
 .upgrade-badge {
