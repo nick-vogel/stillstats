@@ -304,7 +304,7 @@ describe('what the panel opens with (stillstats#688)', () => {
     expect(boxes()).toHaveLength(offered)
     expect(shown()).toBe(`chat 2026: ${ticked.join(', ')}`)
     expect(openPanel().querySelector('img')?.alt).toMatch(
-      /^Nick Vogel, 2026 through .*28.*\. Engaged views 12,000\. Down 20\.0%, 3,000 fewer than 2025 through /,
+      /^Example Creator, 2026 through .*28.*\. Engaged views 12,000\. Down 20\.0%, 3,000 fewer than 2025 through /,
     )
     expect(events()).toEqual([opened])
   })
@@ -814,7 +814,7 @@ describe('the panel as a dialog (stillstats#688)', () => {
     await open()
     expect(shown()).toBe(`${shows}Engaged views, Estimated revenue`)
     expect(openPanel().querySelector('img')?.alt).toContain(
-      address.includes('c-2') ? 'Second channel, 2026' : 'Nick Vogel, 2024',
+      address.includes('c-2') ? 'Second channel, 2026' : 'Example Creator, 2024',
     )
   })
 

@@ -87,8 +87,8 @@ import { windowOptions } from './windows.ts'
 export const fakeChannel: ListedChannel = {
   id: 'c-1',
   youtubeChannelId: 'UC1234567890',
-  title: 'Nick Vogel',
-  handle: '@nick_vogel',
+  title: 'Example Creator',
+  handle: '@example_creator',
   revenueConsentedAt: null,
 }
 
@@ -1425,12 +1425,12 @@ export function installFakeApi(preferences: Preferences = {}): FakeApi {
     publishDayTop: [],
     fromCache: false,
     countries: [
-      { code: 'US', engagedViews: 2772, views: 3900 },
-      { code: 'IN', engagedViews: 1704, views: 2500 },
-      { code: 'DE', engagedViews: 793, views: 1100 },
+      { code: 'US', engagedViews: 3150, views: 4300 },
+      { code: 'IN', engagedViews: 1420, views: 2100 },
+      { code: 'DE', engagedViews: 640, views: 910 },
     ],
     usStates: [
-      { code: 'US-CA', engagedViews: 557, views: 800 },
+      { code: 'US-CA', engagedViews: 680, views: 940 },
       { code: 'US-TX', engagedViews: 310, views: 400 },
       { code: 'US-NY', engagedViews: 290, views: 380 },
     ],
@@ -1440,13 +1440,13 @@ export function installFakeApi(preferences: Preferences = {}): FakeApi {
       { name: 'London', engagedViews: 90, views: 150 },
     ],
     ageGroups: [
-      { ageGroup: 'age18-24', viewerPercentage: 31.4 },
-      { ageGroup: 'age25-34', viewerPercentage: 40.3 },
+      { ageGroup: 'age18-24', viewerPercentage: 27.4 },
+      { ageGroup: 'age25-34', viewerPercentage: 44.3 },
       { ageGroup: 'age35-44', viewerPercentage: 28.3 },
     ],
     genders: [
-      { gender: 'female', viewerPercentage: 18.4 },
-      { gender: 'male', viewerPercentage: 81.2 },
+      { gender: 'female', viewerPercentage: 37.2 },
+      { gender: 'male', viewerPercentage: 62.4 },
       { gender: 'user_specified', viewerPercentage: 0.4 },
     ],
     devices: [

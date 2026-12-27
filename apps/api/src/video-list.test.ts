@@ -5,14 +5,14 @@
 // `dimensions=video` with a `video==` filter and `dimensions=day` against Nick's channel. It cannot
 // show Google's row order. Another read-only check through the youtube MCP on 2026-10-07 found
 // Google answers `dimensions=video,day`, the shape a window after publish reads, with a `video==`
-// filter of 50 ids over 1,131 days (56,550 videos times days) with no refusal. A third check on
-// 2026-10-07 found Google answers `dimensions=video,creatorContentType` with a `video==` filter,
+// filter of 50 ids over more than 1,000 days with no refusal. A third check on 2026-10-07
+// found Google answers `dimensions=video,creatorContentType` with a `video==` filter,
 // one row a video, for the 20 most viewed uploads, with `videoOnDemand` and `liveStream`. The
 // channel-wide `creatorContentType` report answered `shorts` too, and the ticket's check on
 // 2026-10-05 saw it per video. Neither check can show `story` or `unspecified`, which Google
 // documents. A live read against Nick's channel on 2026-10-08 found Google's uploads playlist
-// answers 398 items for his 390 uploads, 8 of them twice. These tests cannot show the stale row
-// the web app kept for such a video, because the web app has no DOM test setup; Nick's browser
+// answers some of his uploads twice. These tests cannot show the stale row the web app
+// kept for such a video, because the web app has no DOM test setup; Nick's browser
 // check covers it. The fake answers whatever `privacyStatus` a test gives an upload, so the `ids`
 // tests cannot show whether Google's uploads playlist holds unlisted and private videos for the
 // owner; #75 checks that live. A held call is the fake accepting the connection and writing nothing,

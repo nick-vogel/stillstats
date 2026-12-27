@@ -16,12 +16,9 @@ const maxCities = 250
 /**
  * The whole channel's engaged views and views by city over the range, in one query: the 250 cities
  * with most views. Every format, never one: the request is a bare range, because a live check on
- * Nick's channel on 2026-10-19 found Google answering wrong numbers under a format filter (one
- * row, Mumbai, with 0, for August with `creatorContentType==videoOnDemand`). The same check
- * answered no rows for 2026-09-17 to 2026-10-14, as the channel's data stops about 2026-08-29, and
- * normal rows for August and the last 365 days. Google leaves out cities with few views, at limits
- * it does not publish. A row of 0 engaged views and 0 views is dropped: it is a city nobody watched
- * from.
+ * 2026-10-19 found Google answering wrong numbers under a format filter, with most cities missing.
+ * Google leaves out cities with few views, at limits it does not publish. A row of 0 engaged views
+ * and 0 views is dropped: it is a city nobody watched from.
  */
 export const channelCities: ReadDefinition<DateRange, CityNumbers> = {
   needs: ['yt-analytics.readonly'],

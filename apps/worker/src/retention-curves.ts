@@ -28,7 +28,7 @@ const dailyAgeMs = 28 * dayMs
 const monthlyReadAgeMs = 30 * dayMs
 /**
  * The fewest curves one run may read, one Analytics query each, so a channel's backfill spreads
- * across days: a channel of 390 uploads fills in 4.
+ * across days: a channel of 400 uploads fills in 4.
  */
 const curveReadsPerRun = 100
 

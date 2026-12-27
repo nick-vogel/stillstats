@@ -23,19 +23,19 @@ const channel: FakeChannel = {
   createdAt: '2019-03-01T06:00:00Z',
   uploads: [],
   countries: {
-    DE: { engagedViews: 793, views: 1100 },
-    US: { engagedViews: 2772, views: 3900 },
+    DE: { engagedViews: 640, views: 1060 },
+    US: { engagedViews: 3150, views: 4300 },
     ZZ: { engagedViews: 900, views: 950 },
-    IN: { engagedViews: 1704, views: 2500 },
+    IN: { engagedViews: 1420, views: 2100 },
     // Ties DE on engaged views, with fewer views.
-    FR: { engagedViews: 793, views: 1000 },
+    FR: { engagedViews: 640, views: 820 },
   },
   // Held out of Google's value order, which the answer sorts into.
-  ageGroups: { 'age65-': 2.1, 'age18-24': 31.4, 'age13-17': 4.2, 'age25-34': 40.3 },
-  genders: { user_specified: 0.6, male: 81.2, female: 18.2 },
+  ageGroups: { 'age65-': 2.1, 'age18-24': 27.4, 'age13-17': 4.2, 'age25-34': 44.3 },
+  genders: { user_specified: 0.6, male: 62.4, female: 37 },
   usStates: {
     'US-TX': { engagedViews: 310, views: 400 },
-    'US-CA': { engagedViews: 557, views: 800 },
+    'US-CA': { engagedViews: 680, views: 940 },
     'US-ZZ': { engagedViews: 420, views: 450 },
     // Ties US-TX on engaged views, with more views.
     'US-NY': { engagedViews: 310, views: 500 },
@@ -120,11 +120,11 @@ describe("the Audience answer's countries", () => {
       creationDay: '2019-02-28',
     })
     expect(audience.body.countries).toEqual([
-      { code: 'US', engagedViews: 2772, views: 3900 },
-      { code: 'IN', engagedViews: 1704, views: 2500 },
+      { code: 'US', engagedViews: 3150, views: 4300 },
+      { code: 'IN', engagedViews: 1420, views: 2100 },
       { code: 'ZZ', engagedViews: 900, views: 950 },
-      { code: 'DE', engagedViews: 793, views: 1100 },
-      { code: 'FR', engagedViews: 793, views: 1000 },
+      { code: 'DE', engagedViews: 640, views: 1060 },
+      { code: 'FR', engagedViews: 640, views: 820 },
     ])
     expect(queriesBy(api, 'country').map(askedOf)).toEqual([
       {
@@ -211,13 +211,13 @@ describe("the Audience answer's age groups and genders", () => {
     expect(audience.status).toBe(200)
     expect(audience.body.ageGroups).toEqual([
       { ageGroup: 'age13-17', viewerPercentage: 4.2 },
-      { ageGroup: 'age18-24', viewerPercentage: 31.4 },
-      { ageGroup: 'age25-34', viewerPercentage: 40.3 },
+      { ageGroup: 'age18-24', viewerPercentage: 27.4 },
+      { ageGroup: 'age25-34', viewerPercentage: 44.3 },
       { ageGroup: 'age65-', viewerPercentage: 2.1 },
     ])
     expect(audience.body.genders).toEqual([
-      { gender: 'female', viewerPercentage: 18.2 },
-      { gender: 'male', viewerPercentage: 81.2 },
+      { gender: 'female', viewerPercentage: 37 },
+      { gender: 'male', viewerPercentage: 62.4 },
       { gender: 'user_specified', viewerPercentage: 0.6 },
     ])
     const asked = (['ageGroup', 'gender'] as const).map((dimensions) =>
@@ -305,7 +305,7 @@ describe("the Audience answer's US states and cities", () => {
 
     expect(audience.status).toBe(200)
     expect(audience.body.usStates).toEqual([
-      { code: 'US-CA', engagedViews: 557, views: 800 },
+      { code: 'US-CA', engagedViews: 680, views: 940 },
       { code: 'US-ZZ', engagedViews: 420, views: 450 },
       { code: 'US-NY', engagedViews: 310, views: 500 },
       { code: 'US-TX', engagedViews: 310, views: 400 },

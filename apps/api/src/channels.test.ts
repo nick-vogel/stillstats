@@ -23,7 +23,10 @@ async function connectedCreator(api: StartedApi, name: { title?: string; handle?
 describe('seam 1: the channel list names each channel', () => {
   test("each channel lists YouTube's title and handle for it", async ({ web }) => {
     const api = await startApi(web)
-    const browser = await connectedCreator(api, { title: 'Nick Vogel', handle: '@nick_vogel' })
+    const browser = await connectedCreator(api, {
+      title: 'Sample Creator',
+      handle: '@sample_creator',
+    })
 
     expect(await channelsOf(browser)).toEqual({
       channels: [
@@ -31,8 +34,8 @@ describe('seam 1: the channel list names each channel', () => {
           id: expect.any(String),
           youtubeChannelId: 'UC-namer',
           revenueConsentedAt: null,
-          title: 'Nick Vogel',
-          handle: '@nick_vogel',
+          title: 'Sample Creator',
+          handle: '@sample_creator',
         },
       ],
     })
@@ -40,12 +43,12 @@ describe('seam 1: the channel list names each channel', () => {
 
   test('a channel with no handle lists its title and no handle', async ({ web }) => {
     const api = await startApi(web)
-    const browser = await connectedCreator(api, { title: 'Nick Vogel' })
+    const browser = await connectedCreator(api, { title: 'Sample Creator' })
 
     const { channels } = await channelsOf(browser)
 
     expect(channels.map(({ title, handle }) => ({ title, handle }))).toEqual([
-      { title: 'Nick Vogel', handle: null },
+      { title: 'Sample Creator', handle: null },
     ])
   })
 
@@ -59,20 +62,28 @@ describe('seam 1: the channel list names each channel', () => {
     'a signed-in read carrying the extension origin %s is not refused for its origin',
     async (origin, { web }) => {
       const api = await startApi(web)
-      const browser = await connectedCreator(api, { title: 'Nick Vogel', handle: '@nick_vogel' })
+      const browser = await connectedCreator(api, {
+        title: 'Sample Creator',
+        handle: '@sample_creator',
+      })
 
       const response = await browser.fetch('/api/channels', { headers: { origin } })
 
       expect(response.status).toBe(200)
       expect(await response.json()).toMatchObject({
-        channels: [{ youtubeChannelId: 'UC-namer', title: 'Nick Vogel', handle: '@nick_vogel' }],
+        channels: [
+          { youtubeChannelId: 'UC-namer', title: 'Sample Creator', handle: '@sample_creator' },
+        ],
       })
     },
   )
 
   test('a second list inside the cache window makes no Data API call', async ({ web }) => {
     const api = await startApi(web)
-    const browser = await connectedCreator(api, { title: 'Nick Vogel', handle: '@nick_vogel' })
+    const browser = await connectedCreator(api, {
+      title: 'Sample Creator',
+      handle: '@sample_creator',
+    })
     const first = await channelsOf(browser)
     const callsAfterFirst = api.google.dataApiRequests.length
 
@@ -86,7 +97,10 @@ describe('seam 1: the channel list names each channel', () => {
     web,
   }) => {
     const api = await startApi(web)
-    const browser = await connectedCreator(api, { title: 'Nick Vogel', handle: '@nick_vogel' })
+    const browser = await connectedCreator(api, {
+      title: 'Sample Creator',
+      handle: '@sample_creator',
+    })
     api.google.dropDataApi('/youtube/v3/channels')
 
     const response = await browser.fetch('/api/channels')
@@ -109,7 +123,10 @@ describe('seam 1: the channel list names each channel', () => {
     web,
   }) => {
     const api = await startApi(web)
-    const browser = await connectedCreator(api, { title: 'Nick Vogel', handle: '@nick_vogel' })
+    const browser = await connectedCreator(api, {
+      title: 'Sample Creator',
+      handle: '@sample_creator',
+    })
     // 90% of the Data API's 10,000 units a day, all spent.
     await web.asUser('quota-writer', (tx) =>
       tx.sql

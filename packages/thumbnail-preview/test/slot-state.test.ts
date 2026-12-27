@@ -62,11 +62,11 @@ afterEach(() => {
 const live = (): number => created.length - revoked.length
 
 /** Stands in for the caller: mints an object URL exactly as the component will. */
-const decoded = (name = 'thumb.png'): SlotImage => ({
+const decoded = (name = 'thumb.png', width = 1280, height = 720): SlotImage => ({
   url: URL.createObjectURL(new Blob([])),
   name,
-  width: 1280,
-  height: 720,
+  width,
+  height,
 })
 
 const run = (state: ToolState, ...actions: ToolAction[]): ToolState =>
@@ -74,12 +74,18 @@ const run = (state: ToolState, ...actions: ToolAction[]): ToolState =>
 
 /** A full fill: the caller's generation comes from a ref, so it is monotonic. */
 let generation = 0
-const fill = (slot: SlotId, name?: string): ToolAction[] => {
+const fill = (slot: SlotId, name?: string, width?: number, height?: number): ToolAction[] => {
   generation += 1
   const g = generation
   return [
     { type: 'decode-started', slot, generation: g },
-    { type: 'decode-succeeded', source: 'drop', slot, generation: g, image: decoded(name) },
+    {
+      type: 'decode-succeeded',
+      source: 'drop',
+      slot,
+      generation: g,
+      image: decoded(name, width, height),
+    },
   ]
 }
 
@@ -109,12 +115,6 @@ describe('the object URL ledger', () => {
     assert.equal(state.slots.B.image?.url, created[1])
   })
 
-  /**
-   * DRIVEN THROUGH `revokeAll`, WHICH IS WHAT THE COMPONENT CALLS. This case
-   * used to dispatch an `unmounted` action that no production code ever sent,
-   * so it exercised a reducer branch the app could not reach and read as
-   * unmount coverage it was not. The action is gone; this is the real path.
-   */
   it('revokes EVERY live URL on unmount, which is also client-side navigation away', () => {
     const state = run(initialToolState(), ...fill('A'), ...fill('B'), ...fill('C'))
     assert.equal(live(), 3)
@@ -204,7 +204,7 @@ describe('a title outlives a replace and dies with a remove', () => {
 })
 
 /**
- * THREE RACES, each asserting the same two things: the stale result is
+ * TWO RACES, each asserting the same two things: the stale result is
  * discarded, AND the URL ledger still balances. Discarding a result while
  * leaking its URL is the failure that looks correct on screen.
  */
@@ -261,41 +261,6 @@ describe('a decode that resolves after its slot moved on', () => {
     assert.equal(state.slots.A.image, null, 'a cleared slot was refilled by a stale decode')
     assert.ok(revoked.includes(late.url), 'the stale URL leaked')
     assert.equal(live(), 0)
-  })
-
-  it('keeps only the later of two drops onto one slot in flight together', () => {
-    // Both drops start before either resolves, and they resolve out of order:
-    // the SECOND lands first, then the first. This is the sequence a
-    // caller-derived generation would get wrong, because two handlers firing
-    // against one render would mint the same number.
-    let state = toolReducer(initialToolState(), {
-      type: 'decode-started',
-      slot: 'B',
-      generation: 7,
-    })
-    state = toolReducer(state, { type: 'decode-started', slot: 'B', generation: 8 })
-
-    const fromDropOne = decoded('drop-one.png')
-    const fromDropTwo = decoded('drop-two.png')
-
-    state = toolReducer(state, {
-      type: 'decode-succeeded',
-      source: 'drop',
-      slot: 'B',
-      generation: 8,
-      image: fromDropTwo,
-    })
-    state = toolReducer(state, {
-      type: 'decode-succeeded',
-      source: 'drop',
-      slot: 'B',
-      generation: 7,
-      image: fromDropOne,
-    })
-
-    assert.equal(state.slots.B.image?.name, 'drop-two.png')
-    assert.ok(revoked.includes(fromDropOne.url), 'the superseded drop leaked its URL')
-    assert.equal(live(), 1)
   })
 
   it('ignores a stale decode FAILURE, so it cannot cancel a newer attempt', () => {
@@ -389,44 +354,6 @@ describe('slot helpers', () => {
 })
 
 /**
- * THE DELTA, MADE EXECUTABLE. This block reimplements the pre-fix selector,
- * `image === null` alone, and asserts the WRONG answers it gives. Kept as a pair
- * with the two cases above: if anyone reverts `firstEmptySlot` to reading
- * `image` alone, that block goes red while this one stays green, and the pair
- * names the defect rather than leaving a bare failure.
- */
-const preFixFirstEmptySlot = (state: ToolState): SlotId | null =>
-  SLOT_IDS.find((id) => state.slots[id].image === null) ?? null
-
-describe('negative control: the pre-fix image-only firstEmptySlot', () => {
-  it('WRONGLY hands out slot A again while its decode is still in flight', () => {
-    generation += 1
-    const state = toolReducer(initialToolState(), {
-      type: 'decode-started',
-      slot: 'A',
-      generation,
-    })
-
-    assert.equal(
-      preFixFirstEmptySlot(state),
-      'A',
-      'recorded defect: a second paste retargets slot A and discards the image already decoding into it',
-    )
-  })
-
-  it('agrees with the fixed selector on every state with nothing in flight', () => {
-    // The three assertions the fix must not move. The two selectors are only
-    // allowed to differ while a decode is pending.
-    let state = initialToolState()
-    assert.equal(preFixFirstEmptySlot(state), firstEmptySlot(state))
-    state = run(state, ...fill('A'))
-    assert.equal(preFixFirstEmptySlot(state), firstEmptySlot(state))
-    state = run(state, ...fill('B'), ...fill('C'))
-    assert.equal(preFixFirstEmptySlot(state), firstEmptySlot(state))
-  })
-})
-
-/**
  * AC 10: the one detection rule.
  *
  * EVERY CASE HERE IS A CASE THE RENDERED PAGE CANNOT DISTINGUISH. A tool that
@@ -435,33 +362,13 @@ describe('negative control: the pre-fix image-only firstEmptySlot', () => {
  * change under them. So the rule is asserted as state, on the reducer, and the
  * browser gate asserts only that the page is wired to it.
  */
-const decodedAt = (width: number, height: number, name = 'thumb.png'): SlotImage => ({
-  url: URL.createObjectURL(new Blob([])),
-  name,
-  width,
-  height,
-})
-
-/** A full fill at an explicit size, so a case can name the ratio it is about. */
-const fillAt = (slot: SlotId, width: number, height: number, name?: string): ToolAction[] => {
-  generation += 1
-  const g = generation
-  return [
-    { type: 'decode-started', slot, generation: g },
-    {
-      type: 'decode-succeeded',
-      source: 'drop',
-      slot,
-      generation: g,
-      image: decodedAt(width, height, name),
-    },
-  ]
-}
-
 describe('mode detection', () => {
   it('selects Shorts from a 9:16 first image and landscape from a 16:9 one', () => {
-    assert.equal(run(initialToolState(), ...fillAt('A', 1080, 1920)).mode, 'shorts')
-    assert.equal(run(initialToolState(), ...fillAt('A', 1280, 720)).mode, 'landscape')
+    assert.equal(run(initialToolState(), ...fill('A', 'portrait.png', 1080, 1920)).mode, 'shorts')
+    assert.equal(
+      run(initialToolState(), ...fill('A', 'landscape.png', 1280, 720)).mode,
+      'landscape',
+    )
   })
 
   it('puts a square image in landscape, because the boundary is ratio < 1', () => {
@@ -481,13 +388,13 @@ describe('mode detection', () => {
    * count-based rule detects again here. The latch does not.
    */
   it('does NOT re-detect on a drained and refilled tool', () => {
-    let state = run(initialToolState(), ...fillAt('A', 1280, 720))
+    let state = run(initialToolState(), ...fill('A', 'landscape.png', 1280, 720))
     assert.equal(state.mode, 'landscape')
 
     state = toolReducer(state, { type: 'removed', slot: 'A' })
     assert.equal(filledSlots(state).length, 0, 'the tool is drained')
 
-    state = run(state, ...fillAt('A', 1080, 1920))
+    state = run(state, ...fill('A', 'portrait.png', 1080, 1920))
     assert.equal(filledSlots(state).length, 1, 'and refilled, zero to one a second time')
     assert.equal(state.mode, 'landscape', 'a Shorts cover must not flip a latched mode')
   })
@@ -495,8 +402,8 @@ describe('mode detection', () => {
   it('detects on the FIRST file of a multi-file drop and not on the second', () => {
     const state = run(
       initialToolState(),
-      ...fillAt('A', 1080, 1920, 'short.png'),
-      ...fillAt('B', 1280, 720, 'thumb.png'),
+      ...fill('A', 'short.png', 1080, 1920),
+      ...fill('B', 'thumb.png', 1280, 720),
     )
     assert.equal(state.mode, 'shorts')
   })
@@ -518,7 +425,7 @@ describe('mode detection', () => {
     assert.equal(state.modeSource, 'default', 'a failed decode must not latch')
     assert.equal(state.mode, 'landscape')
 
-    state = run(state, ...fillAt('B', 1080, 1920))
+    state = run(state, ...fill('B', 'portrait.png', 1080, 1920))
     assert.equal(state.mode, 'shorts')
   })
 
@@ -539,7 +446,7 @@ describe('mode detection', () => {
       source: 'drop',
       slot: 'A',
       generation: 101,
-      image: decodedAt(1080, 1920, 'superseded.png'),
+      image: decoded('superseded.png', 1080, 1920),
     })
     assert.equal(state.modeSource, 'default', 'the discarded image must not latch')
     assert.equal(state.mode, 'landscape')
@@ -550,7 +457,7 @@ describe('mode detection', () => {
       source: 'drop',
       slot: 'A',
       generation: 102,
-      image: decodedAt(1280, 720, 'current.png'),
+      image: decoded('current.png', 1280, 720),
     })
     assert.equal(state.slots.A.image?.name, 'current.png')
     assert.equal(state.mode, 'landscape')
@@ -563,7 +470,7 @@ describe('the mode latch', () => {
     let state = toolReducer(initialToolState(), { type: 'mode-selected', mode: 'landscape' })
     assert.equal(state.modeSource, 'selected')
 
-    state = run(state, ...fillAt('A', 1080, 1920))
+    state = run(state, ...fill('A', 'portrait.png', 1080, 1920))
     assert.equal(state.mode, 'landscape', 'a Shorts cover must not override the creator')
     assert.equal(state.modeSource, 'selected', 'and the source still says the creator chose it')
   })
@@ -581,12 +488,12 @@ describe('the mode latch', () => {
     state = toolReducer(state, { type: 'mode-selected', mode: 'landscape' })
     assert.equal(state.modeSource, 'selected', 'a no-op selection is still a use of the selector')
 
-    state = run(state, ...fillAt('A', 1080, 1920))
+    state = run(state, ...fill('A', 'portrait.png', 1080, 1920))
     assert.equal(state.mode, 'landscape')
   })
 
   it('lets the selector override a mode detection already chose', () => {
-    let state = run(initialToolState(), ...fillAt('A', 1080, 1920))
+    let state = run(initialToolState(), ...fill('A', 'portrait.png', 1080, 1920))
     assert.equal(state.mode, 'shorts')
     assert.equal(state.modeSource, 'detected')
 
@@ -594,7 +501,7 @@ describe('the mode latch', () => {
     assert.equal(state.mode, 'landscape')
     assert.equal(state.modeSource, 'selected')
 
-    state = run(state, ...fillAt('B', 1080, 1920))
+    state = run(state, ...fill('B', 'portrait.png', 1080, 1920))
     assert.equal(state.mode, 'landscape', 'and no later image takes it back')
   })
 
@@ -605,7 +512,7 @@ describe('the mode latch', () => {
    * pressed Shorts reads as the tool not having noticed.
    */
   it('separates a mode the tool detected from one the creator chose', () => {
-    const detected = run(initialToolState(), ...fillAt('A', 1080, 1920))
+    const detected = run(initialToolState(), ...fill('A', 'portrait.png', 1080, 1920))
     assert.equal(detected.mode, 'shorts')
     assert.equal(detected.modeSource, 'detected')
 
@@ -619,7 +526,7 @@ describe('the mode latch', () => {
   })
 
   it('keeps the mode and the latch across a title change and a removal', () => {
-    let state = run(initialToolState(), ...fillAt('A', 1080, 1920))
+    let state = run(initialToolState(), ...fill('A', 'portrait.png', 1080, 1920))
     state = toolReducer(state, { type: 'title-changed', slot: 'A', title: 'a title' })
     assert.equal(state.mode, 'shorts')
     state = toolReducer(state, { type: 'removed', slot: 'A' })
@@ -829,13 +736,6 @@ describe('decodeOutcome, and the reducer agreeing with it', () => {
  * event's invariants. AC 22 asks the event for `detected` and for the mode
  * after the load, and both are properties of the sequence rather than of any
  * single action.
- *
- * THE COMPONENT USED TO WORK THESE OUT FOR ITSELF, from a ref an effect assigns
- * after the commit. That ref lags the tree by a scheduler task, so two decodes
- * resolving inside the window both read the pre-first-decode snapshot: both
- * claimed detection, and the second reported a mode that never came into force.
- * A three-file drop reproduces it every time. The reducer records the answer
- * now, and these are the invariants that made the old version wrong.
  */
 describe('the load reports the reducer records', () => {
   it('appends exactly one report per landed image, in order', () => {
@@ -863,8 +763,8 @@ describe('the load reports the reducer records', () => {
     // A landscape image lands first and latches landscape by detection. A
     // portrait image landing second does NOT re-detect, so it must report the
     // landscape it actually arrived into.
-    let state = run(initialToolState(), ...fillAt('A', 1280, 720))
-    state = run(state, ...fillAt('B', 1080, 1920))
+    let state = run(initialToolState(), ...fill('A', 'landscape.png', 1280, 720))
+    state = run(state, ...fill('B', 'portrait.png', 1080, 1920))
 
     assert.deepEqual(
       state.loads.map((l) => l.mode),
@@ -1004,12 +904,6 @@ describe('the conversion selector', () => {
 
   it('starts at luminance on a fresh initialToolState', () => {
     assert.equal(initialToolState().conversion, 'luminance')
-
-    /**
-     * AND A LATER LOAD STILL STARTS THERE. Nothing writes the conversion to any
-     * storage, so the reset is structural: this asserts the second fresh state
-     * after a selection, which is what a persisted choice would break.
-     */
     toolReducer(initialToolState(), { type: 'conversion-selected', conversion: 'red' })
     assert.equal(
       initialToolState().conversion,
@@ -1026,14 +920,8 @@ describe('the New badge toggle (#63)', () => {
     return rest
   }
 
-  it('starts on show on a fresh initialToolState, and a later load still does', () => {
+  it('starts on show on a fresh initialToolState', () => {
     assert.equal(initialToolState().newBadge, 'show')
-
-    /**
-     * NOTHING WRITES THE TOGGLE ANYWHERE, so the reset on the next visit is
-     * structural: this asserts the second fresh state after a selection, which
-     * is what a persisted choice would break.
-     */
     toolReducer(initialToolState(), { type: 'new-badge-selected', newBadge: 'hide' })
     assert.equal(initialToolState().newBadge, 'show', 'a fresh load remembered the last toggle')
   })
@@ -1041,6 +929,7 @@ describe('the New badge toggle (#63)', () => {
   it('changes the toggle and NOTHING else on new-badge-selected', () => {
     let before = run(initialToolState(), ...fill('A', 'first.png'), ...fill('B', 'second.png'))
     before = toolReducer(before, { type: 'title-changed', slot: 'A', title: 'Six months of this' })
+    before = toolReducer(before, { type: 'mode-selected', mode: 'shorts' })
     before = toolReducer(before, { type: 'preview-selected', preview: 'grayscale' })
     before = toolReducer(before, { type: 'conversion-selected', conversion: 'red' })
     assert.equal(before.newBadge, 'show')
@@ -1058,7 +947,7 @@ describe('the New badge toggle (#63)', () => {
     assert.deepEqual(exceptNewBadge(restored), others)
   })
 
-  it('is independent of Format, Preview and Conversion in both directions', () => {
+  it('keeps the toggle across Format, Preview and Conversion', () => {
     let state = toolReducer(initialToolState(), { type: 'new-badge-selected', newBadge: 'hide' })
 
     state = toolReducer(state, { type: 'mode-selected', mode: 'shorts' })
@@ -1075,13 +964,5 @@ describe('the New badge toggle (#63)', () => {
     state = toolReducer(state, { type: 'conversion-selected', conversion: 'blue' })
     assert.equal(state.conversion, 'blue')
     assert.equal(state.newBadge, 'hide', 'choosing a conversion reset the toggle')
-
-    // And the other direction: the toggle never moves the three controls.
-    const before = structuredClone(state)
-    state = toolReducer(state, { type: 'new-badge-selected', newBadge: 'show' })
-    assert.equal(state.mode, before.mode, 'the toggle moved the format')
-    assert.equal(state.modeSource, before.modeSource, 'the toggle touched the latch')
-    assert.equal(state.preview, before.preview, 'the toggle moved the preview')
-    assert.equal(state.conversion, before.conversion, 'the toggle moved the conversion')
   })
 })

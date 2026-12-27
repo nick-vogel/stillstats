@@ -99,7 +99,7 @@ export const uploads: ReadDefinition<Record<string, never>, ChannelUploads> = {
   cacheKey: () => 'uploads:v5',
   cacheWindowMs: 6 * hourMs,
   // Every cold video list and channel summary waits on this read, 5.0 s of Google time for a
-  // channel of about 390 uploads (docs/performance/baseline.md, cause 1), so a list past its 6 hours
+  // channel of a few hundred uploads (docs/performance/baseline.md, cause 1), so a list past its 6 hours
   // answers at once for up to 23 hours while it refreshes (ADR 0025).
   staleWindowMs: 17 * hourMs,
   async fetch(google) {
@@ -111,9 +111,8 @@ export const uploads: ReadDefinition<Record<string, never>, ChannelUploads> = {
     const playlistId = channel?.contentDetails?.relatedPlaylists?.uploads
     if (!playlistId) return { createdAt, uploads: [] }
 
-    // The uploads playlist can answer one video twice: on 2026-10-08 Nick's channel answered 398
-    // items for its 390 uploads, 8 of them twice. Only the first item for each video counts, so
-    // each upload is listed once.
+    // The uploads playlist can answer one video twice: a live read on 2026-10-08 answered some
+    // uploads twice. Only the first item for each video counts, so each upload is listed once.
     // Either item would do: both items for one video carried the same title and publish time in
     // that read, and the first keeps the playlist's own order.
     //

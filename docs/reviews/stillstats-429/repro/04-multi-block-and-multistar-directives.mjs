@@ -37,7 +37,7 @@ function checkCase(name, header) {
 
 checkCase(
   'two block-comment directives on one line',
-  '/* @vitest-environment jsdom */ /* @vitest-environment-options {"url": "https://www.youtube.com/watch?v=9SvyFna2XGM"} */',
+  '/* @vitest-environment jsdom */ /* @vitest-environment-options {"url": "https://www.youtube.com/watch?v=ownvideo001"} */',
 )
 
 checkCase(

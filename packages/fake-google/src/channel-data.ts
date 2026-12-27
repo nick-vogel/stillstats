@@ -231,7 +231,7 @@ export interface FakeChannel {
   createdAt: string
   /** The channel's `snippet.title`. Google always answers one; the fake omits it when unset. */
   title?: string
-  /** The channel's `snippet.customUrl`, its handle, such as `@nick_vogel`. */
+  /** The channel's `snippet.customUrl`, its handle, such as `@sample_creator`. */
   handle?: string
   /**
    * The channel's `statistics.subscriberCount`, which Google sends as a string. Absent: the fake
