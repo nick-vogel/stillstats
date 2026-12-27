@@ -100,7 +100,6 @@ import {
   confirmRemovalText,
   losesProTextOf,
   pendingRemovalTextOf,
-  portalWaitsText,
 } from './block-removal.ts'
 import { pickerLabel } from './channel-picker.ts'
 import { chartLabelOf, sliderTextOf } from './chart-slider.ts'
@@ -13060,7 +13059,7 @@ describe('"Remove a block" in the Pro section (stillstats#23)', () => {
     expect(proSectionLinesIn(container)).toEqual(
       expect.arrayContaining([
         pendingRemovalTextOf({ blocks: 1, endsAt: fakePeriodEnd }, 2),
-        portalWaitsText,
+        'To add another block, or to cancel or change your plan in the Customer Portal, keep the block or wait until it ends.',
       ]),
     )
     expect(buttonsNamed(container, addBlockText)).toEqual([])
