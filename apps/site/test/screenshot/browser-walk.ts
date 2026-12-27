@@ -6555,9 +6555,10 @@ try {
   // stillstats#758: the upgrade screen's cards fill the screen's width, three in a row where they fit,
   // two at 1024px and one from 768px down, and the two pricing cards sit on the first columns of the
   // same grid, or stack where it has one. Its answer held, the screen holds the place of each pricing
-  // card, of the prices note and of the longest count the Upload comparisons card can show, so no
-  // card moves as the answer lands, whether both comparisons count uploads, as the stub answers, or
-  // neither reaches 2. Nothing scrolls sideways.
+  // card, of the prices note and of the Upload comparisons card's ready line, so no card moves as the
+  // answer lands when both comparisons count uploads, as the stub answers. When neither reaches 2,
+  // the longer lines may move the cards below down, and every card keeps its column. Nothing scrolls
+  // sideways.
   const heldUpgradeReads: string[] = []
   listen(({ method, params }) => {
     if (method !== 'Fetch.requestPaused') return
@@ -6666,7 +6667,12 @@ try {
               )
             }
             for (const part of ['features', 'plans', 'note'] as const) {
-              if (moved(held[part], landed[part])) {
+              const columnsOf = (boxes: Box[]) =>
+                boxes.map(([left, , width]): Box => [left, 0, width, 0])
+              const [before, after] = comparisons
+                ? [columnsOf(held[part]), columnsOf(landed[part])]
+                : [held[part], landed[part]]
+              if (moved(before, after)) {
                 problems.push(
                   `${where}, the ${part} moved as the answer landed: ${JSON.stringify({ held: held[part], landed: landed[part] })}`,
                 )

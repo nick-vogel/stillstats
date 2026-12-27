@@ -1,4 +1,8 @@
-import { type BillingPlan, type UpgradeAnswer, upgradeWindows } from '@creator-analytics/api-types'
+import {
+  type BillingPlan,
+  newestAverageSize,
+  type UpgradeAnswer,
+} from '@creator-analytics/api-types'
 import { useEffect, useRef, useState } from 'react'
 import { track } from './analytics.ts'
 import { latestOnly, readAnswer } from './api.ts'
@@ -6,7 +10,6 @@ import { refusalMessageOf } from './refusals.ts'
 import type { Route } from './route.ts'
 import { subscribeTexts } from './subscribe.ts'
 import {
-  comparisonLineOf,
   type Pricing,
   planTexts,
   pricingOf,
@@ -31,17 +34,13 @@ async function readUpgrade(channelId: string, format: Route['format']): Promise<
   return { kind: 'comparisons', answer: body }
 }
 
-/** The longest lines the count can show: each comparison under 2 with no start date. */
-const longestCountLines = upgradeWindows.map((window) =>
-  comparisonLineOf({ window, count: 0, availableOn: null }),
-)
-
 /**
  * The Upload comparisons card's count: how many of the channel's uploads are ready for review
  * today, the larger comparison's, from 2, and today's start date line for each comparison under 2,
  * for the list's format. Until the answer lands, or when it is refused, it holds its place alone.
- * The place is always as tall as the longest count, so no card moves as the answer lands
- * (stillstats#758).
+ * The place is as tall as the ready line, so no card moves as it lands. A channel with a comparison
+ * under 2 shows longer lines, and the cards below move down by what they take over the place, since
+ * only the answer tells (stillstats#758).
  */
 function ComparisonCounts({ answer }: { answer: UpgradeAnswer | null }) {
   const comparisons = answer?.comparisons ?? []
@@ -50,9 +49,7 @@ function ComparisonCounts({ answer }: { answer: UpgradeAnswer | null }) {
   return (
     <div className="upgrade-counts">
       <ul className="upgrade-comparisons-place" aria-hidden="true">
-        {longestCountLines.map((line) => (
-          <li key={line}>{line}</li>
-        ))}
+        <li className="upgrade-ready">{upgradeText.readyLine(newestAverageSize)}</li>
       </ul>
       {(ready !== null || lines.length > 0) && (
         <ul className="upgrade-comparisons">

@@ -715,8 +715,8 @@
   font-size: 0.9375rem;
 }
 
-/* The count over its place, the longest lines it can show, hidden, so the card is as tall before
-   the answer as after it, whatever it says (stillstats issue 758). */
+/* The count over its place, the ready line, hidden, so the card is as tall before the answer as
+   after it on a channel whose comparisons each count 2 uploads (stillstats issue 758). */
 .upgrade-counts {
   display: grid;
   align-items: start;
