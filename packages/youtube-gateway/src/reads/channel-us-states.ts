@@ -11,12 +11,10 @@ export type UsStateNumbers = Record<string, EngagedViewsAndViews>
 /**
  * The whole channel's engaged views and views by US state over the range, in one query, filtered
  * to `country==US` as Google requires of a province query. Every format, never one: the request is
- * a bare range, because a live check on Nick's channel on 2026-10-19 found Google answering wrong
- * numbers under a format filter (California 99 engaged views with
- * `creatorContentType==videoOnDemand` against 557 without, for August). The same check answered no
- * rows for 2026-09-17 to 2026-10-14, as the channel's data stops about 2026-08-29, and normal rows
- * for August and the last 365 days. Google leaves out states with few views, at limits it does not
- * publish. A row of 0 engaged views and 0 views is dropped: it is a state nobody watched from.
+ * a bare range, because a live check on 2026-10-19 found Google answering wrong numbers under a
+ * format filter, a state's engaged views far below what it answers with no filter. Google leaves
+ * out states with few views, at limits it does not publish. A row of 0 engaged views and 0 views is
+ * dropped: it is a state nobody watched from.
  */
 export const channelUsStates: ReadDefinition<DateRange, UsStateNumbers> = {
   needs: ['yt-analytics.readonly'],

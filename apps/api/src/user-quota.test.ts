@@ -23,7 +23,6 @@ const young: FakeChannel = {
   totals: { engagedViews: 1, views: 1 },
 }
 
-// Emails no other test file signs in with: test files run in parallel against one database.
 async function connected(api: StartedApi, n: number) {
   const user = { sub: `96000${n}`, email: `user-quota-${n}@example.com`, name: `Quota ${n}` }
   const browser = await signIn(api, user)

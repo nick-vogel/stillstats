@@ -11,6 +11,7 @@ import { homedir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import type { AdminRequestTiming, AdminRequestTimingsAnswer } from '@creator-analytics/api-types'
+import { targetOriginOf } from './cold-cache-walk.ts'
 import { windowCloseAllowanceMs } from './routes/admin-request-timings.ts'
 
 /** The OpenPanel events the baseline reads: the web app's answers and vitals, the extension's figures. */
@@ -60,7 +61,6 @@ export const perfPullUsage =
   "Usage: pnpm perf:pull --from <day or ISO time> --to <day or ISO time> [--target <origin>] [--out <folder>], with STILLSTATS_SESSION_COOKIE set to an admin's Cookie header; the root script sets the OpenPanel and GlitchTip names from the secrets repo"
 
 const productionOrigin = 'https://stillstats.com'
-const localHosts = new Set(['localhost', '127.0.0.1', '[::1]'])
 
 // A day, or a time in UTC to the millisecond at most: the admin route refuses a finer bound.
 const boundPattern = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?Z)?$/
@@ -125,17 +125,8 @@ export function perfPullSettingsOf(
   if (to.getTime() > now.getTime() - windowCloseAllowanceMs) {
     return refuse('--to must be at least a minute ago, so every row of the window has landed.')
   }
-  let url: URL
-  try {
-    url = new URL(values.target ?? productionOrigin)
-  } catch {
-    return refuse("--target must be the API's origin, a URL.")
-  }
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && localHosts.has(url.hostname))) {
-    return refuse(
-      '--target must be https, or http on this machine only, so the cookie never crosses a network in clear.',
-    )
-  }
+  const target = targetOriginOf(values.target ?? productionOrigin)
+  if ('refusal' in target) return refuse(target.refusal)
   for (const name of environmentNames) {
     const value = env[name]
     if (!value) return refuse(`${name} must be set.`)
@@ -171,7 +162,7 @@ export function perfPullSettingsOf(
       from,
       to,
       out,
-      target: url.origin,
+      target: target.origin,
       cookie: named('STILLSTATS_SESSION_COOKIE'),
       openPanel: {
         apiUrl: named('OPENPANEL_API_URL'),
@@ -521,13 +512,6 @@ export async function writePerfPull(out: string, pull: PerfPull): Promise<void> 
   if (refusal) throw new Error(refusal)
   await mkdir(out, { recursive: true })
   for (const [key, file] of Object.entries(pullFiles) as [keyof PerfPull, string][]) {
-    try {
-      await writeFile(join(out, file), `${JSON.stringify(pull[key], null, 2)}\n`, { flag: 'wx' })
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
-        throw new Error(`${join(out, file)} exists; name a new --out, so no pull is written over.`)
-      }
-      throw error
-    }
+    await writeFile(join(out, file), `${JSON.stringify(pull[key], null, 2)}\n`, { flag: 'wx' })
   }
 }

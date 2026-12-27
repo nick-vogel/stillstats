@@ -1,16 +1,18 @@
 import { createHmac, randomBytes, randomUUID } from 'node:crypto'
-import type { ChannelsAnswer, Preferences } from '@creator-analytics/api-types'
+import type { ChannelsAnswer, EntitlementsAnswer, Preferences } from '@creator-analytics/api-types'
 import {
   accounts,
   connectionIdentifiers,
   connections,
+  memberships,
   sessions,
   users,
   type WebDatabase,
+  type WorkerDatabase,
 } from '@creator-analytics/database'
 import type { TestClock } from '@creator-analytics/database/testing'
 import { fillFreeSlot } from '@creator-analytics/entitlements'
-import type { GoogleUser } from '@creator-analytics/fake-google'
+import type { FakeUpload, GoogleUser } from '@creator-analytics/fake-google'
 import { type ScopeName, scopeUrls } from '@creator-analytics/token-vault'
 import { connectionIdentifierRowsOf, encryptToken } from '@creator-analytics/token-vault/testing'
 import { eq, sql } from 'drizzle-orm'
@@ -232,6 +234,56 @@ export function savePreferences(browser: Browser, preferences: Preferences): Pro
 
 export async function channelsOf(browser: Browser): Promise<ChannelsAnswer> {
   return (await browser.fetch('/api/channels')).json() as Promise<ChannelsAnswer>
+}
+
+/** Connects a channel through the consent, and answers the id the user's list gains. */
+export async function connectedChannel(browser: Browser): Promise<string> {
+  const before = new Set((await channelsOf(browser)).channels.map((channel) => channel.id))
+  await connect(browser)
+  const added = (await channelsOf(browser)).channels.find((channel) => !before.has(channel.id))
+  if (!added) throw new Error('The connect flow connected no channel')
+  return added.id
+}
+
+/** Signs the user in and seeds their channel, which holds these uploads. */
+export async function connectedCreator(
+  api: StartedApi,
+  user: GoogleUser,
+  youtubeChannelId: string,
+  uploads: FakeUpload[],
+): Promise<{ browser: Browser; channelId: string }> {
+  const browser = await signIn(api, user)
+  api.google.setChannel(youtubeChannelId, { createdAt: '2019-03-01T06:00:00Z', uploads })
+  return { browser, channelId: await seedChannel(api, browser, youtubeChannelId) }
+}
+
+/** What the browser's user holds: their Pro and each channel's tier. */
+export async function entitlementsOf(browser: Browser): Promise<EntitlementsAnswer> {
+  const response = await browser.fetch('/api/me/entitlements')
+  if (response.status !== 200) throw new Error(`The entitlements answered ${response.status}`)
+  return (await response.json()) as EntitlementsAnswer
+}
+
+/** A response's status and its JSON body, `null` for an empty one. */
+export async function answerOf(response: Response) {
+  const text = await response.text()
+  return { status: response.status, body: text ? JSON.parse(text) : null }
+}
+
+/**
+ * A membership with a role other than owner. The role column has no database check, and the roles
+ * an agency gives (#7) are not named yet, so the test inserts one as the worker would.
+ */
+export async function addMember(
+  web: WebDatabase,
+  worker: WorkerDatabase,
+  channelId: string,
+  email: string,
+): Promise<void> {
+  const userId = await userIdOf(web, email)
+  await worker.forChannel(channelId, (scope) =>
+    scope.sql.insert(memberships).values({ channelId, userId, role: 'member' as 'owner' }),
+  )
 }
 
 /** The id of the user who signed in with this email. */

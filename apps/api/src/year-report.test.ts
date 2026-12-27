@@ -21,8 +21,6 @@ import {
 import { type StartedApi, startApi } from '../test/start-api.ts'
 import { reportYear } from './year-report.ts'
 
-// Emails no other test file signs in with. Test files run in parallel against one database, and
-// two files that sign in the same emails in a different order deadlock on the unique email index.
 const creator = { sub: '306770', email: 'year-reporter@example.com', name: 'A Year Reporter' }
 const otherCreator = { sub: '406770', email: 'other-year-reporter@example.com', name: 'Another' }
 const youtubeChannelId = 'UC-year-reporter'
@@ -75,10 +73,10 @@ const channel: FakeChannel = {
 }
 
 /** Signs the creator in and connects their channel, processed through 28 December 2026. */
-async function connectedCreator(api: StartedApi, fakeChannel: FakeChannel = channel) {
+async function connectedCreator(api: StartedApi) {
   const browser = await signIn(api, creator)
   api.google.pickChannel(youtubeChannelId)
-  api.google.setChannel(youtubeChannelId, fakeChannel)
+  api.google.setChannel(youtubeChannelId, channel)
   api.google.setLastProcessedDay('2026-12-28')
   api.google.setRevenue(youtubeChannelId, {
     estimatedRevenue: 1,
@@ -94,8 +92,8 @@ async function connectedCreator(api: StartedApi, fakeChannel: FakeChannel = chan
 }
 
 /** `connectedCreator` with revenue consent given. */
-async function earningCreator(api: StartedApi, fakeChannel: FakeChannel = channel) {
-  const connected = await connectedCreator(api, fakeChannel)
+async function earningCreator(api: StartedApi) {
+  const connected = await connectedCreator(api)
   await giveRevenueConsent(connected.browser, connected.channelId)
   return connected
 }

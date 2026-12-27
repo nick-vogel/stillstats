@@ -1,9 +1,12 @@
 import { once } from 'node:events'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { proEnds, proPicks, userSubscriptions, type WebDatabase } from '@creator-analytics/database'
+import { entitlementOf } from '@creator-analytics/entitlements'
 import type { FakeStripe } from '@creator-analytics/fake-stripe'
+import { eq } from 'drizzle-orm'
 import Stripe from 'stripe'
-import { onTestFinished } from 'vitest'
+import { expect, onTestFinished } from 'vitest'
 import type { BillingSettings } from '../src/billing.ts'
 import type { StartedApi } from './start-api.ts'
 
@@ -457,6 +460,51 @@ export function deliverStripeEvent(
   if (signature !== null) headers.set('stripe-signature', signature)
   return fetch(new URL('/api/stripe/events', api.origin), { method: 'POST', headers, body })
 }
+
+/** Delivers the event, signed, and expects the webhook to take it. */
+export async function deliver(api: StartedApi, body: string): Promise<void> {
+  const response = await deliverStripeEvent(api, body)
+  expect(response.status).toBe(200)
+}
+
+/** The fake Stripe server of an API started with Pro set. */
+export function fakeStripeOf(api: StartedApi): FakeStripe {
+  if (!api.fakeStripe) throw new Error('The test API started with Pro unset')
+  return api.fakeStripe
+}
+
+/** The channel's Entitlement, as its owner's scope reads it at the pinned clock. */
+export const entitlementIn = (web: WebDatabase, ownerId: string, channelId: string) =>
+  web.asUser(ownerId, (scope) => entitlementOf(scope, channelId))
+
+/** The owner's subscription row and their picked channel's purge date, as their scope reads them. */
+export function storedSubscription(web: WebDatabase, ownerId: string) {
+  return web.asUser(ownerId, (scope) =>
+    scope.sql
+      .select({
+        subscription: userSubscriptions.stripeSubscriptionId,
+        plan: userSubscriptions.plan,
+        status: userSubscriptions.status,
+        periodEnd: userSubscriptions.currentPeriodEnd,
+        purgeAfter: proEnds.purgeAfter,
+        updatedAt: userSubscriptions.updatedAt,
+      })
+      .from(userSubscriptions)
+      .leftJoin(proPicks, eq(proPicks.userId, userSubscriptions.userId))
+      .leftJoin(proEnds, eq(proEnds.channelId, proPicks.channelId)),
+  )
+}
+
+/** The one revenue event OpenPanel receives for a payment, in the currency's smallest unit. */
+export const revenueOf = (amount: number, currency = 'usd') => ({
+  method: 'POST',
+  path: '/track',
+  headers: expect.any(Object),
+  body: {
+    type: 'track',
+    payload: { name: 'revenue', properties: { __revenue: amount, currency } },
+  },
+})
 
 export interface SeededSubscriptionFields {
   /** The user its metadata names, as Stillstats Checkout writes it. */

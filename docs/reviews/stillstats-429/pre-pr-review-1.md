@@ -185,7 +185,7 @@ function onlyDirectives(body) {
 }
 ```
 
-**Failure mode** — A scratch Vitest 5.1.2 run confirmed that `/* @vitest-environment jsdom */ /* @vitest-environment-options {"url": "https://www.youtube.com/watch?v=9SvyFna2XGM"} */`, `/* @vitest-environment jsdom */ // @vitest-environment-options {"url": "https://studio.youtube.com/"}`, and `/*** @vitest-environment jsdom */` all activate `jsdom` and set `window.location.href` cleanly (3/3 tests passed), yet `lint/test-limits.mjs` exits 1 on all four cases in `node docs/reviews/stillstats-429/repro/04-multi-block-and-multistar-directives.mjs`.
+**Failure mode** — A scratch Vitest 5.1.2 run confirmed that `/* @vitest-environment jsdom */ /* @vitest-environment-options {"url": "https://www.youtube.com/watch?v=ownvideo001"} */`, `/* @vitest-environment jsdom */ // @vitest-environment-options {"url": "https://studio.youtube.com/"}`, and `/*** @vitest-environment jsdom */` all activate `jsdom` and set `window.location.href` cleanly (3/3 tests passed), yet `lint/test-limits.mjs` exits 1 on all four cases in `node docs/reviews/stillstats-429/repro/04-multi-block-and-multistar-directives.mjs`.
 
 **Recommended fix** — Allow a directive block comment to be followed on the same line by another block comment or a `// @vitest-` line directive (while still rejecting same-line `// Limits:`, trailing prose, or code via the lookahead), and strip one or more leading asterisks per docblock line:
 

@@ -136,13 +136,13 @@ describe('the route after a switch of channel on the Retention page (stillstats#
 
 describe("a channel's name on its screen and on Settings", () => {
   test('is its title alone', () => {
-    expect(channelTitleOf(listedChannel({ title: 'Nick Vogel', handle: '@nick_vogel' }))).toBe(
-      'Nick Vogel',
-    )
+    expect(
+      channelTitleOf(listedChannel({ title: 'Example Creator', handle: '@example_creator' })),
+    ).toBe('Example Creator')
   })
 
   test('is its YouTube channel id when it has no title', () => {
-    const untitled = listedChannel({ handle: '@nick_vogel' })
+    const untitled = listedChannel({ handle: '@example_creator' })
     expect(channelTitleOf(untitled)).toBe(untitled.youtubeChannelId)
   })
 })
@@ -150,20 +150,20 @@ describe("a channel's name on its screen and on Settings", () => {
 describe("the sidebar picker's two lines for a channel (creator-analytics#531)", () => {
   test('are its handle over its title', () => {
     expect(
-      channelLinesOf(listedChannel({ title: 'Nick Vogel', handle: '@nick_vogel' })),
-    ).toStrictEqual({ handle: '@nick_vogel', name: 'Nick Vogel' })
+      channelLinesOf(listedChannel({ title: 'Example Creator', handle: '@example_creator' })),
+    ).toStrictEqual({ handle: '@example_creator', name: 'Example Creator' })
   })
 
   test('are its title alone when it has no handle', () => {
-    expect(channelLinesOf(listedChannel({ title: 'Nick Vogel' }))).toStrictEqual({
+    expect(channelLinesOf(listedChannel({ title: 'Example Creator' }))).toStrictEqual({
       handle: null,
-      name: 'Nick Vogel',
+      name: 'Example Creator',
     })
   })
 
   test.each([
     ['and no handle', {}],
-    ['but a handle', { handle: '@nick_vogel' }],
+    ['but a handle', { handle: '@example_creator' }],
   ])('are its YouTube channel id alone when it has no title %s', (_case, fields) => {
     const untitled = listedChannel(fields)
     expect(channelLinesOf(untitled)).toStrictEqual({

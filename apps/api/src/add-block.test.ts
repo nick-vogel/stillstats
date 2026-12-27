@@ -17,7 +17,7 @@ import type {
   PaymentActionRequiredAnswer,
   RefusalAnswer,
 } from '@creator-analytics/api-types'
-import { memberships, type WebDatabase, type WorkerDatabase } from '@creator-analytics/database'
+import type { WebDatabase } from '@creator-analytics/database'
 import {
   type FindJobs,
   grantBlocks,
@@ -27,10 +27,18 @@ import {
 import type { FakeStripe } from '@creator-analytics/fake-stripe'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
-import { connectEachItsOwnMinute, seedChannel, signIn, userIdOf } from '../test/flows.ts'
+import {
+  addMember,
+  connectEachItsOwnMinute,
+  entitlementsOf,
+  seedChannel,
+  signIn,
+  userIdOf,
+} from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 import {
   deliverStripeEvent,
+  fakeStripeOf,
   inFrontOfStripe,
   seedStripeSubscription,
   subscriptionCheckoutEvent,
@@ -39,7 +47,6 @@ import {
   testBilling,
 } from '../test/stripe.ts'
 
-// Emails no other test file signs in with.
 const owner = { sub: '957729', email: 'block-owner@example.com', name: 'A Block Owner' }
 const member = { sub: '958729', email: 'block-member@example.com', name: 'A Block Member' }
 
@@ -49,16 +56,6 @@ const keptPrice = 'price_test_block_kept'
 const periodEnd = new Date('2026-12-17T12:00:00.000Z')
 const periodEndSeconds = periodEnd.getTime() / 1000
 
-function fakeStripeOf(api: StartedApi): FakeStripe {
-  if (!api.fakeStripe) throw new Error('The test API started with Pro unset')
-  return api.fakeStripe
-}
-
-/** The browser's user connects a new channel, and answers its ID. */
-async function connectChannel(api: StartedApi, browser: Browser, youtubeChannelId: string) {
-  return seedChannel(api, browser, youtubeChannelId)
-}
-
 /**
  * The owner's `count` channels, connected in order, subscribed to one block at the kept price, as
  * the Checkout event records it and Stripe holds it.
@@ -66,7 +63,7 @@ async function connectChannel(api: StartedApi, browser: Browser, youtubeChannelI
 async function subscribedOwner(web: WebDatabase, clock: TestClock, api: StartedApi, count = 5) {
   const browser = await signIn(api, owner)
   const owned = await connectEachItsOwnMinute(clock, count, (n) =>
-    connectChannel(api, browser, `UC-block-${n}`),
+    seedChannel(api, browser, `UC-block-${n}`),
   )
   const userId = await userIdOf(web, owner.email)
   const stripe = fakeStripeOf(api)
@@ -76,14 +73,6 @@ async function subscribedOwner(web: WebDatabase, clock: TestClock, api: StartedA
   const response = await deliverStripeEvent(api, subscriptionCheckoutEvent({ userId }))
   expect(response.status).toBe(200)
   return { browser, userId, owned, stripe }
-}
-
-/** A membership with a role other than owner, inserted as checkout.test.ts explains. */
-async function addMember(web: WebDatabase, worker: WorkerDatabase, channelId: string) {
-  const userId = await userIdOf(web, member.email)
-  await worker.forChannel(channelId, (scope) =>
-    scope.sql.insert(memberships).values({ channelId, userId, role: 'member' as 'owner' }),
-  )
 }
 
 function preview(browser: Browser): Promise<Response> {
@@ -186,12 +175,6 @@ async function stripeQuantityOf(stripe: FakeStripe) {
   const response = await fetch(`${stripe.origin}/v1/subscriptions/sub_test_stillstats`)
   const { items } = (await response.json()) as { items: { data: { quantity: number }[] } }
   return items.data[0]?.quantity
-}
-
-async function entitlementsOf(browser: Browser): Promise<EntitlementsAnswer> {
-  const response = await browser.fetch('/api/me/entitlements')
-  expect(response.status).toBe(200)
-  return (await response.json()) as EntitlementsAnswer
 }
 
 function tiersOf(answer: EntitlementsAnswer, ids: string[]) {
@@ -708,17 +691,7 @@ describe('seam 1: the owner adds a block, usable at once (stillstats#22)', () =>
     const { browser, userId, owned, stripe } = await subscribedOwner(web, clock, api)
     await grantBlocks(web, { email: owner.email, blocks: 1 })
     expect(tiersOf(await entitlementsOf(browser), owned)).toEqual(owned.map(() => 'paid'))
-    stripe.addSubscription({
-      id: 'sub_test_stillstats',
-      customer: 'cus_test_stillstats',
-      status: 'unpaid',
-      periodStart: new Date(periodEnd.getTime() - 30 * 86_400_000),
-      periodEnd,
-      amountPaid: 600,
-      metadata: { stillstats_user_id: userId },
-      itemId: 'si_sub_test_stillstats',
-      price: keptPrice,
-    })
+    seedStripeSubscription(stripe, { userId, price: keptPrice, periodEnd, status: 'unpaid' })
 
     const added = await addBlock(browser, { blocks: 2, prorationDate: nowSeconds() })
     const late = await deliverStripeEvent(
@@ -937,7 +910,7 @@ describe('seam 1: who may add a block (stillstats#22)', () => {
     const api = await startApi(web, { billing: testBilling })
     const { browser, owned } = await subscribedOwner(web, clock, api)
     const memberBrowser = await signIn(api, member)
-    await addMember(web, worker, owned[0] ?? '')
+    await addMember(web, worker, owned[0] ?? '', member.email)
 
     expect((await entitlementsOf(browser)).canAddBlock).toBe(true)
     expect(await entitlementsOf(memberBrowser)).toMatchObject({
@@ -954,7 +927,7 @@ describe('seam 1: who may add a block (stillstats#22)', () => {
     const api = await startApi(web, { billing: testBilling })
     const { owned, stripe } = await subscribedOwner(web, clock, api)
     const memberBrowser = await signIn(api, member)
-    await addMember(web, worker, owned[0] ?? '')
+    await addMember(web, worker, owned[0] ?? '', member.email)
     const asked = stripe.requests.length
 
     const previewed = await preview(memberBrowser)
@@ -1038,17 +1011,7 @@ describe('seam 1: an add and a pending block removal (stillstats#23)', () => {
   async function twoBlockOwner(web: WebDatabase, clock: TestClock, api: StartedApi) {
     const subscribed = await subscribedOwner(web, clock, api)
     const { userId, stripe } = subscribed
-    stripe.addSubscription({
-      id: 'sub_test_stillstats',
-      customer: 'cus_test_stillstats',
-      periodStart: new Date(periodEnd.getTime() - 30 * 86_400_000),
-      periodEnd,
-      amountPaid: 1200,
-      metadata: { stillstats_user_id: userId },
-      itemId: 'si_sub_test_stillstats',
-      price: keptPrice,
-      quantity: 2,
-    })
+    seedStripeSubscription(stripe, { userId, price: keptPrice, periodEnd, quantity: 2 })
     await deliverStripeEvent(
       api,
       subscriptionUpdatedEvent({ userId, quantity: 2, price: keptPrice, periodEnd }),

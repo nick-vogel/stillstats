@@ -23,6 +23,8 @@ export const missingField = {
   format: 'all',
   engagedViews: 1,
   estimatedMinutesWatched: 1,
+  subscribersGained: 1,
+  averageViewDuration: 1,
   revenue: { refusal: 'consent_missing' },
   daily: [],
   uploads: [],
@@ -64,6 +66,7 @@ export const rowWithoutScheduled = {
       thumbnails: [],
       durationSeconds: null,
       publishedAt: null,
+      privacy: 'public',
       format: null,
       engagedViews: 0,
       views: 0,
@@ -73,6 +76,7 @@ export const rowWithoutScheduled = {
       awaitingProcessing: false,
     },
   ],
+  window: 'lifetime',
   page: 1,
   pageSize: 50,
   pageCount: 1,
@@ -196,6 +200,7 @@ export const summaryAfterPublish = {
 export const revenueWithoutNoFormatAmount = {
   // @ts-expect-error Revenue that answered carries the amount tied to no format, so the note can show it.
   revenue: {
+    currency: 'USD',
     estimatedRevenue: 42.8,
     estimatedAdRevenue: 30.5,
     estimatedRedPartnerRevenue: 4.25,
@@ -222,7 +227,7 @@ export const detailTotalsWithoutPercentage = {
 export const wrongChannel = {
   channels: [
     // @ts-expect-error A channel without revenueConsentedAt leaves the web app guessing.
-    { id: 'c', youtubeChannelId: 'UC' },
+    { id: 'c', youtubeChannelId: 'UC', title: null, handle: null },
   ],
 } satisfies ChannelsAnswer
 

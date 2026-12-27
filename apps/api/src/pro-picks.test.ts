@@ -21,6 +21,7 @@ import {
   channelsOf,
   connect,
   connectEachItsOwnMinute,
+  entitlementsOf,
   seedChannel,
   signIn,
   userIdOf,
@@ -28,7 +29,6 @@ import {
 import { type StartedApi, startApi } from '../test/start-api.ts'
 import { deliverStripeEvent, subscriptionCheckoutEvent, testBilling } from '../test/stripe.ts'
 
-// Emails no other test file signs in with.
 const picker = { sub: '967729', email: 'pick-owner@example.com', name: 'A Picking Owner' }
 const otherOwner = { sub: '968729', email: 'pick-other@example.com', name: 'Another Owner' }
 
@@ -65,7 +65,7 @@ async function pickerWithChannels(
   const userId = await userIdOf(web, picker.email)
   const other = await signIn(api, otherOwner)
   const held = await seedChannel(api, other, 'UC-pick-held')
-  // A membership with a role other than owner, inserted as checkout.test.ts explains.
+  // A membership with a role other than owner, inserted as `addMember` explains.
   await worker.forChannel(held, (tx) =>
     tx.sql.insert(memberships).values({ channelId: held, userId, role: 'member' as 'owner' }),
   )
@@ -83,12 +83,6 @@ function pick(browser: Browser, channelId: string) {
 
 function unpick(browser: Browser, channelId: string) {
   return browser.fetch(`/api/channels/${channelId}/pro-pick`, { method: 'DELETE' })
-}
-
-async function entitlementsOf(browser: Browser): Promise<EntitlementsAnswer> {
-  const response = await browser.fetch('/api/me/entitlements')
-  expect(response.status).toBe(200)
-  return (await response.json()) as EntitlementsAnswer
 }
 
 /** Each channel's tier, pick and purge date, in the order of the IDs given. */

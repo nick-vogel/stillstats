@@ -197,7 +197,7 @@ function connectedLanding(landing: ConsentLanding | undefined, channelId: string
  * the other fields, about 20 KB of JSON. A saved layout or the preferences hold 32 cards at most,
  * a few KB; Google's RISC token and an extension event under 2 KB; every other route none.
  */
-export const requestBodyLimit = 64 * 1024
+const requestBodyLimit = 64 * 1024
 
 /**
  * The most bytes Stripe's webhook body may hold. Stripe documents no maximum event size, and an
@@ -205,7 +205,7 @@ export const requestBodyLimit = 64 * 1024
  * Session, a subscription, an invoice, each a few KB): a refused delivery is retried by Stripe and
  * then lost.
  */
-export const stripeEventBodyLimit = 1024 * 1024
+const stripeEventBodyLimit = 1024 * 1024
 
 /** The path of the connection's Google redirect URI, registered next to sign-in's. */
 export const connectCallbackPath = `/api${connectCallbackRoute}`
@@ -558,11 +558,7 @@ export function createApi({
         c.header('Cache-Control', 'private, no-store')
         return c.text('Not Found', 404)
       }
-      if (response) {
-        response.headers.set('Cache-Control', 'public, max-age=31536000, immutable')
-      } else {
-        c.header('Cache-Control', 'public, max-age=31536000, immutable')
-      }
+      response?.headers.set('Cache-Control', 'public, max-age=31536000, immutable')
       return response
     }
     return serveWebAsset(c, next)

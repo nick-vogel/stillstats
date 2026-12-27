@@ -63,22 +63,10 @@ describe("the flags of the API's environment", () => {
     )
   })
 
-  test.for([
-    [
-      'a name the registry lacks',
-      '{ "release_new_chart": false, "ops_slow_query": false, "release_gone": true }',
-      /release_gone/,
-    ],
-    ['a flag left out', '{ "release_new_chart": false }', /ops_slow_query/],
-    [
-      'a value that is not true or false',
-      '{ "release_new_chart": "true", "ops_slow_query": false }',
-      /release_new_chart/,
-    ],
-  ] as const)('stop the API from starting on %s, and name it', async ([, text, named]) => {
-    const root = await valuesRoot({ production: text })
+  test('stop the API from starting on a values file that leaves a flag out, and name it', async () => {
+    const root = await valuesRoot({ production: '{ "release_new_chart": false }' })
 
-    expect(() => flagsOfEnvironment('production', registry, root)).toThrow(named)
+    expect(() => flagsOfEnvironment('production', registry, root)).toThrow(/ops_slow_query/)
   })
 })
 

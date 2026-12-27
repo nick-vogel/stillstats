@@ -3,7 +3,7 @@ export interface ListedChannel {
   youtubeChannelId: string
   /** The channel's name on YouTube. Null when YouTube did not answer it. */
   title: string | null
-  /** The channel's handle on YouTube, such as `@nick_vogel`. Null for a channel without one. */
+  /** The channel's handle on YouTube, such as `@sample_creator`. Null for a channel without one. */
   handle: string | null
   /** When the creator gave revenue consent for the channel, or null before they do. */
   revenueConsentedAt: string | null

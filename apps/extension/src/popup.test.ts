@@ -41,7 +41,7 @@ const youtubeToggleOff = {
   on: false,
 }
 
-const nickVogel = listedChannel({ title: 'Nick Vogel', handle: '@nick_vogel' })
+const sampleCreator = listedChannel({ title: 'Sample Creator', handle: '@sample_creator' })
 
 describe("the popup's read", () => {
   test('withheld host access shows the access prompt and reads no channels', async () => {
@@ -61,12 +61,12 @@ describe("the popup's read", () => {
   test('with host access the popup reads the channels', async () => {
     const read = await readForPopup({
       hostAccess: async () => true,
-      readChannels: async () => ({ state: 'signed-in', channels: [nickVogel] }),
+      readChannels: async () => ({ state: 'signed-in', channels: [sampleCreator] }),
     })
 
     expect(popupViewOf({ read, origin, youtubeAccess: false })).toMatchObject({
       kind: 'signed-in',
-      channelNames: ['Nick Vogel (@nick_vogel)'],
+      channelNames: ['Sample Creator (@sample_creator)'],
     })
   })
 
@@ -131,7 +131,7 @@ describe("the popup's states", () => {
     const view = popupViewOf({
       read: {
         state: 'signed-in',
-        channels: [nickVogel, listedChannel({ id: 'c-2', title: 'Second' })],
+        channels: [sampleCreator, listedChannel({ id: 'c-2', title: 'Second' })],
       },
       origin,
       youtubeAccess: false,
@@ -141,7 +141,7 @@ describe("the popup's states", () => {
       kind: 'signed-in',
       status: 'Signed in to Stillstats',
       heading: 'Your channels',
-      channelNames: ['Nick Vogel (@nick_vogel)', 'Second'],
+      channelNames: ['Sample Creator (@sample_creator)', 'Second'],
       link: openStillstats,
       feedbackLink: sendFeedback,
       youtubeToggle: youtubeToggleOff,
@@ -190,7 +190,7 @@ describe('the YouTube access toggle', () => {
   const toggleIn = (view: PopupView) => ('youtubeToggle' in view ? view.youtubeToggle : undefined)
 
   const reads: [string, PopupRead][] = [
-    ['signed in with channels', { state: 'signed-in', channels: [nickVogel] }],
+    ['signed in with channels', { state: 'signed-in', channels: [sampleCreator] }],
     ['signed in with no channel', { state: 'signed-in', channels: [] }],
     ['signed out', { state: 'signed-out' }],
     ['after a failed read', { state: 'failed' }],

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// @vitest-environment-options {"url": "https://www.youtube.com/channel/UC8mOjhMBTyPPScCF9vYtwFg/videos"}
+// @vitest-environment-options {"url": "https://www.youtube.com/channel/UCsampleOwnChannel00001x/videos"}
 // Limits: jsdom lays nothing out and the fixtures carry none of YouTube's stylesheets, so these
 // tests see which tiles get the engaged views pill, what it says and is named, and that it is the
 // view count element's next sibling in YouTube's markup, that it opens with its own hidden space,
@@ -39,13 +39,13 @@ import {
 } from './testing.ts'
 import { surfaceText } from './text.ts'
 
-const channelId = 'UC8mOjhMBTyPPScCF9vYtwFg'
+const channelId = 'UCsampleOwnChannel00001x'
 
 const nick: ListedChannel = {
   id: 'channel-1',
   youtubeChannelId: channelId,
-  title: 'Nick Vogel',
-  handle: '@nick_vogel',
+  title: 'Sample Creator',
+  handle: '@sample_creator',
   revenueConsentedAt: null,
 }
 const someoneElse: ListedChannel = {
@@ -258,7 +258,7 @@ describe("the creator's channel tabs", () => {
     const counted = videoTiles().filter((tile) => viewCountOf(tile) !== null)
     const membersOnly = videoTiles().filter((tile) => viewCountOf(tile) === null)
     expect(counted).toHaveLength(27)
-    expect(membersOnly.map(tileId)).toEqual(['3UDiLVe0PFA', 'QBTWky803kQ', 'sEso-KBGcnc'])
+    expect(membersOnly.map(tileId)).toEqual(['ownvideo065', 'ownvideo066', 'own-vid-068'])
     for (const tile of counted) {
       expect(pillHostsIn(tile)).toHaveLength(1)
       expect(pillBeside(tile)).toEqual({
@@ -334,11 +334,11 @@ describe("the creator's channel tabs", () => {
   })
 
   test.each([
-    ['channel-videos', `/@nick_vogel/videos`, 30],
-    ['channel-videos', '/@NICK_VOGEL', 30],
+    ['channel-videos', `/@sample_creator/videos`, 30],
+    ['channel-videos', '/@SAMPLE_CREATOR', 30],
     ['channel-videos', `/channel/${channelId}/videos`, 30],
     ['channel-streams', `/channel/${channelId}/streams`, 27],
-    ['channel-streams', '/@NICK_VOGEL/streams', 27],
+    ['channel-streams', '/@SAMPLE_CREATOR/streams', 27],
   ] as const)(
     'the %s tab reached at %s shows the pills, a held channel with no handle too: the uploads decide',
     async (name, path, count) => {
@@ -371,7 +371,7 @@ describe("the creator's channel tabs", () => {
     load('channel-home')
     const featured = videoTiles()[0] as Element
     pointTileAt(featured, theirId(0))
-    for (const link of featured.querySelectorAll('a[href="/@nick_vogel"]'))
+    for (const link of featured.querySelectorAll('a[href="/@sample_creator"]'))
       link.setAttribute('href', '/@someone_else')
 
     await showPage()
@@ -501,7 +501,7 @@ describe('the uploads read', () => {
 
   test.each([
     ['the Home tab', `/channel/${channelId}`],
-    ['the Live tab', '/@nick_vogel/streams'],
+    ['the Live tab', '/@sample_creator/streams'],
   ])(
     'a move from the Videos tab to %s is a new navigation, which reads the uploads again',
     async (_, path) => {
@@ -760,7 +760,7 @@ describe('events', () => {
   )
 })
 
-test.each([`/channel/${channelId}/shorts`, '/watch?v=9SvyFna2XGM'])(
+test.each([`/channel/${channelId}/shorts`, '/watch?v=ownvideo001'])(
   "a move off the channel's Videos, Live and Home tabs, to %s, takes the pills down",
   async (path) => {
     await showPage()

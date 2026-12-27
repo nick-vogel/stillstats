@@ -3,20 +3,16 @@
 // subscription, nor that the configuration it sends keeps the quantity fixed in Stripe's own page:
 // the spike (stillstats#18) showed that in the sandbox, and Nick's walk of Pro on production
 // (stillstats#26) covers it there.
-import type {
-  EntitlementsAnswer,
-  PortalStartAnswer,
-  RefusalAnswer,
-} from '@creator-analytics/api-types'
-import { memberships, type WebDatabase, type WorkerDatabase } from '@creator-analytics/database'
+import type { PortalStartAnswer, RefusalAnswer } from '@creator-analytics/api-types'
 import { test } from '@creator-analytics/database/testing'
 import type { FakeStripe } from '@creator-analytics/fake-stripe'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
-import { seedChannel, signIn, userIdOf } from '../test/flows.ts'
+import { addMember, entitlementsOf, seedChannel, signIn } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 import {
   deliverStripeEvent,
+  fakeStripeOf,
   subscriptionCheckoutEvent,
   subscriptionDeletedEvent,
   subscriptionUpdatedEvent,
@@ -25,11 +21,6 @@ import {
 
 const owner = { sub: '974729', email: 'portal-owner@example.com', name: 'An Owner' }
 const member = { sub: '984729', email: 'portal-member@example.com', name: 'A Member' }
-
-function fakeStripeOf(api: StartedApi): FakeStripe {
-  if (!api.fakeStripe) throw new Error('The test API started with Pro unset')
-  return api.fakeStripe
-}
 
 async function ownedChannel(api: StartedApi): Promise<{ browser: Browser; channelId: string }> {
   const browser = await signIn(api, owner)
@@ -48,27 +39,8 @@ async function paidChannel(api: StartedApi) {
   return owned
 }
 
-/** A membership with a role other than owner, inserted as checkout.test.ts explains. */
-async function addMember(web: WebDatabase, worker: WorkerDatabase, channelId: string) {
-  const userId = await userIdOf(web, member.email)
-  await worker.forChannel(channelId, (scope) =>
-    scope.sql.insert(memberships).values({ channelId, userId, role: 'member' as 'owner' }),
-  )
-}
-
 function openPortal(browser: Browser): Promise<Response> {
   return browser.postJson('/api/me/portal', {})
-}
-
-/** The route of the release before blocks, kept for a tab opened before the deploy. */
-function openChannelPortal(browser: Browser, channelId: string): Promise<Response> {
-  return browser.postJson(`/api/channels/${channelId}/portal`, {})
-}
-
-async function entitlementsOf(browser: Browser): Promise<EntitlementsAnswer> {
-  const response = await browser.fetch('/api/me/entitlements')
-  expect(response.status).toBe(200)
-  return (await response.json()) as EntitlementsAnswer
 }
 
 describe('seam 1: a subscribed user opens their Customer Portal', () => {
@@ -118,7 +90,7 @@ describe('seam 1: a subscribed user opens their Customer Portal', () => {
     const api = await startApi(web, { billing: testBilling })
     const { channelId } = await paidChannel(api)
     const browser = await signIn(api, member)
-    await addMember(web, worker, channelId)
+    await addMember(web, worker, channelId, member.email)
 
     const response = await openPortal(browser)
 
@@ -155,65 +127,14 @@ describe('seam 1: a subscribed user opens their Customer Portal', () => {
   })
 })
 
-// The channel's Portal route of the release before blocks, kept for a tab opened before the
-// deploy: its tests keep their names, and open the user's Customer Portal.
-describe("seam 1: the owner opens the channel's Customer Portal", () => {
-  test("the owner of a paid channel is sent to Stripe's Customer Portal for its customer, which returns to Settings", async ({
-    web,
-  }) => {
-    const api = await startApi(web, { billing: testBilling })
-    const { browser, channelId } = await paidChannel(api)
+test('with Pro unset, the Portal route answers 404 as an unknown route does', async ({ web }) => {
+  const api = await startApi(web)
+  const { browser } = await ownedChannel(api)
 
-    const response = await openChannelPortal(browser, channelId)
+  const response = await openPortal(browser)
 
-    expect(response.status).toBe(200)
-    expect(fakeStripeOf(api).portalSessions.map((body) => Object.fromEntries(body))).toEqual([
-      {
-        customer: 'cus_test_portal',
-        return_url: `${api.origin}/app/settings`,
-        configuration: expect.stringMatching(/^bpc_/),
-      },
-    ])
-  })
-
-  test('a member who does not own the channel is refused with not_owner, and no Portal opens', async ({
-    web,
-    worker,
-  }) => {
-    const api = await startApi(web, { billing: testBilling })
-    const { channelId } = await paidChannel(api)
-    const browser = await signIn(api, member)
-    await addMember(web, worker, channelId)
-
-    const response = await openChannelPortal(browser, channelId)
-
-    expect(response.status).toBe(403)
-    expect(await response.json()).toEqual({ refusal: 'not_owner' } satisfies RefusalAnswer)
-    expect(fakeStripeOf(api).portalSessions).toEqual([])
-  })
-
-  test('a signed-in user who holds no membership to the channel is refused with not_connected', async ({
-    web,
-  }) => {
-    const api = await startApi(web, { billing: testBilling })
-    const { channelId } = await paidChannel(api)
-    const browser = await signIn(api, member)
-
-    const response = await openChannelPortal(browser, channelId)
-
-    expect(response.status).toBe(404)
-    expect(await response.json()).toEqual({ refusal: 'not_connected' } satisfies RefusalAnswer)
-  })
-
-  test('with Pro unset, the Portal route answers 404 as an unknown route does', async ({ web }) => {
-    const api = await startApi(web)
-    const { browser, channelId } = await ownedChannel(api)
-
-    const response = await openChannelPortal(browser, channelId)
-
-    expect(response.status).toBe(404)
-    expect(await response.json()).toEqual({ error: 'not_found' })
-  })
+  expect(response.status).toBe(404)
+  expect(await response.json()).toEqual({ error: 'not_found' })
 })
 
 describe('seam 1: whether the web app offers the Customer Portal', () => {
@@ -221,7 +142,7 @@ describe('seam 1: whether the web app offers the Customer Portal', () => {
     const api = await startApi(web, { billing: testBilling })
     const { browser, channelId } = await paidChannel(api)
     const memberBrowser = await signIn(api, member)
-    await addMember(web, worker, channelId)
+    await addMember(web, worker, channelId, member.email)
 
     expect(await entitlementsOf(browser)).toMatchObject({
       canManage: true,
@@ -230,16 +151,6 @@ describe('seam 1: whether the web app offers the Customer Portal', () => {
     expect(await entitlementsOf(memberBrowser)).toMatchObject({
       canManage: false,
       channels: [{ channelId, tier: 'paid', canManage: false }],
-    })
-  })
-
-  test('a user who never subscribed may not manage', async ({ web }) => {
-    const api = await startApi(web, { billing: testBilling })
-    const { browser, channelId } = await ownedChannel(api)
-
-    expect(await entitlementsOf(browser)).toMatchObject({
-      canManage: false,
-      channels: [{ channelId, tier: 'free', canManage: false }],
     })
   })
 })

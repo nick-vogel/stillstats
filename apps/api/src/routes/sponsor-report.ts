@@ -20,16 +20,6 @@ import { singleQueryOf } from '../single-query.ts'
 import { readSponsorChoice, saveSponsorChoice } from '../sponsor-choice.ts'
 import { sponsorReport } from '../sponsor-report.ts'
 
-// Parsed here rather than by c.req.json(), whose error on malformed JSON would reach onError and
-// answer 500 where the body is the client's mistake.
-function jsonOf(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return undefined
-  }
-}
-
 /**
  * GET /api/channels/:channelId/videos/:videoId/sponsor-report, and PUT
  * /api/channels/:channelId/sponsor-figures, the channel's stored figure choice. The report is free
@@ -72,7 +62,7 @@ export function sponsorReportRoute(
   signedIn.put('/channels/:channelId/sponsor-figures', async (c) => {
     const channelId = channelIdOf(c)
     if (!channelId) return refuse(c, 'not_connected')
-    const choice = sponsorChoiceOf(jsonOf(await c.req.text()))
+    const choice = sponsorChoiceOf(await c.req.json().catch(() => undefined))
     if ('fault' in choice) return c.json({ error: choice.fault } satisfies ErrorAnswer, 400)
     const saved = await database.asUser(c.get('user').id, async (tx) => {
       const held = (await heldChannelsOf(tx)).some((each) => each.channelId === channelId)

@@ -95,15 +95,6 @@ describe('the API at start', () => {
     },
   )
 
-  test('on production, reads neither Cloudflare Access setting', () => {
-    expect(() =>
-      startConfigWith({
-        STILLSTATS_ENVIRONMENT: 'production',
-        RELEASE_CONTENT_ROOT: fixtureContentRoot,
-      }),
-    ).toThrow('DATABASE_URL is not set')
-  })
-
   test.for(Object.keys(emailSettings) as (keyof typeof emailSettings)[])(
     'refuses to start with every email setting but %s, naming it, before the database',
     (missing) => {
@@ -118,7 +109,7 @@ describe('the API at start', () => {
     },
   )
 
-  test('needs no email setting, and accepts all four, before the database', () => {
+  test('on production, reads neither Cloudflare Access setting, needs no email setting, and accepts all four, before the database', () => {
     expect(() =>
       startConfigWith({
         STILLSTATS_ENVIRONMENT: 'production',

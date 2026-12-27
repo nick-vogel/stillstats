@@ -131,8 +131,8 @@ Mutation: `const key = JSON.stringify([parametersOf(query)])` in a scratch workt
 
     expect(api.requests.map(({ url }) => url)).toEqual([
       `${origin}/api/channels`,
-      `${origin}/api/channels/channel-1/videos?ids=NDha0z6zDA8&window=lifetime`,
-      `${origin}/api/channels/channel-2/videos?ids=NDha0z6zDA8&window=lifetime`,
+      `${origin}/api/channels/channel-1/videos?ids=ownvideo002&window=lifetime`,
+      `${origin}/api/channels/channel-2/videos?ids=ownvideo002&window=lifetime`,
     ])
     expect(read).toMatchObject({ state: 'read', channelId: 'channel-2' })
   })
@@ -156,9 +156,9 @@ Checked in a scratch worktree: green at HEAD, red under the mutation above. No p
 **Recommended fix**
 
 ```diff
--  const card: VideoRow = { ...videoOf('NDha0z6zDA8', 1234), format: 'video' }
+-  const card: VideoRow = { ...videoOf('ownvideo002', 1234), format: 'video' }
 +  const card: VideoRow = {
-+    ...videoOf('NDha0z6zDA8', 1234),
++    ...videoOf('ownvideo002', 1234),
 +    format: 'video',
 +    engagedViewsByDay: [1234, 0],
 +  }

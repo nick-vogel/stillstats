@@ -49,7 +49,7 @@ onValueChange={(channelId) => {
 }}
 ```
 Base UI 1.9.0 calls `onValueChange` on every item press with no equality check (`select/root/SelectRoot.js:277-278`, `setValue` calls `onValueChange?.(nextValue, …)` first; `select/item/SelectItem.js:117-119` calls `setValue` on each press). `onPick` is `navigate(routeToChannel(route, channelId))` (`Sidebar.tsx:183`), and `routeToChannel` sets `page: 1` (`channel-picker.ts:22-25`).
-**Failure mode** — with the guard dropped, `pnpm exec vitest run apps/web/src/app.test.ts` stays 270 green, so the suite does not hold the rule. The repro's test, on `?channel=c-1&page=2`, re-picks "Nick Vogel": green at HEAD; with the guard dropped, `expected '?channel=c-1' to be '?channel=c-1&page=2'`.
+**Failure mode** — with the guard dropped, `pnpm exec vitest run apps/web/src/app.test.ts` stays 270 green, so the suite does not hold the rule. The repro's test, on `?channel=c-1&page=2`, re-picks "Sample Creator": green at HEAD; with the guard dropped, `expected '?channel=c-1' to be '?channel=c-1&page=2'`.
 **Recommended fix** — add this test to `describe('the channel picker, a two-line button (creator-analytics#531)')` in `apps/web/src/app.test.ts`, before `'picking the second channel puts it in the address, and the button shows it'` (line 4144):
 
 ```ts
@@ -60,7 +60,7 @@ Base UI 1.9.0 calls `onValueChange` on every item press with no equality check (
       const shown = await render(`?channel=${fakeChannel.id}&page=2`)
       const before = shown.address()
 
-      await pickInSidebar(shown.container, 'Nick Vogel')
+      await pickInSidebar(shown.container, 'Sample Creator')
 
       expect(shown.address()).toBe(before)
     })
@@ -82,7 +82,7 @@ Base UI 1.9.0 calls `onValueChange` on every item press with no equality check (
 ```ts
 expect(accountMenuLabelOf('nick@example.com')).toBe('Account menu, nick@example.com')   // account-menu.test.ts:46
 expect(accessibleNameOf(picker, true)).toBe(channelIconLabelOf(fakeChannel))             // app.test.ts:4115
-expect(accessibleNameOf(picker, true)).toBe('Channel: Nick Vogel (@nick_vogel)')         // app.test.ts:4116
+expect(accessibleNameOf(picker, true)).toBe('Channel: Sample Creator (@sample_creator)')         // app.test.ts:4116
 expect(buttons.map((each) => accessibleNameOf(each, true))).toEqual([accountMenuLabelOf(email)])  // app.test.ts:4194
 expect(/\(min-height:\s*([\d.]+rem)\)/.exec(sidebarColumnQuery)?.[1]).toBe('25.5rem')     // web.test.ts:556
 ```
@@ -92,7 +92,7 @@ expect(/\(min-height:\s*([\d.]+rem)\)/.exec(sidebarColumnQuery)?.[1]).toBe('25.5
 
 - **Design intent:** both names are approved copy (#531, #66): the account row's keeps "Account menu" and holds the visible email (WCAG 2.5.3); the picker's is the collapsed icon's, "Channel: " and the channel's name. The suite holds the rule each name serves, read from the rendered DOM; the wording itself is Nick's, on the issue.
 - **Full surface:** `apps/web/src/account-menu.test.ts:44-47` (the describe; drop the `accountMenuLabelOf` import if it goes unused); `apps/web/src/app.test.ts:4115-4116`, `:4194-4196`, and its imports at line 60 (`accountMenuLabelOf` stays imported if `avatarIn` at 3270 or line 3966 still use it; those two are finders, not assertions, and may stay); `apps/web/test/web.test.ts:556`.
-- **Must preserve:** `app.test.ts:4205` ("collapsed, the button is the avatar alone, named Account menu"), which a mutant proved live; `:4002` and `:4026`; the Set equality in the web.test.ts test at line 544; `channel-picker.test.ts`'s `channelLinesOf` cases. After (b), the handle-dropping mutant of `channelIconLabelOf` must still turn the 4108 test red (the `@nick_vogel` line is not in the name). The separator mutant is intended to go green: it is a copy change.
+- **Must preserve:** `app.test.ts:4205` ("collapsed, the button is the avatar alone, named Account menu"), which a mutant proved live; `:4002` and `:4026`; the Set equality in the web.test.ts test at line 544; `channel-picker.test.ts`'s `channelLinesOf` cases. After (b), the handle-dropping mutant of `channelIconLabelOf` must still turn the 4108 test red (the `@sample_creator` line is not in the name). The separator mutant is intended to go green: it is a copy change.
 - **Do not touch:** `accountMenuLabelOf` and `channelIconLabelOf` themselves.
 - **Proof:** `pnpm exec vitest run apps/web/src/app.test.ts apps/web/src/account-menu.test.ts apps/web/test/web.test.ts` green; then, in a scratch worktree, change `sidebar.ts`'s `channelIconLabelOf` to drop the handle and see the 4108 test red, and change `AccountMenu.tsx`'s open `aria-label` to `accountMenuLabel` and see the 4189 test red.
 

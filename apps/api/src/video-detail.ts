@@ -15,6 +15,7 @@ import {
   type OneVideoRequest,
   type ReadRefusal,
   type ReadResult,
+  type Reads,
   type Revenue,
   reportingDayOf,
   type Upload,
@@ -47,6 +48,7 @@ import {
   newestHistoryAverageOf,
   readVideoHistory,
   type VideoHistoryRead,
+  videoRangeOf,
   videoReachOf,
   wholeWindowOf,
   withSourceReach,
@@ -55,15 +57,6 @@ import { dayAfterPublishOf, partialOf, rangeAfterPublish } from './window-after-
 
 /** Why a detail read is refused: the gateway's refusals, or a video the channel does not hold. */
 export type VideoDetailRefusal = ReadRefusal | 'video_not_found'
-
-/**
- * The days of the window the video can have numbers for: from the later of the window's first day
- * and the video's publish day. A video not yet published has none, so the range runs backwards.
- */
-function videoRangeOf(range: DateRange, publishDay: string | null): DateRange {
-  const startDate = publishDay && publishDay > range.startDate ? publishDay : range.startDate
-  return { startDate, endDate: range.endDate }
-}
 
 type VideoDetailNumbers = Pick<
   VideoDetailAnswer,
@@ -282,21 +275,11 @@ export async function videoDetail(
 
   let numbers: VideoDetailNumbers = noNumbers
   if (needNumbers) {
-    const summary = wave2Results[cursor++] as ReadResult<
-      Awaited<ReturnType<typeof read<'videoWindowSummary'>>> extends ReadResult<infer V> ? V : never
-    >
-    const daily = wave2Results[cursor++] as ReadResult<
-      Awaited<ReturnType<typeof read<'videoDailySeries'>>> extends ReadResult<infer V> ? V : never
-    >
-    const retention = wave2Results[cursor++] as ReadResult<
-      Awaited<ReturnType<typeof read<'audienceRetention'>>> extends ReadResult<infer V> ? V : never
-    >
-    const traffic = wave2Results[cursor++] as ReadResult<
-      Awaited<ReturnType<typeof read<'trafficSources'>>> extends ReadResult<infer V> ? V : never
-    >
-    const subscribers = wave2Results[cursor++] as ReadResult<
-      Awaited<ReturnType<typeof read<'subscriberSplit'>>> extends ReadResult<infer V> ? V : never
-    >
+    const summary = wave2Results[cursor++] as ReadResult<Reads['videoWindowSummary']['value']>
+    const daily = wave2Results[cursor++] as ReadResult<Reads['videoDailySeries']['value']>
+    const retention = wave2Results[cursor++] as ReadResult<Reads['audienceRetention']['value']>
+    const traffic = wave2Results[cursor++] as ReadResult<Reads['trafficSources']['value']>
+    const subscribers = wave2Results[cursor++] as ReadResult<Reads['subscriberSplit']['value']>
     for (const r of [summary, daily, retention, traffic, subscribers]) {
       if (!r.ok) {
         await checkBackground()
