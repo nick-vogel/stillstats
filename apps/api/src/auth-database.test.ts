@@ -172,19 +172,19 @@ describe('anonymousScopeAdapter user updates', () => {
     const watched = watchAnonymousUpdates(web)
     const adapter = anonymousScopeAdapter(watched.web)({})
 
-    const caught = await adapter
-      .update({
-        model: 'user',
-        where: [{ field: 'id', value: firstUser.id }],
-        update: {
-          id: otherUser.id,
-          email: 'auth-db-new@example.com',
-          emailVerified: true,
-          name: 'Renamed Holder',
-        },
-      })
-      .catch((error: unknown) => error)
+    const updating = adapter.update({
+      model: 'user',
+      where: [{ field: 'id', value: firstUser.id }],
+      update: {
+        id: otherUser.id,
+        email: 'auth-db-new@example.com',
+        emailVerified: true,
+        name: 'Renamed Holder',
+      },
+    })
+    const caught = await updating.catch((error: unknown) => error)
 
+    await expect(updating).rejects.toThrow()
     expect(postgresCodeOf(caught)).toBe('23505')
     expect(watched.updates()).toBe(1)
     expect(await storedUser(web, firstUser.id)).toEqual({
