@@ -486,6 +486,146 @@ describe('seam 1: two open Checkouts never leave a user with two subscriptions (
     expect(pay(stripe, userId, 'cs_test_fake_2', 'sub_second')).toBe(false)
   })
 
+  async function olderLiveBesideEnded(
+    web: WebDatabase,
+    clock: { now: () => Date; set: (date: Date) => void; advance: (ms: number) => void },
+    nowMs: number,
+  ) {
+    const day = 24 * 60 * 60 * 1000
+    clock.set(new Date(nowMs))
+    const context = await opened(web, clock)
+    const { api, userId, stripe } = context
+    stripe.setNow(clock.now())
+    const bCreated = new Date(nowMs - 10 * day)
+    const cCreated = new Date(nowMs - 10 * day + 60_000)
+    const bEnded = new Date(nowMs - 1 * day)
+    const periodEnd = new Date(nowMs + 20 * day)
+    const metadata = { stillstats_user_id: userId }
+    stripe.addSubscription({
+      id: 'sub_b',
+      customer: 'cus_older_live',
+      status: 'canceled',
+      periodStart: bCreated,
+      periodEnd,
+      canceledAt: bEnded,
+      endedAt: bEnded,
+      amountPaid: 700,
+      metadata,
+      price: testBilling.prices.monthly,
+    })
+    stripe.addSubscription({
+      id: 'sub_c',
+      customer: 'cus_older_live',
+      periodStart: cCreated,
+      periodEnd,
+      amountPaid: 700,
+      metadata,
+      price: testBilling.prices.monthly,
+    })
+    const customer = 'cus_older_live'
+    await deliverStripeEvent(
+      api,
+      subscriptionCreatedEvent({
+        userId,
+        subscription: 'sub_b',
+        customer,
+        periodEnd,
+        created: bCreated,
+      }),
+    )
+    await deliverStripeEvent(
+      api,
+      subscriptionCreatedEvent({
+        userId,
+        subscription: 'sub_c',
+        customer,
+        periodEnd,
+        created: cCreated,
+      }),
+    )
+    await deliverStripeEvent(
+      api,
+      subscriptionDeletedEvent({
+        userId,
+        subscription: 'sub_b',
+        customer,
+        periodEnd,
+        endedAt: bEnded,
+        created: bEnded,
+      }),
+    )
+    clock.advance(2 * 60 * 1000)
+    stripe.setNow(clock.now())
+    return context
+  }
+
+  test('a live paid subscription older than the stored ended one is recorded and refused with already_subscribed', async ({
+    web,
+    clock,
+  }) => {
+    const { browser, userId, stripe } = await olderLiveBesideEnded(
+      web,
+      clock,
+      Math.floor(Date.now() / 1000) * 1000,
+    )
+
+    const response = await checkout(browser, 'monthly')
+
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({ refusal: 'already_subscribed' } satisfies RefusalAnswer)
+    expect(await storedSubscriptions(web, userId)).toEqual([
+      { subscription: 'sub_c', status: 'active' },
+    ])
+    expect(await entitlementsOf(browser)).toMatchObject({
+      canSubscribe: false,
+      canManage: true,
+      blocks: 1,
+    })
+    expect(pay(stripe, userId, 'cs_test_fake_1', 'sub_second')).toBe(false)
+  })
+
+  test('a live subscription recorded over a newer ended one is still ended by a cancellation in the same second as the press', async ({
+    web,
+    clock,
+  }) => {
+    const { api, browser, userId, stripe } = await olderLiveBesideEnded(
+      web,
+      clock,
+      Math.floor(Date.now() / 1000) * 1000 + 500,
+    )
+    const pressedAt = clock.now()
+    stripe.beforeCheckoutList(() => {
+      clock.advance(2_000)
+    })
+
+    const response = await checkout(browser, 'monthly')
+
+    expect(response.status).toBe(409)
+    expect(await storedSubscriptions(web, userId)).toEqual([
+      { subscription: 'sub_c', status: 'active' },
+    ])
+
+    await deliverStripeEvent(
+      api,
+      subscriptionDeletedEvent({
+        userId,
+        subscription: 'sub_c',
+        customer: 'cus_older_live',
+        endedAt: pressedAt,
+        created: pressedAt,
+      }),
+    )
+
+    expect(await storedSubscriptions(web, userId)).toEqual([
+      { subscription: 'sub_c', status: 'canceled' },
+    ])
+    expect(await entitlementsOf(browser)).toMatchObject({
+      canSubscribe: true,
+      canManage: false,
+      blocks: 0,
+    })
+  })
+
   test('a Checkout whose card was declined does not stop the user from starting over', async ({
     web,
     clock,
