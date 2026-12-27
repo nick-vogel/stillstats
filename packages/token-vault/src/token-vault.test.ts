@@ -642,10 +642,45 @@ describe('the token vault', () => {
     expect(google.revokedTokens).toEqual(google.issuedAccessTokens)
   })
 
-  test.for(['42', '"x"', 'true'])(
+  test.for(['null', '42', '"x"', 'true'])(
     'a consent whose code exchange Google answers 200 with the JSON primitive %s is refused with google_failed and its intent',
     async (body, { web, vault, google }) => {
       answerTokenEndpoint(google, 200, body)
+
+      const { completed } = await completedConsent(web, vault, 'vault-user-a')
+
+      expect(completed).toEqual({
+        ok: false,
+        refusal: 'google_failed',
+        intent: { purpose: 'connect' },
+        answer: 'none',
+      })
+    },
+  )
+
+  test.for<[string, number, string]>([
+    ['503 with a null body', 503, 'null'],
+    ['429', 429, '{"error":"rate_limit_exceeded"}'],
+    [
+      '200 with every field but an access token',
+      200,
+      JSON.stringify({
+        expires_in: 3599,
+        refresh_token: '1//refresh-without-access',
+        scope: [
+          scopeUrls['youtube.readonly'],
+          scopeUrls['yt-analytics.readonly'],
+          'openid',
+          'email',
+        ].join(' '),
+        token_type: 'Bearer',
+        id_token: 'a.b.c',
+      }),
+    ],
+  ])(
+    'a consent whose code exchange Google answers %s is refused with google_failed and its intent',
+    async ([, status, body], { web, vault, google }) => {
+      answerTokenEndpoint(google, status, body)
 
       const { completed } = await completedConsent(web, vault, 'vault-user-a')
 

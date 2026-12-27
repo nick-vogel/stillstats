@@ -1,6 +1,6 @@
-// Limits: these tests cover the policy's text, not which URLs it admits. No test here loads a page, so
-// none shows a browser fetching the thumbnails, or a site page loading, with no policy violation in
-// the console. Nick checks that at /app and on the site in a real browser.
+// Limits: these tests cover the policy's text and which image URLs its host-sources admit. No test
+// here loads a page, so none shows a browser fetching the thumbnails, or a site page loading, with
+// no policy violation in the console. Nick checks that at /app and on the site in a real browser.
 import { describe, expect, test } from 'vitest'
 import {
   contentSecurityPolicyOf,
@@ -16,11 +16,40 @@ function directivesOf(policy: string): Record<string, string> {
   )
 }
 
+// Host-sources only, as CSP3 matches them: the same scheme, then the exact host, or for `*.` any
+// host ending in the rest on a dot boundary. Keywords, scheme-sources, ports and paths are ignored.
+function hostSourcesAdmit(sources: string, url: string): boolean {
+  const { protocol, hostname } = new URL(url)
+  return sources.split(' ').some((source) => {
+    const [scheme, host] = source.split('://')
+    if (host === undefined || `${scheme}:` !== protocol) return false
+    return host.startsWith('*.') ? hostname.endsWith(host.slice(1)) : hostname === host
+  })
+}
+
+const imageSources = directivesOf(contentSecurityPolicyOf({}))['img-src'] ?? ''
+
 describe("the content security policy of the site's pages and the web app's page", () => {
   test("allows images from the page's own origin and YouTube's image hosts only", () => {
-    expect(directivesOf(contentSecurityPolicyOf({}))['img-src']).toBe(
-      "'self' data: https://*.ytimg.com",
+    expect(imageSources).toBe("'self' data: https://*.ytimg.com")
+  })
+
+  test("loads a public video's thumbnail from i.ytimg.com", () => {
+    expect(hostSourcesAdmit(imageSources, 'https://i.ytimg.com/vi/samplevid01/mqdefault.jpg')).toBe(
+      true,
     )
+  })
+
+  test("loads a private or unlisted video's signed thumbnail from a numbered ytimg.com host", () => {
+    const signed =
+      'https://i9.ytimg.com/vi/samplevid01/mqdefault.jpg?sqp=CJsample&rs=AOn4CLsample_signature_0000000001'
+
+    expect(hostSourcesAdmit(imageSources, signed)).toBe(true)
+  })
+
+  test('loads no image from a host outside ytimg.com', () => {
+    expect(hostSourcesAdmit(imageSources, 'https://ytimg.com.evil.example/x.jpg')).toBe(false)
+    expect(hostSourcesAdmit(imageSources, 'https://example.com/x.jpg')).toBe(false)
   })
 
   test("runs only scripts the page's own origin and YouTube's player API host serve, and no plugin", () => {
