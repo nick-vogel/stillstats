@@ -8,7 +8,6 @@ import { eq } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
 import { anonymousScopeAdapter } from './auth-database.ts'
 
-// Addresses no other test file uses: test files run in parallel against one database.
 const firstUser = {
   id: 'auth-db-first',
   name: 'First Holder',
