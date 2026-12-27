@@ -73,6 +73,29 @@ async function setupChannel(
   return { api, channelId, userId }
 }
 
+type OpenWebDatabase = Awaited<ReturnType<typeof openWebDatabase>>
+
+/** Sets the Analytics units the day has spent. */
+function setAnalyticsUnits(web: OpenWebDatabase, userId: string, quotaDay: string, units: number) {
+  return web.asUser(userId, (tx) =>
+    tx.sql
+      .insert(quotaUsage)
+      .values({ api: 'analytics', quotaDay, units })
+      .onConflictDoUpdate({ target: [quotaUsage.api, quotaUsage.quotaDay], set: { units } }),
+  )
+}
+
+/** The Analytics units the day has spent. */
+async function analyticsUnitsOf(web: OpenWebDatabase, userId: string, quotaDay: string) {
+  const [usage] = await web.asUser(userId, (tx) =>
+    tx.sql
+      .select({ units: quotaUsage.units })
+      .from(quotaUsage)
+      .where(and(eq(quotaUsage.api, 'analytics'), eq(quotaUsage.quotaDay, quotaDay))),
+  )
+  return usage?.units
+}
+
 describe('concurrent Postgres quota reservations across pooled connections', () => {
   test('four replicas racing on the last usable Analytics unit do not overshoot the 90% cap', async () => {
     const now = new Date('2026-10-07T19:00:00Z')
@@ -85,15 +108,7 @@ describe('concurrent Postgres quota reservations across pooled connections', () 
         'UC-quota-fast-path',
       )
 
-      await web.asUser(userId, (tx) =>
-        tx.sql
-          .insert(quotaUsage)
-          .values({ api: 'analytics', quotaDay, units: usableAnalyticsUnits - 1 })
-          .onConflictDoUpdate({
-            target: [quotaUsage.api, quotaUsage.quotaDay],
-            set: { units: usableAnalyticsUnits - 1 },
-          }),
-      )
+      await setAnalyticsUnits(web, userId, quotaDay, usableAnalyticsUnits - 1)
 
       const runScope = <T>(work: Parameters<typeof web.asUser<T>>[1]) => web.asUser(userId, work)
       const replicas = Array.from({ length: 4 }, () => gatewayReplica(api))
@@ -109,13 +124,7 @@ describe('concurrent Postgres quota reservations across pooled connections', () 
 
       expect(results.filter((r) => r.ok)).toHaveLength(1)
       expect(results.filter((r) => !r.ok && r.refusal === 'quota_reserved')).toHaveLength(3)
-      const [usage] = await web.asUser(userId, (tx) =>
-        tx.sql
-          .select({ units: quotaUsage.units })
-          .from(quotaUsage)
-          .where(and(eq(quotaUsage.api, 'analytics'), eq(quotaUsage.quotaDay, quotaDay))),
-      )
-      expect(usage).toEqual({ units: usableAnalyticsUnits })
+      expect(await analyticsUnitsOf(web, userId, quotaDay)).toBe(usableAnalyticsUnits)
     })
   })
 
@@ -132,15 +141,7 @@ describe('concurrent Postgres quota reservations across pooled connections', () 
 
       // Leave 2 usable units while each replica requests a 3-unit wave, forcing every replica past
       // the fast-path `setWhere` into the `SELECT ... FOR UPDATE` boundary branch.
-      await web.asUser(userId, (tx) =>
-        tx.sql
-          .insert(quotaUsage)
-          .values({ api: 'analytics', quotaDay, units: usableAnalyticsUnits - 2 })
-          .onConflictDoUpdate({
-            target: [quotaUsage.api, quotaUsage.quotaDay],
-            set: { units: usableAnalyticsUnits - 2 },
-          }),
-      )
+      await setAnalyticsUnits(web, userId, quotaDay, usableAnalyticsUnits - 2)
 
       // Synchronize all 6 replicas right before their Step-3 reservation scope so every connection
       // hits `reserveUpTo` at the same instant. Two locks each hold the cap there, so the test fails
@@ -148,10 +149,7 @@ describe('concurrent Postgres quota reservations across pooled connections', () 
       // `ON CONFLICT DO UPDATE` locks the row even when its WHERE refuses the update.
       const replicaCount = 6
       let readyCount = 0
-      let releaseAll = () => {}
-      const allReady = new Promise<void>((resolve) => {
-        releaseAll = resolve
-      })
+      const { promise: allReady, resolve: releaseAll } = Promise.withResolvers<void>()
       const synchronizedScope = () => {
         let calls = 0
         return async <T>(work: Parameters<typeof web.asUser<T>>[1]): Promise<T> => {
@@ -180,13 +178,7 @@ describe('concurrent Postgres quota reservations across pooled connections', () 
       const flat = waves.flat()
       expect(flat.filter((r) => r.ok)).toHaveLength(2)
       expect(flat.filter((r) => !r.ok && r.refusal === 'quota_reserved')).toHaveLength(16)
-      const [usage] = await web.asUser(userId, (tx) =>
-        tx.sql
-          .select({ units: quotaUsage.units })
-          .from(quotaUsage)
-          .where(and(eq(quotaUsage.api, 'analytics'), eq(quotaUsage.quotaDay, quotaDay))),
-      )
-      expect(usage).toEqual({ units: usableAnalyticsUnits })
+      expect(await analyticsUnitsOf(web, userId, quotaDay)).toBe(usableAnalyticsUnits)
     })
   })
 
@@ -202,24 +194,13 @@ describe('concurrent Postgres quota reservations across pooled connections', () 
         'UC-quota-worker-path',
       )
 
-      await web.asUser(userId, (tx) =>
-        tx.sql
-          .insert(quotaUsage)
-          .values({ api: 'analytics', quotaDay, units: usableAnalyticsUnits - 1 })
-          .onConflictDoUpdate({
-            target: [quotaUsage.api, quotaUsage.quotaDay],
-            set: { units: usableAnalyticsUnits - 1 },
-          }),
-      )
+      await setAnalyticsUnits(web, userId, quotaDay, usableAnalyticsUnits - 1)
 
       // All 4 scopes are open before any reads the quota, and Google answers slowly, so each of the
       // other 3 meets the quota while the first call's units are not committed yet.
       const readerCount = 4
       let openCount = 0
-      let releaseAll = () => {}
-      const allOpen = new Promise<void>((resolve) => {
-        releaseAll = resolve
-      })
+      const { promise: allOpen, resolve: releaseAll } = Promise.withResolvers<void>()
       api.google.onYouTubeApiRequest(() => delay(200))
 
       const results = await Promise.all(
@@ -239,13 +220,7 @@ describe('concurrent Postgres quota reservations across pooled connections', () 
 
       expect(results.filter((r) => r.ok)).toHaveLength(1)
       expect(results.filter((r) => !r.ok && r.refusal === 'quota_reserved')).toHaveLength(3)
-      const [usage] = await web.asUser(userId, (tx) =>
-        tx.sql
-          .select({ units: quotaUsage.units })
-          .from(quotaUsage)
-          .where(and(eq(quotaUsage.api, 'analytics'), eq(quotaUsage.quotaDay, quotaDay))),
-      )
-      expect(usage).toEqual({ units: usableAnalyticsUnits })
+      expect(await analyticsUnitsOf(web, userId, quotaDay)).toBe(usableAnalyticsUnits)
     })
   })
 

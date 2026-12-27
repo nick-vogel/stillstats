@@ -158,6 +158,7 @@ export {
   gridColumns,
   isLayout,
   isMetricCard,
+  isPlainObject,
   type Layout,
   type LayoutCard,
   type LayoutSource,

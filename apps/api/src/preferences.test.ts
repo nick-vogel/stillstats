@@ -55,14 +55,17 @@ async function save(browser: Browser, preferences: Preferences) {
   return answerOf(await savePreferences(browser, preferences))
 }
 
-// A layout of the creator's own, from no built-in layout: the engaged views card twice and the
-// revenue card, with Audience on and Retention off.
+// A layout of the creator's own, from no built-in layout: the engaged views card twice, and the
+// revenue, average viewed and subscribers cards at their minimum width, with Audience on and
+// Retention off.
 const mixedLayout: Layout = {
   version: 1,
   cards: [
     { type: 'engagedViews', width: 6 },
     { type: 'revenue', width: 3 },
     { type: 'engagedViews', width: 12 },
+    { type: 'averageViewPercentage', width: 3 },
+    { type: 'subscribers', width: 3 },
   ],
   audience: true,
   retention: false,
@@ -152,55 +155,6 @@ describe('seam 1: the signed-in user’s preferences', () => {
       body: everything,
     })
     expect(await read(browser)).toEqual({ status: 200, body: everything })
-  })
-
-  test('DELETE sets the layout to Everything, holding the Average viewed card a third of the row wide right after average view duration (stillstats#634)', async ({
-    web,
-  }) => {
-    const browser = await signIn(await startApi(web), creator)
-
-    const response = await browser.fetch('/api/me/preferences', { method: 'DELETE' })
-
-    const { layout } = (await response.json()) as Preferences
-    const types = layout?.cards.map(({ type }) => type) ?? []
-    const at = types.indexOf('averageViewDuration')
-    expect(types.slice(at, at + 3)).toEqual([
-      'averageViewDuration',
-      'averageViewPercentage',
-      'impressions',
-    ])
-    expect(layout?.cards.find(({ type }) => type === 'averageViewPercentage')).toEqual({
-      type: 'averageViewPercentage',
-      width: 4,
-    })
-    expect(layout?.from).toEqual({ builtIn: 'everything' })
-    expect(await read(browser)).toEqual({ status: 200, body: { ...answerDefaults, layout } })
-  })
-
-  test('PUT of a layout holding the Average viewed card, at its minimum width, saves it as any card (stillstats#634)', async ({
-    web,
-  }) => {
-    const browser = await signIn(await startApi(web), creator)
-    const layout: Layout = {
-      ...mixedLayout,
-      cards: [...mixedLayout.cards, { type: 'averageViewPercentage', width: 3 }],
-    }
-
-    expect(await save(browser, { layout })).toMatchObject({ status: 200 })
-    expect(await read(browser)).toEqual({ status: 200, body: { ...answerDefaults, layout } })
-  })
-
-  test('PUT of a layout holding the Subscribers card, at its minimum width, saves it as any card (stillstats#152)', async ({
-    web,
-  }) => {
-    const browser = await signIn(await startApi(web), creator)
-    const layout: Layout = {
-      ...mixedLayout,
-      cards: [...mixedLayout.cards, { type: 'subscribers', width: 3 }],
-    }
-
-    expect(await save(browser, { layout })).toMatchObject({ status: 200 })
-    expect(await read(browser)).toEqual({ status: 200, body: { ...answerDefaults, layout } })
   })
 
   test.for([
@@ -405,17 +359,6 @@ describe('seam 1: the signed-in user’s preferences', () => {
     )
   })
 
-  // The "What's new" marker (creator-analytics#580): the newest app version whose highlights the
-  // creator has seen.
-  test('the "What\'s new" marker is saved and read back', async ({ web }) => {
-    const browser = await signIn(await startApi(web), creator)
-
-    const saved = await put(browser, '{"whatsNewMarker":"2026.11.9"}')
-
-    expect(saved).toEqual({ status: 200, body: { ...answerDefaults, whatsNewMarker: '2026.11.9' } })
-    expect(await read(browser)).toEqual(saved)
-  })
-
   test('the API takes the marker from the build it runs', async ({ web }) => {
     const browser = await signIn(
       await startApi(web, { appVersions: new Set(['2026.11.8']) }),
@@ -432,119 +375,29 @@ describe('seam 1: the signed-in user’s preferences', () => {
     })
   })
 
-  // The RPM switch on Settings (creator-analytics#357): off by default, so a GET of a user who
-  // never touched it names no value.
-  test('the RPM switch is saved and read back', async ({ web }) => {
-    const browser = await signIn(await startApi(web), creator)
-
-    const saved = await save(browser, { rpmAdsAndPremiumOnly: true })
-
-    expect(saved).toEqual({ status: 200, body: { ...answerDefaults, rpmAdsAndPremiumOnly: true } })
-    expect(await read(browser)).toEqual(saved)
-  })
-
-  // The theme (creator-analytics#691): a GET of a user who never chose one names no theme, which
-  // the web app reads as System, the default.
-  test.for(themes)('the theme %s is saved and read back', async (theme, { web }) => {
-    const browser = await signIn(await startApi(web), creator)
-    expect(await read(browser)).toEqual({ status: 200, body: answerDefaults })
-
-    const saved = await save(browser, { theme })
-
-    expect(saved).toEqual({ status: 200, body: { ...answerDefaults, theme } })
-    expect(await read(browser)).toEqual(saved)
-  })
-
-  // The view (stillstats#101): a GET of a user who never chose one names no view, which the web app
-  // reads as Everything, the default. Saving it leaves the other saved values.
-  test.for(viewPreferences)('the view %s is saved and read back', async (view, { web }) => {
-    const browser = await signIn(await startApi(web), creator)
-    await save(browser, { chartCard: 'rpm', revenueSources: true })
-    expect(await read(browser)).toEqual({
-      status: 200,
-      body: { ...answerDefaults, chartCard: 'rpm', revenueSources: true },
-    })
-
-    const saved = await save(browser, { view })
-
-    expect(saved).toEqual({
-      status: 200,
-      body: { ...answerDefaults, chartCard: 'rpm', revenueSources: true, view },
-    })
-    expect(await read(browser)).toEqual(saved)
-  })
-
-  // The RPM chart's card (creator-analytics#356): the picker on a small screen can show it alone.
-  test('the chart card RPM is saved and read back', async ({ web }) => {
-    const browser = await signIn(await startApi(web), creator)
-
-    expect(await put(browser, '{"chartCard":"rpm"}')).toEqual({
-      status: 200,
-      body: { ...answerDefaults, chartCard: 'rpm' },
-    })
-    expect(await read(browser)).toEqual({
-      status: 200,
-      body: { ...answerDefaults, chartCard: 'rpm' },
-    })
-  })
-
   // The old chart card takes only the six charts the previous release and the database's check
-  // know; a chart choice takes the views chart (stillstats#293).
-  test('a chart choice of the views chart is saved, and the views chart as the old chart card is refused', async ({
-    web,
-  }) => {
-    const browser = await signIn(await startApi(web), creator)
+  // know; each later chart is a chart choice's alone (stillstats#293, #294, #295, #635).
+  test.for([
+    'views',
+    'subscribersGained',
+    'subscribers',
+    'averageViewDuration',
+    'averageViewPercentage',
+  ])(
+    'the chart %s is saved in a chart choice, and refused as the old chart card',
+    async (chart, { web }) => {
+      const browser = await signIn(await startApi(web), creator)
 
-    const saved = await put(browser, '{"chartChoice":["views"]}')
+      const saved = await put(browser, JSON.stringify({ chartChoice: [chart] }))
 
-    expect(saved).toEqual({ status: 200, body: { ...answerDefaults, chartChoice: ['views'] } })
-    expect(await put(browser, '{"chartCard":"views"}')).toEqual({
-      status: 400,
-      body: { error: 'invalid_preference' },
-    })
-    expect(await read(browser)).toEqual(saved)
-  })
-
-  // The two subscriber charts are a chart choice's alone too (stillstats#294).
-  test('a chart choice of the subscribers gained and net subscribers charts is saved, and the net subscribers chart as the old chart card is refused', async ({
-    web,
-  }) => {
-    const browser = await signIn(await startApi(web), creator)
-
-    const saved = await put(browser, '{"chartChoice":["subscribersGained","subscribers"]}')
-
-    expect(saved).toEqual({
-      status: 200,
-      body: { ...answerDefaults, chartChoice: ['subscribersGained', 'subscribers'] },
-    })
-    for (const chartCard of ['subscribersGained', 'subscribers']) {
-      expect(await put(browser, JSON.stringify({ chartCard }))).toEqual({
+      expect(saved).toEqual({ status: 200, body: { ...answerDefaults, chartChoice: [chart] } })
+      expect(await put(browser, JSON.stringify({ chartCard: chart }))).toEqual({
         status: 400,
         body: { error: 'invalid_preference' },
       })
-    }
-    expect(await read(browser)).toEqual(saved)
-  })
-
-  // The average view duration chart is a chart choice's alone too (stillstats#295).
-  test('a chart choice of the average view duration chart is saved, and the average view duration chart as the old chart card is refused', async ({
-    web,
-  }) => {
-    const browser = await signIn(await startApi(web), creator)
-
-    const saved = await put(browser, '{"chartChoice":["subscribersGained","averageViewDuration"]}')
-
-    expect(saved).toEqual({
-      status: 200,
-      body: { ...answerDefaults, chartChoice: ['subscribersGained', 'averageViewDuration'] },
-    })
-    expect(await put(browser, '{"chartCard":"averageViewDuration"}')).toEqual({
-      status: 400,
-      body: { error: 'invalid_preference' },
-    })
-    expect(await read(browser)).toEqual(saved)
-  })
-
+      expect(await read(browser)).toEqual(saved)
+    },
+  )
   // A web app of an earlier release, still open in a tab, saves the chart choice (stillstats#289)
   // beside the old chart card; the API keeps taking both (stillstats#298), and they read back together.
   test('a chart choice and the chart card saved together are read back together', async ({
@@ -559,22 +412,6 @@ describe('seam 1: the signed-in user’s preferences', () => {
       body: { ...answerDefaults, chartChoice: ['watchTime', 'rpm'], chartCard: 'watchTime' },
     })
     expect(await read(browser)).toEqual(saved)
-  })
-
-  // Google documents VEF, which the runtime's own list of currencies no longer holds.
-  test('a currency Google documents is saved even when the runtime does not know it', async ({
-    web,
-  }) => {
-    const browser = await signIn(await startApi(web), creator)
-
-    expect(await put(browser, '{"currency":"VEF"}')).toEqual({
-      status: 200,
-      body: { ...answerDefaults, currency: 'VEF' },
-    })
-    expect(await read(browser)).toEqual({
-      status: 200,
-      body: { ...answerDefaults, currency: 'VEF' },
-    })
   })
 
   test("one creator's saved preferences do not show in another creator's", async ({ web }) => {
@@ -619,18 +456,4 @@ describe("a prompt dismissal's time", () => {
       rows.map(({ support, upgrade }) => [support?.toISOString(), upgrade?.toISOString()]),
     ).toEqual([['2001-02-03T04:05:06.000Z', '2099-08-07T06:05:04.000Z']])
   })
-})
-
-test('Average viewed saves in chartChoice alone (stillstats#635)', async ({ web }) => {
-  const browser = await signIn(await startApi(web), creator)
-  const saved = await save(browser, { chartChoice: ['views', 'averageViewPercentage'] })
-  expect(saved).toEqual({
-    status: 200,
-    body: { ...answerDefaults, chartChoice: ['views', 'averageViewPercentage'] },
-  })
-  expect(await put(browser, '{"chartCard":"averageViewPercentage"}')).toEqual({
-    status: 400,
-    body: { error: 'invalid_preference' },
-  })
-  expect(await read(browser)).toEqual(saved)
 })

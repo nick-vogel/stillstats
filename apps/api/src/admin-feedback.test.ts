@@ -11,21 +11,15 @@ import { feedbackMessages } from '@creator-analytics/database'
 import { readFeedbackMessages, test } from '@creator-analytics/database/testing'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
-import { signIn, userIdOf } from '../test/flows.ts'
+import { answerOf, signIn, userIdOf } from '../test/flows.ts'
 import { startApi } from '../test/start-api.ts'
 import { adminUserIdsOf } from './admin-feedback.ts'
 
-// Emails no other test file signs in with: test files run in parallel against one database.
 const nick = { sub: '583001', email: 'admin-feedback-nick@example.com', name: 'Nick' }
 const creator = { sub: '583002', email: 'admin-feedback-creator@example.com', name: 'A Creator' }
 const otherCreator = { sub: '583003', email: 'admin-feedback-other@example.com', name: 'Another' }
 
 const unknownId = '00000000-0000-4000-8000-000000000000'
-
-async function answerOf(response: Response) {
-  const text = await response.text()
-  return { status: response.status, body: text ? JSON.parse(text) : null }
-}
 
 function send(browser: Browser, message: Partial<FeedbackRequest>) {
   return browser.postJson('/api/feedback', { type: 'idea', screen: 'audience', ...message })

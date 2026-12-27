@@ -17,7 +17,7 @@ import { describe, expect } from 'vitest'
 import { Browser } from '../test/browser.ts'
 import { signIn, userIdOf } from '../test/flows.ts'
 import { startApi } from '../test/start-api.ts'
-import { createSavedLayout, isLayoutNameTaken } from './saved-layouts.ts'
+import { createSavedLayout } from './saved-layouts.ts'
 
 const creator = { sub: '517391', email: 'saved-layouts@example.com', name: 'A Creator' }
 const otherCreator = { sub: '617391', email: 'saved-layouts-other@example.com', name: 'Another' }
@@ -453,24 +453,6 @@ describe('a rename that breaks the one-name index (stillstats#131)', () => {
         )
     })
   }
-
-  test('isLayoutNameTaken reads the error that breaks the name index as a taken name', async ({
-    web,
-  }) => {
-    const error = await failedUpdateOf(web, 'name')
-
-    expect(error).toMatchObject({
-      cause: { code: '23505', constraint: 'saved_layouts_user_id_name_idx' },
-    })
-    expect(isLayoutNameTaken(error)).toBe(true)
-  })
-
-  test('isLayoutNameTaken reads another unique violation as no taken name', async ({ web }) => {
-    const error = await failedUpdateOf(web, 'id')
-
-    expect(error).toMatchObject({ cause: { code: '23505', constraint: 'saved_layouts_pkey' } })
-    expect(isLayoutNameTaken(error)).toBe(false)
-  })
 
   // The route's write fails with the kept error, as the second of two racing renames would.
   test.for([

@@ -21,6 +21,7 @@ import {
 } from './access.ts'
 import { users } from './auth.ts'
 import { channelOwned } from './channel-owned.ts'
+import type { JobName } from './jobs.ts'
 import type { Scoped } from './scopes.ts'
 
 export interface GrantedScope {
@@ -98,6 +99,16 @@ export async function connectionRoster(tx: Scoped<'system'>): Promise<RosterEntr
   }>(sql`select channel_id as "channelId", subject_hmac as "subjectHmac",
     connected_at as "connectedAt" from connection_roster()`)
   return result.rows.map((row) => ({ ...row, connectedAt: new Date(row.connectedAt) }))
+}
+
+/**
+ * Enqueues the job for each active connection's channel, throttled to one per UTC day, so a roster
+ * job that runs again that day sends none twice.
+ */
+export async function enqueueForRoster(tx: Scoped<'system'>, name: JobName): Promise<void> {
+  for (const { channelId } of await connectionRoster(tx)) {
+    await tx.enqueue(name, { channelId }, { throttle: { key: channelId, seconds: 24 * 60 * 60 } })
+  }
 }
 
 /**

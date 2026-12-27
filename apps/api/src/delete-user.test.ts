@@ -32,7 +32,7 @@ import { createRetention, deletionJobData } from '@creator-analytics/retention-e
 import { eq } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
-import { channelsOf, connect, savePreferences, signIn, userIdOf } from '../test/flows.ts'
+import { channelsOf, connectedChannel, savePreferences, signIn, userIdOf } from '../test/flows.ts'
 import { startApi } from '../test/start-api.ts'
 import { recordSubscriptionPayment } from './subscription-payments.ts'
 
@@ -41,14 +41,6 @@ const otherCreator = { sub: '405729', email: 'delete-user-other@example.com', na
 
 function deleteUser(browser: Browser): Promise<Response> {
   return browser.fetch('/api/me', { method: 'DELETE' })
-}
-
-async function connectedChannel(browser: Browser): Promise<string> {
-  const before = new Set((await channelsOf(browser)).channels.map((channel) => channel.id))
-  await connect(browser)
-  const added = (await channelsOf(browser)).channels.find((channel) => !before.has(channel.id))
-  if (!added) throw new Error('The connect flow connected no channel')
-  return added.id
 }
 
 describe('seam 1: user deletion', () => {

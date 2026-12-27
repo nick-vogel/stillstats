@@ -7,20 +7,13 @@ import type {
   YearReportMetricsAnswer,
   YearReportMetricsSavedAnswer,
 } from '@creator-analytics/api-types'
-import {
-  memberships,
-  sponsorReportFigureChoices,
-  type WebDatabase,
-  type WorkerDatabase,
-} from '@creator-analytics/database'
+import { sponsorReportFigureChoices } from '@creator-analytics/database'
 import { test } from '@creator-analytics/database/testing'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
-import { seedChannel, signIn, userIdOf } from '../test/flows.ts'
+import { addMember, seedChannel, signIn, userIdOf } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 
-// Emails no other test file signs in with. Test files run in parallel against one database, and
-// two files that sign in the same emails in a different order deadlock on the unique email index.
 const creator = { sub: '306781', email: 'year-reporter@example.com', name: 'A Year Reporter' }
 const otherCreator = {
   sub: '406781',
@@ -68,22 +61,6 @@ async function putChoice(browser: Browser, channelId: string, body: unknown) {
     body: typeof body === 'string' ? body : JSON.stringify(body),
   })
   return { status: response.status, body: (await response.json()) as YearReportMetricsSavedAnswer }
-}
-
-/**
- * A membership with a role other than owner. The role column has no database check, so the test
- * inserts one as the worker would, as sponsor-report.test.ts does.
- */
-async function addMember(
-  web: WebDatabase,
-  worker: WorkerDatabase,
-  channelId: string,
-  email: string,
-): Promise<void> {
-  const userId = await userIdOf(web, email)
-  await worker.forChannel(channelId, (scope) =>
-    scope.sql.insert(memberships).values({ channelId, userId, role: 'member' as 'owner' }),
-  )
 }
 
 describe("seam 1: the Year report's metric choice, stored for the channel", () => {

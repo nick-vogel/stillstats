@@ -7,7 +7,7 @@ import { requestTimings, type Scoped } from '@creator-analytics/database'
 import { and, asc, gte, lt } from 'drizzle-orm'
 
 /** Half-open UTC time range `[from, to)` for reading recorded request timings. */
-export interface RequestTimingsRange {
+interface RequestTimingsRange {
   from: Date
   to: Date
 }

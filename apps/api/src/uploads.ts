@@ -21,12 +21,9 @@ export const noMetrics: VideoMetrics = {
  * The metrics of a video with no day in Google's answer in a window after publish, where each
  * video's days are added and a percentage does not add.
  */
-export const noAddedMetrics: Omit<VideoMetrics, 'averageViewPercentage'> = {
-  engagedViews: 0,
-  views: 0,
-  subscribersGained: 0,
-  estimatedMinutesWatched: 0,
-}
+const { averageViewPercentage: _, ...noAddedMetrics } = noMetrics
+
+export { noAddedMetrics }
 
 /**
  * The uploads' video ids as the per-video reads batch them: `maxVideosPerQuery` a query, in the

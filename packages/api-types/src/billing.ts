@@ -8,7 +8,7 @@ export type BillingPlan = (typeof billingPlans)[number]
 /** What a channel may use under its current plan. */
 export type Tier = 'free' | 'paid'
 
-/** POST /api/me/checkout, and its alias POST /api/channels/:channelId/checkout. */
+/** POST /api/me/checkout. */
 export interface CheckoutRequest {
   plan: BillingPlan
 }
@@ -18,10 +18,7 @@ export interface CheckoutStartAnswer {
   url: string
 }
 
-/**
- * POST /api/me/portal, and its alias POST /api/channels/:channelId/portal: the Stripe Customer
- * Portal page the web app goes to.
- */
+/** POST /api/me/portal: the Stripe Customer Portal page the web app goes to. */
 export interface PortalStartAnswer {
   url: string
 }

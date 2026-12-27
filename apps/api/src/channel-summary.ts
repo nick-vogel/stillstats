@@ -32,15 +32,20 @@ import {
   reportingDayOf,
   type YouTubeGateway,
 } from '@creator-analytics/youtube-gateway'
-import { channelRangeScoped, rangeOf } from './calendar-range.ts'
+import { channelRangeScoped, dateRangeOf, rangeOf } from './calendar-range.ts'
 import { earlierHistoryDaysOf, earlierHistoryOf, withHistoryOf } from './channel-history.ts'
 import { everyDayOf, withRevenueOf } from './daily-series.ts'
 import { type ReadChannelMany, scopedFreshnessTracker, type UserScope } from './freshness.ts'
 import { readPreferences } from './preferences.ts'
 import { isRevenueRefusal, refusedRevenue } from './revenue-part.ts'
-import { mergeUploadBatches, publishDayOf, publishTimeOf, uploadBatchesOf } from './uploads.ts'
+import {
+  mergeUploadBatches,
+  newestFirst,
+  publishDayOf,
+  publishTimeOf,
+  uploadBatchesOf,
+} from './uploads.ts'
 import { formatOf, isOfFormat } from './video-format.ts'
-import { newestFirst } from './video-list.ts'
 
 /** The content type Google filters a format by. `all` reads every format, with no filter. */
 export const contentTypeOfFormat: Record<VideoFormatFilter, FilterContentType | undefined> = {
@@ -152,11 +157,6 @@ function earlierPartOf(
     : refusedRevenue(revenue.refusal)
   if (!revenuePart.ok) return { ...days, refusal: revenuePart.refusal }
   return { ...days, totals: { ...totals.value, revenue: revenuePart.revenue } }
-}
-
-/** A range of days as the gateway's reads take it. */
-function dateRangeOf({ from, to }: CustomRange): DateRange {
-  return { startDate: from, endDate: to }
 }
 
 /**

@@ -8,7 +8,6 @@ import {
   deletionLog,
   deletionRequests,
   feedbackMessages,
-  type JobData,
   jobNames,
   proEnds,
   reachHistory,
@@ -42,10 +41,9 @@ import {
 } from '@creator-analytics/retention-engine'
 import type { ConnectionProbe } from '@creator-analytics/token-vault'
 import { asc, eq, sql } from 'drizzle-orm'
-import type { WorkHandler } from 'pg-boss'
 import { describe, expect, onTestFinished } from 'vitest'
 import { jobHandlers, work } from '../src/jobs.ts'
-import { reportingStub } from './reporting-harness.ts'
+import { recordingBoss, reportingStub } from './reporting-harness.ts'
 
 /** A connection probe that records the scope and channel it ran in, and calls no Google. */
 function probeRecorder() {
@@ -498,13 +496,7 @@ describe('seam 2: the job worker', () => {
     await worker.forChannel(channelId, (tx) => requestDeletion(tx, channelId, 'user_deletion'))
     const [job] = await findJobs('deleteChannel')
     if (!job) throw new Error('The deletion request enqueued no deletion')
-    const callbacks = new Map<string, WorkHandler<JobData>>()
-    const boss = {
-      work: async (name: string, callback: WorkHandler<JobData>) => {
-        callbacks.set(name, callback)
-        return name
-      },
-    }
+    const boss = recordingBoss()
     const failure = new Error('the handler failed')
     const fail = async () => {
       throw failure
@@ -514,7 +506,7 @@ describe('seam 2: the job worker', () => {
     const reporter = recordingReporter()
 
     await work(boss, worker, handlers, reporter)
-    const rejected = await callbacks
+    const rejected = await boss.callbacks
       .get('deleteChannel')?.([job])
       .catch((error: unknown) => error)
 
@@ -536,13 +528,7 @@ describe('seam 2: the job worker', () => {
     await worker.forChannel(channelId, (tx) => requestDeletion(tx, channelId, 'user_deletion'))
     const [job] = await findJobs('deleteChannel')
     if (!job) throw new Error('The deletion request enqueued no deletion')
-    const callbacks = new Map<string, WorkHandler<JobData>>()
-    const boss = {
-      work: async (name: string, callback: WorkHandler<JobData>) => {
-        callbacks.set(name, callback)
-        return name
-      },
-    }
+    const boss = recordingBoss()
     const videoIds = ['aB3_dE6-gH9', 'xY7_kL2-mN4']
     // A real query that Postgres refuses after it was sent with a creator's values.
     const failingQuery = async () => {
@@ -555,7 +541,7 @@ describe('seam 2: the job worker', () => {
     const reporter = recordingReporter()
 
     await work(boss, worker, handlers, reporter)
-    const rejected = await callbacks
+    const rejected = await boss.callbacks
       .get('deleteChannel')?.([job])
       .catch((error: unknown) => error)
 

@@ -10,12 +10,7 @@
 // no hand-queued run, covers that. They run the daily ensureReportingJob handler the way `work`
 // does, inside the test's transaction, and a re-queued job at its start time, which pg-boss's
 // fetch honouring `startAfter` is outside.
-import {
-  reachHistory,
-  reachHistoryDays,
-  reportingJobs,
-  type WorkerDatabase,
-} from '@creator-analytics/database'
+import { reachHistory, reportingJobs, type WorkerDatabase } from '@creator-analytics/database'
 import { type FindJobs, subscribeOwner, type TestClock } from '@creator-analytics/database/testing'
 import {
   createProGrant,
@@ -28,7 +23,7 @@ import { asc, sql } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
 import type { jobHandlers } from '../src/jobs.ts'
 import { ensureReportingJob } from '../src/reporting-jobs.ts'
-import { connectedChannel, subscribe, test } from './reporting-harness.ts'
+import { connectedChannel, setNow, storedDays, test } from './reporting-harness.ts'
 
 type Handlers = ReturnType<typeof jobHandlers>
 
@@ -44,17 +39,6 @@ function storedRows(worker: WorkerDatabase, channelId: string) {
       })
       .from(reachHistory)
       .orderBy(asc(reachHistory.day), asc(reachHistory.videoId)),
-  )
-}
-
-function storedDays(worker: WorkerDatabase, channelId: string) {
-  return worker.forChannel(channelId, async (tx) =>
-    (
-      await tx.sql
-        .select({ day: reachHistoryDays.day })
-        .from(reachHistoryDays)
-        .orderBy(asc(reachHistoryDays.day))
-    ).map(({ day }) => day),
   )
 }
 
@@ -116,8 +100,7 @@ async function runQueuedJobs(
     if (!next) return ran
     if (ran.length === 20) throw new Error('More than 20 queued jobs ran')
     ran.push(next)
-    clock.set(next.startAfter)
-    google.setNow(next.startAfter)
+    setNow(clock, google, next.startAfter)
     await handlers.ensureReportingJob(worker, next.data)
   }
 }
@@ -133,8 +116,7 @@ describe('seam 2: the daily download of a paid channel reach history', () => {
     keys,
     handlers,
   }) => {
-    clock.set(today)
-    google.setNow(today)
+    setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'reach-free', 'UC-reach-free')
     addDay(google, 'UC-reach-free', '2026-11-15', '2026-11-16T10:00:00Z')
 
@@ -152,8 +134,7 @@ describe('seam 2: the daily download of a paid channel reach history', () => {
     keys,
     handlers,
   }) => {
-    clock.set(today)
-    google.setNow(today)
+    setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'reach-ended', 'UC-reach-ended')
     await subscribeOwner(web, worker, channelId, {
       status: 'canceled',
@@ -175,10 +156,9 @@ describe('seam 2: the daily download of a paid channel reach history', () => {
     keys,
     handlers,
   }) => {
-    clock.set(today)
-    google.setNow(today)
+    setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'reach-new', 'UC-reach-new')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     // Created 61 days before today, so Google no longer holds it.
     addDay(google, 'UC-reach-new', '2026-09-16', '2026-09-17T10:00:00Z')
     const kept = [
@@ -200,10 +180,9 @@ describe('seam 2: the daily download of a paid channel reach history', () => {
     keys,
     handlers,
   }) => {
-    clock.set(today)
-    google.setNow(today)
+    setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'reach-later', 'UC-reach-later')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     addDay(google, 'UC-reach-later', '2026-11-14', '2026-11-15T10:00:00Z')
     await handlers.ensureReportingJob(worker, { channelId })
     const newer = addDay(google, 'UC-reach-later', '2026-11-15', '2026-11-16T10:00:00Z')
@@ -223,10 +202,9 @@ describe('seam 2: the daily download of a paid channel reach history', () => {
     keys,
     handlers,
   }) => {
-    clock.set(today)
-    google.setNow(today)
+    setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'reach-tie', 'UC-reach-tie')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     addDay(google, 'UC-reach-tie', '2026-11-14', '2026-11-16T10:00:00Z')
     await handlers.ensureReportingJob(worker, { channelId })
     const tied = addDay(google, 'UC-reach-tie', '2026-11-15', '2026-11-16T10:00:00Z')
@@ -246,10 +224,9 @@ describe('seam 2: the daily download of a paid channel reach history', () => {
     keys,
     handlers,
   }) => {
-    clock.set(today)
-    google.setNow(today)
+    setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'reach-fix', 'UC-reach-fix')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     addDay(google, 'UC-reach-fix', '2026-11-14', '2026-11-15T10:00:00Z')
     addDay(google, 'UC-reach-fix', '2026-11-15', '2026-11-16T10:00:00Z')
     await handlers.ensureReportingJob(worker, { channelId })
@@ -280,10 +257,9 @@ describe('seam 2: the daily download of a paid channel reach history', () => {
     keys,
     handlers,
   }) => {
-    clock.set(today)
-    google.setNow(today)
+    setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'reach-cols', 'UC-reach-cols')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     google.addReachReport('UC-reach-cols', {
       day: '2026-11-15',
       createTime: '2026-11-16T10:00:00Z',
@@ -340,10 +316,9 @@ describe('seam 2: the daily download of a paid channel reach history', () => {
     keys,
     handlers,
   }) => {
-    clock.set(today)
-    google.setNow(today)
+    setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'reach-retry', 'UC-reach-retry')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     const report = addDay(google, 'UC-reach-retry', '2026-11-15', '2026-11-16T10:00:00Z')
     google.failReportDownloads(503)
     await handlers.ensureReportingJob(worker, { channelId })
@@ -365,10 +340,9 @@ describe('seam 2: the daily download of a paid channel reach history', () => {
     keys,
     handlers,
   }) => {
-    clock.set(today)
-    google.setNow(today)
+    setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'reach-clicks', 'UC-reach-clicks')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     addDay(google, 'UC-reach-clicks', '2026-11-15', '2026-11-16T10:00:00Z', [
       { videoId: 'v1', trafficSourceType: 5, impressions: 4, ctr: 1.25 },
     ])
@@ -388,10 +362,9 @@ describe('seam 2: the daily download of a paid channel reach history', () => {
     keys,
     handlers,
   }) => {
-    clock.set(today)
-    google.setNow(today)
+    setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'reach-skip', 'UC-reach-skip')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     const reports = [
       addDay(google, 'UC-reach-skip', '2026-11-13', '2026-11-14T10:00:00Z'),
       addDay(google, 'UC-reach-skip', '2026-11-14', '2026-11-15T10:00:00Z', unreadableRows),
@@ -415,10 +388,9 @@ describe('seam 2: the daily download of a paid channel reach history', () => {
     keys,
     handlers,
   }) => {
-    clock.set(today)
-    google.setNow(today)
+    setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'reach-last', 'UC-reach-last')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     const read = addDay(google, 'UC-reach-last', '2026-11-14', '2026-11-15T10:00:00Z')
     const refused = addDay(
       google,
@@ -447,10 +419,9 @@ describe('seam 2: the daily download of a paid channel reach history', () => {
     logs,
     handlers,
   }) => {
-    clock.set(today)
-    google.setNow(today)
+    setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'reach-log', 'UC-reach-log')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     addDay(google, 'UC-reach-log', '2026-11-15', '2026-11-16T10:00:00Z', unreadableRows)
 
     await handlers.ensureReportingJob(worker, { channelId })
@@ -472,10 +443,9 @@ describe('seam 2: the daily download of a paid channel reach history', () => {
     keys,
     handlers,
   }) => {
-    clock.set(today)
-    google.setNow(today)
+    setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'reach-stop', 'UC-reach-stop')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     const first = addDay(google, 'UC-reach-stop', '2026-11-14', '2026-11-15T10:00:00Z')
     addDay(google, 'UC-reach-stop', '2026-11-15', '2026-11-16T10:00:00Z')
     google.failReportDownloads(503)
@@ -495,10 +465,9 @@ describe('seam 2: the daily download of a paid channel reach history', () => {
     reporter,
     handlers,
   }) => {
-    clock.set(today)
-    google.setNow(today)
+    setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'reach-skips', 'UC-reach-skips')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     const hoursBefore = (hours: number) =>
       new Date(clock.now().getTime() - hours * 60 * 60 * 1000).toISOString()
     const errorReportsAfterRun = async (ms: number, refusedDay: string, readDay: string) => {
@@ -528,10 +497,9 @@ describe('seam 2: the daily download of a paid channel reach history', () => {
     reporter,
     handlers,
   }) => {
-    clock.set(today)
-    google.setNow(today)
+    setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'reach-alarm', 'UC-reach-alarm')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     addDay(google, 'UC-reach-alarm', '2026-11-15', '2026-11-16T10:00:00Z')
     google.failReportDownloads(503)
     const errorReportsAfterRun = async (ms: number) => {
@@ -586,13 +554,12 @@ describe('seam 2: a channel that returns to Pro stores no report of a day it was
   }) => {
     const report = reportsOf(google, 'UC-reach-return')
     const at = (n: number) => {
-      clock.set(dayAt(n))
-      google.setNow(dayAt(n))
+      setNow(clock, google, dayAt(n))
     }
     at(0)
     const channelId = await connectedChannel(web, google, keys, 'reach-return', 'UC-reach-return')
     const run = () => handlers.ensureReportingJob(worker, { channelId })
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     for (const n of daysFrom(-3, -1)) report(n)
     await run()
     // The `deleted` webhook ends the subscription on day 0, and the pick stays.
@@ -625,13 +592,12 @@ describe('seam 2: a channel that returns to Pro stores no report of a day it was
     const report = reportsOf(google, 'UC-reach-late')
     const userId = 'reach-late'
     const at = (n: number) => {
-      clock.set(dayAt(n))
-      google.setNow(dayAt(n))
+      setNow(clock, google, dayAt(n))
     }
     at(0)
     const channelId = await connectedChannel(web, google, keys, userId, 'UC-reach-late')
     const run = () => handlers.ensureReportingJob(worker, { channelId })
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     report(-2)
     report(-1)
     await run()
@@ -669,10 +635,9 @@ describe('seam 2: a channel that returns to Pro stores no report of a day it was
     const report = reportsOf(google, 'UC-reach-repick')
     const userId = 'reach-repick'
 
-    clock.set(day0)
-    google.setNow(day0)
+    setNow(clock, google, day0)
     const channelId = await connectedChannel(web, google, keys, userId, 'UC-reach-repick')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     for (const n of daysFrom(-3, -1)) report(n)
     await handlers.ensureReportingJob(worker, { channelId })
     // The owner takes the channel out of their block on day 0, and its 30 days run out.
@@ -682,8 +647,7 @@ describe('seam 2: a channel that returns to Pro stores no report of a day it was
     await handlers.historyPurge(worker, { channelId })
     const purged = await storedDays(worker, channelId)
 
-    clock.set(dayAt(40))
-    google.setNow(dayAt(40))
+    setNow(clock, google, dayAt(40))
     const picked = await web.asUser(userId, (tx) => pickProChannel(tx, channelId))
     const ran = await runQueuedJobs({ findJobs, clock, google, handlers, worker })
 
@@ -704,12 +668,11 @@ describe('seam 2: a channel that returns to Pro stores no report of a day it was
     const report = reportsOf(google, 'UC-reach-swaps')
     const userId = 'reach-swaps'
     const at = (n: number) => {
-      clock.set(dayAt(n))
-      google.setNow(dayAt(n))
+      setNow(clock, google, dayAt(n))
     }
     at(0)
     const channelId = await connectedChannel(web, google, keys, userId, 'UC-reach-swaps')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     for (const n of daysFrom(-3, -1)) report(n)
     await handlers.ensureReportingJob(worker, { channelId })
 
@@ -744,10 +707,9 @@ describe('seam 2: a channel that returns to Pro stores no report of a day it was
     const report = reportsOf(google, 'UC-reach-granted')
     const userId = 'reach-granted'
 
-    clock.set(day0)
-    google.setNow(day0)
+    setNow(clock, google, day0)
     const channelId = await connectedChannel(web, google, keys, userId, 'UC-reach-granted')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     for (const n of daysFrom(-3, -1)) report(n)
     await handlers.ensureReportingJob(worker, { channelId })
     await subscribeOwner(web, worker, channelId, {
@@ -756,8 +718,7 @@ describe('seam 2: a channel that returns to Pro stores no report of a day it was
     })
     for (const n of daysFrom(0, 18)) report(n)
 
-    clock.set(dayAt(20))
-    google.setNow(dayAt(20))
+    setNow(clock, google, dayAt(20))
     const granted = await web.asAdmin('reach-admin', (tx) =>
       createProGrant(tx, { email: `${userId}@example.com`, blocks: 1, endsAt: null }),
     )
@@ -778,13 +739,11 @@ describe('seam 2: a channel that returns to Pro stores no report of a day it was
   }) => {
     const report = reportsOf(google, 'UC-reach-first')
 
-    clock.set(day0)
-    google.setNow(day0)
+    setNow(clock, google, day0)
     const channelId = await connectedChannel(web, google, keys, 'reach-first', 'UC-reach-first')
     for (const n of daysFrom(-3, 38)) report(n)
-    clock.set(dayAt(40))
-    google.setNow(dayAt(40))
-    await subscribe(web, worker, channelId)
+    setNow(clock, google, dayAt(40))
+    await subscribeOwner(web, worker, channelId)
     await handlers.ensureReportingJob(worker, { channelId })
 
     expect(await storedDays(worker, channelId)).toEqual(daysFrom(-3, 38).map(dateOf))
@@ -802,10 +761,9 @@ describe("seam 2: a history download Google's 429 cuts short", () => {
     logs,
     handlers,
   }) => {
-    clock.set(today)
-    google.setNow(today)
+    setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'reach-429', 'UC-reach-429')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     const days = ['2026-11-09', '2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13']
     const [r1, r2, r3, r4, r5] = days.map((day, i) =>
       addDay(google, 'UC-reach-429', day, `2026-11-1${i}T10:00:00Z`),
@@ -838,10 +796,9 @@ describe("seam 2: a history download Google's 429 cuts short", () => {
     gateway,
     reporter,
   }) => {
-    clock.set(today)
-    google.setNow(today)
+    setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'reach-slow', 'UC-reach-slow')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     addDay(google, 'UC-reach-slow', '2026-11-13', '2026-11-14T10:00:00Z')
     addDay(google, 'UC-reach-slow', '2026-11-14', '2026-11-15T10:00:00Z')
     addDay(google, 'UC-reach-slow', '2026-11-15', '2026-11-16T10:00:00Z')
@@ -874,10 +831,9 @@ describe("seam 2: a history download Google's 429 cuts short", () => {
     keys,
     handlers,
   }) => {
-    clock.set(today)
-    google.setNow(today)
+    setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'reach-wait', 'UC-reach-wait')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     addDay(google, 'UC-reach-wait', '2026-11-15', '2026-11-16T10:00:00Z')
     const ran: string[] = []
     /** Runs the job under a 429 with this Retry-After, and returns the job the run queued. */
@@ -886,8 +842,7 @@ describe("seam 2: a history download Google's 429 cuts short", () => {
       job: { data: Record<string, string>; startAfter: Date },
     ) => {
       google.limitReportDownloads(0, { retryAfter })
-      clock.set(job.startAfter)
-      google.setNow(job.startAfter)
+      setNow(clock, google, job.startAfter)
       await handlers.ensureReportingJob(worker, job.data)
       const [queued] = (await findJobs('ensureReportingJob')).filter((j) => !ran.includes(j.id))
       if (!queued) throw new Error('The run queued no job')
@@ -916,10 +871,9 @@ describe("seam 2: a history download Google's 429 cuts short", () => {
     reporter,
     handlers,
   }) => {
-    clock.set(today)
-    google.setNow(today)
+    setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'reach-cap', 'UC-reach-cap')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     addDay(google, 'UC-reach-cap', '2026-11-15', '2026-11-16T10:00:00Z')
     google.limitReportDownloads(0)
 
@@ -947,10 +901,9 @@ describe("seam 2: a history download Google's 429 cuts short", () => {
     reporter,
     handlers,
   }) => {
-    clock.set(today)
-    google.setNow(today)
+    setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'reach-limited', 'UC-reach-limited')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     addDay(google, 'UC-reach-limited', '2026-11-14', '2026-11-15T10:00:00Z')
     addDay(google, 'UC-reach-limited', '2026-11-15', '2026-11-16T10:00:00Z')
     google.failReportDownloads(503)
@@ -983,10 +936,9 @@ describe("seam 2: a history download Google's 429 cuts short", () => {
     reporter,
     handlers,
   }) => {
-    clock.set(today)
-    google.setNow(today)
+    setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'list-429', 'UC-list-429')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     addDay(google, 'UC-list-429', '2026-11-14', '2026-11-15T10:00:00Z')
     addDay(google, 'UC-list-429', '2026-11-15', '2026-11-16T10:00:00Z')
     google.limitReportLists(0)
@@ -1013,10 +965,9 @@ describe("seam 2: a history download Google's 429 cuts short", () => {
     reporter,
     handlers,
   }) => {
-    clock.set(today)
-    google.setNow(today)
+    setNow(clock, google, today)
     const channelId = await connectedChannel(web, google, keys, 'list-cap', 'UC-list-cap')
-    await subscribe(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId)
     addDay(google, 'UC-list-cap', '2026-11-15', '2026-11-16T10:00:00Z')
     google.limitReportLists(0)
 

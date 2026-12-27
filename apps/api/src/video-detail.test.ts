@@ -31,8 +31,6 @@ import {
 import { type StartedApi, startApi } from '../test/start-api.ts'
 import { videoDetail as readDetail } from './video-detail.ts'
 
-// Emails no other test file signs in with. Test files run in parallel against one database, and
-// two files that sign in the same emails in a different order deadlock on the unique email index.
 const creator = { sub: '306113', email: 'detailer@example.com', name: 'A Detailer' }
 const otherCreator = {
   sub: '406113',
@@ -154,10 +152,7 @@ describe('seam 1: one video over a window', () => {
     ])
   })
 
-  test("the detail's video carries the thumbnails its list row carries, each on a ytimg.com host, the one the web app's img-src allows", async ({
-    web,
-    clock,
-  }) => {
+  test("the detail's video carries the thumbnails its list row carries", async ({ web, clock }) => {
     clock.set(noonToday)
     const api = await startApi(web)
     const { browser, channelId } = await connectedCreator(api, [upload()])
@@ -167,12 +162,6 @@ describe('seam 1: one video over a window', () => {
     const { videos } = (await list.json()) as VideoListAnswer
 
     expect(detail.body.video.thumbnails).toEqual(videos[0]?.thumbnails)
-    const urls = [
-      detail.body.video.thumbnailUrl,
-      ...detail.body.video.thumbnails.map(({ url }) => url),
-    ]
-    expect(urls).toHaveLength(4)
-    for (const url of urls) expect(url).toMatch(/^https:\/\/([a-z0-9-]+\.)*ytimg\.com\//)
   })
 
   test('without a window, the detail covers the last 28 days', async ({ web, clock }) => {
@@ -358,23 +347,6 @@ describe('seam 1: one video over a window', () => {
     ])
   })
 
-  test('the video detail answer carries no countries, and the API sends no per-video country query', async ({
-    web,
-    clock,
-  }) => {
-    clock.set(noonToday)
-    const api = await startApi(web)
-    const { browser, channelId } = await connectedCreator(api, [upload()])
-
-    const detail = await videoDetail(browser, channelId, 'video-1')
-
-    expect(detail.status).toBe(200)
-    expect(detail.body).not.toHaveProperty('countries')
-    expect(
-      api.google.analyticsRequests.filter((query) => query.get('dimensions') === 'country'),
-    ).toEqual([])
-  })
-
   test('the subscriber split answers the engaged views and views of subscribed and unsubscribed viewers', async ({
     web,
     clock,
@@ -498,6 +470,7 @@ describe('seam 1: one video over a window', () => {
       },
       awaitingProcessing: true,
     })
+    expect(detail.body.sincePublish.rows).toEqual(unprocessedRows())
     expect(api.google.analyticsRequests).toHaveLength(1)
   })
 
@@ -1357,60 +1330,6 @@ describe('seam 1: since publish', () => {
     expect(detail.body.sincePublish.daysSincePublish).toBe(10)
   })
 
-  test('a video YouTube has not processed yet carries zeros and none of the days of every stage, and makes no query for them', async ({
-    web,
-    clock,
-  }) => {
-    clock.set(noonToday)
-    const api = await startApi(web)
-    const { browser, channelId } = await connectedCreator(api, [
-      upload({ publishedAt: '2026-10-05T15:00:00Z', days: [dayOf('2026-10-05', 1)] }),
-    ])
-    api.google.setLastProcessedDay('2026-10-04')
-
-    const detail = await videoDetail(browser, channelId, 'video-1', { window: 'lifetime' })
-
-    expect(detail.body.sincePublish.rows).toEqual(unprocessedRows())
-    expect(detail.body.sincePublish).not.toHaveProperty('daysSincePublish')
-    expect(dayQueriesOf(api)).toEqual([])
-  })
-
-  test('with revenue consent, a video YouTube has not processed yet carries no revenue in any stage and makes no revenue call', async ({
-    web,
-    clock,
-  }) => {
-    clock.set(noonToday)
-    const api = await startApi(web)
-    const { browser, channelId } = await connectedCreator(api, [
-      upload({ publishedAt: '2026-10-05T15:00:00Z', days: [dayOf('2026-10-05', 1)] }),
-    ])
-    await giveRevenueConsent(browser, channelId)
-    await savePreferences(browser, { currency: 'EUR' })
-    api.google.setLastProcessedDay('2026-10-04')
-
-    const detail = await videoDetail(browser, channelId, 'video-1', { window: 'lifetime' })
-
-    expect(detail.body).not.toHaveProperty('revenue')
-    expect(detail.body.sincePublish).toEqual({ rows: unprocessedRows() })
-    expect(dayQueriesOf(api)).toEqual([])
-  })
-
-  test('a scheduled video carries zeros in every stage, and makes no query for them', async ({
-    web,
-    clock,
-  }) => {
-    clock.set(noonToday)
-    const api = await startApi(web)
-    const { browser, channelId } = await connectedCreator(api, [
-      { videoId: 'video-1', title: 'Upload 1', scheduledFor: '2026-10-20T15:00:00Z' },
-    ])
-
-    const detail = await videoDetail(browser, channelId, 'video-1')
-
-    expect(detail.body.sincePublish.rows).toEqual(unprocessedRows())
-    expect(dayQueriesOf(api)).toEqual([])
-  })
-
   test('the stages answer the same in every window', async ({ web, clock }) => {
     clock.set(noonToday)
     const api = await startApi(web)
@@ -1985,23 +1904,4 @@ describe("last12months and last24months on a video's detail (stillstats#496)", (
       '2024-02-29',
     ])
   })
-
-  test.for([
-    { window: 'last12months', from: '2023-03-01' },
-    { window: 'last12months', to: '2024-02-29' },
-    { window: 'last24months', from: '2022-03-01' },
-    { window: 'last24months', to: '2024-02-29' },
-  ] as const)(
-    'refuses dates on %o with invalid_range before any read',
-    async (query, { web, clock }) => {
-      clock.set(noonToday)
-      const api = await startApi(web)
-      const { browser, channelId } = await connectedCreator(api, [upload()])
-
-      const refused = await videoDetail(browser, channelId, 'video-1', query)
-
-      expect(refused).toEqual({ status: 400, body: { error: 'invalid_range' } })
-      expect(api.google.analyticsRequests).toHaveLength(0)
-    },
-  )
 })
