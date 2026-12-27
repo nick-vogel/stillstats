@@ -10,10 +10,9 @@ import { requestTimings, type WebDatabase } from '@creator-analytics/database'
 import { test } from '@creator-analytics/database/testing'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
-import { signIn, userIdOf } from '../test/flows.ts'
+import { answerOf, signIn, userIdOf } from '../test/flows.ts'
 import { startApi } from '../test/start-api.ts'
 
-// Emails no other test file signs in with: test files run in parallel against one database.
 const nick = { sub: '392001', email: 'admin-timings-nick@example.com', name: 'Nick' }
 const creator = { sub: '392002', email: 'admin-timings-creator@example.com', name: 'A Creator' }
 
@@ -24,11 +23,6 @@ const windowOpen = { status: 400, body: { error: 'window_open' } satisfies Error
 const signInTime = new Date('2026-12-01T00:00:00.000Z')
 // At least one minute past every test's closed query window.
 const afterWindows = new Date('2026-12-11T01:00:00.000Z')
-
-async function answerOf(response: Response) {
-  const text = await response.text()
-  return { status: response.status, body: text ? JSON.parse(text) : null }
-}
 
 function queryTimings(browser: Browser, query: string) {
   return browser.fetch(`/api/admin/request-timings${query}`).then(answerOf)

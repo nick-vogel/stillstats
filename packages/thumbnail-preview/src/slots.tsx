@@ -12,7 +12,7 @@ import { type LoadSource, SLOT_IDS, type SlotId } from './slot-state.ts'
  */
 const HINT = 'JPG or PNG, up to 25 MB. Or press Ctrl/Cmd+V anywhere on the page.'
 
-/** Derived from the ladder's own map, so the dialog can never filter out a format a drop accepts. */
+/** The dialog's list only. A drop takes any file `acceptImage` does not refuse. */
 export const ACCEPT_ATTRIBUTE = ACCEPTED_MIME_TYPES.join(',')
 
 export type FilesHandler = (files: File[], slot: SlotId, source: LoadSource) => void

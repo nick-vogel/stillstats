@@ -1,6 +1,6 @@
 import { billingPlans } from '@creator-analytics/api-types'
 import { isInternalId } from '@creator-analytics/database'
-import { type Plan, purgeDateOf, type SubscriptionFields } from '@creator-analytics/entitlements'
+import { purgeDateOf, type SubscriptionFields } from '@creator-analytics/entitlements'
 import Stripe from 'stripe'
 import { channelMetadataKey, planOfPrice, userMetadataKey } from './billing.ts'
 
@@ -128,11 +128,6 @@ function dateOf(seconds: number): Date {
   return new Date(seconds * 1000)
 }
 
-/** The plan a subscription item's price bills at, or null for one Stillstats sells no plan at. */
-function planOf(item: Stripe.SubscriptionItem): Plan | null {
-  return planOfPrice(item.price)
-}
-
 type SubscriptionRead =
   | { kind: 'ignored' }
   | { kind: 'no_item' }
@@ -164,7 +159,7 @@ function subscriptionFieldsOf(
   if (!subscriber || !customer) return { kind: 'ignored' }
   const [item] = subscription.items.data
   if (!item) return { kind: 'no_item' }
-  const plan = planOf(item)
+  const plan = planOfPrice(item.price)
   return {
     kind: 'fields',
     unexpectedInterval: plan === null,
@@ -213,19 +208,14 @@ function purgeOfUpdate(subscription: Stripe.Subscription, event: Stripe.Event): 
 }
 
 /**
- * What a verified event says of a Pro subscription. Only a Checkout Session or a subscription
- * that names a Stillstats user in its metadata, or a Stillstats channel for one made before
- * blocks, is read, at whatever price, and anything else is ignored before it is read further. One
- * whose item bills neither monthly nor annually records with no plan. A paid subscription Checkout
- * makes the user's subscription active, and carries no quantity, which keeps the stored one, 1 for
- * a new row. A created or an updated subscription carries its plan, its status, its quantity and
- * the end of its paid period; a deleted one has ended, and sets each picked channel's purge date
- * 30 days after its `ended_at` (ADR 0022), the event's own time when it carries none. Each carries the event's
- * time, which orders it against the others, since Stripe delivers them in no order and a failed
- * one again later. Invoice events, paid or failed, change no subscription: the subscription events
- * carry every change they cause (a failed renewal makes it `past_due`, still paid, and a paid retry
- * `active` again), so a failed payment changes nothing until Stripe's retries end the
- * subscription. A paid invoice is read for its revenue alone, by `subscriptionPaymentOf`.
+ * What a verified event says of a Pro subscription. A paid Checkout carries no quantity, which
+ * keeps the stored one, 1 for a new row. A deletion sets each picked channel's purge date 30 days
+ * after its `ended_at` (ADR 0022), or after the event's own time when it carries none. Each carries
+ * the event's time, which orders it against the others, since Stripe delivers them in no order and
+ * a failed one again later. Invoice events, paid or failed, change no subscription: a failed
+ * renewal arrives as a `past_due` update, still paid, so a failed payment changes nothing until
+ * Stripe's retries end the subscription. `subscriptionPaymentOf` reads a paid invoice for its
+ * revenue.
  */
 export function subscriptionEventOf(event: Stripe.Event): SubscriptionEvent {
   if (event.type === 'checkout.session.completed') {

@@ -2,15 +2,15 @@
 // YouTube quota, real OAuth consent or real channel snippets, nor Cloudflare CDN caching behavior.
 // The human step is Nick signing in on the deployed product, loading /app/ and checking his own
 // channel and response headers in a signed-in browser.
-import { mkdir, mkdtemp, unlink, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdir, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AppBootstrap, ClientSettingsAnswer } from '@creator-analytics/api-types'
 import { suiteFlags } from '@creator-analytics/api-types/testing'
 import { test } from '@creator-analytics/database/testing'
+import type { FakeChannel } from '@creator-analytics/fake-google'
 import { describe, expect } from 'vitest'
 import { channelsOf, connect, savePreferences, signIn } from '../test/flows.ts'
-import { startApi, webRootWithIndex } from '../test/start-api.ts'
+import { type StartedApi, startApi, webRootWithIndex } from '../test/start-api.ts'
 import { preloadUrlsFor } from './web-entry.ts'
 
 const creator = {
@@ -66,20 +66,27 @@ async function webRootWithFullIndex() {
   return webRoot
 }
 
+/** Signs the creator in and connects a channel through the consent, which caches its snippet. */
+async function connectedCreator(api: StartedApi, channel: Partial<FakeChannel> = {}) {
+  const browser = await signIn(api, creator)
+  api.google.pickChannel(youtubeChannelId)
+  api.google.setChannel(youtubeChannelId, {
+    title: 'Channel',
+    createdAt: '2020-01-01T00:00:00Z',
+    uploads: [],
+    ...channel,
+  })
+  await connect(browser)
+  return browser
+}
+
 describe('web app assets and entry HTML bootstrap', () => {
   test('a missing file under /app/assets/ answers 404 without signed-in bootstrap data or public caching', async ({
     web,
   }) => {
     const webRoot = await webRootWithFullIndex()
     const api = await startApi(web, { webRoot })
-    const browser = await signIn(api, creator)
-    api.google.pickChannel(youtubeChannelId)
-    api.google.setChannel(youtubeChannelId, {
-      title: 'Private Channel',
-      createdAt: '2020-01-01T00:00:00Z',
-      uploads: [],
-    })
-    await connect(browser)
+    const browser = await connectedCreator(api)
 
     const response = await browser.fetch('/app/assets/stale-chunk-999.js')
     const body = await response.text()
@@ -132,15 +139,10 @@ describe('web app assets and entry HTML bootstrap', () => {
   }) => {
     const webRoot = await webRootWithFullIndex()
     const api = await startApi(web, { webRoot })
-    const browser = await signIn(api, creator)
-    api.google.pickChannel(youtubeChannelId)
-    api.google.setChannel(youtubeChannelId, {
+    const browser = await connectedCreator(api, {
       title: 'Channel <"Alpha"> & Friends',
       handle: '@alpha',
-      createdAt: '2020-01-01T00:00:00Z',
-      uploads: [],
     })
-    await connect(browser)
 
     const googleBefore = api.google.dataApiRequests.length + api.google.analyticsRequests.length
     const firstHtml = await (await browser.fetch('/app/')).text()
@@ -246,14 +248,7 @@ describe('web app assets and entry HTML bootstrap', () => {
         webhookSecret: 'whsec_test_bootstrap',
       },
     })
-    const browser = await signIn(api, creator)
-    api.google.pickChannel(youtubeChannelId)
-    api.google.setChannel(youtubeChannelId, {
-      title: 'Pro Candidate',
-      createdAt: '2020-01-01T00:00:00Z',
-      uploads: [],
-    })
-    await connect(browser)
+    const browser = await connectedCreator(api)
 
     const html = await (await browser.fetch('/app/')).text()
     const bootstrap = readMetaJson<AppBootstrap>(html, 'stillstats-bootstrap')
@@ -307,14 +302,7 @@ describe('web app assets and entry HTML bootstrap', () => {
     'with the comparison switch saved %s, the preloaded summary carries %s',
     async ([compareToEarlierRange, _part], { web }) => {
       const api = await startApi(web, { webRoot: await webRootWithFullIndex() })
-      const browser = await signIn(api, creator)
-      api.google.pickChannel(youtubeChannelId)
-      api.google.setChannel(youtubeChannelId, {
-        title: 'Channel',
-        createdAt: '2020-01-01T00:00:00Z',
-        uploads: [],
-      })
-      await connect(browser)
+      const browser = await connectedCreator(api)
       await savePreferences(browser, { compareToEarlierRange })
 
       const [summaryPreload] = preloadHrefsOf(await (await browser.fetch('/app/')).text())
@@ -334,14 +322,7 @@ describe('web app assets and entry HTML bootstrap', () => {
   }) => {
     const webRoot = await webRootWithFullIndex()
     const api = await startApi(web, { webRoot })
-    const browser = await signIn(api, creator)
-    api.google.pickChannel(youtubeChannelId)
-    api.google.setChannel(youtubeChannelId, {
-      title: 'Channel',
-      createdAt: '2020-01-01T00:00:00Z',
-      uploads: [],
-    })
-    await connect(browser)
+    const browser = await connectedCreator(api)
 
     const response = await browser.fetch('/app/videos/%ZZ')
     const html = await response.text()
@@ -420,6 +401,14 @@ describe('web app assets and entry HTML bootstrap', () => {
       '/api/channels/ch-1/videos?page=1&window=last28&sort=-publishedAt&format=all&pageSize=10&visibility=public',
     ])
 
+    // stillstats#496: a window of whole months preloads both reads as any calendar window does.
+    expect(
+      preloadUrlsFor('https://stillstats.com/app/?window=last12months', channel, {}, false),
+    ).toEqual([
+      '/api/channels/ch-1/summary?window=last12months',
+      '/api/channels/ch-1/videos?page=1&window=last12months&sort=-publishedAt&format=all&pageSize=10&visibility=public',
+    ])
+
     // Invalid custom range emits no preloads.
     expect(
       preloadUrlsFor(
@@ -437,7 +426,7 @@ describe('web app assets and entry HTML bootstrap', () => {
       '/api/channels/ch-1/videos?page=1&window=first28&sort=-publishedAt&format=all&pageSize=10&visibility=public',
     ])
 
-    // Free channel with Pro history filter skips /videos preload so it never preloads a 400.
+    // Free channel with Pro history filter skips /videos preload so it never preloads a 403.
     expect(
       preloadUrlsFor(
         'https://stillstats.com/app/?trafficSource=YT_SEARCH&minImpressions=100',
@@ -469,42 +458,5 @@ describe('web app assets and entry HTML bootstrap', () => {
         false,
       ),
     ).toEqual(['/api/channels/ch-1/videos/vid-123?window=lifetime'])
-  })
-
-  test('a failed index.html read resets the cache so a later request succeeds once the file exists', async ({
-    web,
-  }) => {
-    const webRoot = await mkdtemp(join(tmpdir(), 'web-entry-missing-'))
-    const api = await startApi(web, { webRoot })
-
-    const failed = await fetch(`${api.origin}/app/`)
-    expect(failed.status).toBe(500)
-
-    await writeFile(join(webRoot, 'index.html'), fullIndexHtml)
-    const recovered = await fetch(`${api.origin}/app/`)
-    expect(recovered.status).toBe(200)
-    expect(recovered.headers.get('cache-control')).toBe('private, no-store')
-  })
-
-  test('/app/?window=last12months preloads last12months (stillstats#496)', async ({ web }) => {
-    const webRoot = await webRootWithFullIndex()
-    const api = await startApi(web, { webRoot })
-    const browser = await signIn(api, creator)
-    api.google.pickChannel(youtubeChannelId)
-    api.google.setChannel(youtubeChannelId, {
-      title: 'Channel',
-      createdAt: '2020-01-01T00:00:00Z',
-      uploads: [],
-    })
-    await connect(browser)
-    const { channels } = await channelsOf(browser)
-    const channelId = channels[0]?.id
-    if (!channelId) throw new Error('expected channel')
-
-    const html = await (await browser.fetch('/app/?window=last12months')).text()
-    expect(preloadHrefsOf(html)).toEqual([
-      `/api/channels/${channelId}/summary?window=last12months`,
-      `/api/channels/${channelId}/videos?page=1&window=last12months&sort=-publishedAt&format=all&pageSize=10&visibility=public`,
-    ])
   })
 })

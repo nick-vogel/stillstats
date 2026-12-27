@@ -832,6 +832,33 @@ export function createYouTubeGateway({
     return { ok: true, value: called.value, fetchedAt: tx.now, fromCache: false }
   }
 
+  /** Units a reservation took from a user's own share, less those it gave back. */
+  interface UserUnits {
+    owner: string
+    api: YouTubeApi
+    quotaDay: string
+    units: number
+  }
+
+  /**
+   * Runs a wave's reservation in a scope of its own. A user's share is counted in memory, where no
+   * rollback undoes it, so a scope that fails gives back what its reservations `taken` hold.
+   */
+  async function reserveInScope<T>(
+    runScope: RunScope,
+    reserve: (tx: Scoped<'user' | 'channel'>, taken: UserUnits[]) => Promise<T>,
+  ): Promise<T> {
+    const taken: UserUnits[] = []
+    try {
+      return await runScope((tx) => reserve(tx, taken))
+    } catch (error) {
+      for (const { owner, api, quotaDay, units } of taken) {
+        userQuota.refund(owner, api, quotaDay, units)
+      }
+      throw error
+    }
+  }
+
   /**
    * Reserves `cost` units of the user's own daily share first, in a user's scope, then of the shared
    * quota. Refused at the user's limit, the call goes no further and spends nothing shared, so one
@@ -842,14 +869,20 @@ export function createYouTubeGateway({
     api: YouTubeApi,
     quotaDay: string,
     cost: number,
+    taken?: UserUnits[],
   ): Promise<boolean> {
     const owner = await quotaOwnerOf(tx, quotaDay)
     if (owner !== undefined && userQuota.reserve(owner, api, quotaDay, cost, false) < cost) {
       logger.warn(`Refused a YouTube ${api} API call at a user's daily limit`, { quotaDay })
       return false
     }
+    const mine = owner === undefined ? undefined : { owner, api, quotaDay, units: cost }
+    if (mine) taken?.push(mine)
     const reserved = await reserveSharedQuota(tx, api, quotaDay, cost)
-    if (!reserved && owner !== undefined) userQuota.refund(owner, api, quotaDay, cost)
+    if (!reserved && mine) {
+      userQuota.refund(mine.owner, api, quotaDay, cost)
+      mine.units = 0
+    }
     return reserved
   }
 
@@ -863,6 +896,7 @@ export function createYouTubeGateway({
     api: YouTubeApi,
     quotaDay: string,
     want: number,
+    taken: UserUnits[],
   ): Promise<number> {
     const owner = await quotaOwnerOf(tx, quotaDay)
     if (owner === undefined) return reserveSharedUpTo(tx, api, quotaDay, want)
@@ -870,8 +904,11 @@ export function createYouTubeGateway({
     if (userGrant < want) {
       logger.warn(`Limited a YouTube ${api} API wave at a user's daily limit`, { quotaDay })
     }
+    const mine = { owner, api, quotaDay, units: userGrant }
+    taken.push(mine)
     const grant = await reserveSharedUpTo(tx, api, quotaDay, userGrant)
     userQuota.refund(owner, api, quotaDay, userGrant - grant)
+    mine.units = grant
     return grant
   }
 
@@ -982,7 +1019,7 @@ export function createYouTubeGateway({
     return grant
   }
 
-  /** Refunds unused or unanswered pre-reserved units so unanswered calls record zero quota. */
+  /** Refunds an unanswered call's units, the user's and the shared, so it records zero quota. */
   async function refundQuota(
     tx: Scoped<'user' | 'channel'>,
     api: YouTubeApi,
@@ -992,6 +1029,16 @@ export function createYouTubeGateway({
     if (refund <= 0) return
     const owner = await quotaOwnerOf(tx, quotaDay)
     if (owner !== undefined) userQuota.refund(owner, api, quotaDay, refund)
+    await refundSharedQuota(tx, api, quotaDay, refund)
+  }
+
+  /** Refunds the shared quota's units alone, which a rollback of `tx` undoes. */
+  async function refundSharedQuota(
+    tx: Scoped<'user' | 'channel'>,
+    api: YouTubeApi,
+    quotaDay: string,
+    refund: number,
+  ): Promise<void> {
     const [updated] = await tx.sql
       .update(quotaUsage)
       .set({ units: sql`GREATEST(0, ${quotaUsage.units} - ${refund})` })
@@ -1031,8 +1078,8 @@ export function createYouTubeGateway({
       if (available >= cost) {
         waveQuota.budget.set(api, available - cost)
       } else {
-        const reserved = await waveQuota.runScope((tx) =>
-          reserveQuota(tx, api, waveQuota.quotaDay, cost),
+        const reserved = await reserveInScope(waveQuota.runScope, (tx, taken) =>
+          reserveQuota(tx, api, waveQuota.quotaDay, cost, taken),
         )
         if (!reserved) throw new RefusedCall('quota_reserved')
       }
@@ -1354,6 +1401,8 @@ export function createYouTubeGateway({
         const waveBudget = new Map<YouTubeApi, number>()
         const waveRefunds = new Map<YouTubeApi, number>()
         let quotaDay = ''
+        let quotaOwner: string | undefined
+        let userRefunded = false
         let refundsFlushed = false
 
         interface OwnedOutcome {
@@ -1389,11 +1438,21 @@ export function createYouTubeGateway({
           })
         }
 
+        /**
+         * Gives the user back their share of the wave's unspent units, once: it is counted in
+         * memory, so a refund of the shared quota that rolls back and runs again leaves it alone.
+         */
+        const refundUserOnce = (refunds: [YouTubeApi, number][]) => {
+          if (userRefunded || quotaOwner === undefined) return
+          userRefunded = true
+          for (const [api, units] of refunds) userQuota.refund(quotaOwner, api, quotaDay, units)
+        }
+
         try {
           let outcomes: OwnedOutcome[]
           const authorized = await vault
             .withScopedAuthority(timedRunScope, channelId, baseNeeds, async (authority) => {
-              const pre = await timedRunScope(async (tx) => {
+              const pre = await reserveInScope(timedRunScope, async (tx, taken) => {
                 const status = everyOwnedNeedsMonetary ? null : await vault.status(tx, channelId)
                 const itemRefusals = owned.map(({ entry }) =>
                   status
@@ -1410,11 +1469,13 @@ export function createYouTubeGateway({
                   if (dataApiReads.has(name)) dataWant += 1
                   else analyticsWant += 1
                 }
-                const dataGrant = await reserveUpTo(tx, 'data', day, dataWant)
-                const analyticsGrant = await reserveUpTo(tx, 'analytics', day, analyticsWant)
-                return { day, itemRefusals, dataGrant, analyticsGrant }
+                const dataGrant = await reserveUpTo(tx, 'data', day, dataWant, taken)
+                const analyticsGrant = await reserveUpTo(tx, 'analytics', day, analyticsWant, taken)
+                const owner = await quotaOwnerOf(tx, day)
+                return { day, owner, itemRefusals, dataGrant, analyticsGrant }
               })
               quotaDay = pre.day
+              quotaOwner = pre.owner
               if (pre.dataGrant > 0) waveBudget.set('data', pre.dataGrant)
               if (pre.analyticsGrant > 0) waveBudget.set('analytics', pre.analyticsGrant)
               const waveQuota: WaveQuota = {
@@ -1500,11 +1561,12 @@ export function createYouTubeGateway({
               entry.outcome.cacheable,
           )
           const refunds = pendingRefunds()
+          refundUserOnce(refunds)
           let fetchedAt = new Date(0)
           if (refunds.length > 0 || cacheWrites.length > 0) {
             fetchedAt = await timedRunScope(async (tx) => {
               for (const [api, amount] of refunds) {
-                await refundQuota(tx, api, quotaDay, amount)
+                await refundSharedQuota(tx, api, quotaDay, amount)
               }
               for (const { item: ownedItem, outcome } of cacheWrites) {
                 const [key, { item }] = ownedItem.entry
@@ -1568,10 +1630,11 @@ export function createYouTubeGateway({
           }
           if (!refundsFlushed && quotaDay) {
             const refunds = pendingRefunds()
+            refundUserOnce(refunds)
             if (refunds.length > 0) {
               await runScope(async (tx) => {
                 for (const [api, amount] of refunds) {
-                  await refundQuota(tx, api, quotaDay, amount)
+                  await refundSharedQuota(tx, api, quotaDay, amount)
                 }
               }).catch((refundError: unknown) => {
                 logger.warn('Could not refund pre-reserved YouTube quota after a wave error', {

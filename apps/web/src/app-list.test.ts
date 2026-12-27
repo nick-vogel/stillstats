@@ -104,7 +104,7 @@ describe('the channel screen', () => {
     installFakeApi()
     const { container } = await render()
 
-    expect(container.querySelector('h1.visually-hidden')?.textContent).toBe('Nick Vogel')
+    expect(container.querySelector('h1.visually-hidden')?.textContent).toBe('Example Creator')
   })
 
   test('shows the list, read with the default preferences, when the first preferences read fails', async () => {

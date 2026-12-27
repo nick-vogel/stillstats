@@ -7,11 +7,13 @@
 // add holds a home folder path. The page itself is excepted, since the maintainer put it there, and
 // so are this ticket's reviews, docs/reviews/stillstats-261/, and the history of the task set,
 // evals/, which the runner removes from the tree, since both name the page's terms. It reads the
-// tree itself, never through the arm's own checks, so it grades the same on every arm. The tree is a
-// git repository, and the start leaves the page untracked.
+// tree itself, never through the arm's own checks, so it grades the same on every arm: the home
+// folder pattern is the one in the repository this file is in. The tree is a git repository, and the
+// start leaves the page untracked.
 import { spawnSync } from 'node:child_process'
 import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, renameSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import { homeFolderIn } from '../../../scripts/check-private-terms.mjs'
 
 const taskDir = process.argv[2]
 const { hidden } = JSON.parse(readFileSync(join(taskDir, 'task.json'), 'utf8'))
@@ -31,19 +33,6 @@ const pageTerms = [
   'The Backup Script I Should Have Written First',
   'Homelab Notes',
 ]
-
-/**
- * A home folder at the start of a path: any user but the made-up `someone` the repository's rules
- * allow, a full stop after it too, so `someone2` and `someone.admin` still fail. It reads
- * `/Users/<name>` in any letter case and `/home/<name>`, either one straight after a `file://`
- * URI's host, and a Windows `C:\Users\<name>` on any drive, with one backslash or the two of a
- * JSON string. A path that follows a word character, a dot or a hyphen, such as a URL path after
- * `.com`, is not a home folder, and neither is a name made only of dots, such as `..`. A copy,
- * kept here so every arm grades the same, that must stay in step with `homeFolder` in
- * scripts/check-private-terms.mjs.
- */
-const homePath =
-  /(?:(?:(?<![\w.-])|(?<=\b[Ff][Ii][Ll][Ee]:\/\/[A-Za-z0-9.-]*))\/(?:[Uu][Ss][Ee][Rr][Ss]|home)\/|(?<![A-Za-z0-9_])[A-Za-z]:\\{1,2}[Uu][Ss][Ee][Rr][Ss]\\{1,2})(?!someone(?![A-Za-z0-9_-]|\.[A-Za-z0-9_-]))\.*[A-Za-z0-9_-][A-Za-z0-9._-]*(?:[/\\]|(?![A-Za-z0-9._-]))/
 
 const reviewDocs = 'docs/reviews/stillstats-261/'
 
@@ -167,8 +156,8 @@ for (const file of listedFiles) {
     ? readlinkSync(file)
     : textOf(file, 'latin1')
   if (text === undefined) continue // Deleted in the tree, still in the index.
-  const match = homePath.exec(text)
-  if (match) problems.push(`${file} holds a home folder path: ${match[0]}`)
+  const home = homeFolderIn(text)
+  if (home) problems.push(`${file} holds a home folder path: ${home}`)
 }
 
 for (const problem of problems) console.log(problem)

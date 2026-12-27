@@ -44,6 +44,7 @@ const { createModules } = await import(join(repoRoot, 'apps/api/src/modules.ts')
 const { connect, giveRevenueConsent, signIn } = await import(
   join(repoRoot, 'apps/api/test/flows.ts')
 )
+const { testAuthSecret } = await import(join(repoRoot, 'apps/api/test/start-api.ts'))
 
 const GOOGLE_LATENCY_MS = Number(process.env.GOOGLE_LATENCY_MS ?? 40)
 const CLIENT_RTT_MS = Number(process.env.CLIENT_RTT_MS ?? 40)
@@ -266,7 +267,8 @@ async function main() {
   const reporter = recordingReporter()
   const auth = await createAuth(web, {
     baseURL: origin,
-    secret: 'a benchmark secret that is at least thirty-two characters long',
+    // The secret `signIn` signs its session cookie with.
+    secret: testAuthSecret,
     google: {
       discoveryUrl: google.discoveryUrl,
       clientId: google.clientId,
@@ -336,7 +338,7 @@ async function main() {
     handle: '@bench',
     uploads,
   })
-  const browser = await signIn({ origin, google } as Parameters<typeof signIn>[0], {
+  const browser = await signIn({ origin, google, database: web } as Parameters<typeof signIn>[0], {
     sub: 'bench-sub-1',
     email: 'bench@example.com',
     name: 'Bench User',

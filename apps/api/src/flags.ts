@@ -4,11 +4,10 @@
  * its production flip, and leaves the code with the epic's removal ticket, so a search for
  * `release_` lists every flag still to go. An ops flag is a permanent switch and names no epic.
  *
- * The registry lives in the shared API types, so the web app's reader takes only its names. A
- * flag's value comes from the values file of the API's environment, `apps/api/flags/staging.json`
- * or `production.json`, which ships in the API image and is read once at start (stillstats#138).
- * The web app reads the values from the client settings, so the server owns every value. The
- * all-or-none settings groups (Stripe, the tip, the feedback email) are config, not flags.
+ * The registry lives in the shared API types, so the web app's reader takes only its names.
+ * `flag-values.ts` says where the values come from. The web app reads them from the client
+ * settings, so the server owns every value. The all-or-none settings groups (Stripe, the tip, the
+ * feedback email) are config, not flags.
  */
 
 import {
@@ -32,8 +31,7 @@ export function flagsOf<const Registry extends readonly FlagDefinition[] = typeo
   registry: Registry = flags as unknown as Registry,
 ): Flags<Registry[number]['name']> {
   type Name = Registry[number]['name']
-  const defaults = new Map<string, boolean>(registry.map((flag) => [flag.name, flag.default]))
-  const read = (name: Name): boolean => values[name] ?? defaults.get(name) ?? false
+  const read = (name: Name): boolean => values[name] ?? false
   return {
     read,
     values: () =>

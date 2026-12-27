@@ -4,10 +4,9 @@ import { createMiddleware } from 'hono/factory'
 import type { SignedIn } from './signed-in.ts'
 
 /**
- * Records that the signed-in user read a channel's numbers on the scope clock's UTC day, then runs
- * the read. The row commits in its own transaction before the read's, so a read the route refuses
- * still counts. A second read on the same day writes nothing, and two reads at once cannot fail
- * each other.
+ * Records that the signed-in user read a channel's numbers on the scope clock's UTC day, beside the
+ * read and in its own transaction, so a read the route refuses still counts. A second read on the
+ * same day writes nothing.
  */
 export function recordActivityDay(database: WebDatabase) {
   return createMiddleware<SignedIn>(async (c, next) => {
@@ -27,16 +26,8 @@ export function recordActivityDay(database: WebDatabase) {
         () => ({ ok: true as const }),
         (error: unknown) => ({ ok: false as const, error }),
       )
-    let handlerError: unknown
-    let handlerThrew = false
-    try {
-      await next()
-    } catch (error) {
-      handlerError = error
-      handlerThrew = true
-    }
+    await next()
     const outcome = await recorded
-    if (handlerThrew) throw handlerError
     if (!outcome.ok) throw outcome.error
   })
 }

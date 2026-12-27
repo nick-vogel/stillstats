@@ -46,24 +46,6 @@ export async function webRootWithIndex(): Promise<string> {
   return root
 }
 
-// Read-only default stand-in for apps/web/dist, created once in globalSetup and removed on teardown.
-async function defaultWebRoot(): Promise<string> {
-  const provided = inject('staticRoots')
-  if (provided?.webRoot) return provided.webRoot
-  return webRootWithIndex()
-}
-
-// Read-only default stand-in for apps/site/dist, created once in globalSetup and removed on teardown.
-async function defaultSiteRoot(): Promise<string> {
-  const provided = inject('staticRoots')
-  if (provided?.siteRoot) return provided.siteRoot
-  const root = await mkdtemp(join(tmpdir(), 'site-'))
-  await writeFile(join(root, 'index.html'), '<!doctype html><title>site</title>')
-  await writeFile(join(root, '404.html'), '<!doctype html><title>not found</title>')
-  onTestFinished(() => rm(root, { recursive: true, force: true }))
-  return root
-}
-
 export const testAuthSecret = 'a test secret that is at least thirty-two characters long'
 
 /** Better Auth as the API builds it, with sign-in pointed at a fake Google server. */
@@ -150,7 +132,6 @@ export async function startApi(
     stripePriceTimeoutMs,
     checkoutWaitMs,
     stripeFront,
-    port = 0,
     userAnalyticsDailyLimit,
   }: {
     webRoot?: string
@@ -187,8 +168,6 @@ export async function startApi(
     checkoutWaitMs?: number
     /** Starts a server in front of the fake Stripe server for the API's Stripe client to call. */
     stripeFront?: (fakeStripe: FakeStripe) => Promise<StripeApi>
-    /** Port to bind on loopback; 0 (the default) lets the OS pick a free port. */
-    port?: number
     /** Each user's Analytics units a day. Unset, production's. */
     userAnalyticsDailyLimit?: number
   } = {},
@@ -200,7 +179,7 @@ export async function startApi(
   let app: Hono | undefined
   const server = serve({
     fetch: (request, env) => (app ? app.fetch(request, env) : new Response(null, { status: 503 })),
-    port,
+    port: 0,
     hostname: '127.0.0.1',
   })
   await once(server, 'listening')
@@ -292,8 +271,8 @@ export async function startApi(
     clientSettings,
     appVersions,
     adminUserIds,
-    webRoot: webRoot ?? (await defaultWebRoot()),
-    siteRoot: siteRoot ?? (await defaultSiteRoot()),
+    webRoot: webRoot ?? inject('staticRoots').webRoot,
+    siteRoot: siteRoot ?? inject('staticRoots').siteRoot,
   })
   return {
     origin,

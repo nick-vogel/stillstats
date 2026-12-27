@@ -27,8 +27,8 @@ const fixture = readFileSync(
 const fixtureUrl = /^<!-- (\S+) /.exec(fixture)?.[1] ?? ''
 
 const cardVideo: VideoRow = {
-  id: 'NDha0z6zDA8',
-  title: 'Payload Local API: Query Your Data Without Fetch',
+  id: 'ownvideo002',
+  title: 'Sample video 2',
   thumbnailUrl: null,
   thumbnails: [],
   durationSeconds: null,
@@ -292,13 +292,13 @@ describe('the latest video card against the saved dashboard', () => {
     expect(readsAsked()).toEqual([
       {
         type: 'read-videos',
-        youtubeChannelId: 'UC8mOjhMBTyPPScCF9vYtwFg',
-        ids: ['NDha0z6zDA8'],
+        youtubeChannelId: 'UCsampleOwnChannel00001x',
+        ids: ['ownvideo002'],
         window: 'lifetime',
       },
       {
         type: 'read-videos',
-        youtubeChannelId: 'UC8mOjhMBTyPPScCF9vYtwFg',
+        youtubeChannelId: 'UCsampleOwnChannel00001x',
         format: 'short',
         newest: 10,
         window: 'first7',
@@ -594,7 +594,7 @@ describe('the access line on the card', () => {
 
 test('a Studio page other than the dashboard looks for no card and reports nothing', async () => {
   studioCard()?.remove()
-  const contentList = 'https://studio.youtube.com/channel/UC8mOjhMBTyPPScCF9vYtwFg/videos/upload'
+  const contentList = 'https://studio.youtube.com/channel/UCsampleOwnChannel00001x/videos/upload'
   await showDashboardFor(giveUpAfterMs, answerWith([cardVideo]), contentList)
 
   expect(asked).toEqual([])

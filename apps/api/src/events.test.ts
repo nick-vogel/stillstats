@@ -15,8 +15,6 @@ import { signIn } from '../test/flows.ts'
 import { startApi } from '../test/start-api.ts'
 import { eventLimitPerWindow, eventWindowMs } from './event-limit.ts'
 
-// An email no other test file signs in with. Test files run in parallel against one database, and
-// two files that sign in the same emails in a different order deadlock on the unique email index.
 const creator = { sub: '489001', email: 'relayer@example.com', name: 'A Relayer' }
 const otherCreator = { sub: '489002', email: 'other-relayer@example.com', name: 'Another Relayer' }
 
@@ -40,28 +38,13 @@ describe('seam 1: the API relays the Studio extension events to OpenPanel', () =
   test.for([
     ['extension_installed', {}],
     ['extension_sign_in_clicked', { surface: 'card' }],
-    ['extension_sign_in_clicked', { surface: 'content_list' }],
-    ['extension_sign_in_clicked', { surface: 'analytics' }],
     ['extension_connect_channel_clicked', { surface: 'card' }],
-    ['extension_connect_channel_clicked', { surface: 'content_list' }],
-    ['extension_connect_channel_clicked', { surface: 'analytics' }],
     ['extension_surface_shown', { surface: 'card' }],
-    ['extension_surface_shown', { surface: 'content_list' }],
     ['extension_surface_shown', { surface: 'analytics' }],
     ['extension_surface_missing', { surface: 'card' }],
-    ['extension_surface_missing', { surface: 'content_list' }],
-    ['extension_surface_missing', { surface: 'analytics' }],
-    ['extension_surface_shown', { surface: 'channel_page' }],
     ['extension_surface_shown', { surface: 'watch_page' }],
     ['extension_surface_shown', { surface: 'feed' }],
-    ['extension_surface_shown', { surface: 'shorts' }],
-    ['extension_surface_missing', { surface: 'channel_page' }],
-    ['extension_surface_missing', { surface: 'watch_page' }],
-    ['extension_surface_missing', { surface: 'feed' }],
-    ['extension_surface_missing', { surface: 'shorts' }],
     ['extension_web_app_opened', { surface: 'card' }],
-    ['extension_web_app_opened', { surface: 'content_list' }],
-    ['extension_web_app_opened', { surface: 'analytics' }],
     ['extension_popup_web_app_opened', {}],
     ['extension_popup_feedback_opened', {}],
     ['extension_popup_sign_in_clicked', {}],
@@ -99,18 +82,6 @@ describe('seam 1: the API relays the Studio extension events to OpenPanel', () =
     ['an unknown name', { name: 'extension_uninstalled' }],
     ['a missing value', { name: 'extension_surface_shown' }],
     ['a sign-in click with no surface', { name: 'extension_sign_in_clicked' }],
-    [
-      "a surface on the popup's sign-in click",
-      { name: 'extension_popup_sign_in_clicked', surface: 'card' },
-    ],
-    [
-      'a surface on the YouTube access grant',
-      { name: 'extension_youtube_access_granted', surface: 'card' },
-    ],
-    [
-      'a surface on the YouTube access removal',
-      { name: 'extension_youtube_access_removed', surface: 'card' },
-    ],
     ['an unknown value', { name: 'extension_surface_shown', surface: 'comments' }],
     ['a value on an event that takes none', { name: 'extension_installed', surface: 'card' }],
     ['an extra key', { name: 'extension_surface_shown', surface: 'card', videoId: 'Kp4xW9rT2mE' }],

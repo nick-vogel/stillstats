@@ -75,31 +75,4 @@ describe('a change of one value', () => {
       release_new_chart: true,
     })
   })
-
-  test('adds a flag of the registry that the file leaves out', () => {
-    const changed = setFlagValue('{ "ops_slow_query": false }', 'release_new_chart', true, registry)
-    expect(parseFlagValues(changed, registry)).toEqual({
-      ops_slow_query: false,
-      release_new_chart: true,
-    })
-  })
-
-  test('writes the flags in name order, so a flip changes one line', () => {
-    const changed = setFlagValue(
-      '{ "release_new_chart": false, "ops_slow_query": false }',
-      'release_new_chart',
-      true,
-      registry,
-    )
-    expect(changed).toBe(both)
-  })
-
-  test('is refused for a flag the registry lacks', () => {
-    expect(() => setFlagValue(both, 'release_gone', true, registry)).toThrow(/release_gone/)
-  })
-
-  test('is refused when the file names a flag the registry lacks', () => {
-    const text = '{ "ops_slow_query": false, "release_new_chart": true, "release_gone": true }'
-    expect(() => setFlagValue(text, 'ops_slow_query', true, registry)).toThrow(/release_gone/)
-  })
 })

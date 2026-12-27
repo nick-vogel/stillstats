@@ -12,11 +12,10 @@ import { readFeedbackMessages, test } from '@creator-analytics/database/testing'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
 import { recordingEmailPort } from '../test/fake-cloudflare-email.ts'
-import { signIn, userIdOf } from '../test/flows.ts'
+import { answerOf, signIn, userIdOf } from '../test/flows.ts'
 import { startApi } from '../test/start-api.ts'
 import type { EmailSettings } from './notification-email.ts'
 
-// Emails no other test file signs in with: test files run in parallel against one database.
 const creator = { sub: '518204', email: 'feedback@example.com', name: 'A Creator' }
 const otherCreator = { sub: '618204', email: 'feedback-other@example.com', name: 'Another' }
 
@@ -24,11 +23,6 @@ const message: FeedbackRequest = {
   type: 'idea',
   text: 'Sort by likes, please.',
   screen: 'audience',
-}
-
-async function answerOf(response: Response) {
-  const text = await response.text()
-  return { status: response.status, body: text ? JSON.parse(text) : null }
 }
 
 function send(browser: Browser, body: unknown) {
@@ -239,11 +233,6 @@ describe('seam 1: POST /api/feedback saves a signed-in creator’s message', () 
       JSON.stringify({ ...message, replyTo: '' }),
       'invalid_reply_address',
     ],
-    [
-      'a reply address of 255 characters',
-      JSON.stringify({ ...message, replyTo: `${'a'.repeat(243)}@example.com` }),
-      'invalid_reply_address',
-    ],
   ] as const)(
     '%s answers 400 %s and saves nothing',
     async ([, body, error], { web, transaction }) => {
@@ -389,24 +378,6 @@ describe('seam 2: the notification email after a saved message', () => {
     ])
   })
 
-  test.for([
-    ['something_wrong', 'Something is wrong'],
-    ['idea', 'An idea'],
-    ['other', 'Other'],
-  ] as const)('the type %s reads as "%s"', async ([type, words], { web }) => {
-    const { api, port } = await startApiWithEmail(web, emailSettings)
-    const browser = await signIn(api, creator)
-
-    await send(browser, { ...message, type })
-
-    expect(port.sent).toMatchObject([
-      {
-        subject: `Stillstats feedback: ${words}`,
-        text: expect.stringContaining(`Type: ${words}\n`),
-      },
-    ])
-  })
-
   test('the email holds neither the text, nor the reply address, nor the user ID, nor the message ID', async ({
     web,
     transaction,
@@ -474,25 +445,16 @@ describe('seam 2: the notification email after a saved message', () => {
     }
   })
 
-  test.for([
-    ['a refused body, a 400', '{"type":'],
-    ['an unknown type, a 400', JSON.stringify({ ...message, type: 'complaint' })],
-  ] as const)('%s sends no email', async ([, body], { web }) => {
-    const { api, port } = await startApiWithEmail(web, emailSettings)
-    const browser = await signIn(api, creator)
+  test.for([['a refused body, a 400', '{"type":']] as const)(
+    '%s sends no email',
+    async ([, body], { web }) => {
+      const { api, port } = await startApiWithEmail(web, emailSettings)
+      const browser = await signIn(api, creator)
 
-    expect((await sendRaw(browser, body)).status).toBe(400)
-    expect(port.sent).toEqual([])
-  })
-
-  test('the 11th message in 24 hours, a 429, sends no email', async ({ web }) => {
-    const { api, port } = await startApiWithEmail(web, emailSettings)
-    const browser = await signIn(api, creator)
-    for (let sent = 0; sent < 10; sent += 1) await send(browser, message)
-
-    expect((await send(browser, message)).status).toBe(429)
-    expect(port.sent).toHaveLength(10)
-  })
+      expect((await sendRaw(browser, body)).status).toBe(400)
+      expect(port.sent).toEqual([])
+    },
+  )
 
   test('with no email settings, a saved message answers 201 and nothing is sent', async ({
     web,

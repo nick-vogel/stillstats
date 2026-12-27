@@ -12,11 +12,17 @@ import { endProGrant } from '@creator-analytics/entitlements'
 import { startFakeOpenPanel } from '@creator-analytics/event-relay/testing'
 import { describe, expect } from 'vitest'
 import { Browser } from '../test/browser.ts'
-import { connectEachItsOwnMinute, seedChannel, signIn, userIdOf } from '../test/flows.ts'
+import {
+  answerOf,
+  connectEachItsOwnMinute,
+  entitlementsOf,
+  seedChannel,
+  signIn,
+  userIdOf,
+} from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 import { deliverStripeEvent, subscriptionCheckoutEvent, testBilling } from '../test/stripe.ts'
 
-// Emails no other test file signs in with: test files run in parallel against one database.
 const nick = { sub: '924024001', email: 'admin-grants-nick@example.com', name: 'Nick' }
 const creator = { sub: '924024002', email: 'admin-grants-creator@example.com', name: 'A Creator' }
 const subscriber = {
@@ -29,27 +35,11 @@ const now = new Date('2026-11-27T12:00:00.000Z')
 const unknownId = '00000000-0000-4000-8000-000000000000'
 const notFound = { status: 404, body: { error: 'not_found' } satisfies ErrorAnswer }
 
-async function answerOf(response: Response) {
-  const text = await response.text()
-  return { status: response.status, body: text ? JSON.parse(text) : null }
-}
-
 const list = (browser: Browser) => browser.fetch('/api/admin/grants').then(answerOf)
 const grant = (browser: Browser, body: unknown) =>
   browser.postJson('/api/admin/grants', body).then(answerOf)
 const remove = (browser: Browser, id: string) =>
   browser.fetch(`/api/admin/grants/${id}`, { method: 'DELETE' }).then(answerOf)
-
-async function entitlementsOf(browser: Browser): Promise<EntitlementsAnswer> {
-  const response = await browser.fetch('/api/me/entitlements')
-  expect(response.status).toBe(200)
-  return (await response.json()) as EntitlementsAnswer
-}
-
-/** The browser's user connects a new channel, and answers its ID. */
-async function connectChannel(api: StartedApi, browser: Browser, youtubeChannelId: string) {
-  return seedChannel(api, browser, youtubeChannelId)
-}
 
 /** The browser's user connects `count` channels, each its own connection time, in order. */
 async function channelsFor(
@@ -59,9 +49,7 @@ async function channelsFor(
   prefix: string,
   count: number,
 ) {
-  return connectEachItsOwnMinute(clock, count, (n) =>
-    connectChannel(api, browser, `${prefix}-${n}`),
-  )
+  return connectEachItsOwnMinute(clock, count, (n) => seedChannel(api, browser, `${prefix}-${n}`))
 }
 
 /** Each channel's tier, pick and purge date, in the order of the IDs given. */

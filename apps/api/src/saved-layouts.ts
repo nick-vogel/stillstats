@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import {
   cleanLayoutName,
   isLayout,
+  isPlainObject,
   type Layout,
   layoutNameLengthOf,
   type SavedLayout,
@@ -12,10 +13,6 @@ import {
 } from '@creator-analytics/api-types'
 import { type Scoped, savedLayouts, setting } from '@creator-analytics/database'
 import { and, asc, count, eq, ne, sql } from 'drizzle-orm'
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 // The name as it is saved, or undefined when it is no string or is empty or too long once cleaned.
 function nameOf(value: unknown): string | undefined {

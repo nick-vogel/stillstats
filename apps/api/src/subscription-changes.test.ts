@@ -3,17 +3,18 @@
 // sends them in, or what the Customer Portal and link.com change on a Managed Payments
 // subscription. Nick's walk of Pro on production (creator-analytics#791) covers those.
 import { randomUUID } from 'node:crypto'
-import { proEnds, proPicks, userSubscriptions, type WebDatabase } from '@creator-analytics/database'
+import type { WebDatabase } from '@creator-analytics/database'
 import { test } from '@creator-analytics/database/testing'
-import { entitlementOf } from '@creator-analytics/entitlements'
-import { eq } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
 import { seedChannel, signIn, userIdOf } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 import {
+  deliver,
   deliverStripeEvent,
+  entitlementIn,
   invoiceEvent,
   seedStripeSubscription,
+  storedSubscription,
   subscriptionCheckoutEvent,
   subscriptionCreatedEvent,
   subscriptionDeletedEvent,
@@ -37,11 +38,6 @@ async function ownedChannel(web: WebDatabase, api: StartedApi) {
   return { channelId, ownerId: await userIdOf(web, owner.email) }
 }
 
-async function deliver(api: StartedApi, body: string): Promise<void> {
-  const response = await deliverStripeEvent(api, body)
-  expect(response.status).toBe(200)
-}
-
 /** A channel paid for through a completed Checkout and its created subscription. */
 async function paidChannel(web: WebDatabase) {
   const api = await startApi(web, { billing: testBilling })
@@ -55,28 +51,6 @@ async function paidChannel(web: WebDatabase) {
     subscriptionCreatedEvent({ channelId: channel.channelId, periodEnd, created: subscribedAt }),
   )
   return { api, ...channel }
-}
-
-/** The channel's Entitlement, as its owner's scope reads it at the pinned clock. */
-const entitlementIn = (web: WebDatabase, ownerId: string, channelId: string) =>
-  web.asUser(ownerId, (scope) => entitlementOf(scope, channelId))
-
-/** The owner's subscription row and their picked channel's purge date, as their scope reads them. */
-function storedSubscription(web: WebDatabase, ownerId: string) {
-  return web.asUser(ownerId, (scope) =>
-    scope.sql
-      .select({
-        subscription: userSubscriptions.stripeSubscriptionId,
-        plan: userSubscriptions.plan,
-        status: userSubscriptions.status,
-        periodEnd: userSubscriptions.currentPeriodEnd,
-        purgeAfter: proEnds.purgeAfter,
-        updatedAt: userSubscriptions.updatedAt,
-      })
-      .from(userSubscriptions)
-      .leftJoin(proPicks, eq(proPicks.userId, userSubscriptions.userId))
-      .leftJoin(proEnds, eq(proEnds.channelId, proPicks.channelId)),
-  )
 }
 
 const paid = { tier: 'paid', purgeDate: null }

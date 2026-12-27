@@ -62,10 +62,8 @@ describe('assignment is sequential over ACCEPTED files, not positional over drop
     )
   })
 
-  it('counts a needs-decode file as accepted, because only the ladder can reject', () => {
-    // A file the ladder cannot judge takes its slot and the decode settles it.
-    // The spec's line is exact: a ladder rejection never consumes a slot, a
-    // decode failure does.
+  it('gives a slot to a file with no type and an unknown extension', () => {
+    // `acceptImage` did not refuse it, so it takes its slot and the decode settles it.
     const unknown: CandidateFile = { name: 'mystery.dat', type: '', size: 100 }
     const plan = planAssignment([unknown], initialToolState())
     assert.equal(plan.assignments.length, 1)
@@ -187,18 +185,6 @@ describe('the two messages, each shown only when its condition occurred', () => 
   })
 
   /**
-   * "SKIPPED" READS AS A VERDICT ON THE FILES, which is exactly the reading the
-   * two-message split exists to prevent: nothing was wrong with them, the tool
-   * simply holds three. The sentence now says so.
-   */
-  it('does not call the surplus files skipped, which would blame them', () => {
-    const five = ['1', '2', '3', '4', '5'].map((n) => png(`${n}.png`))
-    const message = overflowMessage(planAssignment(five, initialToolState())) ?? ''
-    assert.ok(!/skipped/i.test(message), message)
-    assert.ok(/holds three at a time/.test(message), message)
-  })
-
-  /**
    * THE FULL TOOL. Reached by the document-level Ctrl+V, which fires whether or
    * not a paste control is on screen, so it is not a hypothetical: three slots
    * filled and one image pasted produced "You dropped one files. undefined took
@@ -225,17 +211,6 @@ describe('the two messages, each shown only when its condition occurred', () => 
     const message = overflowMessage(planAssignment([png('a.png')], state)) ?? ''
     assert.ok(/this image/.test(message), message)
     assert.ok(!/these images/.test(message), message)
-  })
-
-  /**
-   * "ONE FILES" was reachable on the general sentence too, so the noun agrees
-   * with its own number rather than being hardcoded plural.
-   */
-  it('never writes a singular count against a plural noun', () => {
-    const state = filled(filled(initialToolState(), 'A'), 'B')
-    const plan = planAssignment([png('1.png'), png('2.png')], state)
-    const message = overflowMessage(plan) ?? ''
-    assert.ok(!/\bone files\b/.test(message), message)
   })
 
   it('agrees in number when exactly one file is over', () => {

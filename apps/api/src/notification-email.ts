@@ -99,9 +99,14 @@ export function cloudflareEmailPort(
       })
       const answer = (await response.json().catch(() => undefined)) as SendAnswer | undefined
       if (!response.ok || answer?.success !== true) {
-        throw new UnsentEmailError(response.status, errorCodesOf(answer))
+        const codes = errorCodesOf(answer).join(', ') || 'none'
+        throw new Error(
+          `Cloudflare did not send the email: status ${response.status}, error codes ${codes}`,
+        )
       }
-      if ((answer.result?.permanent_bounces?.length ?? 0) > 0) throw new BouncedEmailError()
+      if ((answer.result?.permanent_bounces?.length ?? 0) > 0) {
+        throw new Error('Cloudflare answered that the email bounced permanently')
+      }
     },
   }
 }
@@ -120,20 +125,4 @@ function errorCodesOf(answer: SendAnswer | undefined): number[] {
     const code = (error as { code?: unknown } | null)?.code
     return typeof code === 'number' ? [code] : []
   })
-}
-
-class UnsentEmailError extends Error {
-  readonly status: number
-  constructor(status: number, codes: number[]) {
-    super(
-      `Cloudflare did not send the email: status ${status}, error codes ${codes.length > 0 ? codes.join(', ') : 'none'}`,
-    )
-    this.status = status
-  }
-}
-
-class BouncedEmailError extends Error {
-  constructor() {
-    super('Cloudflare answered that the email bounced permanently')
-  }
 }

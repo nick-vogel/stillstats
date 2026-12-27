@@ -11,17 +11,9 @@ import {
 import { reachHistory, reachHistoryDays, type Scoped } from '@creator-analytics/database'
 import { entitlementOf, historyReadable } from '@creator-analytics/entitlements'
 import { and, between, eq, max, min, sql } from 'drizzle-orm'
+import { ctrOf, type SourceReach } from './video-history.ts'
 
-/** A day's or a range's impressions, and the clicks their CTRs stand for. */
-interface Reach {
-  impressions: number
-  clicks: number
-}
-
-/** The channel CTR of ADR 0013: clicks over impressions, null with no impressions. */
-function ctrOf({ impressions, clicks }: Reach): number | null {
-  return impressions === 0 ? null : clicks / impressions
-}
+type Reach = Omit<SourceReach, 'type'>
 
 /**
  * The days the channel's history holds from `firstDay` to `lastDay`, each with the reach of the

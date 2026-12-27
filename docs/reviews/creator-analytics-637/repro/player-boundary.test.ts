@@ -34,7 +34,7 @@ async function apiLoaded(): Promise<void> {
   await Promise.resolve()
 }
 
-const options = { videoId: 'ANIQ6TTkj70', startSeconds: 0, frameTitle: 'Video player: How I edit' }
+const options = { videoId: 'samplevid01', startSeconds: 0, frameTitle: 'Video player: How I edit' }
 
 beforeAll(() => {
   ;(

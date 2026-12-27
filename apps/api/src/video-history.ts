@@ -279,7 +279,16 @@ export async function readVideoHistory(
 }
 
 /**
- * The days a video's history numbers count: its whole window after publish, none with no publish
+/**
+ * The days of the window the video can have numbers for: from the later of the window's first day
+ * and the video's publish day. A video not yet published has none, so the range runs backwards.
+ */
+export function videoRangeOf(range: DateRange, publishDay: string | null): DateRange {
+  const startDate = publishDay && publishDay > range.startDate ? publishDay : range.startDate
+  return { startDate, endDate: range.endDate }
+}
+
+/**
  * day, or in a calendar window or lifetime the range's days from the later of its first day and the
  * publish day, as the video screen counts them.
  */
@@ -289,8 +298,7 @@ export function countedDaysOf(
 ): DateRange | null {
   if ('afterPublish' in span)
     return publishDay ? wholeWindowOf(span.afterPublish, publishDay) : null
-  const { startDate, endDate } = span.calendar
-  return { startDate: publishDay && publishDay > startDate ? publishDay : startDate, endDate }
+  return videoRangeOf(span.calendar, publishDay)
 }
 
 /**

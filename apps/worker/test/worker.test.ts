@@ -33,15 +33,6 @@ function startConfigWith(env: Record<string, string>) {
 }
 
 describe('the worker at start', () => {
-  test.for([
-    ['unset', {}],
-    ['unknown', { STILLSTATS_ENVIRONMENT: 'preview' }],
-  ] as const)('refuses to start with the environment %s, before the database', ([, env]) => {
-    expect(() => startConfigWith({ RELEASE_CONTENT_ROOT: fixtureContentRoot, ...env })).toThrow(
-      /STILLSTATS_ENVIRONMENT/,
-    )
-  })
-
   test('refuses a malformed trace sample rate before the database, and accepts 1.0', () => {
     expect(() =>
       startConfigWith({

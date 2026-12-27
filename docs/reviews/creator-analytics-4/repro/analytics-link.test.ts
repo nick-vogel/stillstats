@@ -7,11 +7,11 @@ import { expect, test } from 'vitest'
 import { routeOf } from '../../../../apps/web/src/route.ts'
 
 test("finding 1: the link from a lifetime analytics page opens the web app's detail screen on lifetime", () => {
-  const href = 'https://stillstats.com/app/videos/NDha0z6zDA8?channel=channel-1&window=lifetime'
+  const href = 'https://stillstats.com/app/videos/ownvideo002?channel=channel-1&window=lifetime'
   const { pathname, search } = new URL(href)
 
   const route = routeOf(pathname.replace(/^\/app\//, ''), search)
 
-  expect(route.video).toBe('NDha0z6zDA8')
+  expect(route.video).toBe('ownvideo002')
   expect(route.window).toBe('lifetime')
 })

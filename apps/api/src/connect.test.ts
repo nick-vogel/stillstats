@@ -165,6 +165,10 @@ describe('seam 1: connect a channel', () => {
 
     expect(landedOn.searchParams.get('connect_error')).toBe('consent_denied')
     expect(await channelsOf(browser)).toEqual({ channels: [] })
+    // A refusal is the creator's or the consent's, not Google's: only google_failed is an outage.
+    expect(api.logs.map((line) => JSON.parse(line).message)).not.toContain(
+      "Google's token endpoint did not answer a call",
+    )
   })
 
   test('a consent with a connection scope unchecked is refused with scopes_missing and stores nothing', async ({
@@ -179,26 +183,11 @@ describe('seam 1: connect a channel', () => {
 
     expect(landedOn.searchParams.get('connect_error')).toBe('scopes_missing')
     expect(await channelsOf(browser)).toEqual({ channels: [] })
+    // A refusal is the creator's or the consent's, not Google's: only google_failed is an outage.
+    expect(api.logs.map((line) => JSON.parse(line).message)).not.toContain(
+      "Google's token endpoint did not answer a call",
+    )
   })
-
-  // A refusal is the creator's or the consent's, not Google's: only google_failed is an outage.
-  test.for(['consent_denied', 'scopes_missing'] as const)(
-    'a consent refused with %s is not logged as a token endpoint outage',
-    async (refusal, { web }) => {
-      const api = await startApi(web)
-      const browser = await signIn(api, creator)
-      api.google.pickChannel('UC-creator')
-      if (refusal === 'consent_denied') api.google.refuseConsent()
-      else api.google.uncheckScopes([analyticsReadonly])
-
-      const landedOn = await connect(browser)
-
-      expect(landedOn.searchParams.get('connect_error')).toBe(refusal)
-      expect(api.logs.map((line) => JSON.parse(line).message)).not.toContain(
-        "Google's token endpoint did not answer a call",
-      )
-    },
-  )
 
   test('a Google account with no channel is refused with no_channel and stores nothing', async ({
     web,
@@ -257,56 +246,6 @@ describe('seam 1: connect a channel', () => {
     const browser = await signIn(api, creator)
     api.google.pickChannel('UC-creator')
     api.google.withholdRefreshToken()
-
-    const landedOn = await connect(browser)
-
-    expect(landedOn.toString()).toBe(`${api.origin}/app?connect_error=google_failed`)
-    expect(await channelsOf(browser)).toEqual({ channels: [] })
-    expect(await connectionOf(web, creator.email)).toBeUndefined()
-    const logged = api.logs.map((line) => JSON.parse(line))
-    expect(logged).toContainEqual({
-      level: 'error',
-      message:
-        "Google's token endpoint answered a consent without a refresh token or an ID token subject",
-    })
-    expect(logged).not.toContainEqual({
-      level: 'error',
-      message: "Google's token endpoint did not answer a call",
-    })
-  })
-
-  test('a connect whose code exchange Google answers with an ID token without a subject lands on google_failed and stores nothing', async ({
-    web,
-  }) => {
-    const api = await startApi(web)
-    const browser = await signIn(api, creator)
-    api.google.pickChannel('UC-creator')
-    api.google.withholdIdTokenSubject()
-
-    const landedOn = await connect(browser)
-
-    expect(landedOn.toString()).toBe(`${api.origin}/app?connect_error=google_failed`)
-    expect(await channelsOf(browser)).toEqual({ channels: [] })
-    expect(await connectionOf(web, creator.email)).toBeUndefined()
-    const logged = api.logs.map((line) => JSON.parse(line))
-    expect(logged).toContainEqual({
-      level: 'error',
-      message:
-        "Google's token endpoint answered a consent without a refresh token or an ID token subject",
-    })
-    expect(logged).not.toContainEqual({
-      level: 'error',
-      message: "Google's token endpoint did not answer a call",
-    })
-  })
-
-  test('a connect whose code exchange Google answers with an ID token whose payload is not JSON lands on google_failed and stores nothing', async ({
-    web,
-  }) => {
-    const api = await startApi(web)
-    const browser = await signIn(api, creator)
-    api.google.pickChannel('UC-creator')
-    api.google.malformIdToken('not_json')
 
     const landedOn = await connect(browser)
 

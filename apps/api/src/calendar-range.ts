@@ -22,7 +22,7 @@ import { isOneOf } from './one-of.ts'
 const lastProcessedDaySearchDays = 90
 
 /** A range of days as the gateway's reads take it. */
-function dateRangeOf({ from, to }: CustomRange): DateRange {
+export function dateRangeOf({ from, to }: CustomRange): DateRange {
   return { startDate: from, endDate: to }
 }
 
@@ -56,7 +56,7 @@ export function isAwaitingProcessing(publishDay: string | null, processedThrough
 }
 
 /** Lifetime and the calendar windows: the windows the channel summary covers too. */
-export type LifetimeOrCalendarWindow = Exclude<VideoWindow, WindowAfterPublish>
+type LifetimeOrCalendarWindow = Exclude<VideoWindow, WindowAfterPublish>
 
 /** The channel's creation day: the reporting day in Pacific Time of its creation time, if any. */
 export function creationDayOf(createdAt: string | null): string | null {
@@ -85,7 +85,7 @@ export function rangeOf(
  * The days of a custom range, or null when it starts before the channel's creation day or ends
  * after the last day Google has processed. A channel with no creation day has no lower bound.
  */
-export function customRangeOf(
+function customRangeOf(
   range: CustomRange,
   creationDay: string | null,
   processedThrough: string,
@@ -98,7 +98,7 @@ export function customRangeOf(
  * The days of lifetime or a calendar window, a custom range's included: `rangeOf`, or for `custom`
  * `customRangeOf` over its range. Null only for a custom range outside its bounds.
  */
-export function calendarRangeOf(
+function calendarRangeOf(
   choice: WindowChoice<Exclude<LifetimeOrCalendarWindow, 'custom'>>,
   today: string,
   createdAt: string | null,

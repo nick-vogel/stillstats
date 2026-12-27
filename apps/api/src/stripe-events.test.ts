@@ -50,10 +50,6 @@ async function tip(api: StartedApi, userId: string, id = 'cs_test_tip'): Promise
   expect(response.status).toBe(200)
 }
 
-function signed(body: string): { body: string; signature: string } {
-  return { body, signature: stripeSignatureOf(body) }
-}
-
 describe('seam 1: the Stripe webhook', () => {
   test("a signed paid Checkout Session for a creator answers 200, and the creator's prompt no longer shows", async ({
     web,
@@ -72,16 +68,19 @@ describe('seam 1: the Stripe webhook', () => {
     expect(api.reporter.reports).toEqual([])
   })
 
-  test('the same delivery again answers 200 and changes nothing, and a second session answers 200 too', async ({
+  test('the same delivery again answers 200, changes nothing and sends no second event, and a second session sends its own', async ({
     web,
   }) => {
-    const api = await startApi(web, { stripe: testStripe })
+    const openPanel = await startFakeOpenPanel()
+    const api = await startApi(web, { stripe: testStripe, openPanel })
     const { browser, userId } = await signedInCreator(web, api)
     const body = checkoutSessionEvent({ clientReferenceId: userId })
     const signature = stripeSignatureOf(body)
     expect((await deliverStripeEvent(api, body, signature)).status).toBe(200)
 
+    // The send is awaited, so the count is final once the answer arrives.
     const repeated = await deliverStripeEvent(api, body, signature)
+    const sentAfterRepeat = openPanel.received.length
     const second = await deliverStripeEvent(
       api,
       checkoutSessionEvent({ id: 'cs_test_second', clientReferenceId: userId }),
@@ -89,6 +88,7 @@ describe('seam 1: the Stripe webhook', () => {
 
     expect(repeated.status).toBe(200)
     expect(second.status).toBe(200)
+    expect([sentAfterRepeat, openPanel.received.length]).toEqual([1, 2])
     expect(await promptOf(browser)).toBe(false)
     expect(api.reporter.reports).toEqual([])
   })
@@ -102,9 +102,10 @@ describe('seam 1: the Stripe webhook', () => {
     ],
     ['a stale timestamp', (body: string) => stripeSignatureOf(body, { timestamp: anHourAgo() })],
   ])(
-    'a delivery with %s answers 400, and the prompt still shows',
+    'a delivery with %s answers 400, sends no event, and the prompt still shows',
     async ([, signatureOf], { web }) => {
-      const api = await startApi(web, { stripe: testStripe })
+      const openPanel = await startFakeOpenPanel()
+      const api = await startApi(web, { stripe: testStripe, openPanel })
       const { browser, userId } = await signedInCreator(web, api)
       const body = checkoutSessionEvent({ clientReferenceId: userId })
 
@@ -112,6 +113,7 @@ describe('seam 1: the Stripe webhook', () => {
 
       expect(response.status).toBe(400)
       expect(await promptOf(browser)).toBe(true)
+      expect(openPanel.received).toEqual([])
     },
   )
 
@@ -132,9 +134,10 @@ describe('seam 1: the Stripe webhook', () => {
     ['an unpaid session', { paymentStatus: 'unpaid' }],
     ['an event of another type', { type: 'payment_intent.succeeded' }],
   ] as const)(
-    '%s answers 200, records nothing and reports nothing',
+    '%s answers 200, records nothing, sends no event and reports nothing',
     async ([, fields], { web }) => {
-      const api = await startApi(web, { stripe: testStripe })
+      const openPanel = await startFakeOpenPanel()
+      const api = await startApi(web, { stripe: testStripe, openPanel })
       const { browser, userId } = await signedInCreator(web, api)
 
       const response = await deliverStripeEvent(
@@ -145,6 +148,7 @@ describe('seam 1: the Stripe webhook', () => {
       expect(response.status).toBe(200)
       expect(await promptOf(browser)).toBe(true)
       expect(api.reporter.reports).toEqual([])
+      expect(openPanel.received).toEqual([])
     },
   )
 
@@ -160,9 +164,10 @@ describe('seam 1: the Stripe webhook', () => {
       'A paid Stripe Checkout Session carries no client_reference_id',
     ],
   ] as const)(
-    'a paid session with %s answers 200, records nothing and reports the session',
+    'a paid session with %s answers 200, records nothing, sends no event and reports the session',
     async ([, clientReferenceId, message], { web }) => {
-      const api = await startApi(web, { stripe: testStripe })
+      const openPanel = await startFakeOpenPanel()
+      const api = await startApi(web, { stripe: testStripe, openPanel })
       const { browser } = await signedInCreator(web, api)
 
       const response = await deliverStripeEvent(
@@ -172,6 +177,7 @@ describe('seam 1: the Stripe webhook', () => {
 
       expect(response.status).toBe(200)
       expect(await promptOf(browser)).toBe(true)
+      expect(openPanel.received).toEqual([])
       // The session ID finds the payment in Stripe's dashboard; the reference stays out.
       expect(api.reporter.reports).toEqual([
         { message, context: { checkoutSession: 'cs_test_orphan' } },
@@ -336,24 +342,6 @@ describe('seam 1: the tip event reaches OpenPanel', () => {
     expect(sent?.body).not.toHaveProperty('payload.profileId')
   })
 
-  test('the same delivery again sends no second event, and a second session sends a second', async ({
-    web,
-  }) => {
-    const openPanel = await startFakeOpenPanel()
-    const api = await startApi(web, { stripe: testStripe, openPanel })
-    const { userId } = await signedInCreator(web, api)
-    const body = checkoutSessionEvent({ clientReferenceId: userId })
-    const signature = stripeSignatureOf(body)
-    expect((await deliverStripeEvent(api, body, signature)).status).toBe(200)
-
-    // The send is awaited, so the count is final once the answer arrives.
-    expect((await deliverStripeEvent(api, body, signature)).status).toBe(200)
-    expect(openPanel.received).toHaveLength(1)
-
-    await tip(api, userId, 'cs_test_second')
-    expect(openPanel.received).toHaveLength(2)
-  })
-
   test('a signed paid session naming no user records an ownerless tip once, sends one revenue event and reports the session', async ({
     web,
   }) => {
@@ -392,46 +380,6 @@ describe('seam 1: the tip event reaches OpenPanel', () => {
       context: { checkoutSession: 'cs_test_ownerless' },
     }
     expect(api.reporter.reports).toEqual([report, report])
-  })
-
-  test.for<[string, (userId: string) => { body: string; signature: string | null }]>([
-    [
-      'an unpaid session',
-      (userId) =>
-        signed(checkoutSessionEvent({ clientReferenceId: userId, paymentStatus: 'unpaid' })),
-    ],
-    [
-      'an event of another type',
-      (userId) =>
-        signed(
-          checkoutSessionEvent({ clientReferenceId: userId, type: 'payment_intent.succeeded' }),
-        ),
-    ],
-    [
-      'a session with no client_reference_id',
-      () => signed(checkoutSessionEvent({ clientReferenceId: null })),
-    ],
-    [
-      'a missing signature',
-      (userId) => ({ body: checkoutSessionEvent({ clientReferenceId: userId }), signature: null }),
-    ],
-    [
-      'a signature made with another secret',
-      (userId) => {
-        const body = checkoutSessionEvent({ clientReferenceId: userId })
-        return { body, signature: stripeSignatureOf(body, { secret: 'whsec_another_secret' }) }
-      },
-    ],
-  ])('%s sends no event', async ([, delivery], { web }) => {
-    const openPanel = await startFakeOpenPanel()
-    const api = await startApi(web, { stripe: testStripe, openPanel })
-    const { userId } = await signedInCreator(web, api)
-    const { body, signature } = delivery(userId)
-
-    // The status and the reports are the webhook tests' above.
-    await deliverStripeEvent(api, body, signature)
-
-    expect(openPanel.received).toEqual([])
   })
 
   test.for([

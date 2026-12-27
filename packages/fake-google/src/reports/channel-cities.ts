@@ -19,11 +19,9 @@ function citiesCapOf(query: URLSearchParams): number | undefined {
  * The whole channel's engaged views and views by `city`, with exactly those two metrics, a views
  * sort and a cap, and no filter, over any range. The fake answers its rows by most views, or by
  * fewest for `views`, cut to `maxResults`, a row of 0 engaged views and 0 views included, so the
- * gateway's drop of such a row shows. It answers 400 to any filter: a live check on Nick's channel
- * on 2026-10-19 found Google answering wrong numbers under a format filter (one row, Mumbai, with
- * 0, for August with `creatorContentType==videoOnDemand`), so a format filter here fails loudly.
- * The same check answered no rows for 2026-09-17 to 2026-10-14 and normal rows for August and the
- * last 365 days.
+ * gateway's drop of such a row shows. It answers 400 to any filter: a live check on 2026-10-19
+ * found Google answering wrong numbers under a format filter, with most cities missing, so a format
+ * filter here fails loudly.
  */
 export const channelCities: Report = {
   matches: (query) =>

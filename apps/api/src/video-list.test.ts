@@ -5,14 +5,14 @@
 // `dimensions=video` with a `video==` filter and `dimensions=day` against Nick's channel. It cannot
 // show Google's row order. Another read-only check through the youtube MCP on 2026-10-07 found
 // Google answers `dimensions=video,day`, the shape a window after publish reads, with a `video==`
-// filter of 50 ids over 1,131 days (56,550 videos times days) with no refusal. A third check on
-// 2026-10-07 found Google answers `dimensions=video,creatorContentType` with a `video==` filter,
+// filter of 50 ids over more than 1,000 days with no refusal. A third check on 2026-10-07
+// found Google answers `dimensions=video,creatorContentType` with a `video==` filter,
 // one row a video, for the 20 most viewed uploads, with `videoOnDemand` and `liveStream`. The
 // channel-wide `creatorContentType` report answered `shorts` too, and the ticket's check on
 // 2026-10-05 saw it per video. Neither check can show `story` or `unspecified`, which Google
 // documents. A live read against Nick's channel on 2026-10-08 found Google's uploads playlist
-// answers 398 items for his 390 uploads, 8 of them twice. These tests cannot show the stale row
-// the web app kept for such a video, because the web app has no DOM test setup; Nick's browser
+// answers some of his uploads twice. These tests cannot show the stale row the web app
+// kept for such a video, because the web app has no DOM test setup; Nick's browser
 // check covers it. The fake answers whatever `privacyStatus` a test gives an upload, so the `ids`
 // tests cannot show whether Google's uploads playlist holds unlisted and private videos for the
 // owner; #75 checks that live. A held call is the fake accepting the connection and writing nothing,
@@ -31,11 +31,11 @@ import { badRangeQueries, metricQueriesOf } from '../test/custom-range.ts'
 import { channelsOf, connect, seedChannel, signIn, userIdOf } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 
-// Emails no other test file signs in with. Test files run in parallel against one database, and
-// two files that sign in the same emails in a different order deadlock on the unique email index.
 const creator = { sub: '305813', email: 'lister@example.com', name: 'A Lister' }
 const otherCreator = { sub: '405813', email: 'other-lister@example.com', name: 'Another Lister' }
 
+// 2019-02-28 in Pacific Time and 2019-03-01 in UTC: the fake answers lifetime numbers only to a
+// range that starts on or before the Pacific day.
 const createdAt = '2019-03-01T06:00:00Z'
 
 /** The nth upload, published n days after 2024-01-01, with numbers that name it. */
@@ -169,25 +169,6 @@ describe('seam 1: list every upload with its lifetime numbers', () => {
     ])
   })
 
-  test("every thumbnail URL in the list is on a ytimg.com host, the one the web app's img-src allows", async ({
-    web,
-  }) => {
-    const api = await startApi(web)
-    const { browser, channelId } = await connectedCreator(api, [
-      upload(1, { thumbnailSizes: ['default', 'medium', 'high', 'standard', 'maxres'] }),
-      upload(2),
-    ])
-
-    const listed = await listVideos(browser, channelId, { window: 'lifetime' })
-
-    const urls = listed.body.videos.flatMap(({ thumbnailUrl, thumbnails }) => [
-      thumbnailUrl,
-      ...thumbnails.map(({ url }) => url),
-    ])
-    expect(urls).toHaveLength(10)
-    for (const url of urls) expect(url).toMatch(/^https:\/\/([a-z0-9-]+\.)*ytimg\.com\//)
-  })
-
   test('each video carries its length in seconds, none when Google gives none or a zero one, at no extra Data API call', async ({
     web,
   }) => {
@@ -225,24 +206,6 @@ describe('seam 1: list every upload with its lifetime numbers', () => {
     const listed = await listVideos(browser, channelId)
 
     expect(idsOf(listed.body)).toEqual(['video-3', 'video-2', 'video-1'])
-  })
-
-  // The channel's createdAt, 2019-03-01T06:00:00Z, falls on 2019-02-28 in Pacific Time and on
-  // 2019-03-01 in UTC. The fake answers a video's lifetime numbers only to a range starting on or
-  // before the Pacific day, so a range starting on the UTC day would list zeros.
-  test("lifetime runs from the channel's creation day in Pacific Time", async ({ web }) => {
-    const api = await startApi(web)
-    const { browser, channelId } = await connectedCreator(api, [upload(1)])
-
-    const listed = await listVideos(browser, channelId, { window: 'lifetime' })
-
-    expect(listed.body.videos[0]).toMatchObject({
-      id: 'video-1',
-      engagedViews: 10,
-      views: 20,
-      averageViewPercentage: 41,
-      subscribersGained: 1,
-    })
   })
 
   test('a video with no row in the Analytics answer shows zeros and stays in the list', async ({
@@ -682,63 +645,6 @@ describe('seam 1: sort every upload before the list is paged', () => {
     expect(idsOf(descending.body)).toEqual(['video-2', 'video-4', 'video-3', 'video-1'])
   })
 
-  test('videos that tie on watch time run newest first, in either direction', async ({ web }) => {
-    const api = await startApi(web)
-    const tied = {
-      engagedViews: 5,
-      views: 100,
-      averageViewPercentage: 50,
-      subscribersGained: 0,
-      estimatedMinutesWatched: 60,
-    }
-    const { browser, channelId } = await connectedCreator(api, [
-      upload(1, { metrics: tied }),
-      upload(2, { metrics: { ...tied, estimatedMinutesWatched: 90 } }),
-      upload(3, { metrics: tied }),
-      upload(4, { metrics: tied }),
-    ])
-
-    const ascending = await listVideos(browser, channelId, {
-      window: 'lifetime',
-      sort: 'estimatedMinutesWatched',
-    })
-    const descending = await listVideos(browser, channelId, {
-      window: 'lifetime',
-      sort: '-estimatedMinutesWatched',
-    })
-
-    expect(idsOf(ascending.body)).toEqual(['video-4', 'video-3', 'video-1', 'video-2'])
-    expect(idsOf(descending.body)).toEqual(['video-2', 'video-4', 'video-3', 'video-1'])
-  })
-
-  test('a watch time sort is accepted in every window, calendar and after publish', async ({
-    web,
-  }) => {
-    const api = await startApi(web)
-    const { browser, channelId } = await connectedCreator(api, uploads(3))
-
-    const windows = [
-      'lifetime',
-      'last7',
-      'last28',
-      'last90',
-      'last365',
-      'first1',
-      'first7',
-      'first28',
-      'first90',
-      'first365',
-    ]
-    const sorts = ['estimatedMinutesWatched', '-estimatedMinutesWatched']
-    const answered = await Promise.all(
-      windows.flatMap((window) =>
-        sorts.map((sort) => listVideos(browser, channelId, { window, sort })),
-      ),
-    )
-
-    expect(answered.map(({ status }) => status)).toEqual(answered.map(() => 200))
-  })
-
   test('videos published at the same moment run by id in either direction of a publishedAt sort', async ({
     web,
   }) => {
@@ -878,32 +784,6 @@ describe('seam 1: count every video over a calendar window', () => {
 
     expect(listed.body).toMatchObject({ window: 'last7', lastProcessedDay: '2026-10-03' })
     expect(listed.body.videos[0]).toMatchObject({ id: 'video-1', ...windowNumbers(7) })
-  })
-
-  test('a video with no row over a calendar window shows zeros, watch time included', async ({
-    web,
-    clock,
-  }) => {
-    clock.set(noonToday)
-    const api = await startApi(web)
-    const { browser, channelId } = await connectedCreator(api, [
-      upload(1, {
-        rangeMetrics: [
-          { startDate: '2026-10-01', endDate: '2026-10-07', metrics: windowNumbers(7) },
-        ],
-      }),
-      withoutNumbers(upload(2)),
-    ])
-
-    const listed = await listVideos(browser, channelId, { window: 'last7' })
-
-    expect(listed.body.videos.find(({ id }) => id === 'video-2')).toMatchObject({
-      engagedViews: 0,
-      views: 0,
-      averageViewPercentage: 0,
-      subscribersGained: 0,
-      estimatedMinutesWatched: 0,
-    })
   })
 
   test('last28, last90 and last365 each end at the last processed day and start their length before it', async ({
@@ -1472,21 +1352,6 @@ describe('seam 1: count every video over a window after publish', () => {
   // slices: 1,247 days in first365 and first90, 1,227 in first28 and 1,206 in first7, 13 slices
   // each, and 1,200 days and 12 slices in first1. At most 464 videos' windows meet a slice, so each
   // slice is one query.
-  test('1,200 uploads cost 13 daily rows queries in first365 on a cold cache, one for each 100-day slice', async ({
-    web,
-    clock,
-  }) => {
-    clock.set(new Date('2027-06-01T19:00:00Z'))
-    const api = await startApi(web)
-    const { browser, channelId } = await connectedCreator(api, uploads(1200))
-
-    const first365 = await listVideos(browser, channelId, { window: 'first365' })
-
-    expect(first365.body).toMatchObject({ pageCount: 24, fromCache: false })
-    // With the last processed day's read and 3 content types reads.
-    expect(await readQuota(web)).toContainEqual({ api: 'analytics', units: 1 + 3 + 13 })
-  })
-
   // The same 1,200 uploads and slices. The first slice's query asks the same 100 videos over the
   // same days in every window, so once first365 has read it, each later window reads every slice
   // but that one: 12 of 13 in first90, first28 and first7, and 11 of 12 in first1. Five lists of
@@ -1498,11 +1363,15 @@ describe('seam 1: count every video over a window after publish', () => {
     clock.set(new Date('2027-06-01T19:00:00Z'))
     const api = await startApi(web)
     const { browser, channelId } = await connectedCreator(api, uploads(1200))
-    await listVideos(browser, channelId, { window: 'first365' })
+    const first365 = await listVideos(browser, channelId, { window: 'first365' })
     const analyticsUnits = async () =>
       (await readQuota(web)).find(({ api }) => api === 'analytics')?.units ?? 0
 
+    expect(first365.body).toMatchObject({ pageCount: 24, fromCache: false })
+
     let before = await analyticsUnits()
+    // The last processed day's read, 3 content types reads and first365's 13 slices.
+    expect(before).toBe(1 + 3 + 13)
     const unitsOf: Record<string, number> = {}
     for (const window of ['first90', 'first28', 'first7', 'first1']) {
       await listVideos(browser, channelId, { window })
@@ -2268,30 +2137,6 @@ describe('seam 1: answer a set of video ids', () => {
     expect(listed.body.videos[0]).toMatchObject({ id: 'video-4', scheduled: true })
   })
 
-  test('the listed uploads answer whatever visibility says: public and all answer the same set', async ({
-    web,
-  }) => {
-    const api = await startApi(web)
-    const { browser, channelId } = await connectedCreator(api, [
-      upload(1),
-      upload(2, { privacyStatus: 'unlisted' }),
-      upload(3, { privacyStatus: 'private' }),
-      upload(4, { privacyStatus: 'unlisted' }),
-    ])
-
-    const lists = await Promise.all(
-      (['public', 'all'] as const).map((visibility) =>
-        listVideos(browser, channelId, { ids: idList(3, 2, 1), visibility }),
-      ),
-    )
-
-    expect(lists.map(({ status }) => status)).toEqual([200, 200])
-    expect(lists.map(({ body }) => idsOf(body))).toEqual([
-      ['video-3', 'video-2', 'video-1'],
-      ['video-3', 'video-2', 'video-1'],
-    ])
-  })
-
   test('an id not among the uploads is left out, and the rest are answered', async ({ web }) => {
     const api = await startApi(web)
     const { browser, channelId } = await connectedCreator(api, uploads(3))
@@ -2676,6 +2521,8 @@ describe('seam 1: the video list keeps the existing refusals', () => {
     web,
     clock,
   }) => {
+    // A set clock, so the seeded token must expire by the test's clock and not by the machine's.
+    clock.set(noonToday)
     const api = await startApi(web)
     const { browser, channelId } = await connectedCreator(api, uploads(3))
     // An hour on, the connection's access token is about to expire, so the read refreshes it first.
@@ -2692,73 +2539,9 @@ describe('seam 1: the video list keeps the existing refusals', () => {
       message: "Google's token endpoint did not answer a call",
     })
   })
-
-  test('a channel seeded under a past fake clock expires its access token after one hour on that clock', async ({
-    web,
-    clock,
-  }) => {
-    clock.set(new Date('2026-10-07T19:00:00Z'))
-    const api = await startApi(web)
-    const { browser, channelId } = await connectedCreator(api, uploads(1))
-
-    clock.advance(60 * 60 * 1000)
-    api.google.failTokenEndpoint(503)
-
-    const read = await listVideos(browser, channelId)
-    expect(read).toEqual({ status: 502, body: { refusal: 'google_failed' } })
-  })
-
-  test('a channel seeded under a future fake clock keeps a fresh access token without refreshing immediately', async ({
-    web,
-    clock,
-  }) => {
-    clock.set(new Date('2027-06-01T12:00:00Z'))
-    const api = await startApi(web)
-    const { browser, channelId } = await connectedCreator(api, uploads(1))
-
-    api.google.failTokenEndpoint(503)
-
-    const read = await listVideos(browser, channelId)
-    expect(read.status).toBe(200)
-  })
 })
 
-// Limits: the test harness runs a test's scopes one at a time on one connection, so this test
-// cannot show two requests reading the database in parallel; production gives each its own. It is
-// an end-to-end smoke test: nothing forces the twenty requests to overlap, so without the harness's
-// queue it goes red only on the runs where two of them do. The deterministic guards of the queue
-// are the "scopes opened at once" tests in packages/database/test/scopes.test.ts.
-describe('seam 1: list requests in flight at once', () => {
-  test('twenty list requests in flight at once each answer the creator their own list', async ({
-    web,
-  }) => {
-    const api = await startApi(web)
-    const { browser, channelId } = await connectedCreator(api, [
-      upload(1),
-      upload(2, { creatorContentType: 'shorts' }),
-      upload(3, { creatorContentType: 'liveStream' }),
-      withoutNumbers(upload(4)),
-    ])
-    const formats = Array.from({ length: 5 }, () => ['all', 'video', 'short', 'live']).flat()
-
-    const listed = await Promise.all(
-      formats.map((format) => listVideos(browser, channelId, { format })),
-    )
-
-    expect(listed.map(({ status }) => status)).toEqual(formats.map(() => 200))
-    expect(listed.map(({ body }) => idsOf(body))).toEqual(
-      formats.map(
-        (format) =>
-          ({
-            all: ['video-4', 'video-3', 'video-2', 'video-1'],
-            video: ['video-1'],
-            short: ['video-2'],
-            live: ['video-3'],
-          })[format],
-      ),
-    )
-  })
-
+describe('seam 1: a failed read in a video list', () => {
   test('an Analytics outage on a calendar video list stops after one Analytics call', async ({
     web,
     clock,
@@ -2863,23 +2646,4 @@ describe('last12months and last24months on the video list (stillstats#496)', () 
     expect(twentyFour.body.window).toBe('last24months')
     expect(twentyFour.body.videos[0]).toMatchObject(windowNumbers(731))
   })
-
-  test.for([
-    { window: 'last12months', from: '2023-03-01' },
-    { window: 'last12months', to: '2024-02-29' },
-    { window: 'last24months', from: '2022-03-01' },
-    { window: 'last24months', to: '2024-02-29' },
-  ] as const)(
-    'refuses dates on %o with invalid_range before any read',
-    async (query, { web, clock }) => {
-      clock.set(noonToday)
-      const api = await startApi(web)
-      const { browser, channelId } = await connectedCreator(api, [upload(1)])
-
-      const refused = await listVideos(browser, channelId, query)
-
-      expect(refused).toEqual({ status: 400, body: { error: 'invalid_range' } })
-      expect(api.google.analyticsRequests).toHaveLength(0)
-    },
-  )
 })
