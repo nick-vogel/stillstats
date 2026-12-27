@@ -41,7 +41,6 @@ import {
   setViewport,
   sidebarLayoutItemIn,
   sidebarNavIn,
-  sidebarOpen,
   sidebarToggleIn,
   startEditMode,
   subscribedToOneBlock,
