@@ -108,10 +108,10 @@ One MEDIUM merge blocker (1) and one LOW follow-up (2). No CRITICAL or HIGH find
 
 ## Remediation — 2026-12-27
 
-| Finding | Commit | Proof | Comments added | Verify verdict |
-| --- | --- | --- | --- | --- |
-| 1 (MEDIUM) | `70d1685f` stillstats#802 pre-PR review 2 finding 1: the suite accepts a missing documented command | red→green: `sh docs/reviews/stillstats-802/repro/command-name.sh`. Also red on a wrapped `lint`, an extra token after the profile and a profile with no script. | 0 | proved by execution |
-| 2 (LOW) | none, deferred | none | none | outside this pass: LOW |
+| Finding    | Commit                                                                                              | Proof                                                                                                                                                           | Comments added | Verify verdict         |
+| ---------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ---------------------- |
+| 1 (MEDIUM) | `70d1685f` stillstats#802 pre-PR review 2 finding 1: the suite accepts a missing documented command | red→green: `sh docs/reviews/stillstats-802/repro/command-name.sh`. Also red on a wrapped `lint`, an extra token after the profile and a profile with no script. | 0              | proved by execution    |
+| 2 (LOW)    | none, deferred                                                                                      | none                                                                                                                                                            | none           | outside this pass: LOW |
 
 Checks on Node 24.16.0, below the `>=24.22.1` in `package.json`: `pnpm lint`, `pnpm typecheck`, `pnpm test:tooling` (280), `pnpm test:evals` (124), `pnpm build` and `pnpm test` (8,804 passes, two expected failures) passed.
 
