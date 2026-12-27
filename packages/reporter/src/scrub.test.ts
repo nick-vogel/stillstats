@@ -115,6 +115,30 @@ describe('the scrubbing hook', () => {
     ],
     ['invalid value "a word" for "YYYY"', 'invalid value [value] for "YYYY"'],
     ['time zone "a "quoted" word" not recognized', 'time zone [value] not recognized'],
+    // Postgres escapes no quote in the value, so it can hold the words another message ends with.
+    ['time zone "a "word" for "today"" not recognized', 'time zone [value] not recognized'],
+    ['time zone "a "word" invalid: "b"" not recognized', 'time zone [value] not recognized'],
+    ['time zone "a" not recognized "word" not recognized', 'time zone [value] not recognized'],
+    ['invalid value "a "word" b: "c",\nand more" for "YYYY"', 'invalid value [value] for "YYYY"'],
+    ['invalid value "a" for "word" for "YYYY"', 'invalid value [value] for "YYYY"'],
+    [
+      'value "a" for "word" is out of range for type integer',
+      'value [value] is out of range for type integer',
+    ],
+    [
+      'invalid input syntax for type integer: "a" is out of range for type word"',
+      'invalid input syntax for type integer: [value]',
+    ],
+    [
+      'invalid input syntax for type integer: "word time zone "a" not recognized"',
+      'invalid input syntax for type integer: [value]',
+    ],
+    // Inside a longer text, where the value ends is not certain, so all after its start goes.
+    [
+      'A read failed: time zone "a word" not recognized, "b" kept',
+      'A read failed: time zone [value]',
+    ],
+    ['Read of "b": invalid value "a word" for "YYYY"', 'Read of "b": invalid value [value]'],
   ])(
     'an event leaves without the value Postgres refused in %s (stillstats#669)',
     ([message, left]) => {

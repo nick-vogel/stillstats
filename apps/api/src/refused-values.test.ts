@@ -33,6 +33,9 @@ describe('a value Postgres refuses (stillstats#669)', () => {
     ['invalid input syntax for type timestamp', sql`select ${secret}::text::timestamptz`],
     ['malformed array literal: ', sql`select ${secret}::text::text[]`],
     ['time zone ', sql`select now() at time zone ${secret}::text`],
+    ['time zone ', sql`select now() at time zone ${'my "private" for "more"'}::text`],
+    ['time zone ', sql`select now() at time zone ${'my "private" invalid: "more"'}::text`],
+    ['time zone ', sql`select now() at time zone ${'a" not recognized "private'}::text`],
     [
       'invalid value for parameter "TimeZone": ',
       sql`select set_config('TimeZone', ${secret}, true)`,
