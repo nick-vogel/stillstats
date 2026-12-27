@@ -60,3 +60,9 @@ Tests added: 0 · tests modified: 2 (`packages/database/test/account-cancellatio
 **Ready to open a PR as-is** (0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW).
 
 **Gate:** Zero blocking findings. Finding 1 (LOW, comment hygiene on `packages/database/test/account-cancellations.test.ts:39`) is non-blocking and can be fixed in place or skipped.
+
+## Remediation — 2026-12-27
+
+| Finding | Commit | Proof | Comments added | Verify verdict |
+| --- | --- | --- | --- | --- |
+| 1 (LOW) | `4ce75d2a` The comment says the event is created at the time given | read against both callers | 0 new, 1 corrected | fixed |
