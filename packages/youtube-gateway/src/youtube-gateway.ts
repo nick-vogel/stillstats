@@ -492,6 +492,13 @@ async function mapBounded<T, R>(
   return results
 }
 
+/**
+ * The order a wave locks the quota rows in, both when it reserves its units and when it gives some
+ * back. Two waves that locked them in opposite orders would each wait on the other, and Postgres
+ * would end one with an error.
+ */
+const quotaRowOrder: readonly YouTubeApi[] = ['data', 'analytics', 'reporting']
+
 type AnyReadValue = Reads[keyof Reads]['value']
 
 type CacheWindows = Pick<
@@ -918,9 +925,9 @@ export function createYouTubeGateway({
   /**
    * Atomically reserves up to `want` usable units in Postgres `quota_usage` for a wave in one
    * short transaction before Google HTTP calls begin. Unused or unanswered units are refunded in
-   * the post-wave flush; a process crash or failed refund between reservation and flush leaves up
-   * to one wave's pre-reserved units counted until the Pacific quota day rolls over (a conservative
-   * over-count, not reconciled automatically).
+   * the post-wave flush. A failed refund leaves up to one wave's unspent units counted, and a
+   * process crash up to those of every wave in flight, until the Pacific quota day rolls over (a
+   * conservative over-count, not reconciled automatically).
    */
   async function reserveSharedUpTo(
     tx: Scoped<'user' | 'channel'>,
@@ -953,7 +960,10 @@ export function createYouTubeGateway({
         .returning({ units: quotaUsage.units })
       if (fast) return want
     }
-    // Near the 90% boundary: lock the existing row briefly and grant only the remaining usable units.
+    // Near the 90% boundary: grant only the remaining usable units, from a count no other scope can
+    // change. The refused upsert above already holds the row's lock ("all rows will be locked when
+    // the ON CONFLICT DO UPDATE action is taken", Postgres' INSERT page), and FOR UPDATE takes it
+    // for a wave larger than the limit, which skips the upsert.
     const [existing] = await tx.sql
       .select({ units: quotaUsage.units })
       .from(quotaUsage)
@@ -1373,7 +1383,10 @@ export function createYouTubeGateway({
           for (const [api, back] of waveRefunds) {
             if (back > 0) totals.set(api, (totals.get(api) ?? 0) + back)
           }
-          return [...totals.entries()]
+          return quotaRowOrder.flatMap((api): [YouTubeApi, number][] => {
+            const units = totals.get(api)
+            return units === undefined ? [] : [[api, units]]
+          })
         }
 
         try {

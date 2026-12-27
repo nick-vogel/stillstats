@@ -1,14 +1,15 @@
 import { Component, type ReactNode } from 'react'
+import { isMissingChunk } from './chunk-error.ts'
 
 interface ChunkErrorBoundaryProps {
   children: ReactNode
   /** Changing this value (such as the route address) clears a caught error so navigation recovers. */
   resetKey?: string | undefined
-  reload?: (() => void) | undefined
 }
 
 interface ChunkErrorBoundaryState {
   failed: boolean
+  missingChunk?: boolean
 }
 
 /**
@@ -22,8 +23,8 @@ export class ChunkErrorBoundary extends Component<
 > {
   override state: ChunkErrorBoundaryState = { failed: false }
 
-  static getDerivedStateFromError(): ChunkErrorBoundaryState {
-    return { failed: true }
+  static getDerivedStateFromError(error: unknown): ChunkErrorBoundaryState {
+    return { failed: true, missingChunk: isMissingChunk(error) }
   }
 
   override componentDidUpdate(prevProps: ChunkErrorBoundaryProps): void {
@@ -34,11 +35,13 @@ export class ChunkErrorBoundary extends Component<
 
   override render(): ReactNode {
     if (!this.state.failed) return this.props.children
-    const reload = this.props.reload ?? (() => window.location.reload())
     return (
       <div role="alert" className="chunk-error">
-        <p>This view could not load. A newer version of Stillstats may be available.</p>
-        <button className="button" type="button" onClick={reload}>
+        <p>
+          This view could not load.
+          {this.state.missingChunk && ' A newer version of Stillstats may be available.'}
+        </p>
+        <button className="button" type="button" onClick={() => window.location.reload()}>
           Reload
         </button>
       </div>
