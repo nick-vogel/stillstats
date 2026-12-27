@@ -347,12 +347,20 @@
       <p>
         Stillstats Pro goes through Stripe too. Subscribing opens Stripe Checkout, and managing or
         cancelling a subscription opens the Stripe Customer Portal, each Stripe's own page.
-        <!-- The next two sentences approved word for word in stillstats#66. -->
+        <!-- The next sentence approved word for word in stillstats#66. -->
         When you open Checkout, Stripe receives your Stillstats account ID, an opaque code that
         holds no name or email address, so that Stillstats knows whose subscription it is, the plan
-        you chose, and, if you subscribed before, your earlier Stripe customer. When you add or
-        remove a block in Settings, Stillstats sends Stripe the new number of blocks, and nothing
-        about your channels.
+        you chose, and, if you subscribed before, your earlier Stripe customer.
+        <!-- The next sentence approved word for word in stillstats#745. -->
+        When you open the Customer Portal, Stripe receives your Stripe customer ID, so that it shows
+        your subscription.
+        <!-- The next sentence approved word for word in stillstats#66. -->
+        When you add or remove a block in Settings, Stillstats sends Stripe the new number of
+        blocks, and nothing about your channels.
+        <!-- The next two sentences approved word for word in stillstats#745. -->
+        When you delete your account, Stillstats sends Stripe the ID of your subscription, to cancel
+        it and refund the unused share, with a note that the account was deleted and a random code
+        for that cancellation. The note and the code hold no name or email address.
         Stripe sells Stillstats Pro as the merchant of record, through Stripe Managed Payments, so
         Stripe also receives what you type on its pages, and it keeps its own records of your
         payments under its own obligations. Stillstats loads no Stripe script, and it stores only
