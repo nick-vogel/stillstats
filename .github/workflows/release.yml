@@ -115,13 +115,16 @@ jobs:
     if: needs.prepare.outputs.deploy == 'true'
     environment: production
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: read
       packages: write
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
     steps:
+      # The worker's check, the last step, takes only a start after this.
+      - name: Note when the deploy began
+        run: echo "BEGAN=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
       - name: Log in to GHCR
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -144,8 +147,8 @@ jobs:
           DOKPLOY_WEBHOOK_WORKER: ${{ secrets.DOKPLOY_WEBHOOK_WORKER }}
         run: curl --fail --silent --show-error -X POST "$DOKPLOY_WEBHOOK_WORKER"
       # Dokploy #5496: a redeploy on latest can pull the new image and leave the old container
-      # running. The API answers its version and commit, so this waits for the new ones. It checks
-      # the API only; the worker answers nothing over HTTP.
+      # running. The API answers its version and commit, so this waits for the new ones. The worker
+      # answers nothing over HTTP, so its own check comes after.
       - name: Check that the API runs the new image
         run: |
           commit="${GITHUB_SHA:0:7}"
@@ -162,3 +165,20 @@ jobs:
           done
           echo "::error::After 5 minutes the API at https://stillstats.com still does not run $VERSION at $commit. Dokploy #5496 can leave the old container running: redeploy the API application in Dokploy, then check https://stillstats.com/api/client-settings by hand."
           exit 1
+      # The worker answers nothing over HTTP, but it records its version in the database each time it
+      # starts, so this waits up to 5 minutes for a start of the version after the deploy began. It
+      # reads as the migration role, over an ephemeral Tailscale node, as the release step does. A
+      # job of its own would ask for one more approval.
+      - name: Connect to the tailnet
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+      - name: Check that the worker runs the new image
+        env:
+          MIGRATION_DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
+        run: >-
+          docker run --rm --network host -e MIGRATION_DATABASE_URL
+          "$API_IMAGE:sha-$GITHUB_SHA" pnpm --silent --filter @creator-analytics/database
+          worker-start-check --version "$VERSION" --since "$BEGAN"

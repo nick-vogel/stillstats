@@ -11,6 +11,7 @@ import {
 import { createYouTubeGateway, youtubeRootUrls } from '@creator-analytics/youtube-gateway'
 import pg from 'pg'
 import { jobHandlers, work } from './jobs.ts'
+import { recordStart } from './record-start.ts'
 import { readWorkerBootConfig, readWorkerRuntimeConfig, requiredEnv } from './worker-config.ts'
 
 const required = (name: string) => requiredEnv(process.env, name)
@@ -70,6 +71,7 @@ await work(
   jobHandlers(retention, prober, { relay, reporter }, { gateway, reporter }),
   reporter,
 )
+await recordStart(worker, version, reporter)
 logger.info('Job worker started')
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {

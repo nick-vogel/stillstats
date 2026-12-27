@@ -22,6 +22,7 @@ import {
   verifications,
 } from '../src/schema.ts'
 import type { Scoped, ScopeKind, WebDatabase } from '../src/scopes.ts'
+import { recordWorkerStart } from '../src/worker-start.ts'
 import { readFeedbackMessages } from './feedback-rows.ts'
 import { test } from './harness.ts'
 import { grantBlocks } from './pro.ts'
@@ -471,6 +472,7 @@ describe('the admin scope (creator-analytics#583)', () => {
         createdAt: scope.now,
       })
     })
+    await worker.asSystem((scope) => recordWorkerStart(scope, '2026.12.27'))
     await sendMessage(web, userId)
     // A grant to a user with no channel, so it turns none of the seeded channel's Pro again.
     const grantee = 'feedback-grantee'

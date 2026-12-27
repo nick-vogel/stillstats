@@ -38,7 +38,8 @@ The workflow runs these steps in order, and a failed step stops every step after
 4. The production migrations, from the `sha-<commit>` API image, in the `production` Environment.
 5. The version tag (`2026.11.9`) is added to both `sha-<commit>` images and `latest` moves to them, on the registry, so the three tags share one digest.
 6. The production Dokploy deploy webhook of the API, then of the worker.
-7. A check that the running API is the new image: it polls `https://stillstats.com/api/client-settings` for about 5 minutes until the answer's `version` is the tag and its `commit` is the tagged commit's first 7 characters (Dokploy #5496, below). The worker answers nothing over HTTP, so nothing checks it.
+7. A check that the running API is the new image: it polls `https://stillstats.com/api/client-settings` for about 5 minutes until the answer's `version` is the tag and its `commit` is the tagged commit's first 7 characters (Dokploy #5496, below).
+8. A check that the new worker started. The worker answers nothing over HTTP, so each start records its version and time in the `worker_start` table, in place of the start before. The check waits up to 5 minutes for a start of the version after the deploy began, and reads the table as the migration role, from the `sha-<commit>` API image (`pnpm --filter @creator-analytics/database worker-start-check`).
 
 After a green run, check production as a creator meets it: `https://stillstats.com/releases/<version>` shows the release note. The workflow does not check this page.
 
@@ -50,6 +51,7 @@ When a step fails:
 - The image check: the merge commit's CI run has not pushed its images yet, or failed. Wait for the run to go green, or fix it, then re-run the failed jobs of the release run.
 - The migration: production's schema is as the failed migration left it, and the old images still run, since `latest` did not move. Fix the migration in a new release.
 - The deploy or the running-image check: redeploy the application in Dokploy by hand, then read `https://stillstats.com/api/client-settings` until it answers the new version and commit. Re-running the deploy job retags and redeploys again, which is safe.
+- The worker check: its message says which worker started last, or that the database could not be read. Production's API already runs the new version, and `latest` has moved. Re-run the failed job, which retags, redeploys and checks again. When it still fails, redeploy the worker application in Dokploy by hand and check there that its container is new, and read the worker's log in Dokploy: a worker that stops before its jobs run records no start.
 
 ### Feature flags
 
@@ -80,7 +82,8 @@ The workflow runs these steps in order, and a failed step stops every step after
 3. A check that the version's API and worker images (`<version>`) are on the registry. A release adds that tag only after its migration succeeds, so a version with no image never ran on production.
 4. `latest` moves to the version's images, on the registry, in the `production` Environment.
 5. The production Dokploy deploy webhook of the API, then of the worker.
-6. A check that the running API is the version's image: it polls `https://stillstats.com/api/client-settings` for about 5 minutes until the answer's `version` is the version and its `commit` is the first 7 characters of the commit its tag names (Dokploy #5496, below). The worker answers nothing over HTTP, so nothing checks it.
+6. A check that the running API is the version's image: it polls `https://stillstats.com/api/client-settings` for about 5 minutes until the answer's `version` is the version and its `commit` is the first 7 characters of the commit its tag names (Dokploy #5496, below).
+7. A check that the version's worker started after the rollback began, as a release makes. A version from before the worker recorded its start is not checked: the run says so in a warning, and then you check in Dokploy that the worker's container is new.
 
 The flag values ship inside the API image, so a rollback also puts back the version's own flag values ([Feature flags](#feature-flags)).
 
@@ -94,6 +97,7 @@ When a step fails:
 - The rollback check: the version has no app release note, or is no valid version, or the note of a newer release says `removes: true`. Past such a release there is no going back, since the old code may not fit the schema after it: fix forward in a new release instead, or roll back to that release or a version after it.
 - The image check: the version's release never reached production. Pick a version that did.
 - The retag, the deploy or the running-image check: redeploy the application in Dokploy by hand, then read `https://stillstats.com/api/client-settings` until it answers the version and its commit. Re-running the rollback job retags and redeploys again, which is safe.
+- The worker check: re-run the failed job, and go on as after [a release](#release).
 
 ## Restoring the database from a backup
 
@@ -118,6 +122,7 @@ The `images` job runs both images against a fresh Postgres, in the same sequence
 4. It starts both images, each as its own login role, with `STILLSTATS_ENVIRONMENT=production`.
 5. `apps/worker/test/smoke-run.ts` commits a channel and its deletion request, and waits for the running worker to delete the channel. This is the one check of pg-boss fetching a committed job as a non-owner login role, which the test suite cannot make.
 6. It checks that the API answers `/health`, serves the homepage at `/`, serves the web app at `/app`, and answers `/api/client-settings` as production, which shows the image's install holds the release content the answer reads.
+7. It runs the worker check that [a release](#release) ends with, from the API image as `app_migrator`, on the running worker's start.
 
 To run it by hand, see the steps of the `images` job; `smoke-run.ts` reads `DATABASE_URL` and an optional `SMOKE_TIMEOUT_MS`.
 
@@ -157,7 +162,7 @@ The secrets in each:
 
 - `MIGRATION_DATABASE_URL`: the Environment's Postgres as `app_migrator`, by its tailnet address.
 - `DOKPLOY_WEBHOOK_API` and `DOKPLOY_WEBHOOK_WORKER`: the deploy webhook URL of the Environment's Dokploy API and worker applications.
-- `TS_OAUTH_CLIENT_ID` and `TS_OAUTH_SECRET`: a Tailscale OAuth client that may create nodes tagged `tag:ci`, which the migration job joins the tailnet with. The tailnet policy has to let `tag:ci` reach Postgres on the Environment's database. Both Environments may hold the same client.
+- `TS_OAUTH_CLIENT_ID` and `TS_OAUTH_SECRET`: a Tailscale OAuth client that may create nodes tagged `tag:ci`, which the migration job and the worker checks of a release and a rollback join the tailnet with. The tailnet policy has to let `tag:ci` reach Postgres on the Environment's database. Both Environments may hold the same client.
 
 Delete the repository-level copies of these five secrets once both Environments hold them. An Environment's secret overrides a repository secret of the same name, but a job with no Environment reads the repository's, so a repository copy of production's values would let a job reach production without the `production` Environment. Until the copies are gone, the staging jobs read whichever values an Environment does not override.
 
@@ -205,6 +210,6 @@ The product answers on `https://stillstats.com`. Every setting below names that 
 - Stripe: the webhook endpoint is `https://stillstats.com/api/stripe/events`, listening for `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed` and `refund.failed`. The last one reports a refund that failed after Stripe accepted it to GlitchTip, with the refund's ID, and until the endpoint listens for it nothing says so. Its signing secret is the API's `STRIPE_WEBHOOK_SECRET`. Stripe sends those events for every Checkout Session and subscription on the account, so the API takes a tip only from a session whose Payment Link is `STRIPE_PAYMENT_LINK_ID`, and a subscription only from a session or subscription whose metadata names a Stillstats channel, at whatever price, and answers any other with 200 and does nothing. A live subscription that names a user the database does not hold is reported to GlitchTip, and is never cancelled or refunded for it (stillstats#671). A subscription's plan is its item's billing interval (`month` is monthly, `year` is annual), not a match against `STRIPE_PRICE_MONTHLY` or `STRIPE_PRICE_ANNUAL`, so a subscription that keeps an old price after a price change keeps its events recorded, and a price change needs no step beyond pointing the two settings at the new prices (ADR 0022). A Stillstats subscription whose item bills neither monthly nor annually still records its status, the end of its paid period and its purge date, keeps the plan the row holds for the same subscription (a new or replacing one records no plan until its Checkout lands), and reports to GlitchTip with its subscription ID unless its channel no longer exists; its paid invoices count as any other.
 - Cloudflare Email Routing: `stillstats.com` is the routing domain the feedback notification comes from, so `FEEDBACK_EMAIL_FROM` is an address on it.
 - OpenPanel: the website project allows the domain `https://stillstats.com`. Events from any other origin are refused.
-- The release and rollback workflows (`.github/workflows/release.yml` and `.github/workflows/rollback.yml`): their running-image checks read `https://stillstats.com/api/client-settings`.
+- The release and rollback workflows (`.github/workflows/release.yml` and `.github/workflows/rollback.yml`): their checks of the running API read `https://stillstats.com/api/client-settings`.
 
-Dokploy issue [#5496](https://github.com/Dokploy/dokploy/issues/5496) reports that a redeploy of an application on a floating tag such as `latest` can pull the new image and still leave the old one running. The release workflow checks the API: its last step waits until `/api/client-settings` answers the new version and commit, and fails if it does not within about 5 minutes. Nothing checks the worker, or staging; after a release, check by hand that the worker container's image is the new `sha-<commit>` digest.
+Dokploy issue [#5496](https://github.com/Dokploy/dokploy/issues/5496) reports that a redeploy of an application on a floating tag such as `latest` can pull the new image and still leave the old one running. The release workflow checks the API: a step waits until `/api/client-settings` answers the new version and commit, and fails if it does not within about 5 minutes. The step after it waits as long for the new worker's start. That shows the new worker started, not that the old one stopped. The rollback workflow makes the same two checks. Nothing checks staging.
