@@ -19,12 +19,19 @@ function Filters({ route, history, visibilitySwitch, changeControl }: VideoChoic
   const field = useRef<HTMLInputElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const hadHistory = useRef(history)
-  const [invalid, setInvalid] = useState(false)
   const minimum = route.minImpressions
   const applied = minimum === undefined ? '' : String(minimum)
+  // The field's text as last typed, committed or applied, which its error follows. The field keeps
+  // its own value, and a newly applied minimum replaces both.
+  const [text, setText] = useState(applied)
+  const [lastApplied, setLastApplied] = useState(applied)
+  if (lastApplied !== applied) {
+    setLastApplied(applied)
+    setText(applied)
+  }
+  const invalid = minimumChange(text) === null
   useLayoutEffect(() => {
     if (field.current) field.current.value = applied
-    setInvalid(false)
   }, [applied])
 
   // Clearing the last filter on a channel without history, or a late answer without
@@ -61,13 +68,12 @@ function Filters({ route, history, visibilitySwitch, changeControl }: VideoChoic
   function commit() {
     const input = field.current
     if (!input) return
+    setText(input.value)
     const change = minimumChange(input.value)
     if (!change) {
-      setInvalid(true)
       input.focus()
       return
     }
-    setInvalid(false)
     if (change.minImpressions !== minimum) changeControl(change)
   }
 
@@ -97,9 +103,7 @@ function Filters({ route, history, visibilitySwitch, changeControl }: VideoChoic
                 className="min-w-0 w-full rounded-field! border border-input [background:transparent] px-3 font-sans text-base text-foreground"
                 aria-invalid={invalid || undefined}
                 aria-describedby={invalid ? `${id}-error` : undefined}
-                onInput={({ currentTarget }) =>
-                  setInvalid(minimumChange(currentTarget.value) === null)
-                }
+                onInput={({ currentTarget }) => setText(currentTarget.value)}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') commit()
                 }}
@@ -123,7 +127,7 @@ function Filters({ route, history, visibilitySwitch, changeControl }: VideoChoic
           className="button button-quiet video-clear-filters"
           onClick={() => {
             if (field.current) field.current.value = ''
-            setInvalid(false)
+            setText('')
             body.current?.querySelector<HTMLElement>('[role="switch"]')?.focus()
             changeControl({ trafficSource: undefined, minImpressions: undefined })
           }}

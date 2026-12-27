@@ -1,5 +1,5 @@
 // Limits: these tests cover the history's label, note and start as pure functions. No test here
-// draws a chart or the cards; app.test.ts renders them over the fake API, and the browser walk
+// draws a chart or the cards; app-*.test.ts renders them over the fake API, and the browser walk
 // (`pnpm test:browser`) draws the charts in Chrome.
 import type { ChannelDay } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'

@@ -1,4 +1,5 @@
 import type { ErrorAnswer, RefusalAnswer } from '@creator-analytics/api-types'
+import { useCallback, useState } from 'react'
 
 /** Reads one of the API's answers. A refusal or an error arrives as the answer, not as a throw. */
 export async function readAnswer<T>(path: string): Promise<T | RefusalAnswer | ErrorAnswer> {
@@ -30,4 +31,19 @@ export function latestOnly<T>(
   return () => {
     current = false
   }
+}
+
+/**
+ * State that belongs to the request `key` names, such as its answer: null from the first render
+ * that names another request, so nothing of the last one is drawn under a new selection. A key left
+ * and returned to is a new request too, whose screen waits for its own answer. The setter keeps a
+ * value for the request of the render that gave it, and is another one for each request, so an
+ * effect that reads with it runs again for each.
+ */
+export function useRequestState<T>(key: string): [T | null, (value: T) => void] {
+  const [request, setRequest] = useState({ key })
+  if (request.key !== key) setRequest({ key })
+  const [held, setHeld] = useState<{ request: { key: string }; value: T } | null>(null)
+  const hold = useCallback((value: T) => setHeld({ request, value }), [request])
+  return [held?.request === request ? held.value : null, hold]
 }

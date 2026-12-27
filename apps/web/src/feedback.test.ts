@@ -1,4 +1,4 @@
-// Limits: these tests cover the form's rules as pure values. app.test.ts renders the form over the
+// Limits: these tests cover the form's rules as pure values. app-*.test.ts renders the form over the
 // fake API, and the browser walk opens it in Chrome.
 import { describe, expect, test } from 'vitest'
 import {

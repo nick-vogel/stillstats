@@ -317,6 +317,18 @@ export function createApi({
     }
   })
 
+  // Better Auth answers 500 to an API error of its own, and since it throws every other error
+  // (auth.ts), it no longer logs that one.
+  const reportServerError = (c: Context, response: Response) => {
+    if (response.status < 500) return
+    reportFailure(c, new Error(`Better Auth answered ${response.status}`))
+  }
+  const answeredByBetterAuth = async (c: Context, request: Request) => {
+    const response = await auth.handler(request)
+    reportServerError(c, response)
+    return response
+  }
+
   // Only these Better Auth routes are reachable. The rest would let a client choose its own
   // scopes, read the sign-in grant's tokens, or delete a user around the deletion cascade.
   app.post(`/api/auth/sign-in/${googleProviderId}`, (c) => {
@@ -325,7 +337,8 @@ export function createApi({
     const hop = c.req.query(firstVisitHop.parameter) === firstVisitHop.value
     // A landing comes only with the hop: only the web app's signed-out screen names one.
     const landing = hop ? landingOf(c) : undefined
-    return auth.handler(
+    return answeredByBetterAuth(
+      c,
       new Request(new URL('/api/auth/sign-in/social', c.req.url), {
         method: 'POST',
         headers,
@@ -339,8 +352,17 @@ export function createApi({
       }),
     )
   })
-  app.get(`/api/auth/callback/${googleProviderId}`, (c) => auth.handler(c.req.raw))
-  app.post('/api/auth/sign-out', (c) => auth.handler(c.req.raw))
+  // The browser arrives here straight from Google, so a failure lands it on the web app with the
+  // sign-in error, rather than on an error body.
+  app.get(`/api/auth/callback/${googleProviderId}`, async (c) => {
+    const response = await auth.handler(c.req.raw).catch((error: unknown) => {
+      reportFailure(c, error)
+    })
+    if (response) reportServerError(c, response)
+    if (response && response.status < 500) return response
+    return c.redirect(`${webAppPath}?error=internal_server_error`)
+  })
+  app.post('/api/auth/sign-out', (c) => answeredByBetterAuth(c, c.req.raw))
   app.all('/api/auth/*', (c) => c.json({ error: 'not_found' } satisfies ErrorAnswer, 404))
 
   // Google's Cross-Account Protection posts here, with no session. Google's RISC page sets the

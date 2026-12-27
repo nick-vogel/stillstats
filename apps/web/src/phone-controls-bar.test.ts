@@ -231,7 +231,7 @@ describe('the phone controls bar behind release_phone_controls (stillstats#570)'
     expect(document.activeElement).toBe(shortsRadio)
 
     // happy-dom's MediaQueryList starts each listener as not matching, so a wide resize first
-    // brings it in step with the window before narrowing across 40rem (same as app.test.ts).
+    // brings it in step with the window before narrowing across 40rem (same as app-*.test.ts).
     await act(async () => {
       setViewport({ width: 721, height: 450 })
     })

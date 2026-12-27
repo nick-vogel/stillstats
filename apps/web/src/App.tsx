@@ -812,11 +812,15 @@ export function App({
   const boundsReading = summaryPlaceList.kind !== 'none'
   const address = addressOf(route)
   const failedSaveOnView = failedSaveOn(failedSave, address)
+  // Dropped for good once the address changes, so a return to it shows none.
+  const [lastAddress, setLastAddress] = useState(address)
+  if (lastAddress !== address) {
+    setLastAddress(address)
+    setFailedSave(failedSaveOnView)
+  }
   // The route on view when a save fails, which can come after the screen it was made on.
   const routeOnView = useRef(route)
   routeOnView.current = route
-
-  useEffect(() => setFailedSave((failed) => failedSaveOn(failed, address)), [address])
 
   // The theme on view, on the page's root and in the browser's copy, which the head script reads
   // at the next load: a change shows at once, before its save lands, and a failed save, the read

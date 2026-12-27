@@ -1,7 +1,7 @@
 // Limits: these tests cover which value wins, as pure functions. No test here renders the chart or
 // talks to the API, so none shows that a change saves the preference, or that a saved mode comes
 // back in a new session on another device. Nick checks both at /app in a real browser. App's
-// wiring of these rules, a failed save's revert and its notice, is `app.test.ts`'s.
+// wiring of these rules, a failed save's revert and its notice, is `app-*.test.ts`'s.
 
 import type { ChartCard, Preferences } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'

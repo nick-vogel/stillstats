@@ -2,7 +2,7 @@
 // slider's accessible name and value text, what its live region reads after a key step and after a
 // pointer, a tap or a hide, and when focus leaving a plot hides the card. No test here runs a DOM,
 // so none gives the chart focus or hears a screen reader read the slider and its live region; the
-// chart tests in app.test.ts drive them in happy-dom, and Nick checks them at /app in a real
+// chart tests in app-*.test.ts drive them in happy-dom, and Nick checks them at /app in a real
 // browser.
 import { describe, expect, test } from 'vitest'
 import {

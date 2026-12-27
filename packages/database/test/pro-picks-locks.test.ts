@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { sql } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import type pg from 'pg'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { openWebDatabase, openWorkerDatabase } from '../src/open.ts'
@@ -142,14 +142,15 @@ type Change = (scope: Scoped<'user'>) => Promise<PickAnswer>
 
 /**
  * Runs `first` in the owner's user scope and holds its transaction open while `second` runs in
- * another, until `second` is seen waiting on a lock or has answered; answers both, and whether
- * `second` waited.
+ * another, until `second` is seen waiting on a lock or has answered, then runs `meanwhile`; answers
+ * both, and whether `second` waited.
  */
 async function whileTheFirstHolds(
   { pool, web }: Databases,
   ownerId: string,
   first: Change,
   second: Change,
+  meanwhile: () => Promise<unknown> = async () => {},
 ) {
   let release = () => {}
   const released = new Promise<void>((resolve) => {
@@ -171,6 +172,7 @@ async function whileTheFirstHolds(
     settled = true
   })
   const waited = await seenWaiting(pool, () => settled)
+  await meanwhile()
   release()
   const [firstAnswer, secondAnswer] = await Promise.all([firstScope, secondScope])
   return { first: firstAnswer, second: secondAnswer, waited }
@@ -195,6 +197,61 @@ describe('the locks of pick_pro_channel and unpick_pro_channel, on connections o
         waited: true,
       })
       expect(await proStatesOf(databases, ownerId, ids)).toEqual([true, true, true, true, false])
+    })
+  })
+
+  test.for([
+    {
+      change: 'disconnected',
+      outcome: 'not_connected',
+      end: (scope: Scoped<'channel'>) => scope.sql.delete(memberships),
+    },
+    {
+      change: 'given to another owner',
+      outcome: 'not_owner',
+      end: (scope: Scoped<'channel'>) => scope.sql.update(memberships).set({ role: sql`'member'` }),
+    },
+  ])(
+    'a pick that waits while its channel is $change answers $outcome and picks nothing (stillstats#55)',
+    async ({ outcome, end }) => {
+      await withDatabases(async (databases) => {
+        const { ownerId, ids } = await ownerWithChannels(databases, 5, 4)
+        const [, , , fourth = '', fifth = ''] = ids
+
+        const answers = await whileTheFirstHolds(
+          databases,
+          ownerId,
+          (scope) => unpickChannel(scope, fourth, new Date(now.getTime() + 30 * dayMs)),
+          (scope) => pickChannel(scope, fifth),
+          () =>
+            databases.worker.forChannel(fifth, (scope) =>
+              end(scope).where(eq(memberships.channelId, fifth)),
+            ),
+        )
+
+        expect(answers.waited).toBe(true)
+        expect(answers.second).toEqual({ outcome, turnedPro: [] })
+        const picks = await databases.worker.forChannel(fifth, (scope) =>
+          scope.sql.select().from(proPicks),
+        )
+        expect(picks).toEqual([])
+      })
+    },
+  )
+
+  test('a pick the database refuses for any other reason still fails with its error', async () => {
+    await withDatabases(async (databases) => {
+      const { ownerId, ids } = await ownerWithChannels(databases, 2, 1)
+      await database.asAdmin((admin) => admin.query('revoke insert on pro_picks from app_pro_pick'))
+      try {
+        const picking = databases.web.asUser(ownerId, (scope) => pickChannel(scope, ids[1] ?? ''))
+
+        await expect(picking).rejects.toMatchObject({
+          cause: { message: 'permission denied for table pro_picks' },
+        })
+      } finally {
+        await database.asAdmin((admin) => admin.query('grant insert on pro_picks to app_pro_pick'))
+      }
     })
   })
 
