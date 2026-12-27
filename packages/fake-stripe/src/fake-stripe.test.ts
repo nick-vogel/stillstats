@@ -60,6 +60,39 @@ describe('fake Stripe SDK wire conformance', () => {
         { idempotencyKey: 'idem-1' },
       ),
     ).rejects.toMatchObject({ statusCode: 400, type: 'StripeIdempotencyError' })
+    await expect(
+      client.subscriptionSchedules.create(
+        { from_subscription: 'sub_other' },
+        { idempotencyKey: 'idem-1' },
+      ),
+    ).rejects.toMatchObject({ statusCode: 400, type: 'StripeIdempotencyError' })
+
+    // A 500 response on an idempotency key is cached and rejects different parameters on retry.
+    const sub = await client.subscriptions.retrieve('sub_fake', {
+      expand: ['latest_invoice.payments'],
+    })
+    const paymentIntent = (sub.latest_invoice as Stripe.Invoice).payments?.data[0]?.payment
+      .payment_intent as string
+    stripe.failRefunds(500)
+    await expect(
+      client.refunds.create(
+        { payment_intent: paymentIntent, amount: 400 },
+        { idempotencyKey: 'idem-500' },
+      ),
+    ).rejects.toMatchObject({ statusCode: 500 })
+    stripe.failRefunds(null)
+    await expect(
+      client.refunds.create(
+        { payment_intent: paymentIntent, amount: 400 },
+        { idempotencyKey: 'idem-500' },
+      ),
+    ).rejects.toMatchObject({ statusCode: 500 })
+    await expect(
+      client.refunds.create(
+        { payment_intent: paymentIntent, amount: 200 },
+        { idempotencyKey: 'idem-500' },
+      ),
+    ).rejects.toMatchObject({ statusCode: 400, type: 'StripeIdempotencyError' })
   })
 
   test('Prices, Subscriptions, cancellation, and refunds deserialize cleanly via stripe-node', async () => {
@@ -88,6 +121,13 @@ describe('fake Stripe SDK wire conformance', () => {
     expect(sub.status).toBe('active')
     const invoice = sub.latest_invoice as Stripe.Invoice
     const paymentIntent = invoice.payments?.data[0]?.payment.payment_intent as string
+    stripe.addRefund({ paymentIntent, amount: 300, status: 'failed' })
+    stripe.addRefund({ paymentIntent, amount: 300, status: 'canceled' })
+    const listedRefunds = await client.refunds.list({ payment_intent: paymentIntent })
+    expect(listedRefunds.data.map(({ amount, status }) => ({ amount, status }))).toEqual([
+      { amount: 300, status: 'failed' },
+      { amount: 300, status: 'canceled' },
+    ])
     const refund = await client.refunds.create({ payment_intent: paymentIntent, amount: 700 })
     expect(refund.status).toBe('succeeded')
     await expect(
