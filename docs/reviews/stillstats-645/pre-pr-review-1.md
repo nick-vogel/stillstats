@@ -205,3 +205,13 @@ Tests added: 13 (11 in `apps/api/src/checkout.test.ts`, 1 in `apps/web/src/app.t
 ## Verdict
 
 **Not ready to open a PR.** Gate before opening: fix **Finding 1 (MEDIUM)** (`closeCheckout` fallback error preservation + fallback-failure test) and **Finding 2 (MEDIUM)** (strengthen the two weak Checkout tests and the non-interference test). **Finding 3 (LOW)** (comment hygiene) is cheap enough to fold in with the remediation pass.
+
+## Remediation: 2026-12-27
+
+| Finding    | Commit     | Proof                                                                                                                                         | Verify verdict             |
+| ---------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| 1 (MEDIUM) | `8552c0af` | red to green: the new test reported 503 before the fix and the refused expiry's 500 after it, and `repro/close-checkout-fallback.mjs` exits 0 | proved by execution        |
+| 2 (MEDIUM) | `7ace268c` | the late event test fails with the record stamped now, and the expiring page and other user tests fail with the closing removed               | proved by execution        |
+| 3 (LOW)    | deferred   | its `checkoutsOf` order and price comments left with the code they described                                                                  | listed in the pull request |
+
+`repro/close-checkout-fallback.mjs` gained a stand-in for the subscription search, which review 2 finding 1's fix calls.

@@ -224,3 +224,34 @@ Use a single deadline and apply the fake clock to open sessions before listing, 
 ## Verdict
 
 Block merge on findings 1 through 5. There are zero CRITICAL, one HIGH, four MEDIUM and one LOW. Finding 6 is a test-only follow-up. The full suite and focused checks passed independently of the preserved failing probes.
+
+## Remediation: 2026-12-27
+
+| Finding    | Commit                                            | Proof                                                                                                                                                      | Verify verdict                    |
+| ---------- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| 1 (HIGH)   | `ccd15b83`, reworked in `b8b3b384`                | red to green: a payment 72 hours old with no event delivered answered 200, and now 409 with the subscription recorded. `repro/late-payment.test.ts` passes | half-fixed, then reworked (below) |
+| 2 (MEDIUM) | `7069a76e`                                        | red to green: four presses at the same moment were each answered the annual page, and now the plan asked for. `repro/mixed-plans.mjs` exits 0              | fixed                             |
+| 3 (MEDIUM) | `7069a76e`                                        | red to green: the test of a page paid during the cleanup, now run for the same plan too. `repro/expiry-races.mjs` passes                                   | fixed                             |
+| 4 (MEDIUM) | `7069a76e`, reworked in `b8b3b384` and `cb8d0521` | red to green: a press during another's cleanup left no open page, and now leaves its own. `repro/expiry-races.mjs` passes                                  | fixed, then reworked (below)      |
+| 5 (MEDIUM) | `8552c0af`                                        | the same defect as review 1 finding 1                                                                                                                      | proved by execution               |
+| 6 (LOW)    | deferred                                          | test double only                                                                                                                                           | listed in the pull request        |
+
+### Rework briefs
+
+- **Finding 1, the declined card.** A search also finds the `incomplete` subscription of an open session whose card was declined, and closing that session ends it. It must not refuse the next press. A completed session's incomplete subscription must still refuse it. Proof: the declined card test.
+- **Finding 4, sessions of the same second.** Stripe documents no order for them, so "older" cannot come from the list. Must preserve: each press answered its own plan, and never two payable pages. Proof: the fake now lists such sessions oldest first, which turned nine of these tests red before the rework.
+- **Finding 4, a hanging start.** The scoped re-verify found that a call Stripe leaves hanging held up the user's next press for as long as it hung. The wait is now capped at 10 seconds. This is a third small change after the re-verify, so no verifier has read `cb8d0521`. The next pass does.
+
+- **Findings 2 to 4, the first load.** The disabled buttons took the web app's initial JavaScript 55 bytes over its budget. They are now enabled again on `pagehide`, once the browser leaves for Stripe, which is shorter than the listener for the restored page. It measures 747,502 bytes of 747,537. Proof: the second press test on both screens.
+
+### Open
+
+- **A stored `incomplete` subscription still refuses Checkout until it ends.** The verifier rated it HIGH against the rework's intent. It is older than this branch, and `checkout.test.ts` holds it on purpose, "a user with a live not yet paid subscription is refused", since such a subscription can still settle and charge. Not changed here.
+- **The subscribe buttons stay disabled if the user stops the navigation to Stripe.** LOW, introduced in `7069a76e`. A reload brings them back. "Continue to Google" behaves the same way.
+
+## Approach decisions
+
+- **No reuse of an open session.** Findings 2, 3 and 4 recommend checks around the reuse. All three come from the reuse itself, so it is gone: each press is answered the session it opened, which no one else was sent to, and closes every other open one. This departs from two "must preserve" lines, the reuse on the same plan and its one-hour cutoff. The double click they were for is covered in the web app, whose subscribe buttons are disabled while a Checkout opens.
+- **Stripe is the durable record.** Finding 1 recommends a stored reference to the open Checkout. The published privacy policy lists what Stillstats stores and names no such reference, so storing one needs new approved wording. Stripe already holds the subscription with the user's ID in its metadata, and [its search](https://docs.stripe.com/search) has no time limit. A payment too recent for the search, under a minute as a rule and up to an hour in an outage, is found in the list of the last 48 hours' sessions. If either read fails, no URL is answered.
+- **A search result's status is current.** The verifier asked for each hit to be read again. Stripe's docs say the search "returns data based on the latest version", so it is not.
+- **One start of a user at a time, in the process.** Two processes, or a start past the 10-second cap, can overlap. Each then closes the other's page, so at worst no page is left and the user presses again. Two payable pages are never left.
