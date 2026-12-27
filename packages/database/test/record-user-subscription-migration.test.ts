@@ -11,7 +11,7 @@ import { type MigrationDatabase, migrationDatabase, noJobs } from './migration-d
 import { recordUserSubscription } from './pro.ts'
 import { seedUser } from './seed.ts'
 
-// stillstats#643, stillstats#644 and stillstats#51: 0059, 0060 and 0062 each drop and create
+// stillstats#643, stillstats#644 and stillstats#51: 0059, 0060, 0062 and 0063 each drop and create
 // record_user_subscription in one transaction. All keep the signature, owner, settings and grants, so
 // the running API image keeps calling it during and after the deploy. Any call waiting on the
 // migration's lock rejects on commit instead of resuming with the old body, so Stripe delivers the
@@ -22,6 +22,7 @@ const migration59 = '0059_older_other_subscription_event'
 const migration60 = '0060_late_other_subscription'
 const migration61 = '0061_pend_account_cancellation'
 const migration62 = '0062_purge_window_and_early_renewal'
+const migration63 = '0063_first_grant_lock'
 
 interface FunctionMetadata {
   args: string
@@ -219,6 +220,7 @@ describe.for([
   { previous: '0058_year_report_metrics_rpm', migration: migration59 },
   { previous: migration59, migration: migration60 },
   { previous: migration61, migration: migration62 },
+  { previous: migration62, migration: migration63 },
 ])('$migration under a migration lock (stillstats#51)', ({ previous, migration }) => {
   const migrationFile = join(import.meta.dirname, '../drizzle', `${migration}.sql`)
   let database: MigrationDatabase

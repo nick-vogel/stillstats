@@ -83,7 +83,8 @@
 // own as two cards under them and its "stored up to" line a caption with no tint at both widths
 // (creator-analytics#1042), a free channel showing none of those cards, charts, columns or traffic sources and no sample
 // (creator-analytics#915), and the upgrade screen with its pricing cards at the configured prices
-// (creator-analytics#788, creator-analytics#913), the
+// (creator-analytics#788, creator-analytics#913), its cards across the screen, three in a row where
+// they fit, and still as its answer lands at 320px to 1920px (stillstats#758), the
 // sidebar's "Upgrade" item at 1280px and in the header's Menu at 375px and the homepage's
 // "Subscribe", signed in and signed out, each opening /app/upgrade (creator-analytics#907), the
 // Menu's "Upgrade" in the on-accent ink on the accent fill on the upgrade screen (creator-analytics#918),
@@ -411,6 +412,8 @@ import {
   type ChannelSummaryAnswer,
   daysFrom,
   type LayoutCard,
+  type UpgradeAnswer,
+  type UpgradeComparison,
   type VideoDetailAnswer,
   type VideoListAnswer,
   yearReportMetrics,
@@ -446,6 +449,7 @@ import {
   dashboardLinkText,
   homeBackLinkText,
 } from '../../src/signed-in.ts'
+import { browserSocketUrl, launchChrome } from './headless-chrome.ts'
 import {
   lastProcessedDay,
   losingDay,
@@ -479,8 +483,6 @@ const repositoryRoot = fileURLToPath(new URL('../../../../', import.meta.url))
 const webAssets = fileURLToPath(new URL('../../../web/dist/assets/', import.meta.url))
 /** The web app's fixture notes and highlights, so "What's new" shows highlights to walk. */
 const webContentRoot = fileURLToPath(new URL('../../../web/test/fixtures/', import.meta.url))
-const chromePath =
-  process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 /** How long a step waits after its screen is ready, so a late violation lands in that step. */
 const settleMs = 400
 const bindingName = '__browserWalkViolation'
@@ -527,20 +529,6 @@ async function bundleSizes(): Promise<BundleSizes> {
     totals[`${kind}Gzip`] += gzipSync(bytes, { level: 9 }).length
   }
   return totals
-}
-
-/** Chrome writes the port it chose, and the browser's path, to DevToolsActivePort. */
-async function browserSocketUrl(profile: string): Promise<string> {
-  for (let attempt = 0; attempt < 100; attempt++) {
-    try {
-      const [port, path] = (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')
-      if (port && path) return `ws://127.0.0.1:${port}${path}`
-    } catch {
-      // Not written yet.
-    }
-    await delay(100)
-  }
-  throw new Error('Chrome did not open its DevTools port')
 }
 
 type Event = { method: string; params: Record<string, unknown>; sessionId?: string }
@@ -646,21 +634,9 @@ result.sizes = await bundleSizes()
 
 // A paid channel's summary, so the walk draws the impressions and CTR charts (creator-analytics#783).
 const stub = await startStubApi(0, { history: true })
-const profile = await mkdtemp(join(tmpdir(), 'browser-walk-'))
-const chrome = spawn(
-  chromePath,
-  [
-    '--headless',
-    '--remote-debugging-port=0',
-    `--user-data-dir=${profile}`,
-    '--no-first-run',
-    '--no-default-browser-check',
-    'about:blank',
-  ],
-  { stdio: 'ignore' },
-)
+const chrome = await launchChrome('browser-walk-')
 try {
-  const browser = await connect(await browserSocketUrl(profile))
+  const browser = await connect(await browserSocketUrl(chrome.profile))
   const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank' })
   const { sessionId } = (await browser.send('Target.attachToTarget', {
     targetId,
@@ -6617,6 +6593,145 @@ try {
       } finally {
         stub.setTier('paid')
       }
+    },
+  )
+
+  // stillstats#758: the upgrade screen's cards fill the screen's width, three in a row where they fit,
+  // two at 1024px and one from 768px down, and the two pricing cards sit on the first columns of the
+  // same grid, or stack where it has one. Its answer held, the screen holds the place of each pricing
+  // card, of the prices note and of the Upload comparisons card's ready line, so no card moves as the
+  // answer lands when both comparisons count uploads, as the stub answers. When neither reaches 2,
+  // the longer lines may move the cards below down, and every card keeps its column. Nothing scrolls
+  // sideways.
+  const heldUpgradeReads: string[] = []
+  listen(({ method, params }) => {
+    if (method !== 'Fetch.requestPaused') return
+    const { url } = params.request as { url: string }
+    if (new URL(url).pathname.endsWith('/upgrade')) heldUpgradeReads.push(String(params.requestId))
+  })
+  await walk(
+    "state: the upgrade screen's cards fill the screen and hold still as its answer lands at 320px to 1920px (stillstats#758)",
+    async () => {
+      type Box = [left: number, top: number, width: number, height: number]
+      interface UpgradeBoxes {
+        screen: { left: number; right: number }
+        sideways: number
+        features: Box[]
+        plans: Box[]
+        note: Box[]
+      }
+      const boxesOf = (plan: string, note: string) =>
+        evaluate(`(() => {
+          const boxes = (selector) => [...document.querySelectorAll(selector)].map((each) => {
+            const { left, top, width, height } = each.getBoundingClientRect()
+            return [left, top + scrollY, width, height]
+          })
+          const { left, right } = document.querySelector('.signed-in-screen').getBoundingClientRect()
+          return {
+            screen: { left, right },
+            sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+            features: boxes('.upgrade-feature'),
+            plans: boxes(${JSON.stringify(plan)}),
+            note: boxes(${JSON.stringify(note)}),
+          }
+        })()`) as Promise<UpgradeBoxes>
+      const off = (one: number, other: number) => Math.abs(one - other) > 0.5
+      const moved = (held: Box[], landed: Box[]) =>
+        held.length !== landed.length ||
+        held.some((box, at) => box.some((edge, side) => off(edge, landed[at]?.[side] ?? -1)))
+      const neitherReaches2: UpgradeComparison[] = [
+        { window: 'first7', count: 0, availableOn: null },
+        { window: 'first28', count: 0, availableOn: null },
+      ]
+      const problems: string[] = []
+      stub.setTier('free')
+      try {
+        for (const [width, columns] of [
+          [320, 1],
+          [375, 1],
+          [768, 1],
+          [1024, 2],
+          [1280, 3],
+          [1920, 3],
+        ] as const) {
+          await send('Emulation.setDeviceMetricsOverride', { ...wideAt(width), mobile: false })
+          for (const comparisons of [null, neitherReaches2]) {
+            const where = `At ${width}px${comparisons ? ' with neither comparison at 2' : ''}`
+            heldUpgradeReads.length = 0
+            await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/channels/*/upgrade*' }] })
+            await send('Page.navigate', { url: `${stub.origin}/app/upgrade` })
+            for (let attempt = 0; attempt < 100 && heldUpgradeReads.length === 0; attempt++)
+              await delay(50)
+            const [requestId] = heldUpgradeReads
+            if (!requestId) throw new Error(`${where}, the upgrade read was never held`)
+            await waitFor(
+              `document.fonts.ready.then(() => document.fonts.status === 'loaded' && document.querySelector('[data-slot="sidebar"], main header') !== null && document.querySelector('.upgrade-feature') !== null)`,
+              `${where}, the feature cards never showed`,
+            )
+            const held = await boxesOf('.upgrade-plan-place', '.upgrade-prices-note-place')
+            if (comparisons) {
+              const read = `${stub.origin}/api/channels/${encodeURIComponent(sampleChannel.id)}/upgrade`
+              const answer = (await (await fetch(read)).json()) as UpgradeAnswer
+              await send('Fetch.fulfillRequest', {
+                requestId,
+                responseCode: 200,
+                responseHeaders: [{ name: 'content-type', value: 'application/json' }],
+                body: Buffer.from(JSON.stringify({ ...answer, comparisons })).toString('base64'),
+              })
+            } else await send('Fetch.continueRequest', { requestId })
+            await send('Fetch.disable')
+            await waitFor(
+              `document.querySelectorAll('.upgrade-plan').length === 2 && document.querySelector('.upgrade-comparisons li') !== null`,
+              `${where}, the answer never landed`,
+            )
+            await ready()
+            const landed = await boxesOf('.upgrade-plan', '.upgrade-prices-note')
+            const { screen, features, plans } = landed
+
+            const row = features.filter(([, top]) => !off(top, features[0]?.[1] ?? -1))
+            const last = row.at(-1)
+            if (
+              row.length !== columns ||
+              !last ||
+              off(row[0]?.[0] ?? -1, screen.left) ||
+              off(last[0] + last[2], screen.right)
+            ) {
+              problems.push(
+                `${where}, the first row is not ${columns} cards across the screen: ${JSON.stringify({ screen, row })}`,
+              )
+            }
+            if (
+              plans.some(([left, , planWidth], at) => {
+                const column = features[columns === 1 ? 0 : at]
+                return !column || off(left, column[0]) || off(planWidth, column[2])
+              })
+            ) {
+              problems.push(
+                `${where}, the pricing cards are off the feature cards' columns: ${JSON.stringify({ plans, features })}`,
+              )
+            }
+            for (const part of ['features', 'plans', 'note'] as const) {
+              const columnsOf = (boxes: Box[]) =>
+                boxes.map(([left, , width]): Box => [left, 0, width, 0])
+              const [before, after] = comparisons
+                ? [columnsOf(held[part]), columnsOf(landed[part])]
+                : [held[part], landed[part]]
+              if (moved(before, after)) {
+                problems.push(
+                  `${where}, the ${part} moved as the answer landed: ${JSON.stringify({ held: held[part], landed: landed[part] })}`,
+                )
+              }
+            }
+            const sideways = Math.max(held.sideways, landed.sideways)
+            if (sideways > 0) problems.push(`${where}, the page scrolls ${sideways}px sideways`)
+          }
+        }
+      } finally {
+        await send('Fetch.disable')
+        await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+        stub.setTier('paid')
+      }
+      if (problems.length > 0) throw new Error(problems.join('; '))
     },
   )
 
@@ -18552,10 +18667,9 @@ try {
 
   browser.close()
 } finally {
-  chrome.kill()
+  chrome.close()
   result.unanswered = [...stub.unanswered]
   await stub.close()
-  await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
 }
 
 const { passed, text } = reportOf(result)
