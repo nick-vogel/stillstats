@@ -12,7 +12,7 @@ import {
   type subscriptionPlans,
   userSubscriptions,
 } from '@creator-analytics/database'
-import { and, asc, desc, eq, notInArray, type SQL, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, notInArray, sql } from 'drizzle-orm'
 
 export type Tier = 'free' | 'paid'
 
@@ -497,7 +497,11 @@ const accountCancellationAlarmMs = 12 * hourMs
 export async function requestAccountCancellation(
   tx: Scoped<'user'>,
 ): Promise<{ cancellationId: string } | null> {
-  await lockSubscriptionOf(tx, setting('app.user_id'))
+  // Whatever records the user's subscription, picks a channel, or makes or ends a grant takes this
+  // lock first (migration 0063): a user with no subscription yet has no row to lock.
+  await tx.sql.execute(
+    sql`select pg_advisory_xact_lock(hashtext('user_subscriptions'), hashtext(${setting('app.user_id')}))`,
+  )
   const [live] = await tx.sql
     .select({ subscription: userSubscriptions.stripeSubscriptionId })
     .from(userSubscriptions)
@@ -513,19 +517,6 @@ export async function requestAccountCancellation(
   if (!rowCount) return null
   await sendAccountCancellation(tx, cancellationId)
   return { cancellationId }
-}
-
-/**
- * Makes a deletion and an event that records the same user's subscription take turns, to the end of
- * the transaction: a user with no subscription yet has no row to lock.
- */
-async function lockSubscriptionOf(
-  tx: Scoped<'user' | 'anonymous'>,
-  userId: string | SQL,
-): Promise<void> {
-  await tx.sql.execute(
-    sql`select pg_advisory_xact_lock(hashtext('user_subscriptions'), hashtext(${userId}))`,
-  )
 }
 
 /** Sends a pended cancellation's job now and its alarm at 12 hours, in the caller's transaction. */
@@ -601,8 +592,8 @@ const subscribedSlotSeconds = 10 * 60
 
 /**
  * Records what a Stripe event says of the user's subscription, through the
- * record_user_subscription function (migrations 0041, 0060 and 0062). It answers `recorded` for a
- * write, `unchanged` for a repeat or an event that adds nothing, and `no_user` for a missing
+ * record_user_subscription function (migrations 0041, 0060, 0062 and 0063). It answers `recorded`
+ * for a write, `unchanged` for a repeat or an event that adds nothing, and `no_user` for a missing
  * user or a legacy channel with no owner. Two answers leave the row alone and tell the webhook
  * about another subscription. A paid row answers `other_subscription` unless the event says
  * canceled. A row that is not paid answers `late_other_subscription` for an older event that
@@ -633,7 +624,6 @@ export async function recordSubscription(
     eventCreated,
   }: SubscriptionFields,
 ): Promise<RecordedSubscription> {
-  if (userId !== null) await lockSubscriptionOf(tx, userId)
   const result = await tx.sql.execute<{ outcome: RecordedSubscription; turned_pro: string[] }>(
     sql`select outcome, turned_pro from record_user_subscription(${userId}, ${legacyChannelId}::uuid, ${customer}, ${subscription}, ${plan}, ${status}, ${periodEnd?.toISOString() ?? null}::timestamptz, ${quantity}::integer, ${purgeAfter?.toISOString() ?? null}::timestamptz, ${eventCreated.toISOString()}::timestamptz)`,
   )
@@ -706,8 +696,8 @@ export type GrantAnswer = { ok: true; grantId: string } | { ok: false; refusal: 
 
 /**
  * The admin gives the user whose email is given `blocks` blocks of Pro, ending at `endsAt` or
- * never, through the create_pro_grant function (migration 0044). The email is compared
- * lower-cased. A grant is no subscription: it calls no Stripe and sends OpenPanel nothing. Its
+ * never, through the create_pro_grant function (migrations 0044, 0048 and 0063). The email is
+ * compared lower-cased. A grant is no subscription: it calls no Stripe and sends OpenPanel nothing. Its
  * blocks fill the user's free slots with their unpicked owned channels in connection order, as a
  * purchase does, and each channel that turns Pro has its history download sent now. A grant with
  * an end sends its proGrantEnd job for that time, in the same transaction.
