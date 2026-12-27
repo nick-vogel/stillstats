@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { signOutItem } from './account-menu.ts'
 import { track } from './analytics.ts'
 import { BlockRemoval } from './BlockRemoval.tsx'
+import { losesProTextOf, pendingRemovalTextOf, portalWaitsText } from './block-removal.ts'
 import { channelTitleOf } from './channel-picker.ts'
 import { ListSelect } from './ListSelect.tsx'
 import { LoadingStatus, Placeholder } from './Placeholder.tsx'
@@ -48,11 +49,8 @@ import {
   addBlockText,
   keepBlockText,
   lastBlockText,
-  losesProTextOf,
   manageSubscriptionText,
   type ProSection,
-  pendingRemovalTextOf,
-  portalWaitsText,
   removeBlockText,
   subscribeTexts,
   totalBlocksOf,

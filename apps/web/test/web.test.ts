@@ -247,6 +247,52 @@ describe('the web app in the visual system', () => {
   )
 
   testWithoutDatabase(
+    "below 40rem the RPM line draws a tappable card's own sign, its border, plain and with its chart chosen (stillstats#749)",
+    async () => {
+      // happy-dom drops a border whose colour is written as oklch(), so each colour of the built CSS
+      // takes a hex of its own here: the test compares the two elements' colours, never a value.
+      const hexes = new Map<string, string>()
+      const css = (await builtCss()).replace(/oklch\([^()]*\)/g, (colour) => {
+        const hex = hexes.get(colour) ?? `#${(hexes.size + 1).toString(16).padStart(6, '0')}`
+        hexes.set(colour, hex)
+        return hex
+      })
+      // The revenue card's own classes, as Cards.tsx renders it.
+      const readIn = (width: number, chosen: boolean) => {
+        const window = new Window({ width, height: 812 })
+        onTestFinished(() => window.happyDOM.close())
+        const { document } = window
+        const style = document.createElement('style')
+        style.textContent = css
+        document.head.append(style)
+        document.body.innerHTML = `<div class="app"><dl class="cards">
+          <div class="card card-chooser${chosen ? ' card-chosen' : ''}">
+            <dt><button class="card-choose">Estimated revenue</button></dt>
+            <dd class="card-detail">
+              <button class="card-choose-detail" aria-pressed="${chosen}">RPM: $4.37</button>
+            </dd>
+          </div></dl></div>`
+        const signOf = (selector: string) => {
+          const element = document.querySelector(selector)
+          if (!element) throw new Error(`no ${selector}`)
+          const { borderTopWidth, borderTopStyle, borderTopColor, boxShadow } =
+            window.getComputedStyle(element)
+          return { borderTopWidth, borderTopStyle, borderTopColor, boxShadow }
+        }
+        return { card: signOf('.card'), rpm: signOf('.card-choose-detail') }
+      }
+
+      const phone = { plain: readIn(375, false), chosen: readIn(375, true) }
+
+      expect(phone.plain.card.borderTopStyle).toBe('solid')
+      expect(phone.chosen.card).not.toEqual(phone.plain.card)
+      expect(phone.plain.rpm).toEqual(phone.plain.card)
+      expect(phone.chosen.rpm).toEqual(phone.chosen.card)
+      expect(readIn(1280, false).rpm.borderTopWidth).toBe('0px')
+    },
+  )
+
+  testWithoutDatabase(
     "the Year report's printed page drops its controls and its buttons and adds its own lines, and its bars print with background graphics off (stillstats#680)",
     async () => {
       const css = await builtCss()
