@@ -166,7 +166,9 @@ export async function entitlementsAnswerOf(
  * POST /api/me/checkout: opens Stripe's Checkout for the user's Pro subscription, one block, and
  * answers its URL, which the web app goes to, as it goes to Google's consent. Only a user who owns
  * a channel may, and only without a live subscription, an ended one's subscribe-again included
- * (ADR 0022, ADR 0024).
+ * (ADR 0022, ADR 0024). A user is left with one open Checkout, so two tabs never pay twice, and one
+ * paid before its event landed is recorded at once and refused 409 `already_subscribed`
+ * (stillstats#645).
  * POST /api/me/portal: opens Stripe's Customer Portal for the user's customer and answers its URL.
  * Only a user with a live subscription may: an ended one subscribes again through Checkout.
  * POST /api/channels/:channelId/checkout and /portal: the routes of the release before blocks,
@@ -241,8 +243,16 @@ export function billingRoute(
     })
     if ('refusal' in checked) return refuse(c, checked.refusal)
     // Outside the transaction, so a slow Stripe never holds one open.
-    const url = await billing.startCheckout({ userId, plan, customerId: checked.customerId })
-    return c.json({ url } satisfies CheckoutStartAnswer)
+    const started = await billing.startCheckout({ userId, plan, customerId: checked.customerId })
+    if (started.kind === 'open') return c.json({ url: started.url } satisfies CheckoutStartAnswer)
+    // Paid, and its event has not landed: recorded now, as an add of a block is, so Settings shows
+    // Pro when it reads again. Stamped at the subscription's own creation, which no event of it is
+    // older than, so the webhook's events still land after it.
+    for (const subscription of started.subscriptions) {
+      const fields = subscriptionSnapshotOf(subscription, new Date(subscription.created * 1000))
+      if (fields) await database.asAnonymous((tx) => recordSubscription(tx, fields))
+    }
+    return refuse(c, 'already_subscribed')
   }
 
   async function openPortal(c: Context<SignedIn>, channelId?: string) {

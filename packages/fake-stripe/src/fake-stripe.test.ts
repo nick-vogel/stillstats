@@ -22,6 +22,25 @@ async function started(): Promise<{ stripe: FakeStripe; client: Stripe }> {
 }
 
 describe('fake Stripe SDK wire conformance', () => {
+  test('a search finds a subscription by its metadata, once a minute has passed since it was made', async () => {
+    const { stripe, client } = await started()
+    stripe.addSubscription({
+      id: 'sub_fake',
+      customer: 'cus_fake',
+      periodStart,
+      periodEnd,
+      amountPaid: 700,
+      metadata: { user: 'user-1' },
+    })
+    const found = async (user: string) =>
+      (await client.subscriptions.search({ query: `metadata['user']:'${user}'` })).data
+
+    expect(await found('user-1')).toEqual([])
+    stripe.setNow(new Date(Date.now() + 61_000))
+    expect(await found('user-1')).toMatchObject([{ id: 'sub_fake' }])
+    expect(await found('user-2')).toEqual([])
+  })
+
   test('Checkout Session, Customer Portal, and idempotency key replay/conflict match stripe-node expectations', async () => {
     const { stripe, client } = await started()
     stripe.addSubscription({
@@ -38,6 +57,26 @@ describe('fake Stripe SDK wire conformance', () => {
       success_url: 'http://localhost/app/settings',
     })
     expect(session.url).toBe(`${stripe.origin}/c/pay/${session.id}`)
+
+    // The list is newest first, in pages, from a creation time on; only an open session expires or
+    // takes a payment, and neither leaves it a URL.
+    stripe.setNow(new Date((session.created + 1) * 1000))
+    const second = await client.checkout.sessions.create({ mode: 'subscription' })
+    const listed: string[] = []
+    for await (const each of client.checkout.sessions.list({ limit: 1 })) listed.push(each.id)
+    expect(listed).toEqual([second.id, session.id])
+    const none = await client.checkout.sessions.list({ created: { gte: second.created + 1 } })
+    expect(none.data).toEqual([])
+    const expired = await client.checkout.sessions.expire(second.id)
+    expect([expired.status, expired.url]).toEqual(['expired', null])
+    await expect(client.checkout.sessions.expire(second.id)).rejects.toMatchObject({
+      statusCode: 400,
+    })
+    expect(stripe.completeCheckout(second.id, 'sub_fake')).toBe(false)
+    expect(stripe.completeCheckout(session.id, 'sub_fake')).toBe(true)
+    expect(
+      await client.checkout.sessions.retrieve(session.id, { expand: ['subscription'] }),
+    ).toMatchObject({ status: 'complete', url: null, subscription: { id: 'sub_fake' } })
 
     const portal = await client.billingPortal.sessions.create({
       customer: 'cus_fake',

@@ -104,6 +104,7 @@ function settingsOf(channels: ListedChannel[] | null, channelsFailed = false) {
       onDisconnect: noop,
       onGiveRevenueConsent: noop,
       onSubscribe: noop,
+      openingCheckout: false,
       onManage: noop,
       onAddBlock: noop,
       blockChanging: false,

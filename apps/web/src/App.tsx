@@ -282,16 +282,21 @@ async function readEntitlements(): Promise<EntitlementsAnswer> {
   return (await response.json()) as EntitlementsAnswer
 }
 
-/** Opens Stripe's Checkout for the user's Pro subscription, one block, as a Google consent opens. */
-async function startCheckout(plan: BillingPlan): Promise<void> {
+/**
+ * Opens Stripe's Checkout for the user's Pro subscription, one block, as a Google consent opens.
+ * Answers false, and opens nothing, for a user the API refuses because they already have one.
+ */
+async function startCheckout(plan: BillingPlan): Promise<boolean> {
   track(checkoutStartedEvent(plan))
   const response = await fetch('/api/me/checkout', {
     ...jsonPost,
     body: JSON.stringify({ plan }),
   })
+  if (response.status === 409) return false
   assertAnswered(response)
   const { url } = (await response.json()) as CheckoutStartAnswer
   window.location.assign(url)
+  return true
 }
 
 /**
@@ -604,6 +609,7 @@ export function App({
   const [removalPreview, setRemovalPreview] = useState<BlockRemovalPreviewAnswer | null>(null)
   // A block's add, removal or keep is under way, whose buttons wait for it (stillstats#56, E).
   const [blockChanging, setBlockChanging] = useState(false)
+  const [openingCheckout, setOpeningCheckout] = useState(false)
   // Whether the first read of the preferences has landed or failed. Not `saved`, which a change
   // made before the read sets, while the server's switches are still unknown.
   const [preferencesRead, setPreferencesRead] = useState(() => signedInBootstrap !== null)
@@ -1010,6 +1016,26 @@ export function App({
     clearAlertFrom(proPickAlertOf(channelId))
     setEntitlements(answer)
     track({ name: 'pro_channel_unselected', blocks: totalBlocksOf(answer) })
+  }
+
+  /**
+   * Opens Checkout. A user who already has Pro, whose payment landed after this screen was read, is
+   * charged no second time: the screen reads what is true now and says no error (stillstats#645).
+   * The subscribe buttons stay disabled until the browser leaves for Stripe, since a second press
+   * opens another Checkout and closes the one the browser is on its way to.
+   */
+  async function subscribe(plan: BillingPlan) {
+    setOpeningCheckout(true)
+    const enable = () => setOpeningCheckout(false)
+    let opened = false
+    try {
+      opened = await startCheckout(plan)
+      if (!opened) setEntitlements(await readEntitlements())
+    } finally {
+      // As the page is left, since Back can restore it from the back/forward cache as it was then.
+      if (opened) window.addEventListener('pagehide', enable, { once: true })
+      else enable()
+    }
   }
 
   /**
@@ -1777,7 +1803,8 @@ export function App({
                             start(() => disconnect(channelId), disconnectAlertOf(channelId))
                           }
                           onGiveRevenueConsent={giveRevenueConsent}
-                          onSubscribe={(plan) => start(() => startCheckout(plan))}
+                          onSubscribe={(plan) => start(() => subscribe(plan))}
+                          openingCheckout={openingCheckout}
                           onManage={() => start(openPortal)}
                           onAddBlock={() => startBlockChange(addBlock, addBlockAlert)}
                           blockChanging={blockChanging}
@@ -1850,7 +1877,8 @@ export function App({
                           channelId={shownChannelId}
                           route={route}
                           canUpgrade={canUpgrade}
-                          onSubscribe={(plan) => start(() => startCheckout(plan))}
+                          onSubscribe={(plan) => start(() => subscribe(plan))}
+                          openingCheckout={openingCheckout}
                         />
                       </Suspense>
                     ) : screenShown && route.video && route.sponsorReport ? (
