@@ -1,11 +1,8 @@
-import {
-  clearReleasedRemoval,
-  endedStatuses,
-  recordSubscription,
-} from '@creator-analytics/entitlements'
+import { endedStatuses, recordSubscription } from '@creator-analytics/entitlements'
 import type { Hono } from 'hono'
 import type Stripe from 'stripe'
 import type { ApiDependencies } from '../app.ts'
+import { clearIfReleased } from '../released-removals.ts'
 import {
   failedRefundOf,
   paidTipOf,
@@ -151,15 +148,6 @@ async function receiveSubscription(
   if (pendingSchedule !== null && pendingSchedule !== subscribed.schedule) {
     await clearIfReleased(pendingSchedule, billing, database)
   }
-}
-
-async function clearIfReleased(
-  schedule: string,
-  billing: Billing,
-  database: EventDependencies['database'],
-): Promise<void> {
-  if (!(await billing.isRemovalReleased(schedule))) return
-  await database.asAnonymous((tx) => clearReleasedRemoval(tx, schedule))
 }
 
 /**

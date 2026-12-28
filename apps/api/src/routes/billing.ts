@@ -28,6 +28,7 @@ import {
 import type { Context, Hono } from 'hono'
 import type { ApiDependencies } from '../app.ts'
 import type { LeftSchedule } from '../billing.ts'
+import { clearIfReleased } from '../released-removals.ts'
 import { channelIdOf, refuse, type SignedIn } from '../signed-in.ts'
 import { subscriptionSnapshotOf } from '../stripe-events.ts'
 
@@ -184,7 +185,8 @@ export async function entitlementsAnswerOf(
  * through a Stripe subscription schedule, and records the pending removal and the channels that
  * leave then, which must be exactly `leave` of the Pro channels (409 `picks_changed`); the blocks
  * stay usable until the cut. A record that fails after Stripe made the schedule, or that finds
- * the subscription no longer paid (409 `not_subscribed`), releases the schedule.
+ * the subscription no longer paid (409 `not_subscribed`), releases the schedule. One whose schedule
+ * was released outside Stillstats before the record is cleared again (409 `no_removal`).
  * DELETE /api/me/block-removal: "Keep the block", which releases the schedule and clears the
  * pending removal (409 `no_removal` with none); one already released is cleared as it is, and
  * one whose cut Stripe has made, before its event is recorded, is refused 409 `block_ended`. The
@@ -397,6 +399,20 @@ export function billingRoute(
       await abandon()
       return refuse(c, 'not_subscribed')
     }
+    // Released in Stripe's dashboard before the record above, its event found nothing to clear. The
+    // removal is recorded by now, so a check that fails is reported and undoes nothing: the
+    // subscription's next event, its renewal at the latest, checks again.
+    const released = await clearIfReleased(scheduled.schedule, billing, database).catch(
+      (error: unknown) => {
+        reporter.report({
+          message: 'Stripe did not say whether a block removal is still scheduled',
+          context: { schedule: scheduled.schedule },
+          error,
+        })
+        return false
+      },
+    )
+    if (released) return refuse(c, 'no_removal')
     return c.json(answer satisfies EntitlementsAnswer)
   })
 

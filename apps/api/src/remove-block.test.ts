@@ -909,6 +909,65 @@ describe("seam 1: a removal whose schedule was released in Stripe's dashboard (s
     ])
   })
 
+  /** An owner confirming a removal that is released at Stripe before it is recorded. */
+  async function releasedBeforeRecord(
+    web: WebDatabase,
+    clock: TestClock,
+    afterEvents: (stripe: FakeStripe) => void = () => {},
+  ) {
+    const { database, beforeRecordAfter } = interposedDatabase(web)
+    const api = await startApi(database, { billing: testBilling })
+    const subscribed = await subscribedOwner(web, clock, api)
+    const { browser, userId, owned, stripe } = subscribed
+    beforeRecordAfter(stripe, 'update', async () => {
+      const schedule = scheduleOf(stripe)
+      await releaseAtStripe(stripe, schedule)
+      for (const event of [scheduleReleasedEvent(schedule), unscheduled(userId)]) {
+        expect((await deliverStripeEvent(api, event)).status).toBe(200)
+      }
+      afterEvents(stripe)
+    })
+    const response = await confirm(browser, { blocks: 1, leaving: [owned[0], owned[2]] })
+    return { api, ...subscribed, response }
+  }
+
+  test('is cleared at once when both events landed before its record, and the confirm is refused with no_removal', async ({
+    web,
+    clock,
+  }) => {
+    const { browser, owned, response } = await releasedBeforeRecord(web, clock)
+
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({ refusal: 'no_removal' } satisfies RefusalAnswer)
+    const answer = await entitlementsOf(browser)
+    expect(answer).toMatchObject(cleared)
+    expect(owned.map((id) => channelOf(answer, id).leavesAt)).toEqual(owned.map(() => null))
+  })
+
+  test("is reported when Stripe cannot say after its record, stays, and the subscription's next event clears it", async ({
+    web,
+    clock,
+  }) => {
+    const { api, browser, userId, stripe, response } = await releasedBeforeRecord(
+      web,
+      clock,
+      (failing) => failing.failSchedules(500),
+    )
+
+    expect(response.status).toBe(200)
+    expect((await entitlementsOf(browser)).removal).toMatchObject({ blocks: 1 })
+    expect(reportsOf(api)).toMatchObject([
+      {
+        message: 'Stripe did not say whether a block removal is still scheduled',
+        schedule: scheduleOf(stripe),
+      },
+    ])
+
+    stripe.failSchedules(null)
+    expect((await deliverStripeEvent(api, unscheduled(userId))).status).toBe(200)
+    expect(await entitlementsOf(browser)).toMatchObject(cleared)
+  })
+
   test("stays after the cut at a price that bills neither monthly nor yearly, and the release's event answers 200", async ({
     web,
     clock,
