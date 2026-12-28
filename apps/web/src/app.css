@@ -25,7 +25,6 @@
   --color-input: var(--line);
   --color-primary: var(--accent);
   --color-primary-foreground: var(--on-accent);
-  --color-ring: var(--accent);
 
   --shadow-*: initial;
   --inset-shadow-*: initial;
@@ -122,7 +121,8 @@
 
 /* A disabled quiet button, such as "Clear all picks" with no pick (creator-analytics issue 1049),
    takes the muted ink a disabled field does and no hover. */
-.button-quiet:disabled {
+.button-quiet:disabled,
+.year-actions .button[aria-disabled="true"] {
   border-color: var(--line);
   color: var(--ink-soft);
   cursor: not-allowed;
@@ -173,11 +173,6 @@
   gap: 0.75rem;
 }
 
-.whats-new-item h2,
-.whats-new-links {
-  margin: 0;
-}
-
 /* The description is the release content package's HTML, so its first and last blocks keep no
    margin outside the box's own gap. */
 .whats-new-description > :first-child {
@@ -206,10 +201,6 @@
   padding: 0.75rem 0.75rem 0.75rem 1.25rem;
   border: 1px solid var(--line);
   border-radius: 1.25rem;
-}
-
-.whats-new-banner p {
-  margin: 0;
 }
 
 .whats-new-banner button {
@@ -358,7 +349,9 @@
 }
 
 .feedback textarea,
-.feedback input[type="email"] {
+.feedback input[type="email"],
+.admin-grants-field input,
+.layout-name-field {
   width: 100%;
   padding: 0.6rem 0.9rem;
   border: 1px solid var(--line);
@@ -384,7 +377,6 @@
    the counter appears. */
 .feedback-counter {
   min-height: 1.3em;
-  margin: 0;
   color: var(--ink-soft);
   font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
@@ -397,7 +389,8 @@
   gap: 0.5rem 0.75rem;
 }
 
-.feedback-reply input[type="checkbox"] {
+.feedback-reply input[type="checkbox"],
+.admin-feedback input[type="checkbox"] {
   width: 1.25rem;
   height: 1.25rem;
   margin: 0;
@@ -409,16 +402,8 @@
   width: auto;
 }
 
-.feedback-form .button {
-  justify-self: start;
-}
-
 /* The thank-you line takes focus when the form goes, so a screen reader reads it; no key put it
    there, so it shows no ring. */
-.feedback-thanks {
-  margin: 0;
-}
-
 .feedback-thanks:focus {
   outline: none;
 }
@@ -449,6 +434,7 @@
 /* Nick's admin screen of the feedback messages (creator-analytics issue 583): the reading width, one
    message to a block, each field a label above its value. The text keeps its line breaks. */
 .admin-feedback,
+.admin-grants,
 .not-found {
   display: grid;
   gap: 1.5rem;
@@ -462,14 +448,8 @@
   gap: 0.5rem;
 }
 
-.admin-feedback input[type="checkbox"] {
-  width: 1.25rem;
-  height: 1.25rem;
-  margin: 0;
-  accent-color: var(--accent);
-}
-
-.admin-feedback-list {
+.admin-feedback-list,
+.admin-grants-list {
   display: grid;
   gap: 1rem;
   margin: 0;
@@ -477,7 +457,8 @@
   list-style: none;
 }
 
-.admin-feedback-message {
+.admin-feedback-message,
+.admin-grants-grant {
   display: grid;
   gap: 1rem;
   padding: 1rem;
@@ -485,19 +466,22 @@
   border-radius: var(--radius-field);
 }
 
-.admin-feedback-message dl {
+.admin-feedback-message dl,
+.admin-grants-grant dl {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
   gap: 0.75rem 1.5rem;
   margin: 0;
 }
 
-.admin-feedback-message dt {
+.admin-feedback-message dt,
+.admin-grants-grant dt {
   color: var(--ink-soft);
   font-size: 0.875rem;
 }
 
-.admin-feedback-message dd {
+.admin-feedback-message dd,
+.admin-grants-grant dd {
   margin: 0;
   overflow-wrap: anywhere;
 }
@@ -541,12 +525,6 @@
 /* The Grants tab: the reading width, as the feedback tab keeps it; the form's fields in a row that
    wraps, each a label above its native field in the visual system's ink, line and field radius,
    then one grant to a block, each field a label above its value, as a feedback message reads. */
-.admin-grants {
-  display: grid;
-  gap: 1.5rem;
-  max-width: min(100%, var(--reading-width));
-}
-
 .admin-grants-form {
   display: flex;
   flex-wrap: wrap;
@@ -567,53 +545,6 @@
 .admin-grants-field label {
   color: var(--ink-soft);
   font-size: 0.875rem;
-}
-
-.admin-grants-field input {
-  width: 100%;
-  padding: 0.6rem 0.9rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-field);
-  background: transparent;
-  color: var(--ink);
-  font: 400 1rem / 1.5 var(--font-body);
-}
-
-.admin-grants-list {
-  display: grid;
-  gap: 1rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.admin-grants-grant {
-  display: grid;
-  gap: 1rem;
-  padding: 1rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-field);
-}
-
-.admin-grants-grant dl {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
-  gap: 0.75rem 1.5rem;
-  margin: 0;
-}
-
-.admin-grants-grant dt {
-  color: var(--ink-soft);
-  font-size: 0.875rem;
-}
-
-.admin-grants-grant dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.admin-grants-grant .button {
-  justify-self: start;
 }
 
 /* Centered beside the avatar, as the header's other items are (Nick, browser walk, F2.36). Its
@@ -1747,7 +1678,8 @@
   gap: 1.25rem;
 }
 
-.visually-hidden {
+.visually-hidden,
+.options-sheet .year-metrics-choice legend {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -1756,7 +1688,8 @@
 }
 
 .controls,
-.controls-bar {
+.controls-bar,
+.comparison-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
@@ -1775,7 +1708,9 @@
   cursor: pointer;
 }
 
-.list-switch input {
+.list-switch input,
+.year-metrics-options input,
+.sponsor-report-choice-options input {
   width: 1.1rem;
   height: 1.1rem;
   margin: 0;
@@ -1874,7 +1809,6 @@
 .toggled-hint .switch-hint {
   margin: 0;
   padding: 0 0 0.35rem;
-  font-size: 0.8125rem;
 }
 
 /* While the channel's bounds are read, the switch has no dates yet, and over 12 or 24 months no name
@@ -1926,7 +1860,9 @@
 }
 
 /* The column switches: the group's name as a quiet label over the switches. */
-.column-switches {
+.column-switches,
+.year-metrics-choice,
+.sponsor-report-choice {
   min-inline-size: 0;
   margin: 0;
   padding: 0;
@@ -1935,7 +1871,9 @@
   font-size: 0.875rem;
 }
 
-.column-switches legend {
+.column-switches legend,
+.year-metrics-choice legend,
+.sponsor-report-choice legend {
   padding: 0;
 }
 
@@ -2579,14 +2517,16 @@
   gap: 1.5rem;
 }
 
-.video-detail-head {
+.video-detail-head,
+.sponsor-report-head {
   display: flex;
   flex-wrap: wrap;
   align-items: start;
   gap: 1rem;
 }
 
-.video-detail-head > div {
+.video-detail-head > div,
+.sponsor-report-head > div {
   display: grid;
   flex: 1 1 14rem;
   gap: 0.5rem;
@@ -2599,7 +2539,8 @@
 }
 
 /* The video's title is the screen's h1, at the size of the app's h2. */
-.video-detail-head h1 {
+.video-detail-head h1,
+.sponsor-report-head h1 {
   font-size: 1.5rem;
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
@@ -2686,10 +2627,6 @@
 
 .retention-point-size {
   visibility: hidden;
-}
-
-.retention-point-value {
-  margin: 0;
 }
 
 .retention-point-time {
@@ -2954,10 +2891,6 @@
   pointer-events: none;
 }
 
-.chart-hover-card p {
-  margin: 0;
-}
-
 .chart-hover-title {
   color: var(--ink-soft);
 }
@@ -3174,16 +3107,6 @@
   margin-inline-end: 0;
 }
 
-/* The two lines differ in dash as well as colour, so neither depends on colour alone. */
-.views-chart-engaged {
-  stroke: var(--accent);
-}
-
-.views-chart-views {
-  stroke: var(--ink-soft);
-  stroke-dasharray: 6 4;
-}
-
 .views-chart-legend {
   display: flex;
   flex-wrap: wrap;
@@ -3231,12 +3154,15 @@
   border: 0;
 }
 
-.app .metric-charts-modes .button {
+.app .metric-charts-modes .button,
+.app .chart-toggles .button,
+.app .year-actions .button {
   padding: 0.5rem 1rem;
   font-size: 0.9375rem;
 }
 
-.metric-charts-modes .button[aria-pressed="true"] {
+.metric-charts-modes .button[aria-pressed="true"],
+.chart-toggles .button[aria-pressed="true"] {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--on-accent);
@@ -3387,13 +3313,6 @@
   min-height: 2.75rem;
   padding: 0.5rem 1rem;
   font-size: 0.9375rem;
-}
-
-.comparison-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 1rem 1.5rem;
 }
 
 .comparison-videos {
@@ -4003,7 +3922,8 @@
    a note stops widening, so each holds the lines it takes there from then on.
    .placeholder-total-note holds the 93 character running total note under the charts: 3 lines
    below 321px (20.0625rem), 2 from it and 1 from 616px (38.5rem). */
-.placeholder-total-note {
+.placeholder-total-note,
+.placeholder-launch-total-note {
   --lines: 3;
   width: min(24rem, 100%);
   height: calc(var(--lines) * 0.9375rem * 1.6 + 1rem);
@@ -4042,12 +3962,6 @@
    from the totals in the list.", as a note's place above sizes a line, 3 lines in a screen below 334px
    (20.875rem), 2 from it and 1 from 633px (39.5625rem), measured with the notes above
    (creator-analytics issues 324 and 477). */
-.placeholder-launch-total-note {
-  --lines: 3;
-  width: min(24rem, 100%);
-  height: calc(var(--lines) * 0.9375rem * 1.6 + 1rem);
-}
-
 @container signed-in-screen (min-width: 20.875rem) {
   .placeholder-launch-total-note {
     --lines: 2;
@@ -4296,17 +4210,6 @@
   border: 0;
 }
 
-.app .chart-toggles .button {
-  padding: 0.5rem 1rem;
-  font-size: 0.9375rem;
-}
-
-.chart-toggles .button[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
 /* The screen's fallback, the default shown in place of a choice it cannot draw, keeps its pressed
    look, but takes no pointer cursor, as a press on it does nothing (stillstats issue 351). */
 .card-choose[aria-disabled="true"],
@@ -4523,25 +4426,16 @@
   height: calc(0.9375rem * 1.6);
 }
 
-/* The since publish table: seven rows at most, so no box of its own; on a narrow screen it scrolls
-   sideways. */
-.since-publish {
-  overflow-x: auto;
-}
-
-/* A video's impressions and CTR by traffic source, from a paid channel's history
-   (creator-analytics issue 785), in a row of its own the whole width of the screen under the
-   breakdowns, so every column shows on a wide screen (creator-analytics issue 1048): as the since
-   publish table, it scrolls sideways on a narrow screen. */
+/* The since publish table, seven rows at most, so no box of its own, and a video's impressions and
+   CTR by traffic source, in a row of its own under the breakdowns, so every column shows on a wide
+   screen (creator-analytics issue 1048). On a narrow screen both scroll sideways. */
+.since-publish,
 .traffic-reach {
   overflow-x: auto;
 }
 
+.since-publish tbody th,
 .traffic-reach tbody th {
-  white-space: nowrap;
-}
-
-.since-publish tbody th {
   white-space: nowrap;
 }
 
@@ -5132,7 +5026,6 @@
 }
 
 .year-head p {
-  margin: 0;
   color: var(--ink-soft);
 }
 
@@ -5150,18 +5043,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-}
-
-.app .year-actions .button {
-  padding: 0.5rem 1rem;
-  font-size: 0.9375rem;
-}
-
-/* While the report is read, as `.button-quiet:disabled`, but it keeps the focus. */
-.year-actions .button[aria-disabled="true"] {
-  border-color: var(--line);
-  color: var(--ink-soft);
-  cursor: not-allowed;
 }
 
 /* The lines the printed page alone shows (the print block at the end of this file). */
@@ -5517,19 +5398,6 @@
 /* The Metrics field's checklist (stillstats issue 679), the sponsor report's boxes in two columns,
    read down each. In a phone's sheet, under the sheet's own title, they are one column of lines tall
    enough for a finger. */
-.year-metrics-choice {
-  min-inline-size: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  color: var(--ink-soft);
-  font-size: 0.875rem;
-}
-
-.year-metrics-choice legend {
-  padding: 0;
-}
-
 .year-metrics-options {
   display: grid;
   grid-auto-flow: column;
@@ -5538,20 +5406,13 @@
   margin-top: 0.25rem;
 }
 
-.year-metrics-options label {
+.year-metrics-options label,
+.sponsor-report-choice-options label {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
   padding-block: 0.3rem;
   color: var(--ink);
-  cursor: pointer;
-}
-
-.year-metrics-options input {
-  width: 1.1rem;
-  height: 1.1rem;
-  margin: 0;
-  accent-color: var(--accent);
   cursor: pointer;
 }
 
@@ -5562,14 +5423,6 @@
 
 .options-sheet-body:has(> .year-metrics-choice) {
   padding-block: 0.5rem;
-}
-
-.options-sheet .year-metrics-choice legend {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
 }
 
 .options-sheet .year-metrics-options {
@@ -5796,25 +5649,6 @@
   color: var(--ink-soft);
 }
 
-.sponsor-report-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: start;
-  gap: 1rem;
-}
-
-.sponsor-report-head > div {
-  display: grid;
-  flex: 1 1 14rem;
-  gap: 0.5rem;
-}
-
-.sponsor-report-head h1 {
-  font-size: 1.5rem;
-  letter-spacing: -0.02em;
-  overflow-wrap: anywhere;
-}
-
 /* The thumbnail at the detail screen's width, which detailThumbnailSizes in thumbnail.ts reads. */
 .sponsor-report-thumbnail {
   flex: none;
@@ -5847,40 +5681,10 @@
 
 /* The figure checklist over the report (creator-analytics issue 957): the group's name as a quiet
    label over the boxes, as the video list's column switches. It never prints. */
-.sponsor-report-choice {
-  min-inline-size: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  color: var(--ink-soft);
-  font-size: 0.875rem;
-}
-
-.sponsor-report-choice legend {
-  padding: 0;
-}
-
 .sponsor-report-choice-options {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem 1.25rem;
-}
-
-.sponsor-report-choice-options label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding-block: 0.3rem;
-  color: var(--ink);
-  cursor: pointer;
-}
-
-.sponsor-report-choice-options input {
-  width: 1.1rem;
-  height: 1.1rem;
-  margin: 0;
-  accent-color: var(--accent);
-  cursor: pointer;
 }
 
 .video-detail-links {
@@ -5993,16 +5797,6 @@
 .layout-name-form label {
   color: var(--ink-soft);
   font-size: 0.875rem;
-}
-
-.layout-name-field {
-  width: 100%;
-  padding: 0.6rem 0.9rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-field);
-  background: transparent;
-  color: var(--ink);
-  font: 400 1rem / 1.5 var(--font-body);
 }
 
 .layout-name-field[aria-invalid="true"] {
