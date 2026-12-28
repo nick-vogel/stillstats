@@ -185,7 +185,8 @@ export async function entitlementsAnswerOf(
  * through a Stripe subscription schedule, and records the pending removal and the channels that
  * leave then, which must be exactly `leave` of the Pro channels (409 `picks_changed`); the blocks
  * stay usable until the cut. A record that fails after Stripe made the schedule, or that finds
- * the subscription no longer paid (409 `not_subscribed`), releases the schedule. One whose schedule
+ * the subscription no longer paid (409 `not_subscribed`) or the cut already recorded (409
+ * `block_ended`), releases the schedule. One whose schedule
  * was released outside Stillstats before the record is cleared again (409 `no_removal`).
  * DELETE /api/me/block-removal: "Keep the block", which releases the schedule and clears the
  * pending removal (409 `no_removal` with none); one already released is cleared as it is, and
@@ -377,11 +378,11 @@ export function billingRoute(
       reportLeft,
     )
     if (scheduled.kind !== 'scheduled') return refuse(c, scheduled.kind)
-    // A record that fails, or finds the subscription no longer paid, releases the schedule just
-    // made, so none is left that Settings neither shows nor can undo, whose cut would then drop
+    // A record that fails, or finds the subscription no longer paid or already cut, releases the
+    // schedule just made, so none is left that Settings neither shows nor can undo, whose cut would then drop
     // the newest picks rather than the chosen ones. The record's failure is the one thrown.
     const abandon = () => billing.abandonRemoval({ scheduleId: scheduled.schedule }, reportLeft)
-    let answer: EntitlementsAnswer | null
+    let answer: EntitlementsAnswer | { refusal: 'not_subscribed' | 'block_ended' }
     try {
       answer = await database.asUser(userId, async (tx) => {
         const recorded = await scheduleBlockRemoval(tx, {
@@ -389,15 +390,20 @@ export function billingRoute(
           blocks: requested.blocks,
           leaving: requested.leaving,
         })
-        return recorded ? entitlementsAnswerOf(tx, billing) : null
+        if (!recorded) return { refusal: 'not_subscribed' }
+        const recordedAnswer = await entitlementsAnswerOf(tx, billing)
+        if (recordedAnswer.blocks > requested.blocks) return recordedAnswer
+        // The cut's event was recorded first, so none is left to clear this removal.
+        await cancelBlockRemoval(tx, scheduled.schedule)
+        return { refusal: 'block_ended' }
       })
     } catch (error) {
       await abandon()
       throw error
     }
-    if (!answer) {
+    if ('refusal' in answer) {
       await abandon()
-      return refuse(c, 'not_subscribed')
+      return refuse(c, answer.refusal)
     }
     // Released in Stripe's dashboard before the record above, its event found nothing to clear. The
     // removal is recorded by now, so a check that fails is reported and undoes nothing: the
@@ -405,7 +411,7 @@ export function billingRoute(
     const released = await clearIfReleased(scheduled.schedule, billing, database).catch(
       (error: unknown) => {
         reporter.report({
-          message: 'Stripe did not say whether a block removal is still scheduled',
+          message: 'A block removal could not be checked at Stripe after its record',
           context: { schedule: scheduled.schedule },
           error,
         })

@@ -29,8 +29,9 @@ afterAll(async () => {
 })
 
 /**
- * The database, with a control that runs `meanwhile` before the first statement of the next user
- * scope opened once Stripe has released a schedule: the scope that records a "Keep the block".
+ * The database, with a control that runs `meanwhile` before the first raw statement of the next user
+ * scope opened once Stripe has released a schedule: the scope that records a "Keep the block". A
+ * read made with the query builder before it passes, so a check made by one is overtaken.
  */
 function interposed(web: WebDatabase, released: () => boolean) {
   let meanwhile: (() => Promise<void>) | null = null

@@ -958,7 +958,7 @@ describe("seam 1: a removal whose schedule was released in Stripe's dashboard (s
     expect((await entitlementsOf(browser)).removal).toMatchObject({ blocks: 1 })
     expect(reportsOf(api)).toMatchObject([
       {
-        message: 'Stripe did not say whether a block removal is still scheduled',
+        message: 'A block removal could not be checked at Stripe after its record',
         schedule: scheduleOf(stripe),
       },
     ])
@@ -966,6 +966,29 @@ describe("seam 1: a removal whose schedule was released in Stripe's dashboard (s
     stripe.failSchedules(null)
     expect((await deliverStripeEvent(api, unscheduled(userId))).status).toBe(200)
     expect(await entitlementsOf(browser)).toMatchObject(cleared)
+  })
+
+  test('is not left pending when its cut was recorded before it, and the confirm is refused with block_ended', async ({
+    web,
+    clock,
+  }) => {
+    const { database, beforeRecordAfter } = interposedDatabase(web)
+    const api = await startApi(database, { billing: testBilling })
+    const { browser, userId, owned, stripe } = await subscribedOwner(web, clock, api)
+    beforeRecordAfter(stripe, 'update', async () => {
+      const schedule = scheduleOf(stripe)
+      stripe.enterNextPhase(schedule)
+      stripe.setNow(new Date(periodEnd.getTime() + 60 * 1000))
+      expect((await deliverStripeEvent(api, cutEvent(userId, schedule))).status).toBe(200)
+    })
+
+    const response = await confirm(browser, { blocks: 1, leaving: [owned[0], owned[2]] })
+
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({ refusal: 'block_ended' } satisfies RefusalAnswer)
+    const answer = await entitlementsOf(browser)
+    expect(answer).toMatchObject({ blocks: 1, removal: null, canAddBlock: true })
+    expect(owned.map((id) => channelOf(answer, id).leavesAt)).toEqual(owned.map(() => null))
   })
 
   test("stays after the cut at a price that bills neither monthly nor yearly, and the release's event answers 200", async ({
