@@ -23,7 +23,9 @@ const checks = jobs.rollback.steps.at(-1)
 
 /** Runs a step's script as a runner does, with the commands it calls replaced by `stubs`. */
 function runStep(step: Step | undefined, stubs: string, env: Record<string, string>) {
-  const { status, stdout, stderr } = spawnSync('bash', ['-e', '-c', `${stubs}\n${step?.run}`], {
+  // Linux cannot open /dev/stdout again on the socket Node gives a child, and can on a pipe.
+  const script = `set -o pipefail\n${stubs}\n(\n${step?.run}\n) | cat`
+  const { status, stdout, stderr } = spawnSync('bash', ['-e', '-c', script], {
     encoding: 'utf8',
     env: {
       PATH: process.env.PATH ?? '',
@@ -45,10 +47,10 @@ const gitThat = ({ holdsFile = false, fetches = true }) => `
 
 /** What the last step does with the choice the first one made. */
 function rollBack(holdsFile: boolean) {
-  const { output } = runStep(chooses, gitThat({ holdsFile }), {})
-  const [, choice = ''] = output.match(/=(.*)/) ?? []
+  const chosen = runStep(chooses, gitThat({ holdsFile }), {})
+  expect(chosen).toEqual({ status: 0, output: `names-worker=${holdsFile}\n` })
   return runStep(checks, 'docker() { echo "docker $*"; }', {
-    NAMES_WORKER: choice,
+    NAMES_WORKER: String(holdsFile),
     API_IMAGE: 'api',
     GITHUB_SHA: 'abc',
   })
