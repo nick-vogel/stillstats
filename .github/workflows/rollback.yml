@@ -39,7 +39,7 @@ jobs:
     outputs:
       version: ${{ steps.rule.outputs.version }}
       commit: ${{ steps.commit.outputs.commit }}
-      records-start: ${{ steps.worker.outputs.records-start }}
+      worker-check: ${{ steps.worker.outputs.worker-check }}
     env:
       VERSION: ${{ inputs.version }}
     steps:
@@ -91,18 +91,28 @@ jobs:
         run: |
           commit="$(gh api "repos/$GITHUB_REPOSITORY/commits/$VERSION" --jq .sha)"
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
-      # A version from before the worker recorded its start has nothing for its check to wait for.
-      # The fetch stands on its own line, so one that fails stops the job.
-      - name: Check whether the version's worker records its start
+      # The worker's check tells workers apart by the version their database connections name. An
+      # older version names none, so after a rollback to one, the check wants every worker that names
+      # a version gone. That shows nothing when production runs such a version already, or when its
+      # API does not say what it runs. The first fetch stands on its own line, so one that fails stops
+      # the job.
+      - name: Choose the check of the version's worker
         id: worker
         run: |
+          names_version() { git cat-file -e "$1:packages/database/src/worker-session.ts" 2> /dev/null; }
           git fetch --quiet --depth 1 origin "refs/tags/$VERSION:refs/tags/$VERSION"
-          if git cat-file -e "$VERSION:apps/worker/src/record-start.ts" 2> /dev/null; then
-            echo "records-start=true" >> "$GITHUB_OUTPUT"
+          check=by-hand
+          if names_version "$VERSION"; then
+            check="--version $VERSION"
           else
-            echo "records-start=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::The worker of $VERSION records no start, so nothing here checks it. After this run, check in Dokploy that the worker's container is new."
+            running="$(curl --silent --max-time 10 https://stillstats.com/api/client-settings | jq -r '.version // empty' || true)"
+            if [[ "$running" =~ ^[0-9.]+$ ]] \
+              && git fetch --quiet --depth 1 origin "refs/tags/$running:refs/tags/$running" \
+              && names_version "$running"; then
+              check=--unnamed
+            fi
           fi
+          echo "worker-check=$check" >> "$GITHUB_OUTPUT"
 
   # No migration runs: the schema stays at the newest release's, which every migration keeps
   # working for older images, and the rollback check refuses to go back past `removes: true`.
@@ -119,9 +129,6 @@ jobs:
       VERSION: ${{ needs.check.outputs.version }}
       COMMIT: ${{ needs.check.outputs.commit }}
     steps:
-      # The worker's check, the last step, takes only a start after this.
-      - name: Note when the rollback began
-        run: echo "BEGAN=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
       - name: Log in to GHCR
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -161,22 +168,28 @@ jobs:
           done
           echo "::error::After 5 minutes the API at https://stillstats.com still does not run $VERSION at $commit. Dokploy #5496 can leave the old container running: redeploy the API application in Dokploy, then check https://stillstats.com/api/client-settings by hand."
           exit 1
-      # The worker answers nothing over HTTP, but it records its version in the database each time it
-      # starts, so this waits up to 5 minutes for a start of the version after the rollback began. It
-      # reads as the migration role, over an ephemeral Tailscale node, with the image of the release
-      # tag this runs from. A job of its own would ask for one more approval.
+      # The worker answers nothing over HTTP, but its database connections carry its version, so this
+      # waits up to 5 minutes until the version's worker is connected and no other is. It reads as the
+      # migration role, over an ephemeral Tailscale node, with the image of the release tag this runs
+      # from. A job of its own would ask for one more approval.
       - name: Connect to the tailnet
-        if: needs.check.outputs.records-start == 'true'
+        if: needs.check.outputs.worker-check != 'by-hand'
         uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
         with:
           oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
           oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
           tags: tag:ci
       - name: Check that the worker runs the version's image
-        if: needs.check.outputs.records-start == 'true'
         env:
           MIGRATION_DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
-        run: >-
-          docker run --rm --network host -e MIGRATION_DATABASE_URL
-          "$API_IMAGE:sha-$GITHUB_SHA" pnpm --silent --filter @creator-analytics/database
-          worker-start-check --version "$VERSION" --since "$BEGAN"
+          WORKER_CHECK: ${{ needs.check.outputs.worker-check }}
+        run: |
+          if [ "$WORKER_CHECK" = by-hand ]; then
+            echo "::error::The rollback is done, but nothing here can tell whether the worker runs $VERSION, since its worker names no version. Check in Dokploy that the worker's container is new and runs $VERSION. Running this job again changes nothing about that."
+            exit 1
+          fi
+          # Two arguments, or one.
+          read -ra check <<< "$WORKER_CHECK"
+          docker run --rm --network host -e MIGRATION_DATABASE_URL \
+            "$API_IMAGE:sha-$GITHUB_SHA" pnpm --silent --filter @creator-analytics/database \
+            running-worker-check "${check[@]}"
