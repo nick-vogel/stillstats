@@ -174,3 +174,21 @@ Skip only actual comments with a single forward scan that respects both quote st
 ## Verdict
 
 Three MEDIUM merge blockers (1 to 3), one LOW follow-up (4), zero HIGH and zero CRITICAL. Restore the three lost checks before merging.
+
+## Remediation — 2026-12-28
+
+| Finding    | Commit     | Proof                                                                                                         | Comments added                        | Verify verdict                          |
+| ---------- | ---------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------- | --------------------------------------- |
+| 1 (MEDIUM) | `a7c3f7a0` | red→green: the two commands under "How to reproduce issues 1 to 3"                                            | 0                                     | proved by execution                     |
+| 2 (MEDIUM) | `2af7e461` | red→green: the same commands, and red with the creation day dropped at `apps/web/src/DateRangePicker.tsx:337` | 0                                     | proved by execution                     |
+| 3 (MEDIUM) | `85a7a421` | red→green: the same commands, on both poll timings                                                            | 1, on why the clock moves in one step | proved by execution                     |
+| 4 (LOW)    | not worked | none                                                                                                          | 0                                     | left open, as the gate leaves every LOW |
+
+Finding 2 goes further than its brief. The brief asks for the model alone, and a bound lost between the component and the model still passed there. So the young channel test opens the rendered picker again, as on the base.
+
+The three trims share a cause: the proof of each cut broke the behaviour in the way its author thought of, not in the way the old test could see. `441311b4` puts back seven more checks, found by running 55 other trims of the same shapes against planted bugs. 22 further candidates were judged by reading alone.
+
+## Approach decisions
+
+- A trim is proved by running the old test and the new tests against the same planted bug, as `repro/coverage.config.mjs` does. A new test that is red on its own proves less.
+- Where a loss is found, the old test comes back in its cheapest form that still sees the bug.
