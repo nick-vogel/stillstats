@@ -25,27 +25,26 @@ export const subscriptionEndedText =
   'Your subscription has ended. Subscribe again to get Pro slots.'
 
 /**
- * The alerts of a refusal that name no control and no grant, for a read of what the user holds that
- * failed, and for a subscription not paid and not ended, `unpaid` at Stripe.
+ * The alert of an add or a removal on a subscription not paid and not ended, `unpaid` at Stripe, and
+ * of one whose fresh read failed.
  */
 export const subscriptionInactiveText =
   'Your subscription is not active right now, so your blocks did not change.'
+
+/**
+ * The alert of an add or a removal while a change was open that Settings has no "Keep the block"
+ * for: one another tab has ended since, one only Stripe knows of, or one the fresh read failed to
+ * show. A second try tells them apart.
+ */
 export const changeOpenText =
-  'Another change to your blocks was still open. Reload this page, then try again.'
+  'Another change to your blocks was still open. Reload this page, then try again. If it stays open, use Send feedback and leave your address, and we will fix it.'
+
+/** The alert of a removal of the last block when the fresh read, and so any grant, is missing. */
 export const lastBlockRefusedText =
   'This is your last paid block. To stop paying for it, cancel your subscription in the Customer Portal.'
 
 /** The alert of an add while a removal is pending, which "Keep the block" ends. */
 export const keepBeforeAddText = 'A block is already set to end. Keep it first to add another.'
-
-/**
- * The alerts of an add and of a removal while Stripe holds a change Stillstats has no record of, so
- * Settings has no "Keep the block" to end it with.
- */
-export const openChangeAddText =
-  'A change to your blocks is still open at Stripe, so no block can be added. Use Send feedback and leave your address, and we will fix it.'
-export const openChangeRemoveText =
-  'A change to your blocks is still open at Stripe, so no block can be removed. Use Send feedback and leave your address, and we will fix it.'
 
 /** The line beside "Manage subscription" for the last block, which Stillstats does not remove. */
 export const lastBlockText = 'To stop Pro, cancel your subscription in the Customer Portal.'
@@ -74,23 +73,17 @@ export type BlockRefusalTextsOf = (held: EntitlementsAnswer | null) => RefusalTe
 const notSubscribedTextOf = (held: EntitlementsAnswer | null) =>
   held?.canSubscribe ? subscriptionEndedText : subscriptionInactiveText
 
-/** The text of a pending change: `kept` with a "Keep the block" on screen, `open` without one. */
-function pendingTextOf(held: EntitlementsAnswer | null, kept: string, open: string): string {
-  if (held === null) return changeOpenText
-  return held.removal ? kept : open
-}
-
 export const addRefusalTextsOf: BlockRefusalTextsOf = (held) => ({
   blocks_changed: blocksChangedText,
   preview_expired: previewExpiredText,
   payment_declined: paymentDeclinedText,
-  removal_pending: pendingTextOf(held, keepBeforeAddText, openChangeAddText),
+  removal_pending: held?.removal ? keepBeforeAddText : changeOpenText,
   not_subscribed: notSubscribedTextOf(held),
 })
 
 export const removalRefusalTextsOf: BlockRefusalTextsOf = (held) => ({
   ...removalRefusalTexts,
   last_block: held === null ? lastBlockRefusedText : lastBlockTextOf(held.grants),
-  removal_pending: pendingTextOf(held, removalRefusalTexts.removal_pending, openChangeRemoveText),
+  removal_pending: held?.removal ? removalRefusalTexts.removal_pending : changeOpenText,
   not_subscribed: notSubscribedTextOf(held),
 })

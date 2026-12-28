@@ -61,8 +61,6 @@ import {
   lastBlockRefusedText,
   lastBlockText,
   lastPaidBlockText,
-  openChangeAddText,
-  openChangeRemoveText,
   paymentDeclinedText,
   previewExpiredText,
   removalRefusalTexts,
@@ -2588,8 +2586,8 @@ describe('a block change refused for what changed since Settings was drawn (stil
   )
 
   test.for([
-    { button: addBlockText, route: 'GET /api/me/block-preview', text: openChangeAddText },
-    { button: removeBlockText, route: 'GET /api/me/block-removal', text: openChangeRemoveText },
+    { button: addBlockText, route: 'GET /api/me/block-preview', text: changeOpenText },
+    { button: removeBlockText, route: 'GET /api/me/block-removal', text: changeOpenText },
   ])(
     'a change only Stripe knows of names no "Keep the block", as Settings has none, on "$button"',
     async ({ button, route, text }) => {

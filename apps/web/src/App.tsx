@@ -315,7 +315,7 @@ async function openPortal(): Promise<void> {
 
 /**
  * What one more block costs, read from Stripe by the API, or the refusal of a user with no live
- * paid subscription.
+ * paid subscription, or with a change of the blocks pending.
  */
 async function readBlockPreview(): Promise<BlockPreviewAnswer | RefusalAnswer> {
   const response = await fetch('/api/me/block-preview')

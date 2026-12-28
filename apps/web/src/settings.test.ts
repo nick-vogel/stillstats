@@ -18,8 +18,6 @@ import {
   lastBlockRefusedText,
   lastBlockText,
   lastPaidBlockText,
-  openChangeAddText,
-  openChangeRemoveText,
   paymentDeclinedText,
   previewExpiredText,
   removalRefusalTexts,
@@ -309,8 +307,6 @@ describe('the strings of an add of a block (stillstats#22)', () => {
       subscriptionInactiveText,
       changeOpenText,
       keepBeforeAddText,
-      openChangeAddText,
-      openChangeRemoveText,
     ]
     expect(strings.filter((text) => text.includes('\u2014'))).toEqual([])
   })
