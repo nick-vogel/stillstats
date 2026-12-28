@@ -1,4 +1,9 @@
-import { jobQueue, openWorkerDatabase, startJobRunner } from '@creator-analytics/database'
+import {
+  jobQueue,
+  openWorkerDatabase,
+  startJobRunner,
+  workerSession,
+} from '@creator-analytics/database'
 import { createEventRelay, openPanelOptionsFrom } from '@creator-analytics/event-relay'
 import { createLogger, errorTrackingReporter, initErrorTracking } from '@creator-analytics/reporter'
 import { createRetention, createStripeCanceller } from '@creator-analytics/retention-engine'
@@ -34,7 +39,7 @@ const { stripeSecretKey } = readWorkerRuntimeConfig(process.env)
 const logger = createLogger()
 const reporter = errorTrackingReporter(logger)
 
-const pool = new pg.Pool({ connectionString: required('DATABASE_URL') })
+const pool = new pg.Pool({ connectionString: required('DATABASE_URL'), ...workerSession(version) })
 // pg-boss's maintenance and its cron pass run here and in no other process.
 const boss = await startJobRunner(pool, { supervise: true, schedule: true, reporter })
 const worker = await openWorkerDatabase(pool, { jobs: jobQueue(boss) })
