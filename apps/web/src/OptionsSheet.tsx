@@ -13,8 +13,8 @@ const tabbable =
  * picker's sheet (stillstats#498) is its precedent, and the video list's Filters and Columns
  * (stillstats#574) reuse it, each with its own `useOptionsSheet` and `OptionsSheetButton`.
  *
- * It is Base UI's modal dialog, so focus moves into it on opening, to the first choice in its body
- * (or `initialFocus`), Tab stays inside it, and Escape, Close and Done close it, giving focus back to
+ * It is Base UI's modal dialog, so focus moves into it on opening, to the first choice in its
+ * body, Tab stays inside it, and Escape, Close and Done close it, giving focus back to
  * the button, wherever the button is by then. The choices inside take effect as they are made, as
  * they do outside the sheet: opening, browsing and closing it change nothing and send nothing. The
  * header and Done stay put while the choices scroll, the sheet is never taller than the screen less
@@ -24,8 +24,6 @@ export function OptionsSheet({
   sheet,
   title,
   closeName,
-  doneText,
-  initialFocus,
   slot,
   children,
 }: {
@@ -34,16 +32,12 @@ export function OptionsSheet({
   title: string
   /** Close's spoken name, such as "Close chart options". */
   closeName: string
-  doneText: string
-  /** Where focus lands on opening, in place of the first choice in the body. */
-  initialFocus?: (() => HTMLElement | boolean | null) | undefined
   /** The sheet's `data-slot`, which names it for the browser walk. */
   slot: string
   children: ReactNode
 }) {
   const body = useRef<HTMLDivElement>(null)
-  const focusOnOpen = () =>
-    initialFocus?.() ?? body.current?.querySelector<HTMLElement>(tabbable) ?? true
+  const focusOnOpen = () => body.current?.querySelector<HTMLElement>(tabbable) ?? true
   return (
     <Dialog open={sheet.open} onOpenChange={sheet.setOpen}>
       <DialogSheet
@@ -62,7 +56,7 @@ export function OptionsSheet({
           {children}
         </div>
         <div className="options-sheet-footer">
-          <DialogClose className="button options-sheet-done">{doneText}</DialogClose>
+          <DialogClose className="button options-sheet-done">Done</DialogClose>
         </div>
       </DialogSheet>
     </Dialog>

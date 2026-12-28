@@ -247,6 +247,31 @@ describe('the cards toggle a stack of charts (stillstats#290)', () => {
     expect(pressedIn(container, 'Engaged views')).toBe('false')
   })
 
+  // A chart and the mode change the charts alone, so the list keeps its page and its controls, and
+  // a video's screen its video.
+  test.for(['?page=2&window=last90', 'videos/video-1?page=2&window=last90'])(
+    'a chart, the mode and the chart again, picked at %s, change nothing else in the address',
+    async (from) => {
+      paidApi().pageCount = 5
+      const container = await render(from)
+      const start = rendered?.address()
+      expect(start).toContain('page=2')
+
+      await press(container, 'Watch hours')
+      expect(rendered?.address()).toBe(`${start}&card=engagedViews,watchTime`)
+
+      const mode = [...container.querySelectorAll<HTMLButtonElement>('button')].find(
+        ({ textContent }) => textContent === 'Running total',
+      )
+      if (!mode) throw new Error('No Running total button')
+      await click(mode)
+      expect(rendered?.address()).toBe(`${start}&chart=aggregate&card=engagedViews,watchTime`)
+
+      await press(container, 'Watch hours')
+      expect(rendered?.address()).toBe(`${start}&chart=aggregate&card=engagedViews`)
+    },
+  )
+
   test('a press saves the set, writes the address and sends chart_toggled on, and a second press sends it off', async () => {
     const api = paidApi()
     const container = await render()

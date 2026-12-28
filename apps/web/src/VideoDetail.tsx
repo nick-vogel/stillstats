@@ -42,9 +42,9 @@ import { createPlayheadStore } from './playhead.ts'
 import {
   metricSetOf,
   rpmAdsAndPremiumOnlyOf,
-  studioLinkViewOf,
   usePreferences,
   useViewInSavedCurrency,
+  viewPreferenceOf,
 } from './preferences.ts'
 import {
   awaitingProcessingFor,
@@ -104,7 +104,7 @@ import {
   type StepperPosition,
   stepperOf,
 } from './video-step.ts'
-import { usePhoneLayout } from './wide-viewport.ts'
+import { useWideViewport } from './wide-viewport.ts'
 
 async function readVideoDetail(
   channelId: string,
@@ -152,7 +152,7 @@ function headVideoOf(
 /**
  * "Edit in YouTube Studio", beside "Watch on YouTube": the video's edit page in Studio, where tools
  * such as Mid-Roll Manager work, in a new tab (stillstats#100). A click sends its event, which
- * carries the view (`studioLinkViewOf`) and no video id, and leaves the rest to the browser.
+ * carries the view (`viewPreferenceOf`) and no video id, and leaves the rest to the browser.
  */
 function EditInStudioLink({
   videoId,
@@ -225,19 +225,10 @@ function VideoDetailHead({
 
 /**
  * The sections above audience retention, or for a video Google has not processed its text, whatever
- * the metric set. The cards and smaller figures follow the set (`metrics`, `headlineOf`), and the
- * since publish table its section (`sections`): in Revenue only (stillstats#104), the revenue card
- * alone or its message, the currency note, and the revenue chart with its numbers table, with no
- * smaller figures and no since publish table. At every screen size (stillstats#292), the engaged
- * views, watch hours, revenue and RPM cards toggle their charts in or out of the stack, as on the
- * channel summary (`useChartToggles` over `detailCharts`). The charts card's heading
- * repeats those toggles, and every chart turned off shows its empty state, as on the summary
- * (stillstats#291), and the numbers table's value columns follow the cards' order, views right
- * after engaged views, whose card carries it (`detailCharts`, stillstats#397). The RPM chart
- * (stillstats#382) keeps each day's own RPM in Running total mode, headed "RPM by day". The note
- * on how current the numbers are is the controls bar's (stillstats#385), so none shows here, and
- * the line on other sources is in a revenue heading's toggletip of the numbers table, as on the
- * channel summary (stillstats#413).
+ * the metric set. In Revenue only (stillstats#104), the revenue card alone or its message, the
+ * currency note, and the revenue chart with its numbers table. The table's value columns follow the
+ * cards' order, views right after engaged views, whose card carries it (`detailCharts`,
+ * stillstats#397). The RPM chart keeps each day's own RPM in Running total mode (stillstats#382).
  */
 function VideoDetailSections({
   answer,
@@ -254,7 +245,7 @@ function VideoDetailSections({
   onGiveRevenueConsent: () => void
   metrics: MetricSet
   sections: DetailSections
-  /** Whether the charts take the phone's Chart options sheet (`usePhoneLayout`, stillstats#572). */
+  /** Whether the charts take the phone's Chart options sheet (`useWideViewport`, stillstats#572). */
   phone: boolean
 }) {
   const adsAndPremiumOnly = rpmAdsAndPremiumOnlyOf(usePreferences().saved)
@@ -302,25 +293,18 @@ function VideoDetailBreakdowns({ answer }: { answer: VideoDetailAnswer }) {
 }
 
 /**
- * The video's screen below the controls: the head, the sections, and the previous and next video
- * links in the head and again after the last section. While the video's detail is read, the head
- * comes from its list row when one is read, so a step keeps the head and the links in place and
- * only the sections show their placeholders; with no row, the head's place is held too, with no
- * links. For a video the page knows Google has not processed, the placeholders are those of the
- * awaiting answer alone. The sections sit in one element in both states, and audience retention is
- * one element in it, so the video player there stays in the page across a step: a moved or
- * detached frame reloads. The player shows once an answer holds it, beside a retention curve
- * (`holdsVideoPlayer`), and nothing loads from YouTube before that. When the last answer held it,
- * it stays while a step or a window change is read, until the next answer lands. Its space is held
- * throughout (stillstats#747). In Revenue only
- * (stillstats#104), the screen shows what the video earned and nothing else: the head without
- * "Sponsor report", and none of audience retention, its player, or the breakdowns
- * (`detailSectionsOf`), so nothing loads from YouTube there at all. The cards toggle the charts
- * (stillstats#292), and the placeholder holds the chosen charts' places, the revenue and RPM ones only with `revenueExpected`. The note on how
- * current the numbers are is the controls bar's (stillstats#385), so neither the sections nor their
- * placeholder hold it, and the line on other sources is in a revenue heading's toggletip, so neither
- * holds that line (stillstats#413). While the layout is not known (`layoutKnown`), which every
- * section follows, the screen holds the head's place alone (stillstats#107).
+ * The video's screen below the controls. While its detail is read, the head comes from its list row
+ * when one is read, so a step keeps the head and the links in place.
+ *
+ * The sections sit in one element in both states, and audience retention is one element in it, so
+ * the video player there stays in the page across a step: a moved or detached frame reloads. The
+ * player shows once an answer holds it (`holdsVideoPlayer`), and nothing loads from YouTube before
+ * that. When the last answer held it, it stays while a step or a window change is read, until the
+ * next answer lands. Its space is held throughout (stillstats#747). In Revenue only
+ * (stillstats#104), there is no player, so nothing loads from YouTube at all (`detailSectionsOf`).
+ *
+ * While the layout is not known (`layoutKnown`), which every section follows, the screen holds the
+ * head's place alone (stillstats#107).
  */
 export function VideoDetailScreen({
   video,
@@ -333,8 +317,6 @@ export function VideoDetailScreen({
   onGiveRevenueConsent,
   revenueExpected = false,
   historyExpected = false,
-  phoneRetention = false,
-  phoneControls = false,
 }: {
   video: string
   /** The video's detail, or null while it is read. */
@@ -354,18 +336,12 @@ export function VideoDetailScreen({
   revenueExpected?: boolean
   /** Whether the page expects the channel's stored history, for the history cards' places. */
   historyExpected?: boolean
-  /** Whether `release_phone_retention` is on (stillstats#576), which App reads: off when absent. */
-  phoneRetention?: boolean | undefined
-  /**
-   * Whether `release_phone_controls` is on (stillstats#572), which App reads: off when absent.
-   * Below 40rem the charts' controls then open in the Chart options sheet, with no "Group by".
-   */
-  phoneControls?: boolean | undefined
 }) {
   const { saved, layoutKnown = true } = usePreferences()
-  const phone = usePhoneLayout(phoneControls)
+  // Below 40rem the charts' controls open in the Chart options sheet, with no "Group by".
+  const phone = !useWideViewport()
   const metrics = metricSetOf(saved)
-  const studioLinkView = studioLinkViewOf(saved)
+  const studioLinkView = viewPreferenceOf(saved)
   const sections = detailSectionsOf(metrics)
   const head = answer
     ? headVideoOf(answer.video, partialLabelOf(answer))
@@ -455,7 +431,6 @@ export function VideoDetailScreen({
             durationSeconds={head?.durationSeconds ?? null}
             playhead={playhead}
             onMove={playerVideo && cannotPlay === null ? moves.move : undefined}
-            phoneRetention={phoneRetention}
           />
         )}
         {!awaiting &&
@@ -469,30 +444,18 @@ export function VideoDetailScreen({
 }
 
 /**
- * The screen's place while its read is in flight, one placeholder per section the answer fills:
- * the head unless its video's list row heads the screen, the cards, with the revenue card's place
- * only when the answer will carry revenue as far as the page knows and the impressions and CTR
- * cards' only where it expects the stored history (`detailCardCountOf`), so the
- * cards row keeps its rows when the answer lands, the currency note where it expects reported
- * revenue (`detailCurrencyNoteExpectedOf`), its own text hidden in the fill, so it wraps where the
- * landed note does (stillstats#366), the smaller figures, the
- * charts with the note on how current the numbers are, the since publish table, then audience
- * retention's (AudienceRetention) and traffic sources and the subscriber split in the grid they
- * share (`BreakdownsPlaceholder`), which the screen places after these. No heading
- * text, only its place: a line of the h2 for each section's heading, and the subscriber split's,
- * which wraps in a narrow column of the grid, the lines it wraps to there (creator-analytics#512).
- * For a video the page's last answer said Google has not processed, as a
- * list row opened from the list says, the head's place and then only the awaiting answer's: its
- * paragraph and the note on how current the numbers are. A video the page knows nothing of, as on
- * a cold open of its address, holds every section. Each place follows the metric set (`metrics`,
- * stillstats#125) as what lands does: in Revenue only (stillstats#104), one card, and the one
- * revenue chart, with no smaller figures and no since publish table (`sections`); the awaiting
- * answer's are the same. The charts' place holds the places (stillstats#292)
- * of the chosen charts the screen draws (`detailCharts`), the revenue and RPM ones only with
- * `revenueExpected`, and no upload marker rows, as the detail draws none. It holds the "Show
- * numbers as" place only where a chart it changes lands (stillstats#391). It holds no place for the note on how current the numbers are, the
- * controls bar's (stillstats#385), nor for a line on other sources under the numbers table, which a
- * revenue heading's toggletip holds (stillstats#413).
+ * The screen's place while its read is in flight, one placeholder per section the answer fills,
+ * each following the metric set as what lands does. The revenue card holds a place only when the
+ * answer will carry revenue as far as the page knows, and the impressions and CTR cards only where
+ * it expects the stored history (`detailCardCountOf`), so the cards row keeps its rows when the
+ * answer lands. The currency note's place holds the note's own text, hidden in the fill, so it
+ * wraps where the landed note does (stillstats#366), and the subscriber split heading's the lines
+ * it wraps to in its narrow column (creator-analytics#512).
+ *
+ * For a video the page's last answer said Google has not processed, as a list row opened from the
+ * list says, it holds the head's place and the awaiting answer's paragraph alone. A video the page
+ * knows nothing of, as on a cold open of its address, holds every section. In Revenue only
+ * (stillstats#104) it holds one card and the one revenue chart.
  */
 function VideoDetailPlaceholder({
   video,
@@ -560,7 +523,6 @@ function VideoDetailPlaceholder({
         charts={detailCharts}
         // A video's days carry no stored history (`detailCharts`), so no table lands for it alone.
         historyExpected={false}
-        uploadMarkers={false}
         phone={phone}
       />
       {sections.sincePublish && (
@@ -713,11 +675,9 @@ export function VideoDetail({
   route,
   navigate,
   onGiveRevenueConsent,
-  phoneControls = false,
   channelBounds,
   onBounds,
   historyReadable = null,
-  phoneRetention = false,
 }: {
   channel: ListedChannel | null
   video: string
@@ -725,10 +685,6 @@ export function VideoDetail({
   navigate: Navigate
   /** Opens the revenue consent screen for the channel on view. */
   onGiveRevenueConsent: () => void
-  /**
-   * Whether `release_phone_controls` is on (stillstats#570), which App reads: off when absent.
-   */
-  phoneControls?: boolean | undefined
   /**
    * The bounds App holds for the channel on view, from its last answer on any screen, this one's
    * included, or none. The bar takes them, so a video opened from the list decides its processed
@@ -742,8 +698,6 @@ export function VideoDetail({
    * does not know, as outside App: the placeholder then holds no history card's place.
    */
   historyReadable?: boolean | null | undefined
-  /** Whether `release_phone_retention` is on (stillstats#576), which App reads: off when absent. */
-  phoneRetention?: boolean | undefined
 }) {
   const channelId = channel === null ? null : channel.id
   const opened = useRef<string | null>(null)
@@ -845,7 +799,6 @@ export function VideoDetail({
         bounds={channelBounds}
         ref={bar}
         processedLine
-        phoneControls={phoneControls}
         reading={reading}
         publishDay={publishDay}
       />
@@ -868,8 +821,6 @@ export function VideoDetail({
             onGiveRevenueConsent={onGiveRevenueConsent}
             revenueExpected={revenueExpectedFor(channel)}
             historyExpected={historyKnownFor(channelId, historyReadable) === true}
-            phoneRetention={phoneRetention}
-            phoneControls={phoneControls}
           />
         )
       )}

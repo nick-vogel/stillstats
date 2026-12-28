@@ -22,7 +22,7 @@ import {
   changeLineOf,
   countChangeOf,
   ctrChangeOf,
-  earlierLineNameOf,
+  earlierWordsOf,
   impressionsChangeOf,
   revenueChangeOf,
   watchHoursChangeOf,
@@ -49,6 +49,7 @@ import {
   daysCarryHistory,
   historyNoteOf,
   historyPartialOf,
+  historyPendingText,
   impressionsOf,
   purgeNoteOf,
 } from './history.ts'
@@ -141,6 +142,11 @@ export type SummaryView =
        */
       purgeNote: string | null
       /**
+       * The note on a Pro channel whose history holds no day yet, that it is on its way, whatever
+       * the metric set (stillstats#835). Null for any other channel.
+       */
+      historyPendingNote: string | null
+      /**
        * The days the charts draw, each with its net subscribers when it carries subscribers
        * (`withNetSubscribersOf`, stillstats#294): with a format chosen, the whole channel's.
        */
@@ -214,28 +220,9 @@ function sourcesOf({
 export type SummaryOptions = CardOptions & { view?: ViewPreference; compare?: boolean }
 
 /**
- * What the summary shows for the API's answer: YouTube's own totals for the channel as cards,
- * engaged views with views under them and how many times engaged views the views are, watch hours,
- * estimated revenue with its RPM, or why there is none, then views, subscribers gained and average
- * view duration (stillstats#133), and Average viewed when the answer carries it (stillstats#634);
- * "Get more views" under the cards, whatever the revenue card shows (stillstats#100,
- * stillstats#123); the note on the revenue tied to no format and the note on the
- * currency; the days the charts draw, the totals their numbers table ends on, revenue and its
- * currency included when it answered and YouTube reports some over the span the revenue card
- * reads, the last processed day the note under the charts names, and the window's uploads, which
- * the upload markers show. Then the impressions and CTR cards: a paid channel's from its stored
- * history, with their partial label when the range starts before the history start, the note on
- * the history, and the history's totals for the numbers table, and an ended channel's note on its
- * purge date too; with no stored history, as on a free channel, or none of the range's days, each
- * says so in place of a number, with no note on the history (stillstats#133). Or a refusal's text
- * and no figure. Every amount of revenue shows in the answer's currency. The RPM follows the RPM
- * switch (`options`), off by default, and "Get more views" sends the user's view (`options.view`),
- * Everything by default. Each card shows only when its metric is in the metric set
- * (`options.metrics`, every metric by default, stillstats#124), in the same order, and the note on
- * the history only with impressions or CTR in it; the revenue card's RPM line needs engaged views
- * too. So in Revenue only the cards are the revenue card alone, with no RPM line, and no note on
- * the history; the notes on the currency, the no-format revenue and the purge date, the days, the
- * totals and the uploads are as in Everything (stillstats#102).
+ * What the summary shows for the API's answer (`SummaryView`). The metric set (`metrics`,
+ * stillstats#124) decides which cards it holds, in one fixed order the layout then places, and the
+ * RPM line needs engaged views in the set too.
  */
 export function summaryViewOf(
   body: ChannelSummaryAnswer | RefusalAnswer | ErrorAnswer,
@@ -292,16 +279,14 @@ export function summaryViewOf(
       ...changeOf(countChangeOf('views', body.views)),
     })
   }
-  // The previous API image answers neither total, as after a rollback or for a moment during a
-  // deploy, so a missing total leaves its card out rather than show a number YouTube never gave.
-  if (metrics.has('subscribersGained') && typeof body.subscribersGained === 'number') {
+  if (metrics.has('subscribersGained')) {
     cards.push({
       type: 'subscribersGained',
       ...subscribersGainedCardOf(body.subscribersGained, locale),
       ...changeOf(countChangeOf('subscribersGained', body.subscribersGained)),
     })
   }
-  if (metrics.has('averageViewDuration') && typeof body.averageViewDuration === 'number') {
+  if (metrics.has('averageViewDuration')) {
     cards.push({
       type: 'averageViewDuration',
       ...averageViewDurationCardOf(body.averageViewDuration, locale),
@@ -311,8 +296,8 @@ export function summaryViewOf(
     })
   }
   // YouTube's own average view percentage (stillstats#634), which an answer from the previous API
-  // image leaves out, and so the card, as for the two totals above. With no views in the range it
-  // keeps its change line empty, as the average view duration card does.
+  // image leaves out, and so the card, rather than show a number YouTube never gave. With no views
+  // in the range it keeps its change line empty, as the average view duration card does.
   if (metrics.has('averageViewPercentage') && typeof body.averageViewPercentage === 'number') {
     cards.push({
       type: 'averageViewPercentage',
@@ -387,7 +372,7 @@ export function summaryViewOf(
   const earlierLine: EarlierLine | null = earlier?.daily
     ? {
         days: chartDaysOf(earlier.daily),
-        name: earlierLineNameOf(earlier, locale),
+        name: earlierWordsOf(earlier, locale).title,
         ...(earlier.match ? { match: earlier.match } : {}),
       }
     : null
@@ -403,6 +388,7 @@ export function summaryViewOf(
     currencyNote: revenueShown && metrics.has('revenue') ? revenueText.currencyNote : null,
     historyNote: history && historyShown ? historyNoteOf(body.daily, history, locale) : null,
     purgeNote: history ? purgeNoteOf(history, locale) : null,
+    historyPendingNote: body.historyPending ? historyPendingText : null,
     daily: chartDaysOf(body.daily, body.everyFormatSubscribers),
     netSubscribersEveryFormat: body.format !== 'all' && body.everyFormatSubscribers !== undefined,
     earlier: earlierLine,

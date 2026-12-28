@@ -9,10 +9,10 @@ import {
 } from 'react'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { ChartAxis, useAxisWidth } from './ChartAxis.tsx'
+import { focusOnPress } from './ChartSlider.tsx'
 import { type ChartCursorGroup, CursorPlot, useChartCursor } from './CursorPlot.tsx'
 import { blurHidesCard, type HoverCard } from './chart-slider.ts'
 import { Placeholder } from './Placeholder.tsx'
-import { usePhoneWidth } from './phone-width.ts'
 import { type PlayheadStore, playheadRatioOf } from './playhead.ts'
 import {
   relativeCardOf,
@@ -30,6 +30,7 @@ import {
   playerMoveText,
   playerSecondsAt,
 } from './video-player.ts'
+import { useWideViewport } from './wide-viewport.ts'
 
 /**
  * Moves the video player to a time from a retention plot, returning what the plot's live region
@@ -69,7 +70,7 @@ function Playhead({
 }
 
 /** What the retention section shows once the answer lands: the video's curve and its length. */
-export interface RetentionAnswer {
+interface RetentionAnswer {
   points: AudienceRetentionPoint[]
   durationSeconds: number | null
 }
@@ -92,7 +93,6 @@ export function AudienceRetention({
   durationSeconds = null,
   playhead,
   onMove,
-  phoneRetention = false,
 }: {
   /** The answer's retention, or null while the video's detail is read. */
   retention: RetentionAnswer | null
@@ -106,12 +106,9 @@ export function AudienceRetention({
   playhead?: PlayheadStore
   /** What a pick on either chart does to the video player, given only when the screen holds it. */
   onMove?: MovePlayer | undefined
-  /** Whether `release_phone_retention` is on (stillstats#576), which App reads: off when absent. */
-  phoneRetention?: boolean | undefined
 }) {
-  // Below 40rem with the flag on, the picked point's value sits with the seek action.
-  const phone = usePhoneWidth()
-  const pointRow = phoneRetention && phone
+  // Below 40rem, the picked point's value sits with the seek action.
+  const pointRow = !useWideViewport()
   return (
     <section className="video-detail-section">
       {retention ? <h2>{text.heading}</h2> : <Placeholder shape="heading" />}
@@ -358,13 +355,13 @@ function seekInputOf(event: MouseEvent<HTMLButtonElement>): PlayerSeekInput {
 }
 
 /**
- * The point both plots show, on a phone with `release_phone_retention` on (stillstats#576): under
- * the share still watching, its time, the share watching and relative retention from the plots'
- * cards, and, where the screen holds a player that can play (ADR 0020), "Go to" and the time a pick
- * on the plot moves the player to, which moves it there again, as a pick does, and says where it
- * is. With no point it is empty, in its place. It is one of the pair's group for focus, so focus
- * moving from a plot to "Go to" keeps the point, and focus leaving it for anything outside the pair
- * hides the point, as leaving a plot does.
+ * The point both plots show, on a phone (stillstats#576): under the share still watching, its
+ * time, the share watching and relative retention from the plots' cards, and, where the screen
+ * holds a player that can play (ADR 0020), "Go to" and the time a pick on the plot moves the player
+ * to, which moves it there again, as a pick does, and says where it is. With no point it is empty,
+ * in its place. It is one of the pair's group for focus, so focus moving from a plot to "Go to"
+ * keeps the point, and focus leaving it for anything outside the pair hides the point, as leaving a
+ * plot does.
  */
 function RetentionPoint({
   group,
@@ -398,16 +395,6 @@ function RetentionPoint({
     setSpoken((last) => ({ step: last.step, text: '' }))
   }
 
-  /**
-   * A press keeps its default from the browser and focuses "Go to" itself, as a press on a plot
-   * focuses the plot: WebKit focuses no button on a press, so focus would leave the plot for
-   * nothing, whose blur hides the point and takes "Go to" away before its click.
-   */
-  function onPress(event: MouseEvent<HTMLButtonElement>) {
-    event.preventDefault()
-    event.currentTarget.focus({ preventScroll: true })
-  }
-
   function onBlur({ relatedTarget }: FocusEvent<HTMLDivElement>) {
     const next =
       relatedTarget instanceof Element
@@ -428,7 +415,9 @@ function RetentionPoint({
                 variant="quiet"
                 type="button"
                 className="retention-point-go"
-                onMouseDown={onPress}
+                // WebKit focuses no button on a press, so focus would leave the plot for nothing,
+                // whose blur hides the point and takes "Go to" away before its click.
+                onMouseDown={focusOnPress}
                 onClick={(event) => {
                   const text = onMove(seconds, 'absolute', seekInputOf(event))
                   setSpoken((last) => ({ step: last.step + 1, text }))

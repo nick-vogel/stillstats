@@ -292,6 +292,13 @@ function ResizeEdge({
     pitch: number
     width: number
   } | null>(null)
+
+  function cancel() {
+    const held = drag.current
+    drag.current = null
+    if (held) onResizeCancel(index, held.startWidth)
+  }
+
   return (
     <div
       className="summary-grid-edge"
@@ -330,16 +337,8 @@ function ResizeEdge({
         drag.current = null
         onResize(index, held.width, true)
       }}
-      onPointerCancel={() => {
-        const held = drag.current
-        drag.current = null
-        if (held) onResizeCancel(index, held.startWidth)
-      }}
-      onLostPointerCapture={() => {
-        const held = drag.current
-        drag.current = null
-        if (held) onResizeCancel(index, held.startWidth)
-      }}
+      onPointerCancel={cancel}
+      onLostPointerCapture={cancel}
     />
   )
 }

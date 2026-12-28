@@ -9,7 +9,7 @@ import {
   chartToggledEvent,
 } from './metric-charts.ts'
 import { chartChoiceOf, chartChoiceSaveOf, metricSetOf, usePreferences } from './preferences.ts'
-import { type Navigate, type Route, routeWithChartChoice } from './route.ts'
+import type { Navigate, Route } from './route.ts'
 import type { ChartDay } from './views-chart.ts'
 
 /**
@@ -44,10 +44,6 @@ export function useChartToggles(
 ): { choice: ChartCardChoice | undefined; shown: ChartCard[] } {
   const { saved, save } = usePreferences()
   const metrics = metricSetOf(saved)
-  // The summary's charts include the views chart (stillstats#293), the subscriber charts
-  // (stillstats#294), the average view duration chart (stillstats#295) and the Average viewed chart
-  // (stillstats#635); the detail screen's `charts` leave them out. They draw in `charts`' order,
-  // the screen's cards' (stillstats#394).
   const drawnFixed = chartsDrawnOf(days, metrics, true, subscribersCard)
   const drawn = charts.filter((card) => drawnFixed.includes(card))
   const chosen = chartChoiceOf(route, saved)
@@ -58,7 +54,7 @@ export function useChartToggles(
     if (card === fallback) return
     const next = chartChoiceToggledOf(card, chosen, drawn)
     save(chartChoiceSaveOf(next))
-    navigate(routeWithChartChoice(route, next))
+    navigate({ ...route, chartChoice: next })
     track(chartToggledEvent(card, !shown.includes(card)))
   }
 

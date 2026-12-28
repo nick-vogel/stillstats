@@ -30,13 +30,13 @@ vi.mock('./VideoSheets.tsx', () => ({
   },
 }))
 
-const settingsWithPhoneControls: ClientSettingsAnswer = {
+const clientSettings: ClientSettingsAnswer = {
   environment: 'production',
   version: '2026.12.1',
   commit: null,
   releasePath: null,
   openPanelClientId: null,
-  flags: { release_phone_controls: true },
+  flags: {},
 }
 
 beforeEach(() => {
@@ -60,7 +60,7 @@ describe('lazy PhoneVideoList chunk load failure recovery (stillstats#573)', () 
       const api = installFakeApi()
       const { container, caught, uncaught, unmount } = await mountFromBootstrap(
         bootstrapOf(api),
-        settingsWithPhoneControls,
+        clientSettings,
       )
       try {
         if (chunk === 'VideoSheets') {

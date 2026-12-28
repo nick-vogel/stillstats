@@ -318,8 +318,7 @@ export function routeOf(path: string, search: string): Route {
   if (path === 'retention') return retentionRouteOf(route, curvesOfText(query.get('curves')), list)
   if (path === 'year-report') return routeToYearReport(route, yearOfText(query.get('year')))
   if (path === 'feedback') {
-    const screen = new URLSearchParams(search).get('screen')
-    return { ...route, feedback: oneOf(feedbackScreens, screen, 'video_list') }
+    return { ...route, feedback: oneOf(feedbackScreens, query.get('screen'), 'video_list') }
   }
   const video = videoOf(path)
   return video ? { ...route, ...video } : route
@@ -479,30 +478,6 @@ export function useRangeFallback<V extends { kind: string }>(
   return view && isLanded(view) ? view : null
 }
 
-/**
- * The route after the creator changes the charts' mode. The page and the controls stay: the
- * mode changes only how the chart draws the same days.
- */
-export function routeWithChartMode(route: Route, chart: ChartMode): Route {
-  return { ...route, chart }
-}
-
-/**
- * The route after the creator changes the charts' grouping. The page and the controls stay: the
- * grouping changes only how the charts and the numbers table group the same days.
- */
-export function routeWithChartGrouping(route: Route, chartGrouping: ChartGrouping): Route {
-  return { ...route, chartGrouping }
-}
-
-/**
- * The route after the creator changes the chart choice. The page, the chart mode and the controls
- * stay.
- */
-export function routeWithChartChoice(route: Route, chartChoice: ChartCard[]): Route {
-  return { ...route, chartChoice }
-}
-
 /** The address's name for each preference it can carry. */
 const routeKeysOfPreferences = {
   chartMode: 'chart',
@@ -586,6 +561,11 @@ function pathOf(
   if (!route.video) return ''
   const videoPath = `videos/${videoSegment(route.video)}`
   return route.sponsorReport ? `${videoPath}/sponsor-report` : videoPath
+}
+
+/** Whether a route shows the list, a video's detail or its sponsor report, and no other screen. */
+export function isListOrVideo(route: Route): boolean {
+  return /^(videos\/|$)/.test(pathOf(route))
 }
 
 /** A route's address under the web app's base: the screen's path, if any, then the query string. */
@@ -728,6 +708,9 @@ function feedbackScreenOf(route: Route): FeedbackScreen {
   if (route.audience) return 'audience'
   if (route.settings) return 'settings'
   if (route.whatsNew) return 'whats_new'
+  if (route.retention) return 'retention'
+  if (route.upgrade) return 'upgrade'
+  if (route.yearReport) return 'year_report'
   return 'video_list'
 }
 

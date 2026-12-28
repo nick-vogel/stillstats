@@ -10,7 +10,7 @@ import {
   changeSwitchDatesOf,
   changeSwitchNameOf,
   countChangeOf,
-  earlierLineNameOf,
+  earlierWordsOf,
   impressionsChangeOf,
 } from './card-change.ts'
 
@@ -173,7 +173,7 @@ describe('the cards and the legend name the earlier period the same way (stillst
         'en-GB',
       ).spoken,
       changeLineOf(earlier, noEarlierFigure, 'en-GB').spoken,
-      earlierLineNameOf(earlier, 'en-GB'),
+      earlierWordsOf(earlier, 'en-GB').title,
     ]).toEqual([
       `Up 20.0%, 200 more than ${words}`,
       `No stored history for ${words}`,
@@ -191,10 +191,10 @@ describe('the cards and the legend name the earlier period the same way (stillst
     'in %s, whose own calendar has other years or months, the name keeps the Gregorian period',
     ([locale, ...names]) => {
       expect([
-        earlierLineNameOf(earlierOf('2024-01-01', '2024-12-31', { by: 'year' }), locale),
-        earlierLineNameOf(earlierOf('2026-10-01', '2026-10-31', { by: 'month' }), locale),
-        earlierLineNameOf(earlierOf('2025-01-01', '2025-12-12', { by: 'yearToDate' }), locale),
-        earlierLineNameOf(earlierOf('2026-11-01', '2026-11-12', { by: 'monthStart' }), locale),
+        earlierWordsOf(earlierOf('2024-01-01', '2024-12-31', { by: 'year' }), locale).title,
+        earlierWordsOf(earlierOf('2026-10-01', '2026-10-31', { by: 'month' }), locale).title,
+        earlierWordsOf(earlierOf('2025-01-01', '2025-12-12', { by: 'yearToDate' }), locale).title,
+        earlierWordsOf(earlierOf('2026-11-01', '2026-11-12', { by: 'monthStart' }), locale).title,
       ]).toEqual(names)
     },
   )

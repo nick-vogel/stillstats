@@ -1,4 +1,4 @@
-import type { RevenueCurrency } from '@creator-analytics/api-types'
+import type { RevenueAmounts, RevenueCurrency } from '@creator-analytics/api-types'
 
 // The text is approved word for word in creator-analytics#78. Change it only with Nick.
 export const revenueText = {
@@ -19,10 +19,10 @@ export const revenueText = {
 function moneyFormatOf(
   currency: RevenueCurrency,
   locale?: string,
-  decimals: Intl.NumberFormatOptions = {},
+  options: Intl.NumberFormatOptions = {},
 ): Intl.NumberFormat {
   const style = { style: 'currency', currency, signDisplay: 'negative' } as const
-  return new Intl.NumberFormat(locale, { ...style, ...decimals })
+  return new Intl.NumberFormat(locale, { ...style, ...options })
 }
 
 /**
@@ -46,12 +46,7 @@ export function axisMoneyTextOf(
 ): string {
   const decimals = moneyFormatOf(currency, locale).resolvedOptions().maximumFractionDigits ?? 2
   const rounded = Math.round(amount * 10 ** decimals) / 10 ** decimals
-  return new Intl.NumberFormat(locale, {
-    style: 'currency',
-    currency,
-    notation: 'compact',
-    signDisplay: 'negative',
-  }).format(rounded)
+  return moneyFormatOf(currency, locale, { notation: 'compact' }).format(rounded)
 }
 
 /**
@@ -70,6 +65,15 @@ export function wrappableMoneyTextOf(
     .formatToParts(amount)
     .map(({ type, value }) => (type === 'literal' ? value.replace(/\s/g, ' ') : value))
     .join('')
+}
+
+/** The revenue amounts of a day or the total, a missing one as 0. */
+export function amountsOf(numbers: Partial<RevenueAmounts>): RevenueAmounts {
+  return {
+    estimatedRevenue: numbers.estimatedRevenue ?? 0,
+    estimatedAdRevenue: numbers.estimatedAdRevenue ?? 0,
+    estimatedRedPartnerRevenue: numbers.estimatedRedPartnerRevenue ?? 0,
+  }
 }
 
 /**

@@ -266,7 +266,7 @@ describe('reading a feature flag', () => {
   test.each([
     ['on', { release_more_page_pills: true }, true],
     ['off', { release_more_page_pills: false }, false],
-    ['off when the API knows no such flag', { release_phone_controls: true }, false],
+    ['off when the API knows no such flag', { release_unknown: true }, false],
   ])('the answer says the flag is %s', async (_, flags, on) => {
     const api = fakeApi(settingsReply(flags))
     const product = createProductApi({ origin, fetch: api.fetch, now: clock().now })

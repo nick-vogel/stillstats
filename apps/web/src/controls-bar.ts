@@ -28,8 +28,8 @@ export const dateRangeLabel = 'Date range'
 export const formatLabel = 'Format'
 
 /**
- * The class the controls bar carries below 40rem when `release_phone_controls` is on
- * (stillstats#570), where the bar scrolls away with the page instead of sticking.
+ * The class the controls bar carries below 40rem (stillstats#570), where the bar scrolls away with
+ * the page instead of sticking.
  */
 export const phoneControlsBarClass = 'controls-bar-phone'
 
@@ -230,15 +230,6 @@ export function rangeFieldsOf(
   }
   const fields = fieldDaysOf(onView, route, bounds)
   return { window: 'custom', open: true, fields, applied, error }
-}
-
-/**
- * The draft after the Popover closes without Apply, on Escape or a press outside it: the days typed
- * and the error Apply answered both go, so the select shows the window the route holds and a reopen
- * starts on the days on screen, the applied range on a custom route.
- */
-export function dismissedOf(_draft: RangeDraft, _route: Route): RangeDraft {
-  return untouchedRangeDraft
 }
 
 /**

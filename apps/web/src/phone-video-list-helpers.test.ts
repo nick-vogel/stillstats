@@ -293,22 +293,4 @@ describe('phone video list helpers (stillstats#573)', () => {
       }),
     ).toBeNull()
   })
-
-  test('phoneListNoteOf does not repeat identical note text across columns (stillstats#593)', () => {
-    const withSources = phoneColumnsOf(
-      fullSwitches,
-      { window: 'last28', history: false, sources: true },
-      '-publishedAt',
-    )
-    expect(
-      phoneListNoteOf(withSources, {
-        otherSources: true,
-        sourcesShown: false,
-        history: null,
-      }),
-    ).toEqual({
-      name: sectionNoteName,
-      texts: [revenueText.otherSourcesNote],
-    })
-  })
 })

@@ -62,6 +62,8 @@ export interface Billing {
   readonly settings: BillingSettings
   /** Whether Stripe still holds the subscription as live, asked when its event may be old. */
   isSubscriptionLive(subscriptionId: string): Promise<boolean>
+  /** The subscription as Stripe holds it now, asked when two of its events disagree. */
+  readSubscription(subscriptionId: string): Promise<Stripe.Subscription>
   /**
    * Opens a Checkout Session for the user's subscription to the plan, one block, and answers its
    * URL on Stripe. Every open one from before it is closed first, so two tabs never pay for two
@@ -102,9 +104,12 @@ export interface Billing {
    * What one more block of the subscription costs, read from Stripe: the price of its item, which
    * it keeps on a rise (ADR 0022), and the preview of its next invoice at one block more from now,
    * the proration date, whose proration lines from that date are the charge for the rest of the
-   * paid period.
+   * paid period. `removal_pending` while a schedule other than a finished removal of Stillstats' is
+   * attached, as `addBlock` answers then, so no price is shown for an add it refuses.
    */
-  previewBlock(block: { subscriptionId: string }): Promise<BlockPreview>
+  previewBlock(block: {
+    subscriptionId: string
+  }): Promise<BlockPreview | { kind: 'removal_pending' }>
   /**
    * Raises the subscription's quantity to `blocks` and charges the proration from the preview's
    * `prorationDate` at once, under an idempotency key that names this add, and answers Stripe's
@@ -182,6 +187,11 @@ export interface Billing {
    */
   releaseFinishedRemoval(scheduleId: string): Promise<boolean>
   /**
+   * A removal whose schedule was released with its blocks whole, so its cut never comes: null for
+   * one still scheduled, and for one released after Stripe made the cut, whose own event records it.
+   */
+  releasedRemovalOf(scheduleId: string): Promise<ReleasedRemoval | null>
+  /**
    * The amount and currency of the two prices Checkout sells, read from Stripe once for the
    * process and kept. Calls that arrive together share one read. It never rejects: a read that
    * fails, takes longer than its deadline, or finds a price with no single amount answers null and
@@ -214,7 +224,13 @@ const portalMetadataKey = 'stillstats_portal'
  * The metadata that marks a subscription schedule as a block removal of Stillstats', so the API
  * releases only its own once the cut has landed (stillstats#23).
  */
-const removalMetadataKey = 'stillstats_block_removal'
+export const removalMetadataKey = 'stillstats_block_removal'
+
+/** A released removal's schedule, and the subscription Stripe says it was released from. */
+export interface ReleasedRemoval {
+  schedule: string
+  subscription: string | null
+}
 
 /** What one block less means, as `Billing.previewRemoval` reads it from Stripe. */
 export interface RemovalPreview {
@@ -244,6 +260,7 @@ export type RemovalRefusal =
 
 /** What one more block costs, as `Billing.previewBlock` reads it from Stripe. */
 export interface BlockPreview {
+  kind: 'preview'
   /** The number of blocks after the add. */
   blocks: number
   /** The plan the item's price bills at. */
@@ -350,15 +367,21 @@ export function createBilling({
   let failedAt: number | null = null
   let portalConfiguration: Promise<string> | null = null
 
+  /** The subscription as Stripe holds it, with its one item, which it always carries. */
+  async function itemOf(subscriptionId: string) {
+    const subscription = await stripe.subscriptions.retrieve(subscriptionId)
+    const [item] = subscription.items.data
+    if (!item) throw new Error(`Stripe's subscription ${subscriptionId} carries no item`)
+    return { subscription, item, quantity: item.quantity ?? 1 }
+  }
+
   /**
    * The subscription's one item as Stripe holds it: its ID, its quantity, its own price and plan,
    * and the end of its paid period, on the item since API version 2025-03-31.basil
    * (docs.stripe.com/api/subscription_items/object, read 2026-11-27).
    */
   async function blockOf(subscriptionId: string) {
-    const subscription = await stripe.subscriptions.retrieve(subscriptionId)
-    const [item] = subscription.items.data
-    if (!item) throw new Error(`Stripe's subscription ${subscriptionId} carries no item`)
+    const { subscription, item, quantity } = await itemOf(subscriptionId)
     const { price } = item
     if (price.unit_amount === null) {
       throw new Error(`The price of subscription ${subscriptionId} has no unit_amount`)
@@ -372,7 +395,7 @@ export function createBilling({
     const { schedule } = subscription
     return {
       itemId: item.id,
-      quantity: item.quantity ?? 1,
+      quantity,
       plan,
       priceId: price.id,
       price: { amount: price.unit_amount, currency: price.currency },
@@ -425,13 +448,15 @@ export function createBilling({
     return releaseIfFinished(await stripe.subscriptionSchedules.retrieve(scheduleId))
   }
 
+  function isEnded({ status }: Stripe.SubscriptionSchedule): boolean {
+    return status === 'released' || status === 'completed'
+  }
+
   /**
    * Whether the schedule a subscription was read with leaves it free to change: a finished removal,
    * released here, or one released or completed since that read, by the webhook say.
    */
   async function clearSchedule(scheduleId: string): Promise<boolean> {
-    const isEnded = ({ status }: Stripe.SubscriptionSchedule) =>
-      status === 'released' || status === 'completed'
     const schedule = await stripe.subscriptionSchedules.retrieve(scheduleId)
     if (isEnded(schedule)) return true
     return releaseIfFinished(schedule).catch(async (error: unknown) => {
@@ -474,7 +499,13 @@ export function createBilling({
     }
     const released = schedule.released_subscription
     const cutTo = last.items[0]?.quantity ?? 1
-    return released === null || (await blockOf(released)).quantity <= cutTo
+    return released === null || (await itemOf(released)).quantity <= cutTo
+  }
+
+  async function releasedRemovalOf(scheduleId: string): Promise<ReleasedRemoval | null> {
+    const schedule = await stripe.subscriptionSchedules.retrieve(scheduleId)
+    if (schedule.status !== 'released' || (await wasReleasedAfterCut(schedule))) return null
+    return { schedule: scheduleId, subscription: schedule.released_subscription }
   }
 
   // A removal's schedule stays `active` through its last phase, so a release would still succeed
@@ -820,6 +851,11 @@ export function createBilling({
     },
     async previewBlock({ subscriptionId }) {
       const block = await blockOf(subscriptionId)
+      // A finished removal is left for the add to release: a preview changes nothing at Stripe.
+      if (block.schedule !== null) {
+        const schedule = await stripe.subscriptionSchedules.retrieve(block.schedule)
+        if (!isEnded(schedule) && !isFinishedRemoval(schedule)) return { kind: 'removal_pending' }
+      }
       const blocks = block.quantity + 1
       // docs.stripe.com/api/invoices/create_preview, read 2026-11-27, and the #18 spike: the
       // preview of the next invoice with the item at one block more and `create_prorations`
@@ -850,6 +886,7 @@ export function createBilling({
         )
         .reduce((sum, line) => sum + line.amount, 0)
       return {
+        kind: 'preview',
         blocks,
         plan: block.plan,
         price: block.price,
@@ -1006,6 +1043,8 @@ export function createBilling({
       )
     },
     releaseFinishedRemoval,
+    releasedRemovalOf,
+    readSubscription: (subscriptionId) => stripe.subscriptions.retrieve(subscriptionId),
     async isSubscriptionLive(subscriptionId) {
       // docs.stripe.com/api/subscriptions/retrieve, read 2026-12-27: GET /v1/subscriptions/:id
       // gives the current status, even when the event names a Checkout Session.

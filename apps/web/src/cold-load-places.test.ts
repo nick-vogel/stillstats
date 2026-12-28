@@ -176,10 +176,6 @@ describe("the retention section holds the player's space from the first paint (s
     async ({ width, format, short }) => {
       fakes.setViewport({ width, height: 812 })
       const api = fakes.installFakeApi()
-      api.clientSettings = {
-        ...api.clientSettings,
-        flags: { ...api.clientSettings.flags, release_phone_retention: true },
-      }
       api.videos = [{ ...fakes.fakeVideo, format }]
       api.retention = curve
 

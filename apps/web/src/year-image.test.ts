@@ -18,7 +18,7 @@ import {
   yearImageEvent,
   yearImageOf,
 } from './year-image.ts'
-import { answer, dollars, earned, running, totals, whole } from './year-image-fixture.ts'
+import { answer, dollars, earned, revenueIn, running, totals, whole } from './year-image-fixture.ts'
 import { yearCardsOf } from './year-report.ts'
 
 const fourYears: [YearTotals, ...YearTotals[]] = [totals(12), totals(15), totals(6), totals(3)]
@@ -35,7 +35,6 @@ describe("the metrics the picture's panel opens with (stillstats#688)", () => {
     shown: YearReportMetric[]
     opens: YearReportMetric[]
     more?: Partial<YearTotals>
-    adsAndPremiumOnly?: boolean
     /** The metrics it leaves out of its checklist. */
     without: YearReportMetric[]
   }[] = [
@@ -57,14 +56,6 @@ describe("the metrics the picture's panel opens with (stillstats#688)", () => {
       name: 'a year with revenue and no engaged views, so with no RPM',
       revenue: dollars(90),
       more: { engagedViews: 0 },
-      shown: ['estimatedRevenue', 'rpm'],
-      opens: ['engagedViews', 'estimatedRevenue'],
-      without: ['rpm'],
-    },
-    {
-      name: 'an RPM of ads and Premium alone from an answer that does not have the two amounts',
-      revenue: dollars(90),
-      adsAndPremiumOnly: true,
       shown: ['estimatedRevenue', 'rpm'],
       opens: ['engagedViews', 'estimatedRevenue'],
       without: ['rpm'],
@@ -92,17 +83,12 @@ describe("the metrics the picture's panel opens with (stillstats#688)", () => {
     })),
   ]
 
-  test.for(cases)(
-    '$name',
-    ({ revenue, more, adsAndPremiumOnly = false, shown, opens, without }) => {
-      const report = answer(running, 2026, [totals(12, { revenue, ...more }), totals(15)])
-      expect(openingImageMetricsOf(report, shown)).toEqual(opens)
-      const offered = imageChecklistOf(report, opens, { adsAndPremiumOnly }).map(
-        ({ metric }) => metric,
-      )
-      expect(offered).toEqual(yearReportMetrics.filter((metric) => !without.includes(metric)))
-    },
-  )
+  test.for(cases)('$name', ({ revenue, more, shown, opens, without }) => {
+    const report = answer(running, 2026, [totals(12, { revenue, ...more }), totals(15)])
+    expect(openingImageMetricsOf(report, shown)).toEqual(opens)
+    const offered = imageChecklistOf(report, opens).map(({ metric }) => metric)
+    expect(offered).toEqual(yearReportMetrics.filter((metric) => !without.includes(metric)))
+  })
 })
 
 describe("the panel's checklist (stillstats#688)", () => {
@@ -275,7 +261,7 @@ describe('what the picture says (stillstats#688)', () => {
     ])('of revenue is whole from 1,000 on, as $locale writes it', ({ locale, numbers }) => {
       const currency = locale === 'en-US' ? 'USD' : 'EUR'
       const years = [43_215.5, 37_902.6, 1000, 999.99, -1234.56].map((estimatedRevenue) =>
-        totals(12, { revenue: { currency, estimatedRevenue } }),
+        totals(12, { revenue: revenueIn(currency, estimatedRevenue) }),
       )
       expect(numbersOf('estimatedRevenue', years, locale)).toEqual(numbers)
     })
@@ -374,7 +360,7 @@ describe('what the picture says (stillstats#688)', () => {
 
     test("an earlier year's number is whole from 1,000 on, as revenue's is", () => {
       const years = [43_215.5, 37_902.6, 999.99, -1234.56].map((estimatedRevenue) =>
-        totals(1, { revenue: { currency: 'UZS', estimatedRevenue } }),
+        totals(1, { revenue: revenueIn('UZS', estimatedRevenue) }),
       ) as [YearTotals, ...YearTotals[]]
       const [drawn] = rpmIn(years).metrics
       const shown = [drawn?.total, ...(drawn?.rows.slice(1).map(({ number }) => number) ?? [])]

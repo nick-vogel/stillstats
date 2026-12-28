@@ -61,6 +61,7 @@ import {
   settle,
 } from './fake-api.ts'
 import { failedSaveNotice } from './preferences.ts'
+import { pickChannelText } from './pro-section.ts'
 import { longDateOf } from './processing.ts'
 import { comparisonText } from './retention-comparison.ts'
 import {
@@ -256,6 +257,25 @@ describe("a paid channel's impressions and CTR history in the channel summary (c
     expect(
       [...container.querySelectorAll('.metric-chart h2')].map(({ textContent }) => textContent),
     ).toEqual(['Engaged views and views'])
+  })
+
+  test('a new Pro channel whose history holds no day yet says once, after the grid, that the history is on its way, and a free one never does (stillstats#835)', async () => {
+    const pendingNotesIn = (container: HTMLElement) =>
+      [...container.querySelectorAll('p.note')].filter(
+        ({ textContent }) =>
+          textContent ===
+          'Your impressions and click-through rate history is on its way. YouTube can take up to 48 hours to prepare the first report.',
+      )
+    const api = installFakeApi()
+    api.summaryDays = api.days
+    const free = await render()
+    const onFree = pendingNotesIn(free.container).length
+    free.unmount()
+    api.summaryHistoryPending = true
+    const { container } = await render()
+
+    expect({ onFree, onPro: pendingNotesIn(container).length }).toEqual({ onFree: 0, onPro: 1 })
+    expect(container.querySelector('.summary-grid + p.note')).toBe(pendingNotesIn(container)[0])
   })
 })
 
@@ -896,6 +916,23 @@ describe('an ended channel and the Customer Portal (creator-analytics#787)', () 
     expect({ offers, links, granted }).toEqual({ offers: 1, links: 1, granted: 0 })
     expect(upgrade.container.querySelectorAll('.upgrade-feature').length).toBeGreaterThan(0)
     expect(upgrade.container.querySelectorAll('.upgrade-plan')).toHaveLength(0)
+  })
+
+  test('an owner whose subscription is live and who took the channel out of its block sees the "Open Settings" link after the note, and Settings lets them pick the channel again (stillstats#834)', async () => {
+    const api = endedApi('owner')
+    api.entitlements = entitlementsOf(
+      { ...subscribedToOneBlock, slotsInUse: 0 },
+      { channelId: fakeChannel.id, tier: 'free', picked: false, purgeDate: '2026-12-17' },
+    )
+    const { container } = await render('?window=last28')
+
+    expect(purgeNotesIn(container)).toHaveLength(1)
+    const [link] = openSettingsLinksIn(container)
+    if (!link) throw new Error('No "Open Settings" link')
+    await click(link)
+
+    expect(rendered?.address()).toBe('settings')
+    expect(buttonsNamed(container, pickChannelText)).toHaveLength(1)
   })
 
   test('another member of an ended channel sees the note on its purge date and no "Open Settings" link', async () => {

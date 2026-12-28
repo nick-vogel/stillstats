@@ -184,6 +184,7 @@ function recordPaidCheckout(web: WebDatabase, channelId: string, at: Date) {
       periodEnd: null,
       quantity: null,
       purgeAfter: null,
+      cancellation: null,
       eventCreated: at,
     }),
   )

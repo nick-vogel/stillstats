@@ -11,11 +11,10 @@ import { latestOnly, readAnswer } from './api.ts'
 import { ChartAxis, useAxisWidth } from './ChartAxis.tsx'
 import { CursorPlot, useChartCursor } from './CursorPlot.tsx'
 import { formatFilterOptions, formatLabel } from './controls-bar.ts'
-import { LaunchSwatch } from './LaunchChart.tsx'
+import { LaunchSwatch } from './LaunchSwatch.tsx'
 import { ListSelect } from './ListSelect.tsx'
 import { loadingText } from './loading.ts'
 import { LoadingStatus, Placeholder } from './Placeholder.tsx'
-import { usePhoneWidth } from './phone-width.ts'
 import { pageSizeOf, usePreferences, visibilityOf } from './preferences.ts'
 import { notProcessedText } from './processing.ts'
 import { retentionAxisOf, retentionScaleLabelsOf } from './retention.ts'
@@ -57,6 +56,7 @@ import {
   type VideoListView,
   videoListQueryOf,
 } from './video-list.ts'
+import { useWideViewport } from './wide-viewport.ts'
 
 /** The curves read's view, or the picks the channel still holds when it holds fewer than picked. */
 type CurvesRead = { kind: 'view'; view: ComparisonView } | { kind: 'held'; picks: string[] }
@@ -97,12 +97,11 @@ function Legend({ entries }: { entries: LegendEntry[] }) {
 }
 
 /**
- * The picks on a phone with `release_phone_retention` on (stillstats#576), in the legend's place
- * before the candidate list: how many are picked out of the limit, a status that says the new
- * count once on each change, then each pick in its line's colour with its title, its read date or
- * why none, and its "Remove" button, named "Remove" and the title. The entries are the legend's,
- * less any pick the address no longer holds, so a removed pick leaves the list at once, before
- * the read of the rest lands.
+ * The picks on a phone (stillstats#576), in the legend's place before the candidate list: how many
+ * are picked out of the limit, a status that says the new count once on each change, then each pick
+ * in its line's colour with its title, its read date or why none, and its "Remove" button, named
+ * "Remove" and the title. The entries are the legend's, less any pick the address no longer holds,
+ * so a removed pick leaves the list at once, before the read of the rest lands.
  */
 function Picks({
   entries,
@@ -231,17 +230,13 @@ export function RetentionComparison({
   channelId,
   route,
   navigate,
-  phoneRetention = false,
 }: {
   channelId: string | null
   route: Route
   navigate: Navigate
-  /** Whether `release_phone_retention` is on (stillstats#576), which App reads: off when absent. */
-  phoneRetention?: boolean | undefined
 }) {
-  // Below 40rem with the flag on, the legend is the picks, each with its Remove button.
-  const phone = usePhoneWidth()
-  const picksShown = phoneRetention && phone
+  // Below 40rem, the legend is the picks, each with its Remove button.
+  const picksShown = !useWideViewport()
   const picksList = useRef<HTMLUListElement>(null)
   // The pick whose Remove button takes focus once a removal renders, or the picker's heading when
   // none is left.

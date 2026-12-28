@@ -6,7 +6,15 @@ import {
 } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
 import { type YearImage, type YearImageSize, yearImageOf } from './year-image.ts'
-import { answer, dollars, running, totals, whole, type Year } from './year-image-fixture.ts'
+import {
+  answer,
+  dollars,
+  revenueIn,
+  running,
+  totals,
+  whole,
+  type Year,
+} from './year-image-fixture.ts'
 import { pixelsPerUnit, type YearImageLayout, yearImageLayoutOf } from './year-image-layout.ts'
 import type {
   Box,
@@ -192,7 +200,7 @@ const picks: YearReportMetric[][] = [
 
 const longName = 'A Long Sample Channel Name About Small Wooden Boats and Slow Repairs'
 const longSums = (amount: number) => ({
-  revenue: { currency: 'UZS' as const, estimatedRevenue: amount },
+  revenue: revenueIn('UZS', amount),
 })
 const lost = (more: number) => ({ subscribersGained: 100, subscribersLost: 100 + more })
 
@@ -1077,7 +1085,7 @@ describe("the earlier years' numbers (stillstats#688)", () => {
         ...lost(-net),
         engagedViews: Math.round(views * 0.83),
         estimatedMinutesWatched: Math.round(views * 3.4),
-        revenue: { currency, estimatedRevenue: Math.round((views * rate) / 10) / 100 },
+        revenue: revenueIn(currency, Math.round((views * rate) / 10) / 100),
       }),
     )
     return yearImageOf(answer(running, 2026, [now, ...before]), 'Sample channel', metrics, locale)
@@ -1117,7 +1125,7 @@ describe("the earlier years' numbers (stillstats#688)", () => {
     'stand past a number line that takes a share of its column, not its least width: $currency (stillstats#712)',
     ({ currency, amounts: [now, before] }) => {
       const yearOf = (scale: number, estimatedRevenue: number) =>
-        totals(scale, { revenue: { currency, estimatedRevenue } })
+        totals(scale, { revenue: revenueIn(currency, estimatedRevenue) })
       const report = answer(running, 2026, [yearOf(30, now), yearOf(27, before)])
       expect(leftOut(yearImageOf(report, 'Sample channel', wide, 'en-US'), 'story')).toEqual([])
     },

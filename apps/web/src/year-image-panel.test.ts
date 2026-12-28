@@ -333,9 +333,8 @@ describe('what the panel opens with (stillstats#688)', () => {
       },
     )
 
-    test('is not offered for an answer that lacks the amounts the switch counts, where revenue still is', async () => {
-      const api = apiWithYears({ revenue: dollars(60) })
-      api.preferences = { rpmAdsAndPremiumOnly: true }
+    test('is not offered for a year with no engaged views, where revenue still is', async () => {
+      apiWithYears({ engagedViews: 0, revenue })
       await render()
       await open()
       expect(namesOf(boxes()).slice(0, 4)).toEqual([

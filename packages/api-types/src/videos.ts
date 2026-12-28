@@ -481,8 +481,9 @@ export interface VideoListAnswer extends Freshness, RangeBounds {
    * privacy status is public and that are not scheduled, of the list's format (under `all`, of any
    * format, those Google gives none too), whose whole window the history holds, at most
    * `newestAverageSize`. It counts them whatever the list's visibility, scheduled toggle, `ids`,
-   * sort and page say, so its count can differ from `newestAverage`'s. Absent when fewer than 2
-   * uploads qualify.
+   * sort and page say, so its count can differ from `newestAverage`'s. With the list's traffic
+   * source set, it counts the same uploads' impressions from that source alone, and names it
+   * (stillstats#836). Absent when fewer than 2 uploads qualify.
    */
   newestHistoryAverage?: NewestHistoryAverage
 }
@@ -524,4 +525,9 @@ export interface NewestHistoryAverage {
    * their impressions (ADR 0013), not a mean of their CTRs. Null with no impressions.
    */
   ctr: number | null
+  /**
+   * The one traffic source the impressions and CTR count, the list's own (stillstats#836). Absent
+   * when they count every source.
+   */
+  trafficSource?: ReachTrafficSourceType
 }

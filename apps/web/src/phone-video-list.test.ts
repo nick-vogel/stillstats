@@ -37,19 +37,12 @@ afterEach(() => {
   document.documentElement.removeAttribute('data-theme')
 })
 
-function phoneApi(
-  phoneControls: boolean,
-  options: { paid?: boolean; revenueConsented?: boolean } = {},
-) {
+function phoneApi(options: { paid?: boolean; revenueConsented?: boolean } = {}) {
   const { paid = true, revenueConsented = true } = options
   const api = pickerApi({
     lastProcessedDay: '2026-12-12',
     creationDay: '2019-02-28',
   })
-  api.clientSettings = {
-    ...api.clientSettings,
-    flags: { ...api.clientSettings.flags, release_phone_controls: phoneControls },
-  }
   if (revenueConsented) {
     api.channels = api.channels.map((channel) => ({
       ...channel,
@@ -132,7 +125,7 @@ async function waitForPhoneList(list: HTMLElement): Promise<void> {
 async function openPhoneList(address: string): Promise<HTMLElement> {
   readerLocale('en-GB')
   setViewport({ width: 375, height: 812 })
-  phoneApi(true)
+  phoneApi()
   rendered = await renderApp(address)
   const list = videoListSection()
   await waitForPhoneList(list)
@@ -159,11 +152,11 @@ async function chooseSelect(select: HTMLSelectElement, value: string): Promise<v
   await settle()
 }
 
-describe('phone video list rows behind release_phone_controls (stillstats#573)', () => {
-  test('with release_phone_controls on, renders rows with one video link, sorted figure, date and impressions instead of a table', async () => {
+describe('phone video list rows (stillstats#573)', () => {
+  test('below 40rem, renders rows with one video link, sorted figure, date and impressions instead of a table', async () => {
     readerLocale('en-GB')
     setViewport({ width: 375, height: 812 })
-    phoneApi(true)
+    phoneApi()
     rendered = await renderApp('?window=last28')
 
     const list = videoListSection()
@@ -287,7 +280,7 @@ describe('phone video list rows behind release_phone_controls (stillstats#573)',
   test('hiding the active sort column returns to newest first with a spoken notice after a Sort by change', async () => {
     readerLocale('en-GB')
     setViewport({ width: 375, height: 812 })
-    const api = phoneApi(true)
+    const api = phoneApi()
     api.preferences = { ...api.preferences, watchTimeColumn: true }
     rendered = await renderApp('?window=last28&page=2')
 
@@ -309,7 +302,7 @@ describe('phone video list rows behind release_phone_controls (stillstats#573)',
   test('sort, page and filters survive a resize across 40rem in both directions', async () => {
     readerLocale('en-GB')
     setViewport({ width: 375, height: 812 })
-    phoneApi(true)
+    phoneApi()
     rendered = await renderApp(
       '?window=last28&sort=-engagedViews&page=2&trafficSource=YT_SEARCH&minImpressions=500&format=video',
     )
@@ -382,10 +375,10 @@ describe('phone video list rows behind release_phone_controls (stillstats#573)',
     expect(document.activeElement).toBe(sortBySelectIn(list))
   })
 
-  test('release_phone_controls applies below 40rem alone and leaves 40rem up and flag-off unchanged', async () => {
+  test('the phone rows apply below 40rem alone, and from 40rem up the list keeps its table and its filters and columns in the controls', async () => {
     readerLocale('en-GB')
     setViewport({ width: 375, height: 812 })
-    phoneApi(true)
+    phoneApi()
     rendered = await renderApp('?window=last28')
     const initialList = videoListSection()
     await waitForPhoneList(initialList)
@@ -396,14 +389,12 @@ describe('phone video list rows behind release_phone_controls (stillstats#573)',
     rendered.unmount()
     rendered = null
 
-    for (const [flagOn, size] of [
-      [true, { width: 640, height: 900 }],
-      [false, { width: 320, height: 568 }],
-      [false, { width: 375, height: 812 }],
-      [false, { width: 1440, height: 900 }],
-    ] as const) {
+    for (const size of [
+      { width: 640, height: 900 },
+      { width: 1440, height: 900 },
+    ]) {
       setViewport(size)
-      phoneApi(flagOn)
+      phoneApi()
       rendered = await renderApp('?window=last28')
 
       const list = videoListSection()
@@ -447,7 +438,7 @@ describe('phone video list rows behind release_phone_controls (stillstats#573)',
   test('stored history and revenue notes merge into one About these numbers button beside Sort by in column order (stillstats#593)', async () => {
     readerLocale('en-US')
     setViewport({ width: 375, height: 812 })
-    const api = phoneApi(true, { paid: true })
+    const api = phoneApi({ paid: true })
     api.videos = api.videos.map((video, index) =>
       index === 0 ? { ...video, historyPartial: { days: 24, of: 28 } } : video,
     )
@@ -499,7 +490,7 @@ describe('phone video list rows behind release_phone_controls (stillstats#573)',
   test('with Impressions out of the layout and CTR in it, one About these numbers button holds both notes in column order (stillstats#593)', async () => {
     readerLocale('en-US')
     setViewport({ width: 375, height: 812 })
-    const api = phoneApi(true, { paid: true })
+    const api = phoneApi({ paid: true })
     const { layout } = api.preferences
     if (layout) {
       api.preferences = {
@@ -533,7 +524,7 @@ describe('phone video list rows behind release_phone_controls (stillstats#573)',
   test('phone list note shows one button for one note, keeps both with revenue sources shown, and shows no button with no notes (stillstats#593)', async () => {
     readerLocale('en-US')
     setViewport({ width: 375, height: 812 })
-    phoneApi(true, { paid: true })
+    phoneApi({ paid: true })
     rendered = await renderApp('?window=last28')
     const list = videoListSection()
     await waitForPhoneList(list)
@@ -569,7 +560,7 @@ describe('phone video list rows behind release_phone_controls (stillstats#573)',
     rendered = null
 
     // History note only (revenue not reported): one button with the history note alone.
-    const historyOnlyApi = phoneApi(true, { paid: true })
+    const historyOnlyApi = phoneApi({ paid: true })
     historyOnlyApi.listRevenue = { currency: 'USD', reported: false }
     rendered = await renderApp('?window=last28')
     const historyOnlyList = videoListSection()
@@ -591,7 +582,7 @@ describe('phone video list rows behind release_phone_controls (stillstats#573)',
     rendered = null
 
     // Revenue note only (free channel with revenue reported): one button with the revenue note alone.
-    phoneApi(true, { paid: false, revenueConsented: true })
+    phoneApi({ paid: false, revenueConsented: true })
     rendered = await renderApp('?window=last28')
     const revenueOnlyList = videoListSection()
     await waitForPhoneList(revenueOnlyList)
@@ -614,7 +605,7 @@ describe('phone video list rows behind release_phone_controls (stillstats#573)',
     rendered = null
 
     // Neither note (free channel with no revenue consent): no button and no notes wrapper.
-    phoneApi(true, { paid: false, revenueConsented: false })
+    phoneApi({ paid: false, revenueConsented: false })
     rendered = await renderApp('?window=last28')
     const noNotesList = videoListSection()
     await waitForPhoneList(noNotesList)
@@ -626,7 +617,7 @@ describe('phone video list rows behind release_phone_controls (stillstats#573)',
   test('About these numbers toggletip opens on press or Enter and closes on Escape, press outside or second press with focus restored (stillstats#593)', async () => {
     readerLocale('en-US')
     setViewport({ width: 375, height: 812 })
-    phoneApi(true, { paid: true })
+    phoneApi({ paid: true })
     rendered = await renderApp('?window=last28')
     const list = videoListSection()
     await waitForPhoneList(list)
@@ -667,16 +658,14 @@ describe('phone video list rows behind release_phone_controls (stillstats#573)',
     expect(document.activeElement).toBe(button)
   })
 
-  test('from 40rem up and with release_phone_controls off, video list column heading notes stay unchanged (stillstats#593)', async () => {
+  test('from 40rem up the notes stay on the column headings of the video list (stillstats#593)', async () => {
     readerLocale('en-US')
-    for (const [flagOn, size, sources] of [
-      [true, { width: 640, height: 900 }, false],
-      [true, { width: 1440, height: 900 }, true],
-      [false, { width: 375, height: 812 }, false],
-      [false, { width: 320, height: 568 }, true],
+    for (const [size, sources] of [
+      [{ width: 640, height: 900 }, false],
+      [{ width: 1440, height: 900 }, true],
     ] as const) {
       setViewport(size)
-      const api = phoneApi(flagOn, { paid: true })
+      const api = phoneApi({ paid: true })
       api.preferences = { ...api.preferences, revenueSources: sources }
       rendered = await renderApp('?window=last28')
       const list = videoListSection()
@@ -721,7 +710,7 @@ async function openSheet(name: 'Filters' | 'Columns') {
 describe('phone video sheets (stillstats#574)', () => {
   test('browsing both sheets keeps the list, address and analytics quiet', async () => {
     setViewport({ width: 375, height: 568 })
-    const api = phoneApi(true)
+    const api = phoneApi()
     rendered = await renderApp(
       '?window=last28&trafficSource=YT_SEARCH&minImpressions=500&visibility=all',
     )
@@ -748,7 +737,7 @@ describe('phone video sheets (stillstats#574)', () => {
 
   test('clears source and minimum in one read on page one, preserving visibility, format and sort', async () => {
     setViewport({ width: 320, height: 568 })
-    const api = phoneApi(true)
+    const api = phoneApi()
     rendered = await renderApp(
       '?window=last28&page=2&trafficSource=YT_SEARCH&minImpressions=500&visibility=all&format=video&sort=-engagedViews',
     )
@@ -776,7 +765,7 @@ describe('phone video sheets (stillstats#574)', () => {
     'clearing the last history filter with %s keeps focus on visibility when the history controls leave',
     async (via) => {
       setViewport({ width: 375, height: 812 })
-      phoneApi(true, { paid: false })
+      phoneApi({ paid: false })
       rendered = await renderApp(
         via === 'source' ? '?trafficSource=YT_SEARCH' : '?minImpressions=500',
       )
@@ -806,7 +795,7 @@ describe('phone video sheets (stillstats#574)', () => {
 
   test('an invalid draft stays associated with its error until dismissal, then a valid commit changes the list once', async () => {
     setViewport({ width: 375, height: 812 })
-    const api = phoneApi(true)
+    const api = phoneApi()
     rendered = await renderApp('?window=last28&minImpressions=500')
     await waitForPhoneList(videoListSection())
     const reads = () => api.requests.filter(({ path }) => path.endsWith('/videos'))
@@ -857,7 +846,7 @@ describe('phone video sheets (stillstats#574)', () => {
 
   test('Enter keeps focus in the minimum change field, on a refused draft and on one that changes the list, which clears the error', async () => {
     setViewport({ width: 375, height: 812 })
-    phoneApi(true)
+    phoneApi()
     rendered = await renderApp('?window=last28&minImpressions=500')
     await waitForPhoneList(videoListSection())
     const dialog = await openSheet('Filters')
@@ -890,7 +879,7 @@ describe('phone video sheets (stillstats#574)', () => {
 
   test('source and visibility survive resizing after the list updates and visibility sends its event', async () => {
     setViewport({ width: 375, height: 812 })
-    const api = phoneApi(true)
+    const api = phoneApi()
     rendered = await renderApp('?window=last28')
     const list = videoListSection()
     await waitForPhoneList(list)

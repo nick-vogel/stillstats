@@ -104,9 +104,9 @@ export function ProcessedLine({
 }
 
 /**
- * The bar's Format filter: segments from 40rem up (and with `release_phone_controls` off), or a
- * labelled native select below 40rem when `asSelect` is on (stillstats#570). Preserves focus on
- * Format when a resize across 40rem swaps between segments and the select.
+ * The bar's Format filter: segments from 40rem up, or a labelled native select below it, when
+ * `asSelect` is on (stillstats#570). Preserves focus on Format when a resize across 40rem swaps
+ * between segments and the select.
  */
 function FormatControl({
   asSelect,
@@ -183,6 +183,8 @@ function FormatControl({
  * while the next answer is read as once it lands. On a phone the line is a row of its own, so with
  * no bounds yet and an answer on its way (`reading`), the bar holds that row's place where it
  * expects the line (`processedLineExpectedOf`, stillstats#687).
+ * Below 40rem the date range and a labelled Format select share a row when they fit, the Change
+ * switch takes its own row, and the bar scrolls away with the page (stillstats#570).
  */
 export function ControlsBar({
   route,
@@ -191,7 +193,6 @@ export function ControlsBar({
   ref,
   metrics = everyMetric,
   processedLine = false,
-  phoneControls = false,
   reading = false,
   publishDay,
   children,
@@ -203,12 +204,6 @@ export function ControlsBar({
   metrics?: MetricSet
   /** Whether the bar holds the line on how current the numbers are: off when absent. */
   processedLine?: boolean
-  /**
-   * Whether `release_phone_controls` is on (stillstats#570), which App reads: off when absent.
-   * Below 40rem with it on, Date range and a labelled Format select share a row when they fit,
-   * the Change switch takes its own row, Data through keeps its own line, and the bar scrolls away.
-   */
-  phoneControls?: boolean
   /** Whether an answer that can bring the bounds is on its way: off when absent. */
   reading?: boolean
   /**
@@ -219,7 +214,7 @@ export function ControlsBar({
   children?: ReactNode
 }) {
   const wide = useWideViewport()
-  const phoneBar = phoneControls && !wide
+  const phoneBar = !wide
   const processed = useRef<HTMLDivElement>(null)
   const wasPhoneBar = useRef(phoneBar)
   const refocusProcessed = useRef(false)

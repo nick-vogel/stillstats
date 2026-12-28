@@ -38,15 +38,6 @@ describe('a flag', () => {
     expect(await readNewChartFlag()).toBe(false)
   })
 
-  // An API from before the flags answers no flags field at all.
-  test('reads off when the client settings carry no flags', async () => {
-    const api = installFakeApi()
-    const { flags: _, ...withoutFlags } = api.clientSettings
-    api.clientSettings = withoutFlags as typeof api.clientSettings
-
-    expect(await readNewChartFlag()).toBe(false)
-  })
-
   test('reads off when the client settings are unread', async () => {
     const api = installFakeApi()
     api.failNext('GET /api/client-settings')

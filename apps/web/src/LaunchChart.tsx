@@ -3,7 +3,6 @@ import type { ChartInteractionController } from '@tanstack/charts'
 import { createChartCursor } from '@tanstack/charts/cursor'
 import { Chart } from '@tanstack/charts/react/tooltip'
 import {
-  type MouseEvent,
   type PointerEvent,
   useCallback,
   useEffect,
@@ -14,10 +13,11 @@ import {
 } from 'react'
 import { ChartAxis, useAxisWidth } from './ChartAxis.tsx'
 import { ChartModes, useChartMode } from './ChartModes.tsx'
-import { useChartSlider, useSliderGroup } from './ChartSlider.tsx'
+import { fillPlot, focusOnPress, useChartSlider, useSliderGroup } from './ChartSlider.tsx'
 import { LaunchSwatch } from './LaunchSwatch.tsx'
 import {
   type LaunchDayCard,
+  type LaunchPoint,
   type LaunchSelection,
   launchAccentOf,
   launchAxisOf,
@@ -29,20 +29,10 @@ import {
   launchReadingOf,
   rowsPastLaunchChart,
 } from './launch-chart.ts'
-import {
-  type LaunchRow,
-  launchCursorStateOf,
-  launchPlotDefinitionOf,
-  launchSelectionOf,
-} from './launch-plot.ts'
+import { launchCursorStateOf, launchPlotDefinitionOf, launchSelectionOf } from './launch-plot.ts'
 import type { Navigate, Route } from './route.ts'
 import { type ListMark, noDataLabel } from './video-list.ts'
 import { axisCountTextOf } from './views-chart.ts'
-
-/** The plot height the library reads from its container: its CSS box, 10rem (app.css). */
-const fillPlot = { height: '100%' }
-
-export { LaunchSwatch } from './LaunchSwatch.tsx'
 
 /**
  * The launch chart's card at a day: its heading, then one row per drawn line with its swatch, its
@@ -89,33 +79,15 @@ function useLaunchSelection(linesKey: string) {
 
 /**
  * The launch chart: each of the first 10 videos of the list's page with a processed day, wherever
- * they sit, as one line of its engaged views from its publish day, daily or as a running total
- * under the shared "Show numbers as" toggle, with the note on the first 10 rows under it when the
- * page holds more than 10 rows, and the running total sentence in that mode; the processed note is
- * the controls bar's (stillstats#385). TanStack Charts draws the
- * plot (`launchPlotDefinitionOf`): each line, and a partial line's end dot, in its color
- * position's colour token; the accented one (`launchAccentOf`) draws heavier and on top, so it
- * does not depend on colour alone; the line at the selected day; and the tooltip that holds the
- * card. The selection is the app's, and it drives the chart's own cursor
- * (`launchCursorStateOf`), so the cursor shows only what the app selected. The pointer is the
- * app's too: a mouse or a pen selects the nearest line and day, which the library resolves
- * (`launchSelectionOf`), and clears it on leaving; a tap places it, and it stays when the finger
- * lifts. With focus, left and right step the day, up and down the video, and Escape clears it.
- * The card lists every drawn line at the selected day (`launchDayCardOf`), while the plot's value
- * text and a polite live region, after each step, read the selected video only: its title, then its
- * day and number (`launchReadingOf`). A selection on the chart marks the video's list row through
- * `onMark`, and the row the list marks (`markedVideoId`) accents its line with no card. The chart
- * shows its own selection only while the mark is the chart's (`markedBy`), so a list row hover
- * replaces it, and the pointer leaving the row clears a mark the row made, never one the chart
- * made: the accented line and the marked row always name one video. The plot is a slider
- * (`useChartSlider`), a group of one. The live region empties whenever the chart's selection ends,
- * a row hover included, and whenever a pointer selects, as a pointer step announces nothing; the
- * next key step announces again. No accented line or marked row outlives the card. The library's
- * chart sits under `aria-hidden`, so its svg's second name and its tooltip's own live region stay
- * off the accessibility tree, and a press on the plot focuses the slider, never the svg. When no
- * row on the page has a processed day (`launchChartEmpty`), the heading and the empty sentence
- * take the place of the plot, its axis, the toggle, the running total sentence, the live region
- * and the note on the first 10 rows.
+ * they sit, as one line of its engaged views from its publish day. The pointer and the selection
+ * are the app's, not the library's, which only resolves the nearest point and draws: the selection
+ * drives the chart's own cursor, so the cursor shows only what the app selected.
+ *
+ * The chart shows its own selection only while the mark is the chart's (`markedBy`), so a list row
+ * hover replaces it, and the pointer leaving the row clears a mark the row made, never one the
+ * chart made: the accented line and the marked row always name one video. The library's chart sits
+ * under `aria-hidden`, so its svg's second name and its tooltip's own live region stay off the
+ * accessibility tree.
  */
 export function LaunchChart({
   videos,
@@ -170,7 +142,7 @@ export function LaunchChart({
     () => launchPlotDefinitionOf({ chart, accented, cursor }),
     [chart, accented, cursor],
   )
-  const interaction = useRef<ChartInteractionController<LaunchRow, number, number> | null>(null)
+  const interaction = useRef<ChartInteractionController<LaunchPoint, number, number> | null>(null)
   // Before paint, the chart's cursor takes the shown selection whenever it changes, however it
   // changed, so the cursor only ever holds the app's state.
   const cursorState = launchCursorStateOf(chart, selection)
@@ -229,15 +201,6 @@ export function LaunchChart({
     group.quiet()
   }
 
-  /**
-   * A press focuses the slider, never the library's svg inside it: its tab index of -1 takes focus
-   * from a press, and Chrome drops the aria-hidden of a focused element's ancestors for good.
-   */
-  function onMouseDown(event: MouseEvent<HTMLDivElement>) {
-    event.preventDefault()
-    event.currentTarget.focus({ preventScroll: true })
-  }
-
   return (
     <section className="video-detail-section metric-charts launch-chart">
       <ChartModes mode={mode} onChange={changeMode} />
@@ -255,7 +218,7 @@ export function LaunchChart({
             ref={listenForLeave}
             className="chart-plot cursor-plot"
             {...slider.plotProps}
-            onMouseDown={onMouseDown}
+            onMouseDown={focusOnPress}
             onPointerMove={(event) => {
               if (event.pointerType !== 'touch') pointAt(event)
             }}

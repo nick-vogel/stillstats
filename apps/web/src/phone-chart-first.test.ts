@@ -41,13 +41,9 @@ afterEach(() => {
 const phone = { width: 375, height: 812 }
 const desktop = { width: 1440, height: 900 }
 
-/** The fake API with `saved` and `release_phone_controls` as `phoneControls` gives it. */
-function chartFirstApi(phoneControls: boolean, saved: Preferences = {}): FakeApi {
+/** The fake API with `saved` and two days of the summary's figures. */
+function chartFirstApi(saved: Preferences = {}): FakeApi {
   const api = installFakeApi(saved)
-  api.clientSettings = {
-    ...api.clientSettings,
-    flags: { ...api.clientSettings.flags, release_phone_controls: phoneControls },
-  }
   api.summaryDays = [
     { day: '2026-10-03', engagedViews: 600, views: 700, estimatedMinutesWatched: 300 },
     { day: '2026-10-04', engagedViews: 600, views: 800, estimatedMinutesWatched: 438 },
@@ -123,9 +119,9 @@ async function press(container: HTMLElement, name: string): Promise<void> {
 const everythingOrder = appliedCopyOf('everything').cards.map(({ type }) => type)
 
 describe('the channel screen puts the charted figure first on a phone (stillstats#571)', () => {
-  test('below 40rem with the flag on, Everything leads with engaged views and the charts, then "Add a chart" over the other metric cards, then the Subscribers total, "Get more views" and the numbers table', async () => {
+  test('below 40rem Everything leads with engaged views and the charts, then "Add a chart" over the other metric cards, then the Subscribers total, "Get more views" and the numbers table', async () => {
     setViewport(phone)
-    chartFirstApi(true)
+    chartFirstApi()
     rendered = await renderApp()
 
     expect(orderIn(rendered.container)).toEqual([
@@ -148,7 +144,7 @@ describe('the channel screen puts the charted figure first on a phone (stillstat
 
   test('a press under "Add a chart" adds that chart in the layout order and a second press removes it, each sending the chart_toggled it sends today and nothing else', async () => {
     setViewport(phone)
-    chartFirstApi(true)
+    chartFirstApi()
     rendered = await renderApp()
     const { container } = rendered
     vi.mocked(track).mockClear()
@@ -194,7 +190,7 @@ describe('the channel screen puts the charted figure first on a phone (stillstat
   test('on a phone a layout leads with its chart only while it holds the charts card and shows a chart: with no charts card, or every chart off, it keeps its saved order', async () => {
     setViewport(phone)
     const noCharts = customLayout(['numbersTable', 'watchTime', 'engagedViews', 'getMoreViews'])
-    chartFirstApi(true, noCharts)
+    chartFirstApi(noCharts)
     rendered = await renderApp()
 
     expect(orderIn(rendered.container)).toEqual([
@@ -206,7 +202,7 @@ describe('the channel screen puts the charted figure first on a phone (stillstat
     rendered.unmount()
     rendered = null
 
-    chartFirstApi(true, { chartChoice: [] })
+    chartFirstApi({ chartChoice: [] })
     rendered = await renderApp()
 
     expect(orderIn(rendered.container)).toEqual(everythingOrder)
@@ -227,15 +223,14 @@ describe('the channel screen puts the charted figure first on a phone (stillstat
       ['watchTime', 'charts', '+', 'engagedViews', 'getMoreViews'],
     ],
   ] as const)(
-    '%s takes the phone order only below 40rem with the flag on, and keeps its saved order from 40rem up and with the flag off',
+    '%s takes the phone order only below 40rem, and keeps its saved order from 40rem up',
     async (_, saved, savedOrder, phoneOrder) => {
-      for (const [viewport, flag, order] of [
-        [phone, true, phoneOrder],
-        [desktop, true, savedOrder],
-        [phone, false, savedOrder],
+      for (const [viewport, order] of [
+        [phone, phoneOrder],
+        [desktop, savedOrder],
       ] as const) {
         setViewport(viewport)
-        earning(chartFirstApi(flag, saved))
+        earning(chartFirstApi(saved))
         rendered = await renderApp()
 
         expect(orderIn(rendered.container).slice(0, order.length)).toEqual(order)
@@ -250,7 +245,7 @@ describe('the channel screen puts the charted figure first on a phone (stillstat
 
   test("while the summary is read, the placeholder holds the phone's order, so the cards land where their places were", async () => {
     setViewport(phone)
-    const api = chartFirstApi(true)
+    const api = chartFirstApi()
     const held = api.hold('GET /api/channels/c-1/summary')
     rendered = await renderApp()
     const placeholderTypes = placeholderOrderIn(rendered.container)
@@ -266,7 +261,7 @@ describe('the channel screen puts the charted figure first on a phone (stillstat
     'with the %s chart chosen, a year before the stored history lands its cards where the placeholder held them (stillstats#623)',
     async (chart) => {
       setViewport(phone)
-      const api = chartFirstApi(true, { chartChoice: [chart] })
+      const api = chartFirstApi({ chartChoice: [chart] })
       api.entitlements = {
         ...api.entitlements,
         channels: api.entitlements.channels.map((channel) => ({ ...channel, tier: 'paid' })),
@@ -306,7 +301,7 @@ describe('the channel screen puts the charted figure first on a phone (stillstat
 
   test('with no remaining metric card able to add a chart, as revenue before consent, neither the placeholder nor the landed summary shows "Add a chart"', async () => {
     setViewport(phone)
-    const api = chartFirstApi(true, customLayout(['engagedViews', 'charts', 'revenue']))
+    const api = chartFirstApi(customLayout(['engagedViews', 'charts', 'revenue']))
     const held = api.hold('GET /api/channels/c-1/summary')
     rendered = await renderApp()
     const placeholderTypes = placeholderOrderIn(rendered.container)
@@ -320,7 +315,7 @@ describe('the channel screen puts the charted figure first on a phone (stillstat
 
   test('across a resize at 40rem the summary changes between the saved order and the phone order', async () => {
     setViewport(desktop)
-    chartFirstApi(true)
+    chartFirstApi()
     rendered = await renderApp()
     expect(orderIn(rendered.container)).toEqual(everythingOrder)
 

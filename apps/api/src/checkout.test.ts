@@ -831,6 +831,7 @@ describe("seam 1: what the web app reads of the user's Pro and each channel", ()
       canAddBlock: false,
       canRemoveBlock: false,
       removal: null,
+      cancelsAt: null,
       ...freeAnswer,
       channels: [{ ...free, owner: true, picked: false, canSubscribe: true }],
     })
@@ -841,6 +842,7 @@ describe("seam 1: what the web app reads of the user's Pro and each channel", ()
       canAddBlock: false,
       canRemoveBlock: false,
       removal: null,
+      cancelsAt: null,
       ...freeAnswer,
       channels: [{ ...free, owner: false, picked: false, canSubscribe: false }],
     })
@@ -860,6 +862,7 @@ describe("seam 1: what the web app reads of the user's Pro and each channel", ()
       canAddBlock: true,
       canRemoveBlock: false,
       removal: null,
+      cancelsAt: null,
       blocks: 1,
       grants: [],
       slotsInUse: 1,
@@ -897,6 +900,7 @@ describe("seam 1: what the web app reads of the user's Pro and each channel", ()
       canAddBlock: false,
       canRemoveBlock: false,
       removal: null,
+      cancelsAt: null,
       ...freeAnswer,
       channels: [
         {
@@ -924,6 +928,7 @@ describe("seam 1: what the web app reads of the user's Pro and each channel", ()
       canAddBlock: false,
       canRemoveBlock: false,
       removal: null,
+      cancelsAt: null,
       ...freeAnswer,
       channels: [
         {

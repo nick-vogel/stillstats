@@ -229,15 +229,12 @@ export function Audience({
   navigate,
   bounds,
   onBounds,
-  phoneControls = false,
 }: {
   channelId: string | null
   route: Route
   navigate: Navigate
   bounds: RangeBounds | null
   onBounds: (bounds: RangeBounds) => void
-  /** Whether `release_phone_controls` is on (stillstats#570), which App reads: off when absent. */
-  phoneControls?: boolean
 }) {
   const query = audienceQueryOf(audienceRequestOf(route)).toString()
   const [view, setView] = useRequestState<TimedAudienceView>(`${channelId}?${query}`)
@@ -270,12 +267,7 @@ export function Audience({
   return (
     <>
       <h1 className="visually-hidden">{audienceHeading}</h1>
-      <ControlsBar
-        route={route}
-        navigate={navigate}
-        bounds={bounds}
-        phoneControls={phoneControls}
-      />
+      <ControlsBar route={route} navigate={navigate} bounds={bounds} />
       <LoadingStatus text={landed ? null : loadingText.channel} />
       {!landed ? (
         <AudiencePlaceholder rows={audienceRowsExpectedFor(channelId, query)} />

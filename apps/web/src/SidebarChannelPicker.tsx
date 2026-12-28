@@ -45,7 +45,7 @@ export function SidebarChannelPicker({
       <SelectTrigger ref={ref} className="sidebar-picker" aria-label={channelIconLabelOf(selected)}>
         <ChannelLines channel={selected} />
       </SelectTrigger>
-      <SelectContent side="right" align="end" sideOffset={8} alignItemWithTrigger={false}>
+      <SelectContent>
         {channels.map((channel) => (
           <SelectItem key={channel.id} value={channel.id} label={channelNameOf(channel)}>
             <ChannelLines channel={channel} />

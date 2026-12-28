@@ -21,8 +21,6 @@ import {
   routeToVideo,
   routeToWhatsNew,
   routeToYearReport,
-  routeWithChartChoice,
-  routeWithChartMode,
   routeWithColumnOff,
   routeWithControl,
   routeWithCurves,
@@ -457,43 +455,6 @@ describe("the route after the detail screen's window changes", () => {
     expect(
       routeWithDetailWindow({ ...route, video: 'Kp4xW9rT2mE' }, { window: 'lifetime' }).video,
     ).toBe('Kp4xW9rT2mE')
-  })
-})
-
-describe('the route after the chart mode changes', () => {
-  const route = { ...defaultRoute, page: 4, window: 'last90', channel: 'c-2' } as const
-
-  test('keeps the page and every control, on the list', () => {
-    expect(routeWithChartMode(route, 'aggregate')).toStrictEqual({ ...route, chart: 'aggregate' })
-  })
-
-  test('keeps the video, on its detail screen', () => {
-    expect(routeWithChartMode({ ...route, video: 'Kp4xW9rT2mE' }, 'aggregate').video).toBe(
-      'Kp4xW9rT2mE',
-    )
-  })
-})
-
-describe('the route after a card chooses the chart', () => {
-  const route = {
-    ...defaultRoute,
-    page: 4,
-    window: 'last90',
-    channel: 'c-2',
-    chart: 'aggregate',
-  } as const
-
-  test('keeps the page, the chart mode and every control, on the list', () => {
-    expect(routeWithChartChoice(route, ['revenue'])).toStrictEqual({
-      ...route,
-      chartChoice: ['revenue'],
-    })
-  })
-
-  test('keeps the video, on its detail screen', () => {
-    expect(routeWithChartChoice({ ...route, video: 'Kp4xW9rT2mE' }, ['watchTime']).video).toBe(
-      'Kp4xW9rT2mE',
-    )
   })
 })
 
@@ -934,11 +895,10 @@ describe('the retention comparison route (creator-analytics#951)', () => {
     expect(addressOf(routeWithCurves(retention, []))).toBe('retention?window=lifetime&page=2')
   })
 
-  test('the feedback form opened from it names the video list, the default screen', () => {
-    const retention = routeOf('retention', '?window=lifetime')
+  test('the feedback form opened from it names it, and never the videos picked on it', () => {
+    const retention = routeOf('retention', '?window=lifetime&curves=a,b')
 
-    expect(retention.retention).toBe(true)
-    expect(routeToFeedback(retention).feedback).toBe('video_list')
+    expect(addressOf(routeToFeedback(retention))).toBe('feedback?window=lifetime&screen=retention')
   })
 })
 
@@ -1177,6 +1137,9 @@ describe('the feedback route', () => {
     ['the Audience screen', 'audience', '', 'audience'],
     ['Settings', 'settings', '', 'settings'],
     ['the "What\'s new" screen', 'whats-new', '', 'whats_new'],
+    ['the retention comparison', 'retention', '', 'retention'],
+    ['the upgrade screen', 'upgrade', '', 'upgrade'],
+    ['the Year report', 'year-report', '?year=2025', 'year_report'],
     ['the form itself, opened from Audience', 'feedback', '?screen=audience', 'audience'],
     ['the extension popup', 'feedback', '?screen=extension', 'extension'],
   ] as const)('opened from %s, names that screen', (_, path, search, screen) => {

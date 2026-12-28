@@ -44,11 +44,7 @@ function selectNamed(name: string): HTMLSelectElement | undefined {
 
 /** The table with a sort heading focused, narrowed below 40rem while the phone rows are out. */
 async function narrowWithSortFocused(): Promise<void> {
-  const api = pickerApi({ lastProcessedDay: '2026-12-12', creationDay: '2019-02-28' })
-  api.clientSettings = {
-    ...api.clientSettings,
-    flags: { ...api.clientSettings.flags, release_phone_controls: true },
-  }
+  pickerApi({ lastProcessedDay: '2026-12-12', creationDay: '2019-02-28' })
   setViewport({ width: 720, height: 450 })
   rendered = await renderApp('?window=last28&sort=-engagedViews')
   await act(async () => setViewport({ width: 721, height: 450 }))

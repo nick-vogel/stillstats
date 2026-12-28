@@ -8,7 +8,7 @@ import {
 } from '@creator-analytics/api-types'
 import type { Card } from './cards.ts'
 import type { SummaryView } from './channel-summary.ts'
-import { cardChartsOf } from './metric-charts.ts'
+import { cardCharts } from './metric-charts.ts'
 
 /**
  * One child of the channel summary's grid (stillstats#127): a card of the layout, its type, its
@@ -166,10 +166,10 @@ export function summaryPlacesOf(
 export const addChartHeading = 'Add a chart'
 
 /**
- * The channel summary's order on a phone with `release_phone_controls` on (stillstats#571, #568's
- * decision 3, `docs/research/filters-and-controls.md`, "C. Chart first"): the cards whose chart is
- * among `shown`, the charted figures, in the layout's order, then the charts card; then the other
- * metric cards, each in the layout's order, which "Add a chart" heads (`addChartKey`, the first of
+ * The channel summary's order on a phone (stillstats#571, #568's decision 3,
+ * `docs/research/filters-and-controls.md`, "C. Chart first"): the cards whose chart is among
+ * `shown`, the charted figures, in the layout's order, then the charts card; then the other metric
+ * cards, each in the layout's order, which "Add a chart" heads (`addChartKey`, the first of
  * them) when any one of them has a chart among `available`, the charts that can draw, and null when
  * none can, as revenue before consent or impressions before the stored history starts; then every other card, the Subscribers total, "Get more views" and
  * the numbers table, in the layout's order. A card is charted when any of its charts shows: the
@@ -184,7 +184,7 @@ export function chartFirstOrderOf<Item extends { type: CardType; key: string }>(
   available: readonly ChartCard[],
 ): { items: Item[]; addChartKey: string | null } | null {
   if (shown.length === 0 || !items.some(({ type }) => type === 'charts')) return null
-  const charted = ({ type }: Item) => cardChartsOf(type).some((chart) => shown.includes(chart))
+  const charted = ({ type }: Item) => cardCharts[type].some((chart) => shown.includes(chart))
   const lead = items.filter(charted)
   const charts = items.filter(({ type }) => type === 'charts')
   const add = items.filter((item) => !charted(item) && isMetricCard(item.type))
@@ -192,7 +192,7 @@ export function chartFirstOrderOf<Item extends { type: CardType; key: string }>(
     (item) => !charted(item) && item.type !== 'charts' && !isMetricCard(item.type),
   )
   const addable = add.some(({ type }) =>
-    cardChartsOf(type).some((chart) => available.includes(chart)),
+    cardCharts[type].some((chart) => available.includes(chart)),
   )
   return {
     items: [...lead, ...charts, ...add, ...rest],

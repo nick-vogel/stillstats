@@ -9,29 +9,24 @@ function subscribeTo(media: string): (onChange: () => void) => () => void {
   }
 }
 
-const subscribeToViewport = subscribeTo(twoMonthsQuery)
-
-/**
- * Whether the screen is at least `twoMonthsQuery` wide, 40rem: two Calendar months, the desktop
- * picker, and the layouts `release_phone_controls` leaves as they are (stillstats#570, #571).
- */
-export function useWideViewport(): boolean {
+/** Whether `media` matches, read again on every change that `subscribe` hears. */
+function useMedia(media: string, subscribe: ReturnType<typeof subscribeTo>): boolean {
   return useSyncExternalStore(
-    subscribeToViewport,
-    () => window.matchMedia(twoMonthsQuery).matches,
-    // Only the tests' server renderer reads this, as no server renders the app: desktop width.
+    subscribe,
+    () => window.matchMedia(media).matches,
+    // Only the tests' server renderer reads this, as no server renders the app: a desktop window.
     () => true,
   )
 }
 
+const subscribeToViewport = subscribeTo(twoMonthsQuery)
+
 /**
- * Whether a screen takes its phone layout under `release_phone_controls` (stillstats#568): the flag
- * on, which App reads, and the screen below 40rem.
+ * Whether the screen is at least `twoMonthsQuery` wide, 40rem: two Calendar months, the desktop
+ * picker, and the controls bar that sticks (stillstats#570). Below it the phone layout of epic
+ * stillstats#568 applies (direction C, "Chart first").
  */
-export function usePhoneLayout(phoneControls: boolean): boolean {
-  const wide = useWideViewport()
-  return phoneControls && !wide
-}
+export const useWideViewport = () => useMedia(twoMonthsQuery, subscribeToViewport)
 
 /**
  * The date range picker opens its desktop panel on a screen at least 40rem wide and 40rem tall,
@@ -45,13 +40,6 @@ const subscribeToPickerPanel = subscribeTo(pickerPanelQuery)
 
 /**
  * Whether the date range picker opens its desktop panel (`pickerPanelQuery`), read apart from
- * `useWideViewport`, so the screens `release_phone_controls` lays out by width keep their rule.
+ * `useWideViewport`, so the screens laid out by width keep their rule.
  */
-export function usePickerPanel(): boolean {
-  return useSyncExternalStore(
-    subscribeToPickerPanel,
-    () => window.matchMedia(pickerPanelQuery).matches,
-    // Only the tests' server renderer reads this, as no server renders the app: a desktop window.
-    () => true,
-  )
-}
+export const usePickerPanel = () => useMedia(pickerPanelQuery, subscribeToPickerPanel)
