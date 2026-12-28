@@ -35,13 +35,10 @@ export const everyMetric: MetricSet = internedSetOf([
   'averageViewPercentage',
 ])
 
-/** Revenue alone, the set Revenue only holds. One object, so a set read twice is the same set. */
-export const revenueAlone: MetricSet = internedSetOf(['revenue'])
-
 /**
  * The metric set a layout holds: every metric its cards put in it, read from the card catalog. It
  * is never stored, so the cards and the set cannot disagree. One membership is always the same
- * object, `everyMetric` and `revenueAlone` among them.
+ * object, `everyMetric` among them.
  */
 export function metricSetOfLayout(layout: Layout): MetricSet {
   return internedSetOf(layout.cards.flatMap(({ type }) => cardTypes[type].metrics))
@@ -70,7 +67,7 @@ export interface ScreenSwitches {
 export const bothScreens: ScreenSwitches = { audience: true, retention: true }
 
 /** Both screens off, as Revenue only has them. One object, so switches read twice are the same. */
-export const noScreens: ScreenSwitches = { audience: false, retention: false }
+const noScreens: ScreenSwitches = { audience: false, retention: false }
 
 const audienceAlone: ScreenSwitches = { audience: true, retention: false }
 const retentionAlone: ScreenSwitches = { audience: false, retention: true }

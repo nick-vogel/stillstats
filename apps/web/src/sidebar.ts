@@ -47,13 +47,13 @@ export const whatsNewLinkText = "What's new"
 export const yearReportLinkText = 'Year report'
 
 // Approved word for word in creator-analytics#732. Change it only with Nick.
-export const thumbnailPreviewLinkText = 'Thumbnail preview'
+const thumbnailPreviewLinkText = 'Thumbnail preview'
 
 /**
  * The thumbnail preview tool's page on the site. Relative, since the web app is served under
  * `/app/` on the site's origin, so staging's item opens staging's page.
  */
-export const thumbnailPreviewPath = '/tools/thumbnail-preview'
+const thumbnailPreviewPath = '/tools/thumbnail-preview'
 
 // Approved word for word in creator-analytics#476 on 2026-11-06. Change them only with Nick.
 export const collapseSidebarLabel = 'Collapse sidebar'

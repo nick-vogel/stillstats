@@ -123,7 +123,7 @@ describe('the charts placeholder (stillstats#290)', () => {
   function placesIn(markup: string) {
     const section = /<div class="([^"]*)"/.exec(markup)?.[1]
     const places = markup
-      .split('<div class="metric-chart')
+      .split('<div class="metric-chart"')
       .slice(1)
       .map((place) =>
         [...place.matchAll(/class="placeholder placeholder-([\w-]+)"/g)]
@@ -137,9 +137,13 @@ describe('the charts placeholder (stillstats#290)', () => {
     }
   }
 
+  /** The channel summary's places, the ones that hold the upload marker rows. */
+  const summaryPlaceholderOn = (route: Route, saved: Preferences = {}) =>
+    chartsPlaceholderOn(route, saved, true, undefined, false, true)
+
   // The summary's engaged views chart lands with its views line and legend (stillstats#481), so its place holds the legend's.
   test('nothing saved holds one chart place, with the legend, and the marker row under the axis', () => {
-    const markup = chartsPlaceholderOn(defaultRoute)
+    const markup = summaryPlaceholderOn(defaultRoute)
 
     expect(placesIn(markup)).toEqual({
       section: 'video-detail-section metric-charts',
@@ -152,7 +156,7 @@ describe('the charts placeholder (stillstats#290)', () => {
   })
 
   test('a saved choice of engaged views, revenue and CTR holds three, the legend in the first, and a marker row under the first', () => {
-    const markup = chartsPlaceholderOn(defaultRoute, {
+    const markup = summaryPlaceholderOn(defaultRoute, {
       chartChoice: ['engagedViews', 'revenue', 'ctr'],
     })
 
@@ -174,7 +178,7 @@ describe('the charts placeholder (stillstats#290)', () => {
 
   test('a saved choice of engaged views and views holds two places, the legend in the first, and a marker row under the first (stillstats#293, stillstats#481)', () => {
     expect(
-      placesIn(chartsPlaceholderOn(defaultRoute, { chartChoice: ['engagedViews', 'views'] })),
+      placesIn(summaryPlaceholderOn(defaultRoute, { chartChoice: ['engagedViews', 'views'] })),
     ).toEqual({
       section: 'video-detail-section metric-charts',
       places: [
@@ -187,7 +191,7 @@ describe('the charts placeholder (stillstats#290)', () => {
 
   // stillstats#334: the marker row sits under the first chart shown, whatever chart that is.
   test('Revenue only holds one chart place with no legend, and the marker row under the axis', () => {
-    const markup = chartsPlaceholderOn(defaultRoute, revenueOnlySaved)
+    const markup = summaryPlaceholderOn(defaultRoute, revenueOnlySaved)
 
     expect(placesIn(markup)).toEqual({
       section: 'video-detail-section metric-charts',

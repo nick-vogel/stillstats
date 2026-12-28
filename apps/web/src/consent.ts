@@ -59,7 +59,7 @@ export const signedOutConsent = {
 // Approved word for word by Nick on stillstats#240. Signed out, the screen says why the visitor
 // signs in: on the upgrade screen, which the homepage's "Subscribe" opens, it names Pro and its
 // price before the sign-in button, so the homepage never drops a visitor at a bare sign-in.
-export const signedOutHeadings = {
+const signedOutHeadings = {
   channel: { heading: 'Sign in to Stillstats', lede: null },
   upgrade: {
     heading: 'Sign in to subscribe to Stillstats Pro',

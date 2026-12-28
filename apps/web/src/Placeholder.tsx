@@ -203,7 +203,6 @@ export function MetricChartsPlaceholder({
   part,
   revenueExpected = true,
   charts,
-  uploadMarkers = true,
   subscribersCard = false,
   historyExpected = true,
   grouped = false,
@@ -219,7 +218,6 @@ export function MetricChartsPlaceholder({
    * every chart in the fixed chart order when absent.
    */
   charts?: readonly ChartCard[]
-  uploadMarkers?: boolean
   /** Whether the layout holds the Subscribers card, whose net subscribers chart then lands. */
   subscribersCard?: boolean
   /** Whether the page expects the days to carry the stored history; it does when absent. */
@@ -336,7 +334,7 @@ export function MetricChartsPlaceholder({
               <Placeholder shape="axis" />
               {/* Any first chart can carry the upload row under its axis, including Revenue
                   (stillstats#334), and the last chart carries it always. */}
-              {uploadMarkers && (index === 0 || index === held.length - 1) && (
+              {grouped && (index === 0 || index === held.length - 1) && (
                 <Placeholder shape="upload-markers" />
               )}
               {mode === 'aggregate' && card === lastTotalledOf(held) && (

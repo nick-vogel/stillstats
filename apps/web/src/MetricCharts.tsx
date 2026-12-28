@@ -80,13 +80,7 @@ import {
   UploadMarkers,
   useUploadDayPlaces,
 } from './UploadMarkers.tsx'
-import {
-  type ChartDay,
-  dayAfterPublishOf,
-  daysCarryRevenue,
-  seriesNames,
-  viewsCardOf,
-} from './views-chart.ts'
+import { type ChartDay, dayAfterPublishOf, seriesNames, viewsCardOf } from './views-chart.ts'
 
 const text = {
   ...metricChartsText,
@@ -104,7 +98,6 @@ const text = {
     estimatedRevenue: 'Estimated revenue',
     estimatedAdRevenue: 'Ads',
     estimatedRedPartnerRevenue: 'YouTube Premium',
-    otherSources: 'Other sources',
   },
   // The glossary term, approved as the column's heading in creator-analytics#244. Change it only
   // with Nick.
@@ -492,7 +485,6 @@ export function MetricCharts({
   shown,
   uploads,
   part,
-  grouped = false,
   summaryCharts = false,
   subscribersCard = false,
   netSubscribersEveryFormat = false,
@@ -516,13 +508,8 @@ export function MetricCharts({
   /** The one part to show, the charts or the numbers table, or both without one. */
   part?: 'charts' | 'table'
   /**
-   * Whether the charts group their days, as the channel summary's do (stillstats#249): off when
-   * absent, as on the video detail, whose charts stay daily.
-   */
-  grouped?: boolean
-  /**
-   * Whether these are the channel summary's charts (stillstats#293):
-   * the views chart draws after RPM, and the subscribers gained, average view duration and net
+   * Whether these are the channel summary's charts (stillstats#293): their days take a grouping
+   * (stillstats#249), the views chart draws after RPM, and the subscribers gained, average view duration and net
    * subscribers charts can draw. The engaged views chart keeps its views line and its heading
    * either way (stillstats#481). Off when absent, as on a video's detail screen.
    */
@@ -575,8 +562,8 @@ export function MetricCharts({
   const adsAndPremiumOnly = rpmAdsAndPremiumOnlyOf(saved)
   const metrics = metricSetOf(saved)
   const offered = useMemo<ChartGrouping[]>(
-    () => (grouped ? groupingsOfferedOf(days.length) : ['day']),
-    [grouped, days],
+    () => (summaryCharts ? groupingsOfferedOf(days.length) : ['day']),
+    [summaryCharts, days],
   )
   const { grouping, changeGrouping } = useChartGrouping(route, navigate, offered)
   const drawnOf = (drawnDays: ChartDay[]) =>
@@ -726,7 +713,6 @@ export function MetricCharts({
       sheet={optionsSheet}
       title={chartOptionsText.title}
       closeName={chartOptionsText.closeName}
-      doneText={chartOptionsText.done}
       slot="chart-options-sheet"
     >
       {choice && (
@@ -831,8 +817,6 @@ export function MetricCharts({
       {plots.at(-1)?.card === lastTotalled && totalNote}
     </UploadCards>
   )
-  // Where a revenue heading holds the note on other sources (stillstats#383).
-  const otherSourcesNoted = metrics.has('revenue') && daysCarryRevenue(days)
   const tablePart = (
     <NumbersTable
       periods={periods}
@@ -851,7 +835,6 @@ export function MetricCharts({
           ctr: text.ctrColumn,
           ...text.averageColumns,
         },
-        otherSourcesNoteInHeading: otherSourcesNoted,
         total: text.totalRow,
       }}
       order={chartOrder}

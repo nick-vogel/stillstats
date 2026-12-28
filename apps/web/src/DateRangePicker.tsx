@@ -28,7 +28,6 @@ import {
   customApplyOf,
   dateRangeLabel,
   dayPickedOf,
-  dismissedOf,
   draftOnViewOf,
   rangeFieldsOf,
   untouchedRangeDraft,
@@ -367,7 +366,7 @@ export function DateRangePicker({
   function closePicker() {
     pendingFocus.current = null
     setOpenForView(null)
-    setDraft(dismissedOf(draft, route))
+    setDraft(untouchedRangeDraft)
   }
 
   function handleOpenChange(nextOpen: boolean, details: { event: Event; cancel: () => void }) {
@@ -414,7 +413,7 @@ export function DateRangePicker({
 
   function backToMain(from: 'custom' | 'after-publish') {
     pendingFocus.current = from === 'custom' ? 'custom-action' : 'after-publish-action'
-    if (from === 'custom') setDraft(dismissedOf(draft, route))
+    if (from === 'custom') setDraft(untouchedRangeDraft)
     setView('main')
   }
 
@@ -547,7 +546,7 @@ export function DateRangePicker({
         <div
           className={cn(
             'date-picker-actions',
-            model.showAfterPublish && 'date-picker-actions-pair',
+            model.afterPublish.length > 0 && 'date-picker-actions-pair',
           )}
           data-slot="picker-actions"
         >
@@ -572,7 +571,7 @@ export function DateRangePicker({
             </span>
             <ChevronRightIcon className="date-picker-action-chevron" aria-hidden="true" />
           </button>
-          {model.showAfterPublish && (
+          {model.afterPublish.length > 0 && (
             <button
               ref={afterPublishActionRef}
               type="button"

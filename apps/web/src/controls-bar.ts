@@ -233,15 +233,6 @@ export function rangeFieldsOf(
 }
 
 /**
- * The draft after the Popover closes without Apply, on Escape or a press outside it: the days typed
- * and the error Apply answered both go, so the select shows the window the route holds and a reopen
- * starts on the days on screen, the applied range on a custom route.
- */
-export function dismissedOf(_draft: RangeDraft, _route: Route): RangeDraft {
-  return untouchedRangeDraft
-}
-
-/**
  * The bar after the creator picks a window in the select, or presses the compact button. "Custom
  * range" opens the Popover's fields with nothing typed, so they hold the days on screen
  * (`prefillOf`), filled once the bounds land, and moves nowhere, since only Apply reads. Any other

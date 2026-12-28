@@ -32,7 +32,7 @@ export function settingOf<T>(address: T | undefined, saved: T | undefined, fallb
 }
 
 /** The value of each preference wired so far, when neither the address nor a saved one names it. */
-export const preferenceDefaults: Required<
+const preferenceDefaults: Required<
   Pick<
     Preferences,
     | 'chartMode'
@@ -285,7 +285,7 @@ export function failedSaveAfterFailureOf(failed: FailedSave | null, next: Failed
   return failed ? { ...next, lost: { ...failed.lost, ...next.lost } } : next
 }
 
-export interface SaveTracker {
+interface SaveTracker {
   /** Takes a save as it starts, and answers its number. */
   started(change: Preferences): number
   /**

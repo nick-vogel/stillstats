@@ -156,7 +156,6 @@ export default function VideoSheets({
         sheet={filters}
         title={filtersLabel}
         closeName="Close filters"
-        doneText="Done"
         slot="video-filters-sheet"
       >
         <Filters {...choices} />
@@ -165,7 +164,6 @@ export default function VideoSheets({
         sheet={columns}
         title={columnsGroupLabel}
         closeName="Close columns"
-        doneText="Done"
         slot="video-columns-sheet"
       >
         {choices.columns}

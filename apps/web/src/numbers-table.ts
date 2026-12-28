@@ -35,12 +35,12 @@ import { watchHoursTextOf } from './watch-hours.ts'
  * Named here, not taken from the video list's revenue sorts, so a sort the list gains never becomes
  * a column of this table.
  */
-export const revenueColumns = ['estimatedRevenue', 'rpm', ...revenueSourceSortKeys] as const
-export type RevenueColumn = (typeof revenueColumns)[number]
+const revenueColumns = ['estimatedRevenue', 'rpm', ...revenueSourceSortKeys] as const
+type RevenueColumn = (typeof revenueColumns)[number]
 
 /** The stored history's columns: a paid channel's impressions and their CTR. */
-export const historyColumns = ['impressions', 'ctr'] as const
-export type HistoryColumn = (typeof historyColumns)[number]
+const historyColumns = ['impressions', 'ctr'] as const
+type HistoryColumn = (typeof historyColumns)[number]
 
 export function isHistoryColumn(column: string): column is HistoryColumn {
   return (historyColumns as readonly string[]).includes(column)
@@ -57,7 +57,7 @@ type CellText = (value: number, locale?: string) => string
 export const averageColumns = ['averageViewDuration', 'averageViewPercentage'] as const
 export type AverageColumn = (typeof averageColumns)[number]
 
-export function isAverageColumn(column: string): column is AverageColumn {
+function isAverageColumn(column: string): column is AverageColumn {
   return (averageColumns as readonly string[]).includes(column)
 }
 
@@ -77,7 +77,7 @@ export function averageColumnsOf(shown: readonly ChartCard[]): AverageColumn[] {
 }
 
 /** The columns that hold a number: every day's, then the history's, the revenue's and the averages'. */
-export type ValueColumn = NumberColumn | HistoryColumn | RevenueColumn | AverageColumn
+type ValueColumn = NumberColumn | HistoryColumn | RevenueColumn | AverageColumn
 
 /**
  * The value columns each chart's place puts in the numbers table (stillstats#397): its own metric's
@@ -254,7 +254,7 @@ export type ViewsTotal = Record<NumberColumn, number> &
  * grouping, how much of its period the row holds ("4 of 7 days"), and how much of it the stored
  * history holds for its impressions and CTR, when less.
  */
-export type ViewsRow = {
+type ViewsRow = {
   /** The row's own key: its period's first day, as two weeks a year apart share a name. */
   key: string
   day: string
@@ -262,7 +262,7 @@ export type ViewsRow = {
   historyPartial?: string
 } & Partial<Record<ValueColumn, string>>
 
-export interface ViewsTable {
+interface ViewsTable {
   /**
    * The columns the table shows, in order: the day, then its numbers, in the fixed column order or
    * the screen's cards' (`order`, stillstats#397).

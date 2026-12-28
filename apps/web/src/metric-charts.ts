@@ -126,7 +126,7 @@ type OwnLineChart = RateOfSumsChart | 'averageViewDuration' | 'averageViewPercen
  * chart, as a day's figure is YouTube's own and a running total never adds it (stillstats#295),
  * the Average viewed chart (stillstats#635), and the RPM and CTR charts (stillstats#382).
  */
-export function keepsOwnLine(card: ChartCard): card is OwnLineChart {
+function keepsOwnLine(card: ChartCard): card is OwnLineChart {
   return (
     card === 'averageViewDuration' || card === 'averageViewPercentage' || isRateOfSumsChart(card)
   )
@@ -404,7 +404,7 @@ export function withEarlierHoverOf(card: HoverCard, earlier: HoverCard, name: st
 }
 
 /** A chart's y axis labels: the number at its top edge and the one at its bottom edge. */
-export interface ScaleLabels {
+interface ScaleLabels {
   top: string
   bottom: string
 }

@@ -111,8 +111,6 @@ import {
   visibilitySwitchLabel,
 } from './video-list.ts'
 
-function noHover() {}
-
 const PhoneVideoControls = lazy(() => import('./PhoneVideoControls.tsx'))
 
 const LazyPhoneVideoList = lazy(() =>
@@ -471,8 +469,8 @@ export function VideoList({
   route: addressRoute,
   navigate,
   onShown,
-  markedVideoId = null,
-  onRowHover = noHover,
+  markedVideoId,
+  onRowHover,
   onBounds,
   controlsBar,
   paid,
@@ -485,18 +483,18 @@ export function VideoList({
   route: Route
   navigate: Navigate
   /** Told what the list shows, which the summary's place draws in a window after publish. */
-  onShown?: (list: SummaryPlaceList) => void
+  onShown: (list: SummaryPlaceList) => void
   /** The video whose line the launch chart selected, whose row is marked, or null. */
-  markedVideoId?: string | null
+  markedVideoId: string | null
   /** Called with a row's video when a pointer enters it, and null when it leaves. */
-  onRowHover?: (videoId: string | null) => void
+  onRowHover: (videoId: string | null) => void
   /**
    * Told the days a custom range can cover each time a list answer lands, which the controls bar's
    * fields take as their earliest and latest days.
    */
-  onBounds?: (bounds: RangeBounds) => void
-  /** The controls bar the heading rows sit under as the page scrolls; with none, they scroll away. */
-  controlsBar?: RefObject<HTMLElement | null>
+  onBounds: (bounds: RangeBounds) => void
+  /** The controls bar the heading rows sit under as the page scrolls. */
+  controlsBar: RefObject<HTMLElement | null>
   /**
    * Whether the entitlements answer says the channel is paid (`channelPaidOf`), which holds the
    * place of the history's filters before the channel's first answer lands.
@@ -561,7 +559,7 @@ export function VideoList({
           return
         }
         if (next.kind === 'list') {
-          onBounds?.(boundsOf(next.answer))
+          onBounds(boundsOf(next.answer))
           // The video screen's placeholder holds the since publish rows of a video opened from
           // here: a row on the page, or a video in the publish day top that may not be on it. The
           // page's rows go last, so a row wins, though both come from this one answer. A row
@@ -647,7 +645,7 @@ export function VideoList({
 
   // After each change of what the list shows, never on a render that changes nothing of it.
   useEffect(() => {
-    onShown?.(
+    onShown(
       placeAnswer && placeChannelId !== null
         ? { kind: 'list', channelId: placeChannelId, answer: placeAnswer }
         : { kind: placeReading ? 'reading' : 'none' },
@@ -817,7 +815,7 @@ export function VideoListRows({
   onPhoneSort?: (sort: VideoSort) => void
   markedVideoId: string | null
   onRowHover: (videoId: string | null) => void
-  controlsBar: RefObject<HTMLElement | null> | undefined
+  controlsBar: RefObject<HTMLElement | null>
   /**
    * Told when a pager link, a sort heading in the table, or the phone Sort by select starts a read,
    * so focus moves to a refusal alert if the read fails.
@@ -888,7 +886,7 @@ export function VideoListRows({
   const tableShown = body.kind !== 'empty' && body.kind !== 'placeholder-empty'
   // Holds the heading rows under the bar while the table is on screen, and lets go once it leaves.
   useEffect(() => {
-    const bar = controlsBar?.current
+    const bar = controlsBar.current
     if (phoneRows || !tableShown || !table.current || !bar) return
     return holdHeadingUnderBar(table.current, bar, browserOf(window))
   }, [controlsBar, tableShown, phoneRows])

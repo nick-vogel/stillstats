@@ -1,5 +1,5 @@
 const reloadGuardKey = 'stillstats:chunk-reload'
-const defaultGuardWindowMs = 30_000
+const guardWindowMs = 30_000
 
 interface PreloadErrorTarget {
   addEventListener: (type: string, listener: EventListener) => void
@@ -81,14 +81,12 @@ export function installPreloadErrorHandler({
   storage = pageSessionStorage,
   reload = () => window.location.reload(),
   now = Date.now,
-  guardWindowMs = defaultGuardWindowMs,
   loadedByReload = pageLoadedByReload,
 }: {
   target?: PreloadErrorTarget
   storage?: () => ReloadStorage
   reload?: () => void
   now?: () => number
-  guardWindowMs?: number
   loadedByReload?: () => boolean
 } = {}): () => void {
   const listener: EventListener = (event: Event & { payload?: unknown }) => {

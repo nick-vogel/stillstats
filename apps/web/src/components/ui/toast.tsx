@@ -141,14 +141,4 @@ function Toaster({
 
 const useToastManager = ToastPrimitive.useToastManager
 
-export {
-  Toast,
-  ToastClose,
-  ToastContent,
-  ToastDescription,
-  Toaster,
-  ToastPortal,
-  ToastProvider,
-  ToastViewport,
-  useToastManager,
-}
+export { Toaster, useToastManager }

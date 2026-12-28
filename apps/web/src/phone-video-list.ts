@@ -101,19 +101,13 @@ export function phoneListNoteOf(
   shownColumns: readonly Column[],
   headingNotes: ListHeadingNotes = {},
 ): ToggletipNote | null {
-  const texts: string[] = []
-  for (const column of shownColumns) {
-    const { note } = listHeadingOf(column, headingNotes)
-    if (!note) continue
-    for (const text of note.texts) {
-      if (!texts.includes(text)) texts.push(text)
-    }
-  }
-  return sectionNoteOf(texts)
+  return sectionNoteOf(
+    shownColumns.flatMap((column) => listHeadingOf(column, headingNotes).note?.texts ?? []),
+  )
 }
 
 /** One figure shown on a phone video row, beside the title or inside its expanded disclosure. */
-export interface PhoneRowFigure {
+interface PhoneRowFigure {
   label: string
   text: string
   partial?: string
@@ -135,7 +129,7 @@ export function phoneFigureClassOf(
 }
 
 /** The structured pieces of one phone video row (stillstats#573). */
-export interface PhoneRowView {
+interface PhoneRowView {
   /** The active sort figure shown beside the video's title. */
   sortFigure: PhoneRowFigure
   /** Publish date under the title, or null when already shown as the sort figure or empty. */

@@ -246,7 +246,6 @@ function SummaryFiguresView({
       shown,
       uploads: view.uploads,
       part,
-      grouped: true,
       // The views chart (stillstats#293), and the subscriber charts (stillstats#294).
       summaryCharts: true,
       subscribersCard,

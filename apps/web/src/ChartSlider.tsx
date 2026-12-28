@@ -46,7 +46,7 @@ export function useSliderGroup() {
   return { id, announcement, announcer, announce, say, quiet }
 }
 
-export type SliderGroup = ReturnType<typeof useSliderGroup>
+type SliderGroup = ReturnType<typeof useSliderGroup>
 
 /**
  * A plot as a slider, the WAI-ARIA pattern for its keys: the props to spread on the plot and the

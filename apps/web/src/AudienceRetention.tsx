@@ -69,7 +69,7 @@ function Playhead({
 }
 
 /** What the retention section shows once the answer lands: the video's curve and its length. */
-export interface RetentionAnswer {
+interface RetentionAnswer {
   points: AudienceRetentionPoint[]
   durationSeconds: number | null
 }

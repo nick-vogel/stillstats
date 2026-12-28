@@ -26,7 +26,6 @@ function TooltipContent({
   side = 'top',
   sideOffset = 4,
   align = 'center',
-  alignOffset = 0,
   layer,
   children,
   ...props
@@ -36,13 +35,7 @@ function TooltipContent({
   }) {
   return (
     <TooltipPrimitive.Portal>
-      <TooltipPositioner
-        layer={layer}
-        align={align}
-        alignOffset={alignOffset}
-        side={side}
-        sideOffset={sideOffset}
-      >
+      <TooltipPositioner layer={layer} align={align} side={side} sideOffset={sideOffset}>
         <TooltipPrimitive.Popup
           data-slot="tooltip-content"
           className={cn(

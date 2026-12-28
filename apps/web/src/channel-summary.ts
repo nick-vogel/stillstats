@@ -292,16 +292,14 @@ export function summaryViewOf(
       ...changeOf(countChangeOf('views', body.views)),
     })
   }
-  // The previous API image answers neither total, as after a rollback or for a moment during a
-  // deploy, so a missing total leaves its card out rather than show a number YouTube never gave.
-  if (metrics.has('subscribersGained') && typeof body.subscribersGained === 'number') {
+  if (metrics.has('subscribersGained')) {
     cards.push({
       type: 'subscribersGained',
       ...subscribersGainedCardOf(body.subscribersGained, locale),
       ...changeOf(countChangeOf('subscribersGained', body.subscribersGained)),
     })
   }
-  if (metrics.has('averageViewDuration') && typeof body.averageViewDuration === 'number') {
+  if (metrics.has('averageViewDuration')) {
     cards.push({
       type: 'averageViewDuration',
       ...averageViewDurationCardOf(body.averageViewDuration, locale),
@@ -311,8 +309,8 @@ export function summaryViewOf(
     })
   }
   // YouTube's own average view percentage (stillstats#634), which an answer from the previous API
-  // image leaves out, and so the card, as for the two totals above. With no views in the range it
-  // keeps its change line empty, as the average view duration card does.
+  // image leaves out, and so the card, rather than show a number YouTube never gave. With no views
+  // in the range it keeps its change line empty, as the average view duration card does.
   if (metrics.has('averageViewPercentage') && typeof body.averageViewPercentage === 'number') {
     cards.push({
       type: 'averageViewPercentage',

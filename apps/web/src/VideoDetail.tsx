@@ -551,7 +551,6 @@ function VideoDetailPlaceholder({
         charts={detailCharts}
         // A video's days carry no stored history (`detailCharts`), so no table lands for it alone.
         historyExpected={false}
-        uploadMarkers={false}
         phone={phone}
       />
       {sections.sincePublish && (

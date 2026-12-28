@@ -17,8 +17,8 @@ export const screenLabel = 'Screen' // pending Nick's word-for-word approval
 export const versionLabel = 'Version' // pending Nick's word-for-word approval
 export const replyAddressLabel = 'Reply address' // pending Nick's word-for-word approval
 export const messageLabel = 'Message' // pending Nick's word-for-word approval
-export const noVersionText = 'No version' // pending Nick's word-for-word approval
-export const noReplyAddressText = 'No reply address' // pending Nick's word-for-word approval
+const noVersionText = 'No version' // pending Nick's word-for-word approval
+const noReplyAddressText = 'No reply address' // pending Nick's word-for-word approval
 export const doneText = 'Done' // pending Nick's word-for-word approval
 export const newerText = 'Newer' // pending Nick's word-for-word approval
 export const olderText = 'Older' // pending Nick's word-for-word approval
@@ -59,12 +59,8 @@ export function replyAddressTextOf(replyTo: string | null): string {
  * What tells one message's "Done" control from the next for a screen reader: the message's type
  * and the time it was sent.
  */
-export function doneDescriptionOf(
-  message: AdminFeedbackMessage,
-  locale?: string,
-  timeZone?: string,
-): string {
-  return `${typeTextOf(message.type)}, ${sentTextOf(message.createdAt, locale, timeZone)}`
+export function doneDescriptionOf(message: AdminFeedbackMessage): string {
+  return `${typeTextOf(message.type)}, ${sentTextOf(message.createdAt)}`
 }
 
 /** Where a page of the list is read, only the open messages when `open`. */

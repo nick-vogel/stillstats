@@ -22,29 +22,18 @@ function PopoverTrigger({ ...props }: PopoverPrimitive.Trigger.Props) {
 }
 
 function PopoverContent({
-  align = 'start',
-  alignOffset = 0,
-  side = 'bottom',
-  sideOffset = 4,
-  anchor,
   collisionAvoidance,
   layer,
   className,
   ...props
 }: PopoverPrimitive.Popup.Props &
-  Pick<
-    PopoverPrimitive.Positioner.Props,
-    'align' | 'alignOffset' | 'side' | 'sideOffset' | 'anchor' | 'collisionAvoidance'
-  > & { layer: PopupLayer }) {
+  Pick<PopoverPrimitive.Positioner.Props, 'collisionAvoidance'> & { layer: PopupLayer }) {
   return (
     <PopoverPrimitive.Portal>
       <PopoverPositioner
         layer={layer}
-        align={align}
-        alignOffset={alignOffset}
-        side={side}
-        sideOffset={sideOffset}
-        anchor={anchor}
+        align="start"
+        sideOffset={4}
         collisionAvoidance={collisionAvoidance}
       >
         <PopoverPrimitive.Popup
