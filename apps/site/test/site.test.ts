@@ -219,8 +219,13 @@ function locsOf(xml: string): string[] {
   return [...xml.matchAll(/<loc>([^<]*)<\/loc>/g)].map(([, loc = '']) => decodedOf(loc))
 }
 
+const openPanelHostInTheEnv = 'https://openpanel.invalid'
+const clientIdInTheEnv = 'a-client-id-left-in-the-build-env'
+
 beforeAll(async () => {
-  vi.stubEnv('VITE_OPENPANEL_API_URL', 'https://openpanel.invalid')
+  vi.stubEnv('VITE_OPENPANEL_API_URL', openPanelHostInTheEnv)
+  // A client ID left in the build's env, which the build must never carry (creator-analytics#575).
+  vi.stubEnv('VITE_OPENPANEL_CLIENT_ID', clientIdInTheEnv)
   vi.stubEnv('VITE_GLITCHTIP_DSN', 'https://public-key@glitchtip.invalid/1')
   siteRoot = await builtSite(fixtureContentRoot)
   cachedBuiltPages = await builtPagesIn(siteRoot)
@@ -697,6 +702,29 @@ describe('seam 1: the content security policy', () => {
           inlineStyles: [],
         })
       }
+    },
+  )
+})
+
+describe("the build's OpenPanel client (creator-analytics#575)", () => {
+  testWithoutDatabase(
+    'holds the API host and no client ID, which the API answers at load, so one build serves staging and production',
+    async () => {
+      const files = (await readdir(siteRoot, { recursive: true, withFileTypes: true })).filter(
+        (entry) => entry.isFile(),
+      )
+      const filesHolding = async (text: string) => {
+        const holding: string[] = []
+        for (const { parentPath, name } of files) {
+          if ((await readFile(join(parentPath, name))).includes(text)) holding.push(name)
+        }
+        return holding
+      }
+
+      expect(await filesHolding(openPanelHostInTheEnv)).toContainEqual(
+        expect.stringMatching(/\.js$/),
+      )
+      expect(await filesHolding(clientIdInTheEnv)).toEqual([])
     },
   )
 })
