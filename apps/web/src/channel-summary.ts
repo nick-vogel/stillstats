@@ -49,6 +49,7 @@ import {
   daysCarryHistory,
   historyNoteOf,
   historyPartialOf,
+  historyPendingText,
   impressionsOf,
   purgeNoteOf,
 } from './history.ts'
@@ -140,6 +141,11 @@ export type SummaryView =
        * the history is deleted on. Null for any other channel.
        */
       purgeNote: string | null
+      /**
+       * The note on a Pro channel whose history holds no day yet, that it is on its way, whatever
+       * the metric set (stillstats#835). Null for any other channel.
+       */
+      historyPendingNote: string | null
       /**
        * The days the charts draw, each with its net subscribers when it carries subscribers
        * (`withNetSubscribersOf`, stillstats#294): with a format chosen, the whole channel's.
@@ -403,6 +409,7 @@ export function summaryViewOf(
     currencyNote: revenueShown && metrics.has('revenue') ? revenueText.currencyNote : null,
     historyNote: history && historyShown ? historyNoteOf(body.daily, history, locale) : null,
     purgeNote: history ? purgeNoteOf(history, locale) : null,
+    historyPendingNote: body.historyPending ? historyPendingText : null,
     daily: chartDaysOf(body.daily, body.everyFormatSubscribers),
     netSubscribersEveryFormat: body.format !== 'all' && body.everyFormatSubscribers !== undefined,
     earlier: earlierLine,

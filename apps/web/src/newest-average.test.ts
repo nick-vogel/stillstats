@@ -130,6 +130,17 @@ describe('the sentence on the average impressions and CTR of the newest public u
     )
   })
 
+  // Approved by Nick word for word on 2026-12-28 (stillstats#836).
+  test('one of a traffic source names it after the impressions, with or without a rate', () => {
+    const browse = { format: 'all', impressions: 4200, trafficSource: 'SUBSCRIBER' } as const
+    expect(historyTextOf({ ...browse, ctr: 0.042 })).toBe(
+      'Your 10 newest public uploads averaged 4,200 impressions from Browse features at a 4.2% click-through rate in their first 7 days.',
+    )
+    expect(historyTextOf({ ...browse, impressions: 0, ctr: null })).toBe(
+      'Your 10 newest public uploads averaged 0 impressions from Browse features in their first 7 days.',
+    )
+  })
+
   test('none with no average, a count under 2, or in a calendar window', () => {
     expect(historyTextOf(undefined)).toBeNull()
     expect(historyTextOf({ count: 1 })).toBeNull()

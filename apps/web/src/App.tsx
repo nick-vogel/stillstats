@@ -62,8 +62,8 @@ import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
 import { ConsentScreen } from './ConsentScreen.tsx'
 import { ControlsBar, useChannelBounds } from './ControlsBar.tsx'
 import {
-  CanUpgradeContext,
-  canUpgradeOf,
+  CanReturnToProContext,
+  canReturnToProOf,
   channelPaidOf,
   historyReadableOf,
   upgradeOfferedFor,
@@ -1792,7 +1792,7 @@ export function App({
         // the page has its offset and the wordmark stays the same element once the session lands.
         <div className="signed-in-view" hidden={consentRequest !== null}>
           <PreferencesContext value={shownPreferences}>
-            <CanUpgradeContext value={canUpgradeOf(entitlements, shownChannelId)}>
+            <CanReturnToProContext value={canReturnToProOf(entitlements, shownChannelId)}>
               {/* Open until the preferences read lands, and then as saved, while the screen still
                 waits for that read, so nothing with numbers moves. */}
               <SidebarProvider
@@ -2069,7 +2069,7 @@ export function App({
                   </ChunkErrorBoundary>
                 </div>
               </SidebarProvider>
-            </CanUpgradeContext>
+            </CanReturnToProContext>
             {session.state === 'signed-in' && (
               <LayoutDialog
                 open={layoutDialogOpen}
