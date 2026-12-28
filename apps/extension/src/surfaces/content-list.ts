@@ -114,7 +114,8 @@ export function contentList(options: SurfaceOptions): Surface {
    * Views heading's line for a page with figures), which come down together, what that placed, and
    * when. A shown page is kept for its navigation and carried into the next one until that one
    * settles; a line is kept only `signedInReadKeptMs` (see `isKept`), and so is an answer read
-   * ahead, until a pass of its reported navigation reuses it.
+   * ahead, until a pass of its reported navigation reuses it, and a `partial` page, one of whose
+   * requests was refused, so its rows without figures are asked for again.
    */
   let answered:
     | {
@@ -124,6 +125,7 @@ export function contentList(options: SurfaceOptions): Surface {
         rows: Element[]
         rowIds: (string | undefined)[]
         read: VideosRead
+        partial: boolean
         pageHosts: Element[]
         placement: Placement
         at: number
@@ -331,8 +333,9 @@ export function contentList(options: SurfaceOptions): Surface {
       }
       if (
         answered?.key === key &&
-        isKept(answered) &&
-        (answeredHere || (!settled && rowsStandAsAnswered(rows)))
+        (answeredHere
+          ? isKept(answered.partial ? { ...answered, placement: 'placed' } : answered)
+          : isKept(answered) && !settled && rowsStandAsAnswered(rows))
       ) {
         // Once WXT has reported its navigation, an answer read ahead is kept as any other.
         if (answeredHere && !ahead) answered.ahead = false
@@ -392,6 +395,7 @@ export function contentList(options: SurfaceOptions): Surface {
         rows: rowsNow,
         rowIds: rowsNow.map(rowIdOf),
         read,
+        partial: read.state === 'read' && reads.some(({ state }) => state !== 'read'),
         at: Date.now(),
       }
       const view = pageViewOf({ read, origin, locale })
