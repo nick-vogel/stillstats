@@ -1,4 +1,9 @@
-import { jobQueue, openWorkerDatabase, startJobRunner } from '@creator-analytics/database'
+import {
+  jobQueue,
+  openWorkerDatabase,
+  startJobRunner,
+  workerSession,
+} from '@creator-analytics/database'
 import { createEventRelay, openPanelOptionsFrom } from '@creator-analytics/event-relay'
 import { createLogger, errorTrackingReporter, initErrorTracking } from '@creator-analytics/reporter'
 import { createRetention, createStripeCanceller } from '@creator-analytics/retention-engine'
@@ -11,7 +16,6 @@ import {
 import { createYouTubeGateway, youtubeRootUrls } from '@creator-analytics/youtube-gateway'
 import pg from 'pg'
 import { jobHandlers, work } from './jobs.ts'
-import { recordStart } from './record-start.ts'
 import { readWorkerBootConfig, readWorkerRuntimeConfig, requiredEnv } from './worker-config.ts'
 
 const required = (name: string) => requiredEnv(process.env, name)
@@ -35,7 +39,7 @@ const { stripeSecretKey } = readWorkerRuntimeConfig(process.env)
 const logger = createLogger()
 const reporter = errorTrackingReporter(logger)
 
-const pool = new pg.Pool({ connectionString: required('DATABASE_URL') })
+const pool = new pg.Pool({ connectionString: required('DATABASE_URL'), ...workerSession(version) })
 // pg-boss's maintenance and its cron pass run here and in no other process.
 const boss = await startJobRunner(pool, { supervise: true, schedule: true, reporter })
 const worker = await openWorkerDatabase(pool, { jobs: jobQueue(boss) })
@@ -71,7 +75,6 @@ await work(
   jobHandlers(retention, prober, { relay, reporter }, { gateway, reporter }),
   reporter,
 )
-await recordStart(worker, version, reporter)
 logger.info('Job worker started')
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {

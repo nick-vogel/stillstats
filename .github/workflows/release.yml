@@ -140,9 +140,6 @@ jobs:
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
     steps:
-      # The worker's check, the last step, takes only a start after this.
-      - name: Note when the deploy began
-        run: echo "BEGAN=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
       - name: Log in to GHCR
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -183,10 +180,10 @@ jobs:
           done
           echo "::error::After 5 minutes the API at https://stillstats.com still does not run $VERSION at $commit. Dokploy #5496 can leave the old container running: redeploy the API application in Dokploy, then check https://stillstats.com/api/client-settings by hand."
           exit 1
-      # The worker answers nothing over HTTP, but it records its version in the database each time it
-      # starts, so this waits up to 5 minutes for a start of the version after the deploy began. It
-      # reads as the migration role, over an ephemeral Tailscale node, as the release step does. A
-      # job of its own would ask for one more approval.
+      # The worker answers nothing over HTTP, but its database connections carry its version, so this
+      # waits up to 5 minutes until the version's worker is connected and no other is. It reads as the
+      # migration role, over an ephemeral Tailscale node, as the release step does. A job of its own
+      # would ask for one more approval.
       - name: Connect to the tailnet
         uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
         with:
@@ -199,4 +196,4 @@ jobs:
         run: >-
           docker run --rm --network host -e MIGRATION_DATABASE_URL
           "$API_IMAGE:sha-$GITHUB_SHA" pnpm --silent --filter @creator-analytics/database
-          worker-start-check --version "$VERSION" --since "$BEGAN"
+          running-worker-check --version "$VERSION"

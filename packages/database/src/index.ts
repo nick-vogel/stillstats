@@ -27,4 +27,4 @@ export {
   webDatabase,
   workerDatabase,
 } from './scopes.ts'
-export { recordWorkerStart } from './worker-start.ts'
+export { workerSession } from './worker-session.ts'

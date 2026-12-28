@@ -91,15 +91,14 @@ export function anonymousPolicy(table: string): PgPolicy {
   return pgPolicy(`${table}_anonymous`, { to: webRole, using: admitted, withCheck: admitted })
 }
 
-type PolicyCommand = 'select' | 'insert' | 'update' | 'delete' | 'all'
+type PolicyCommand = 'select' | 'insert' | 'delete' | 'all'
 
 /** One policy for one command, with the clause Postgres takes for that command. */
 function commandPolicy(name: string, command: PolicyCommand, to: PgRole, admitted: SQL): PgPolicy {
   // Postgres takes only WITH CHECK on an INSERT policy, and rejects it on a SELECT or DELETE one.
   if (command === 'insert') return pgPolicy(name, { for: command, to, withCheck: admitted })
   const config = { for: command, to, using: admitted }
-  const writes = command === 'all' || command === 'update'
-  return pgPolicy(name, writes ? { ...config, withCheck: admitted } : config)
+  return pgPolicy(name, command === 'all' ? { ...config, withCheck: admitted } : config)
 }
 
 export function webPolicy(
@@ -206,7 +205,7 @@ export function workerPolicy(table: string, channelId: SQLWrapper): PgPolicy {
 export function workerScopePolicy(
   table: string,
   scope: 'channel' | 'system',
-  command: 'select' | 'insert' | 'update' | 'delete',
+  command: 'select' | 'insert' | 'delete',
   condition?: SQL,
 ): PgPolicy {
   const name = `${table}_worker_${scope}_${command}`
