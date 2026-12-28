@@ -1138,9 +1138,11 @@ export function App({
   /** Reads what one block less means and opens its chooser; a refusal shows why in the alert. */
   async function removeBlock(textsOf: BlockRefusalTextsOf) {
     const showError = alertOnFailure(blockAlert)
+    const outcome = blockOutcome.current
     const preview = await readBlockRemoval()
     if ('refusal' in preview) return refuseBlockChange(preview, textsOf, showError)
-    blockChangeAccepted()
+    // An add refused meanwhile, for a declined card say, keeps its alert beside the chooser.
+    if (blockOutcome.current === outcome) blockChangeAccepted()
     setRemovalPreview(preview)
   }
 

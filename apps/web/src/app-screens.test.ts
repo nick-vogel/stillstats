@@ -2733,6 +2733,27 @@ describe('a block change refused for what changed since Settings was drawn (stil
     })
   })
 
+  test.for([{ order: 'before' }, { order: 'after' }])(
+    "a removal's chooser that opens $order the read after a declined card leaves the alert of the decline",
+    async ({ order }) => {
+      const { api, container } = await ownerOnSettings()
+      vi.stubGlobal('confirm', () => true)
+      const preview = api.hold('GET /api/me/block-removal')
+      await press(container, removeBlockText)
+      api.failNext('POST /api/me/blocks', { status: 402, body: { refusal: 'payment_declined' } })
+      const read = api.hold('GET /api/me/entitlements')
+      await press(container, addBlockText)
+
+      for (const held of order === 'before' ? [preview, read] : [read, preview]) {
+        await act(async () => held.release())
+        await settle()
+      }
+
+      expect(buttonsNamed(container, confirmRemovalText)).toHaveLength(1)
+      expect(alertOf(container)).toBe(paymentDeclinedText)
+    },
+  )
+
   test.for([
     { step: 'its price', meanwhile: false },
     { step: 'its confirm', meanwhile: true },
