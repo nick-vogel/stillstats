@@ -68,14 +68,15 @@ export default defineConfig({
       },
     },
   },
-  // The API also serves the built site's pages, which the web app links to: the legal pages, and
-  // the release pages "What's new" links each highlight to.
+  // The API also serves the built site's pages, which the web app links to.
   server: {
     proxy: {
       '/api': 'http://localhost:3000',
+      '/principles': 'http://localhost:3000',
       '/privacy': 'http://localhost:3000',
       '/terms': 'http://localhost:3000',
       '/releases': 'http://localhost:3000',
+      '/tools': 'http://localhost:3000',
     },
   },
 })
