@@ -1,8 +1,10 @@
 // Limits: these tests run `wxt zip` as the store command does, with the Fontshare fonts made to look
-// absent, so they show the refusal and not a finished package. They cannot show that a package with
-// the fonts draws in them: Nick runs `package:stores` with the fonts and opens the popup and the
-// first-run page before he uploads it.
-import fs, { existsSync, globSync, mkdtempSync, rmSync } from 'node:fs'
+// absent to the build, so none shows a package with the fonts in it: Nick runs `package:stores` with
+// the fonts and opens the popup and the first-run page before he uploads it. The sources test lists
+// the ZIP's files. It cannot show that Mozilla's reviewer can build them: before a submission, the
+// install and build of SOURCE_CODE_REVIEW.md run in the extracted ZIP.
+import { execFileSync } from 'node:child_process'
+import fs, { existsSync, globSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -55,6 +57,31 @@ test.for(['chrome', 'firefox'] as const)(
     expect(globSync('**/*.zip', { cwd: outDir })).toEqual([])
   },
 )
+
+test('the Firefox sources ZIP holds every patch pnpm-workspace.yaml names, which its documented install reads (stillstats#652)', async () => {
+  outDir = mkdtempSync(join(tmpdir(), 'extension-store-'))
+  stubFontshareFiles(() => false)
+
+  await zip({
+    root: join(import.meta.dirname, '..'),
+    browser: 'firefox',
+    manifestVersion: 3,
+    outDir,
+    outDirTemplate: 'build',
+    logger: quiet,
+    // The build has run without the fonts by now, and the check before the ZIPs finds them.
+    hooks: { 'build:done': () => stubFontshareFiles(() => true) },
+  })
+
+  const [sources = ''] = globSync('*-sources.zip', { cwd: outDir })
+  const files = execFileSync('unzip', ['-Z1', join(outDir, sources)], { encoding: 'utf8' })
+    .trim()
+    .split('\n')
+  const workspace = readFileSync(join(import.meta.dirname, '../../../pnpm-workspace.yaml'), 'utf8')
+  const patches = workspace.match(/[^\s"']+\.patch\b/g) ?? []
+  expect(files).toContain('pnpm-workspace.yaml')
+  expect(patches.filter((patch) => !files.includes(patch))).toEqual([])
+})
 
 test('the store package is allowed with every Fontshare file present, and with one missing the refusal names that one alone', () => {
   stubFontshareFiles(() => true)
