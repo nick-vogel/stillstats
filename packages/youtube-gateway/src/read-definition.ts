@@ -28,6 +28,10 @@ export interface GoogleCalls {
 /** One catalogue entry for each read. */
 export interface ReadDefinition<R, V> {
   needs: ScopeName[]
+  /**
+   * The value's key in the cache. A change of the value's shape needs a new version in the key,
+   * such as `:v2`, so a value cached in the old shape is never read as the new one.
+   */
   cacheKey(request: R): string
   /** How long a cached value answers before the read goes to Google again. */
   cacheWindowMs: number

@@ -8,20 +8,18 @@
 // Chrome DevTools Protocol over Node's own WebSocket.
 //
 // The viewport is 1280 by 1232 CSS pixels at a device scale of 1.5, so the image is 1920 by 1848.
-// It is tall enough for the channel screen to show four charts, engaged views, watch hours,
-// estimated revenue and RPM, when the chart choice holds them, down to the date labels under the
-// last one, and it stops before the numbers table below them
-// (creator-analytics#455). The homepage shows the image at up to about 1008 CSS pixels wide, where
-// 1920 pixels stay sharp on a 2x screen.
+// It is tall enough for the six metric cards and the engaged views chart, and it stops in the video
+// list below them (creator-analytics#455). The homepage shows the image at up to about 1008 CSS
+// pixels wide, where 1920 pixels stay sharp on a 2x screen.
 //
 // Chrome encodes the WebP itself. The protocol's definition calls `quality` "jpeg only", but
 // Chromium's page_handler.cc passes it to its WebP encoder too, with 80 as the default.
-import { spawn } from 'node:child_process'
 import { readFileSync, realpathSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { type Layout, layoutFormatVersion } from '@creator-analytics/api-types'
 import { readReleaseContent } from '@creator-analytics/releases'
+import { connect, delay, run } from './devtools.ts'
 import { browserSocketUrl, launchChrome } from './headless-chrome.ts'
 import { startStubApi } from './stub-api.ts'
 
@@ -31,17 +29,6 @@ const output = fileURLToPath(new URL('../../public/app-screenshot.webp', import.
 const productionFlagsPath = fileURLToPath(
   new URL('../../../api/flags/production.json', import.meta.url),
 )
-const repositoryRoot = fileURLToPath(new URL('../../../../', import.meta.url))
-
-function run(command: string, args: string[], env: NodeJS.ProcessEnv): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd: repositoryRoot, env, stdio: 'inherit' })
-    child.on('error', reject)
-    child.on('exit', (code) =>
-      code === 0 ? resolve() : reject(new Error(`${command} ${args.join(' ')} exited ${code}`)),
-    )
-  })
-}
 
 /** The build's environment, without the hosts that would send the capture's events or errors. */
 function buildEnvironment(): NodeJS.ProcessEnv {
@@ -49,52 +36,6 @@ function buildEnvironment(): NodeJS.ProcessEnv {
   delete env.VITE_OPENPANEL_API_URL
   delete env.VITE_GLITCHTIP_DSN
   return env
-}
-
-const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-
-interface Protocol {
-  send(method: string, params?: object, sessionId?: string): Promise<Record<string, unknown>>
-  next(method: string, sessionId: string): Promise<void>
-  close(): void
-}
-
-async function connect(url: string): Promise<Protocol> {
-  const socket = new WebSocket(url)
-  await new Promise((resolve, reject) => {
-    socket.addEventListener('open', resolve, { once: true })
-    socket.addEventListener('error', reject, { once: true })
-  })
-  let nextId = 0
-  const pending = new Map<number, { resolve(value: object): void; reject(error: Error): void }>()
-  const waiting: { method: string; sessionId: string; resolve(): void }[] = []
-  socket.addEventListener('message', ({ data }) => {
-    const message = JSON.parse(String(data))
-    if (message.id !== undefined) {
-      const call = pending.get(message.id)
-      pending.delete(message.id)
-      if (message.error) call?.reject(new Error(JSON.stringify(message.error)))
-      else call?.resolve(message.result)
-      return
-    }
-    for (const waiter of [...waiting]) {
-      if (waiter.method === message.method && waiter.sessionId === message.sessionId) {
-        waiting.splice(waiting.indexOf(waiter), 1)
-        waiter.resolve()
-      }
-    }
-  })
-  return {
-    send: (method, params = {}, sessionId) =>
-      new Promise((resolve, reject) => {
-        nextId += 1
-        pending.set(nextId, { resolve, reject })
-        socket.send(JSON.stringify({ id: nextId, method, params, sessionId }))
-      }),
-    next: (method, sessionId) =>
-      new Promise((resolve) => waiting.push({ method, sessionId, resolve })),
-    close: () => socket.close(),
-  }
 }
 
 // Ready when the fonts have loaded, no region is busy, no placeholder is left, every image in the
@@ -131,9 +72,14 @@ async function capture(origin: string): Promise<Buffer> {
         { name: 'prefers-reduced-motion', value: 'reduce' },
       ],
     })
-    const loaded = browser.next('Page.loadEventFired', sessionId)
+    const loaded = new Promise<void>((resolve) => {
+      browser.listen((event) => {
+        if (event.method === 'Page.loadEventFired' && event.sessionId === sessionId) resolve()
+      })
+    })
     await send('Page.navigate', { url: `${origin}/app` })
-    await loaded
+    // A closed connection ends the wait too, and the next call then says so.
+    await Promise.race([loaded, browser.closed])
     for (let attempt = 0; ; attempt++) {
       const { result } = (await send('Runtime.evaluate', {
         expression: readyCheck,

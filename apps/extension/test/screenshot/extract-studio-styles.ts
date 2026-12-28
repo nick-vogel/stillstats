@@ -24,6 +24,7 @@ import {
   studioStylesPath,
   withStyles,
 } from './studio-fixtures.ts'
+import { testedSelector } from './tested-selector.ts'
 
 /**
  * Style elements in the saves that are not Studio's: `ytsd-style` hides Studio's Likes column and
@@ -59,10 +60,9 @@ async function stylesOf(page: string): Promise<string[]> {
  * the 41st, in the stylesheet `withStyles` adds.
  */
 const matchedRules = `(() => {
-  const dynamic = /:(hover|active|focus|focus-visible|focus-within|visited|target)\\b/g
-  const pseudoElement = /::?(before|after|first-line|first-letter|placeholder|selection|marker|backdrop|-webkit-[\\w-]+|-moz-[\\w-]+|part\\([^)]*\\)|slotted\\([^)]*\\))/g
+  const testedSelector = ${testedSelector}
   function matches(selector) {
-    const tested = selector.replace(pseudoElement, '').replace(dynamic, '')
+    const tested = testedSelector(selector)
     try {
       return tested.split(',').some((part) => document.querySelector(part.trim() || '*') !== null)
     } catch {

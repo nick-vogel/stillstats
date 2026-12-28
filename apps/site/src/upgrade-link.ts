@@ -21,12 +21,10 @@ export function homepageUpgradeLinkClickedEvent(): UpgradeLinkClickedEvent {
 
 /**
  * Calls `track` on each click of a link marked `data-upgrade-link` in `root`, and leaves the click
- * to the browser. Answers a function that takes every listener off again.
+ * to the browser.
  */
-export function startUpgradeLinks(root: Document, track: () => void): () => void {
-  const listening = new AbortController()
+export function startUpgradeLinks(root: Document, track: () => void): void {
   for (const link of root.querySelectorAll<HTMLAnchorElement>('a[data-upgrade-link]')) {
-    link.addEventListener('click', track, { signal: listening.signal })
+    link.addEventListener('click', track)
   }
-  return () => listening.abort()
 }

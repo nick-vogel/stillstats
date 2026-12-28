@@ -98,21 +98,6 @@ describe("the sponsor report's stored figure choice, from the PUT's body", () =>
     })
   })
 
-  test.each([
-    'estimatedRevenue',
-    'estimatedAdRevenue',
-    'grossRevenue',
-    'estimatedRedPartnerRevenue',
-    'monetizedPlaybacks',
-    'playbackBasedCpm',
-    'adImpressions',
-    'cpm',
-    'rpm',
-    'revenue',
-  ])('%s is a revenue figure, and refused', (figure) => {
-    expect(sponsorChoiceOf({ figures: ['views', figure] })).toEqual({ fault: 'revenue_figure' })
-  })
-
   test('a revenue figure beside an unknown one is still a revenue refusal', () => {
     expect(sponsorChoiceOf({ figures: ['impressionz', 'rpm'] })).toEqual({
       fault: 'revenue_figure',

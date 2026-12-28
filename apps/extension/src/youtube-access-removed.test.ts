@@ -10,21 +10,12 @@
 // fires, with `persisted` set. They cannot see that a real Chrome or Firefox restore fires that
 // `pageshow` at the live content script, or that its ask reaches the background, and no walk drives a
 // real restore yet: creator-analytics#143's removal step removes access only while the tab is live.
-import type { ListedChannel } from '@creator-analytics/api-types'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { AskBackground, BackgroundRequest } from './messages.ts'
 import { giveUpAfterMs } from './surfaces/page-watcher.ts'
 import { loadYouTubePage, savedVideoIds } from './surfaces/saved-pages.ts'
-import { fakeYouTubeBackground, studioChanges, videoIdsSentIn } from './surfaces/testing.ts'
+import { fakeYouTubeBackground, nick, studioChanges, videoIdsSentIn } from './surfaces/testing.ts'
 import { youtubeAccessRemovedMessage } from './youtube-access.ts'
-
-const nick: ListedChannel = {
-  id: 'channel-1',
-  youtubeChannelId: 'UCsampleOwnChannel00001x',
-  title: 'Sample Creator',
-  handle: '@sample_creator',
-  revenueConsentedAt: null,
-}
 
 const pills = () => [...document.querySelectorAll('[data-stillstats-surface]')]
 const reads = (asked: BackgroundRequest[]) =>

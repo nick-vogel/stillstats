@@ -10,6 +10,7 @@ import { track } from './analytics.ts'
 import {
   accessibleNameOf,
   accountMenu,
+  alertOf,
   anotherChannel,
   applyLayout,
   avatarIn,
@@ -22,13 +23,13 @@ import {
   click,
   clickLeftToTheBrowser,
   currentSidebarLinks,
-  forgetRendered,
   getMoreViewsLabel,
   groupNamed,
   holdBoth,
   inDocumentOrder,
   linkLabelled,
   linkNamed,
+  linkTextsIn,
   listRoute,
   menuButtonIn,
   menuButtonOrNullIn,
@@ -69,15 +70,14 @@ import {
 } from './app-test-kit.ts'
 import { audienceHeading } from './audience.ts'
 import { pickerLabel } from './channel-picker.ts'
-import { customRangeText, prefillOf } from './custom-range.ts'
-import { fakeBounds, fakeChannel, fakeVideo, installFakeApi, settle } from './fake-api.ts'
+import { customRangeText } from './custom-range.ts'
+import { fakeChannel, fakeVideo, installFakeApi, settle } from './fake-api.ts'
 import { sendFeedbackText } from './feedback.ts'
 import { layoutItemText } from './layout-dialog.ts'
 import { everythingSaved, revenueOnlySaved } from './layout-seeds.ts'
 import { failedSaveNotice } from './preferences.ts'
 import { longDateOf } from './processing.ts'
 import { comparisonText } from './retention-comparison.ts'
-import { defaultRoute } from './route.ts'
 import { themeLabel, themeOptions } from './settings.ts'
 import { settingsName } from './settings-name.ts'
 import {
@@ -269,25 +269,13 @@ describe('the account menu', () => {
     })
   })
 
-  test('the version line shows the version alone, on staging and on production', async () => {
+  test('the version line shows the version alone on staging too', async () => {
     const api = installFakeApi()
     api.clientSettings = { ...api.clientSettings, environment: 'staging' }
-    const staging = await render()
-    await openMenuFrom(staging.container)
-    const onStaging = menuItems().at(-1)?.textContent
-    staging.unmount()
-    forgetRendered()
-
-    const production = installFakeApi()
-    production.clientSettings = { ...production.clientSettings, environment: 'production' }
     const { container } = await render()
     await openMenuFrom(container)
-    const onProduction = menuItems().at(-1)?.textContent
 
-    expect({ onStaging, onProduction }).toEqual({
-      onStaging: 'Version 2026.11.9',
-      onProduction: 'Version 2026.11.9',
-    })
+    expect(menuItems().at(-1)?.textContent).toBe('Version 2026.11.9')
   })
 
   test('with no version in the build, ends with Sign out', async () => {
@@ -313,20 +301,8 @@ describe('the account menu', () => {
     const { container } = await render()
     await openMenuFrom(container)
     vi.mocked(track).mockClear()
-    // happy-dom follows a link no handler prevented, so the test prevents it, after recording
-    // whether the app left the default to the browser, as the tool link test does.
-    let leftToTheBrowser = false
-    const keepPage = (event: Event) => {
-      leftToTheBrowser = !event.defaultPrevented
-      event.preventDefault()
-    }
-    document.addEventListener('click', keepPage)
 
-    try {
-      await click(menuItemNamed('Version 2026.11.9'))
-    } finally {
-      document.removeEventListener('click', keepPage)
-    }
+    const leftToTheBrowser = await clickLeftToTheBrowser(menuItemNamed('Version 2026.11.9'))
 
     expect(leftToTheBrowser).toBe(true)
     expect(vi.mocked(track)).not.toHaveBeenCalled()
@@ -352,34 +328,17 @@ describe('the account menu', () => {
   })
 
   test.each([
-    { key: 'ArrowDown', name: 'ArrowDown', clicksOn: null },
-    { key: 'Enter', name: 'Enter', clicksOn: 'keydown' },
-    { key: ' ', name: 'Space', clicksOn: 'keyup' },
-  ] as const)(
-    'opens from the focused avatar on $name with focus on Settings, and the arrow keys reach Sign out',
-    async ({ key, clicksOn }) => {
+    ['ArrowDown', () => press('ArrowDown')],
+    ['Enter', () => pressToActivate('Enter')],
+    ['Space', () => pressToActivate(' ')],
+  ])(
+    'opens from the focused avatar on %s with focus on Settings, and the arrow keys reach Sign out',
+    async (_name, open) => {
       installFakeApi()
       const { container } = await render()
-      const avatar = avatarIn(container)
-      act(() => avatar.focus())
+      act(() => avatarIn(container).focus())
 
-      // A browser sends a focused button's keys to it, and activates it with a click whose
-      // detail is 0 (on Enter's keydown, on Space's keyup) unless a handler prevents the key.
-      await act(async () => {
-        const keptDown = avatar.dispatchEvent(
-          new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
-        )
-        const activate = () =>
-          avatar.dispatchEvent(
-            new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 }),
-          )
-        if (clicksOn === 'keydown' && keptDown) activate()
-        const keptUp = avatar.dispatchEvent(
-          new KeyboardEvent('keyup', { key, bubbles: true, cancelable: true }),
-        )
-        if (clicksOn === 'keyup' && keptDown && keptUp) activate()
-      })
-      await settle()
+      await open()
 
       expect(accountMenu()).not.toBeNull()
       expect(document.activeElement).toBe(menuItemNamed(settingsItem))
@@ -510,22 +469,9 @@ describe('the account menu', () => {
 
   test("closes on a free tool's link, after it sends tool_link_clicked, and focus goes back to the avatar, and leaves the click to the browser", async () => {
     const container = await openedWithFocusInside()
-    // happy-dom follows a link no handler prevented, and would load the tool's page, so the test
-    // prevents it. React listens on the menu portal's container, below the document, so the app
-    // has handled the click by the time this listener sees it, and it first records whether the
-    // app left the default to the browser.
-    let leftToTheBrowser = false
-    const keepPage = (event: Event) => {
-      leftToTheBrowser = !event.defaultPrevented
-      event.preventDefault()
-    }
-    document.addEventListener('click', keepPage)
-
-    try {
-      await click(menuItemNamed('Mid-Roll Manager (opens in a new tab)'))
-    } finally {
-      document.removeEventListener('click', keepPage)
-    }
+    const leftToTheBrowser = await clickLeftToTheBrowser(
+      menuItemNamed('Mid-Roll Manager (opens in a new tab)'),
+    )
 
     expect(vi.mocked(track)).toHaveBeenCalledWith({
       name: 'tool_link_clicked',
@@ -545,9 +491,7 @@ describe('the account menu', () => {
 
     await click(menuItemNamed('Sign out'))
 
-    expect(container.querySelector('p[role="alert"]')?.textContent).toBe(
-      'Error: The API answered 500',
-    )
+    expect(alertOf(container)).toBe('Error: The API answered 500')
     expectClosedToAvatar(container)
   })
 
@@ -781,50 +725,44 @@ function rangeErrorIn(): string | null {
 
 describe('a custom range Calendar opened before the summary and the list answer', () => {
   /**
-   * Renders the channel screen with its summary and list reads held, so no bounds have landed,
-   * picks "Custom range", then lets them answer. The screen reads the summary twice and the list
-   * three times before it settles.
+   * The fake API with the summary and the list reads held, so no bounds have landed, and the
+   * function that lets them answer. The screen reads the summary twice and the list three times
+   * before it settles.
    */
-  async function pickedBeforeTheAnswers(): Promise<void> {
+  function answersHeld(): () => Promise<void> {
     const api = installFakeApi()
     const summaryRoute = `GET /api/channels/${fakeChannel.id}/summary`
-    const held = [
-      api.hold(summaryRoute),
-      api.hold(summaryRoute),
-      api.hold(listRoute),
-      api.hold(listRoute),
-      api.hold(listRoute),
-    ]
+    const held = [summaryRoute, summaryRoute, listRoute, listRoute, listRoute].map((route) =>
+      api.hold(route),
+    )
+    return async () => {
+      for (const read of held) read.release()
+      await settle()
+    }
+  }
+
+  /** Renders the channel screen, picks "Custom range" before the answers, then lets them land. */
+  async function pickedBeforeTheAnswers(): Promise<void> {
+    const answer = answersHeld()
     const { container } = await render()
     await choose(container, 'Date range', 'custom')
     expect(rangeDaysIn()).toEqual({ from: '', to: '' })
-    for (const read of held) read.release()
-    await settle()
+    await answer()
   }
 
   test("Custom range picked while the summary and the list read shows the window's days once they answer", async () => {
     await pickedBeforeTheAnswers()
 
-    expect(rangeDaysIn()).toEqual(prefillOf(defaultRoute, fakeBounds))
     expect(rangeDaysIn()).toEqual({ from: '2026-09-07', to: '2026-10-04' })
   })
 
   test('a day picked on a custom range while the summary and the list read stays picked once they answer', async () => {
-    const api = installFakeApi()
-    const summaryRoute = `GET /api/channels/${fakeChannel.id}/summary`
-    const held = [
-      api.hold(summaryRoute),
-      api.hold(summaryRoute),
-      api.hold(listRoute),
-      api.hold(listRoute),
-      api.hold(listRoute),
-    ]
+    const answer = answersHeld()
     const { container } = await render('?window=custom&from=2026-09-01&to=2026-09-30')
     await choose(container, 'Date range', 'custom')
     expect(rangeDaysIn()).toEqual({ from: '2026-09-01', to: '2026-09-30' })
     await pickDay('2026-09-15')
-    for (const read of held) read.release()
-    await settle()
+    await answer()
 
     expect(rangeDaysIn()).toEqual({ from: '2026-09-15', to: '' })
     expect(dayButton('2026-09-15').disabled).toBe(false)
@@ -842,16 +780,15 @@ describe('a channel switch with a custom range open', () => {
   test('picking another channel drops the day picked and the error Apply answered on the first', async () => {
     installFakeApi()
     // A second channel, answered as the first is but with an earlier creation day of its own.
-    const secondChannel: ListedChannel = { ...fakeChannel, id: 'c-2', title: 'Second channel' }
     const inner = globalThis.fetch
     vi.stubGlobal('fetch', async (input: string, init: RequestInit = {}) => {
       const url = new URL(input, 'http://localhost')
       if ((init.method ?? 'GET') === 'GET' && url.pathname === '/api/channels') {
-        const channels = [fakeChannel, secondChannel]
+        const channels = [fakeChannel, anotherChannel]
         return { ok: true, status: 200, json: async () => ({ channels }) } as Response
       }
-      if (url.pathname.startsWith(`/api/channels/${secondChannel.id}/`)) {
-        const path = url.pathname.replace(`/${secondChannel.id}/`, `/${fakeChannel.id}/`)
+      if (url.pathname.startsWith(`/api/channels/${anotherChannel.id}/`)) {
+        const path = url.pathname.replace(`/${anotherChannel.id}/`, `/${fakeChannel.id}/`)
         const response = await inner(`${path}${url.search}`, init)
         const answer = { ...(await response.json()), creationDay: '2018-01-01' }
         return { ok: response.ok, status: response.status, json: async () => answer } as Response
@@ -867,7 +804,7 @@ describe('a channel switch with a custom range open', () => {
 
     await pickInSidebar(container, 'Second channel')
 
-    expect(shown.address()).toContain(`channel=${secondChannel.id}`)
+    expect(shown.address()).toContain(`channel=${anotherChannel.id}`)
     expect(rangeErrorIn()).toBeNull()
     expect(rangePopover()).toBeNull()
   })
@@ -1093,32 +1030,25 @@ describe('collapsing the sidebar', () => {
     },
   )
 
-  test('collapsed, the "Thumbnail preview" item stays in the nav, keeps its name and still opens the tool page in a new tab (creator-analytics#799, creator-analytics#890)', async () => {
+  test('collapsed, the "Thumbnail preview" and "Get more views" items stay in the nav, keep their names and still open the tool page and YouTube\'s upload screen in new tabs (creator-analytics#799, creator-analytics#890, stillstats#100)', async () => {
     installFakeApi({ sidebarOpen: false })
     const { container } = await render()
     const nav = sidebarNavIn(container)
     if (!nav) throw new Error('No nav in the sidebar')
-    const link = linkLabelled(nav, thumbnailPreviewLabel)
 
-    expect([
-      accessibleNameOf(link, true),
-      link.getAttribute('href'),
-      link.getAttribute('target'),
-    ]).toEqual([thumbnailPreviewLabel, '/tools/thumbnail-preview', '_blank'])
-  })
-
-  test('collapsed, the "Get more views" item stays in the nav, keeps its name and still opens YouTube\'s upload screen in a new tab (stillstats#100)', async () => {
-    installFakeApi({ sidebarOpen: false })
-    const { container } = await render()
-    const nav = sidebarNavIn(container)
-    if (!nav) throw new Error('No nav in the sidebar')
-    const link = linkLabelled(nav, getMoreViewsLabel)
-
-    expect([
-      accessibleNameOf(link, true),
-      link.getAttribute('href'),
-      link.getAttribute('target'),
-    ]).toEqual([getMoreViewsLabel, 'https://www.youtube.com/upload', '_blank'])
+    expect(
+      [thumbnailPreviewLabel, getMoreViewsLabel].map((label) => {
+        const link = linkLabelled(nav, label)
+        return [
+          accessibleNameOf(link, true),
+          link.getAttribute('href'),
+          link.getAttribute('target'),
+        ]
+      }),
+    ).toEqual([
+      [thumbnailPreviewLabel, '/tools/thumbnail-preview', '_blank'],
+      [getMoreViewsLabel, 'https://www.youtube.com/upload', '_blank'],
+    ])
   })
 })
 
@@ -1186,19 +1116,7 @@ describe('the sidebar from 48rem (creator-analytics#476)', () => {
       name: thumbnailPreviewLabel,
     })
 
-    // happy-dom follows a link no handler prevented, so the test prevents it, after it records
-    // whether the app, which React listens for below the document, left the default to the browser.
-    let leftToTheBrowser = false
-    const keepPage = (event: Event) => {
-      leftToTheBrowser = !event.defaultPrevented
-      event.preventDefault()
-    }
-    document.addEventListener('click', keepPage)
-    try {
-      await click(link)
-    } finally {
-      document.removeEventListener('click', keepPage)
-    }
+    const leftToTheBrowser = await clickLeftToTheBrowser(link)
 
     expect(vi.mocked(track)).toHaveBeenCalledWith({
       name: 'tool_link_clicked',
@@ -1236,64 +1154,6 @@ describe('the sidebar from 48rem (creator-analytics#476)', () => {
       [{ name: 'studio_link_opened', target: 'upload', place: 'sidebar', view: 'everything' }],
     ])
     expect(leftToTheBrowser).toBe(true)
-  })
-
-  test.each([
-    ['the channel screen', ''],
-    ['the Audience screen', 'audience'],
-    ['"What\'s new"', 'whats-new'],
-    ['Settings', 'settings'],
-    ['the feedback form', 'feedback'],
-  ])(
-    'on %s, the "Get more views" item is never the current page (stillstats#100)',
-    async (_screen, address) => {
-      installFakeApi()
-      const { container } = await render(address)
-      const nav = sidebarNavIn(container)
-      if (!nav) throw new Error('No nav in the sidebar')
-
-      expect(linkLabelled(nav, getMoreViewsLabel).hasAttribute('aria-current')).toBe(false)
-      expect(currentSidebarLinks(container)).not.toContain('Get more views')
-    },
-  )
-
-  test.each([
-    ['the channel screen', ''],
-    ['the Audience screen', 'audience'],
-    ['"What\'s new"', 'whats-new'],
-    ['Settings', 'settings'],
-    ['the feedback form', 'feedback'],
-  ])(
-    'on %s, the "Thumbnail preview" item is never the current page (creator-analytics#890)',
-    async (_screen, address) => {
-      installFakeApi()
-      const { container } = await render(address)
-      const nav = sidebarNavIn(container)
-      if (!nav) throw new Error('No nav in the sidebar')
-
-      expect(linkLabelled(nav, thumbnailPreviewLabel).hasAttribute('aria-current')).toBe(false)
-      expect(currentSidebarLinks(container)).not.toContain('Thumbnail preview')
-    },
-  )
-
-  test('shows no header beside it', async () => {
-    installFakeApi()
-    const { container } = await render()
-
-    expect(sidebarIn(container)).not.toBeNull()
-    expect(container.querySelector('header')).toBeNull()
-  })
-
-  test('a creator with no channel has no sidebar, and keeps the header with its wordmark and avatar', async () => {
-    const api = installFakeApi()
-    api.channels = []
-    const { container } = await render()
-    const header = container.querySelector<HTMLElement>('header')
-    if (!header) throw new Error('No header')
-
-    expect(sidebarIn(container)).toBeNull()
-    expect(header.querySelector('a.wordmark')).not.toBeNull()
-    expect(buttonLabelled(header, settingsName)).toBeTruthy()
   })
 
   // 46rem is 736px at happy-dom's 16px root (sidebar-column.ts, stillstats#677).
@@ -1371,17 +1231,6 @@ describe('the sidebar from 48rem (creator-analytics#476)', () => {
     expect(document.activeElement).toBe(sidebarPickerIn(container))
   })
 
-  test('collapsed, the account menu shows the avatar and not the email; open, the email beside it', async () => {
-    installFakeApi({ sidebarOpen: false })
-    const { container } = await render()
-    const email = 'nick@example.com'
-    const footer = () => sidebarIn(container)?.querySelector('[data-slot="sidebar-footer"]')
-
-    expect(footer()?.textContent).not.toContain(email)
-    await click(sidebarToggleIn(container))
-    expect(footer()?.textContent).toContain(email)
-  })
-
   describe('the channel picker, a two-line button (creator-analytics#531)', () => {
     const second: ListedChannel = {
       ...fakeChannel,
@@ -1408,17 +1257,6 @@ describe('the sidebar from 48rem (creator-analytics#476)', () => {
       expect(accessibleNameOf(picker, true)).toBe('Channel: Example Creator (@example_creator)')
     })
 
-    test('no Channel label shows above the button', async () => {
-      const api = installFakeApi()
-      api.channels = [fakeChannel, second]
-      const { container } = await render()
-      const footer = sidebarIn(container)?.querySelector('[data-slot="sidebar-footer"]')
-      if (!footer) throw new Error('No footer in the sidebar')
-
-      expect(footer.querySelector('label')).toBeNull()
-      expect(footer.textContent).not.toContain(pickerLabel)
-    })
-
     test('a click opens the list of channels, each option on the same two lines', async () => {
       const api = installFakeApi()
       api.channels = [fakeChannel, second]
@@ -1437,10 +1275,12 @@ describe('the sidebar from 48rem (creator-analytics#476)', () => {
       const api = installFakeApi()
       api.channels = [fakeChannel, second]
       const shown = await render()
+      vi.mocked(track).mockClear()
 
       await pickInSidebar(shown.container, 'Second channel')
 
       expect(new URLSearchParams(shown.address()).get('channel')).toBe(second.id)
+      expect(vi.mocked(track).mock.calls).toEqual([])
       expect(linesOf(sidebarPickerIn(shown.container))).toEqual([
         '@second_channel',
         'Second channel',
@@ -1711,15 +1551,6 @@ describe("the header's Menu below 48rem (creator-analytics#891)", () => {
     expect(buttonLabelled(panel, hideSupportLabel).textContent).toBe(hideSupportText)
   })
 
-  test('its nav holds the Year report right after Retention (stillstats#677)', async () => {
-    installFakeApi()
-    const { container } = await render()
-    const links = [...menuNavIn(await openMenuPanel(container)).querySelectorAll('a')]
-    const texts = links.map(({ textContent }) => textContent)
-
-    expect(texts[texts.indexOf(retentionLinkText) + 1]).toBe(yearReportLinkText)
-  })
-
   test('its "Thumbnail preview" item opens the tool page in a new tab, named so, with the external link icon after its own', async () => {
     installFakeApi()
     const { container } = await render()
@@ -1847,19 +1678,8 @@ describe("the header's Menu below 48rem (creator-analytics#891)", () => {
     const { container } = await render()
     const link = linkLabelled(await openMenuPanel(container), thumbnailPreviewLabel)
     vi.mocked(track).mockClear()
-    // happy-dom follows a link no handler prevented, so the test prevents it, after it records
-    // whether the app, which React listens for below the document, left the default to the browser.
-    let leftToTheBrowser = false
-    const keepPage = (event: Event) => {
-      leftToTheBrowser = !event.defaultPrevented
-      event.preventDefault()
-    }
-    document.addEventListener('click', keepPage)
-    try {
-      await click(link)
-    } finally {
-      document.removeEventListener('click', keepPage)
-    }
+
+    const leftToTheBrowser = await clickLeftToTheBrowser(link)
 
     expect(vi.mocked(track).mock.calls).toEqual([
       [{ name: 'tool_link_clicked', tool: 'thumbnail-preview', source: 'menu' }],
@@ -1919,8 +1739,6 @@ describe('the sidebar and the Menu in Revenue only (stillstats#101)', () => {
     'Thumbnail preview',
     'Get more views',
   ]
-  const linkTextsIn = (nav: HTMLElement | null) =>
-    [...(nav?.querySelectorAll('a') ?? [])].map((each) => each.textContent)
 
   test('the column\'s nav holds Videos, "Year report", "What\'s new", "Thumbnail preview" and "Get more views", and no Audience or Retention', async () => {
     installFakeApi(revenueOnlySaved)

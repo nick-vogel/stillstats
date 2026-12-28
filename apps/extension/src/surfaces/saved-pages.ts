@@ -1,5 +1,6 @@
-// The saved youtube.com pages under test/fixtures/youtube, kept apart from testing.ts so a test
-// that loads none of them imports no saved page (lint/test-limits.mjs follows relative imports).
+// The saved youtube.com and Studio pages under test/fixtures, kept apart from testing.ts so a test
+// that loads none of them imports no saved page (lint/test-limits.mjs follows relative imports, and
+// finds a saved page by the folder names written out below).
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -16,56 +17,64 @@ export type YouTubePage =
   | 'playlist'
   | 'hashtag'
 
+/** The saved Studio pages in `test/fixtures/studio`, by file name without `.html`. */
+export type StudioPage = 'content-list' | 'dashboard' | 'video-analytics'
+
 interface ParsedFixture {
   readonly html: string
   readonly url: string
   readonly root: HTMLElement
 }
 
-const parsedCache = new Map<YouTubePage, ParsedFixture>()
+const parsedCache = new Map<string, ParsedFixture>()
 
-function parsedFixture(name: YouTubePage): ParsedFixture {
-  let cached = parsedCache.get(name)
+function parsedFixture(path: string): ParsedFixture {
+  let cached = parsedCache.get(path)
   if (!cached) {
-    const html = readFileSync(
-      join(import.meta.dirname, `../../test/fixtures/youtube/${name}.html`),
-      'utf8',
-    )
+    const html = readFileSync(join(import.meta.dirname, path), 'utf8')
     const page = new DOMParser().parseFromString(html, 'text/html')
     cached = {
       html,
       url: /^<!-- (\S+) /.exec(html)?.[1] ?? '',
       root: page.documentElement,
     }
-    parsedCache.set(name, cached)
+    parsedCache.set(path, cached)
   }
   return cached
+}
+
+const youTubeFixture = (name: YouTubePage) =>
+  parsedFixture(`../../test/fixtures/youtube/${name}.html`)
+const studioFixture = (name: StudioPage) => parsedFixture(`../../test/fixtures/studio/${name}.html`)
+
+function load({ url, root }: ParsedFixture): string {
+  document.replaceChild(document.importNode(root, true), document.documentElement)
+  return url
 }
 
 /**
  * Puts the saved youtube.com page in the jsdom document, as Chrome drew it, and answers the URL it
  * was saved from, which the first line of each fixture records.
  */
-export function loadYouTubePage(name: YouTubePage): string {
-  const { url, root } = parsedFixture(name)
-  document.replaceChild(document.importNode(root, true), document.documentElement)
-  return url
-}
+export const loadYouTubePage = (name: YouTubePage): string => load(youTubeFixture(name))
+
+/** `loadYouTubePage` for a saved Studio page. */
+export const loadStudioPage = (name: StudioPage): string => load(studioFixture(name))
+
+/** The URL a saved Studio page was saved from. */
+export const studioPageUrl = (name: StudioPage): string => studioFixture(name).url
 
 /** Returns a fresh clone of the first element matching `selector` in a saved youtube.com page. */
 export function savedYouTubeElement(name: YouTubePage, selector: string): Element {
-  const element = parsedFixture(name).root.querySelector(selector)
+  const element = youTubeFixture(name).root.querySelector(selector)
   if (!element) throw new Error(`No ${selector} in saved youtube.com page ${name}`)
   return document.importNode(element, true)
 }
 
 /** The ids of every video and Short a saved youtube.com page links, each once, in page order. */
 export function savedVideoIds(name: YouTubePage): string[] {
-  const fixture = readFileSync(
-    join(import.meta.dirname, `../../test/fixtures/youtube/${name}.html`),
-    'utf8',
-  )
-  const ids = [...fixture.matchAll(/href="\/(?:watch\?v=|shorts\/)([\w-]{11})/g)].map(
+  const { html } = youTubeFixture(name)
+  const ids = [...html.matchAll(/href="\/(?:watch\?v=|shorts\/)([\w-]{11})/g)].map(
     ([, id]) => id as string,
   )
   return [...new Set(ids)]

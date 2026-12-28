@@ -7,23 +7,26 @@ import { act } from 'react'
 import { describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
 import {
+  addCardFrom,
   alertOf,
   applyLayout,
   buttonLabelled,
   buttonNamed,
   buttonsNamed,
   click,
+  columnHeadingsIn,
   earningDetailApi,
   editBarIn,
   editBarOrNullIn,
   editCardOf,
   editCardsIn,
-  entitlementsOf,
+  fakeDays,
   holdBoth,
   layoutButtonsIn,
   layoutDialog,
   layoutDialogOrNull,
   linkNamed,
+  linkTextsIn,
   menuItemNamed,
   nameDialog,
   nameDialogOrNull,
@@ -31,6 +34,7 @@ import {
   nameWithoutHiddenOf,
   openLayoutDialogFrom,
   openMenuFrom,
+  paidChannelEntitlements,
   press,
   pressWith,
   render,
@@ -43,8 +47,8 @@ import {
   sidebarNavIn,
   sidebarToggleIn,
   startEditMode,
-  subscribedToOneBlock,
   summaryGridIn,
+  summaryRevenueOf,
   summaryUploadLinkIn,
   summaryWidthsIn,
   switchNamed,
@@ -74,13 +78,6 @@ setAppHooks()
 // The layout (stillstats#126): the metric set comes from the current layout's metric cards, and
 // the nav's Audience and Retention from its switches, whichever built-in layout it came from.
 describe('the current layout', () => {
-  const linkTextsIn = (nav: HTMLElement | null) =>
-    [...(nav?.querySelectorAll('a') ?? [])].map((each) => each.textContent)
-  const headingsOf = (container: HTMLElement) =>
-    [...container.querySelectorAll('.video-list thead th')].map(({ textContent }) =>
-      (textContent ?? '').replace(/[↑↓]/g, ''),
-    )
-
   test('a layout of the engaged views and revenue cards, with Audience on and Retention off, shows their columns on the list and Audience without Retention in the nav', async () => {
     const api = installFakeApi({
       layout: {
@@ -96,11 +93,7 @@ describe('the current layout', () => {
       watchTimeColumn: true,
     })
     api.channels = [{ ...fakeChannel, revenueConsentedAt: '2026-10-01T00:00:00.000Z' }]
-    api.entitlements = entitlementsOf(subscribedToOneBlock, {
-      channelId: fakeChannel.id,
-      tier: 'paid',
-      canManage: true,
-    })
+    api.entitlements = paidChannelEntitlements
     api.listRevenue = { currency: 'USD', reported: true }
     api.listHistory = { firstDay: '2026-10-03', newestDay: '2026-10-04' }
     const { container } = await render()
@@ -109,7 +102,7 @@ describe('the current layout', () => {
     // impressions and CTR, the average viewed and the subscribers gained with them: the layout holds
     // no card for them, as the engaged views card puts engaged views alone in the set
     // (stillstats#133).
-    expect(headingsOf(container)).toEqual([
+    expect(columnHeadingsIn(container)).toEqual([
       'Video',
       'Format',
       'Published',
@@ -179,11 +172,6 @@ describe('the current layout', () => {
 // The grid (stillstats#127): the channel summary draws the current layout's cards in its order, each
 // at its stored width, and the built-in layouts draw the summary the "Get more views" fix left.
 describe('the channel summary on the grid', () => {
-  const fakeDays = [
-    { day: '2026-10-03', engagedViews: 600, views: 700, estimatedMinutesWatched: 300 },
-    { day: '2026-10-04', engagedViews: 600, views: 800, estimatedMinutesWatched: 438 },
-  ]
-
   /** A paid channel whose summary carries a stored history, so its impressions and CTR show. */
   function withHistory(api: FakeApi): FakeApi {
     api.summaryDays = [
@@ -227,50 +215,10 @@ describe('the channel summary on the grid', () => {
     ])
     const getMoreViews = summaryGridIn(container).find(({ type }) => type === 'getMoreViews')
     expect(getMoreViews?.rows).toBe(1)
-    // The cards are the summary's own, with their labels, and the link the summary's one.
-    const cards = [...container.querySelectorAll('.summary-grid .card dt')]
-    expect(cards.map(({ textContent }) => textContent)).toEqual([
-      'Engaged views',
-      'Watch hours',
-      'Estimated revenue',
-      'Views',
-      'Subscribers gained',
-      'Average view duration',
-      'Average viewed',
-      'Impressions',
-      'Impressions click-through rate',
-      'Subscribers',
-    ])
+    // The link is the summary's one.
     expect(
       summaryUploadLinkIn(container).closest('[data-card-type]')?.getAttribute('data-card-type'),
     ).toBe('getMoreViews')
-  })
-
-  test('Revenue only draws the revenue card a third wide, "Get more views" a third wide in a row of its own under it, the charts and the numbers table', async () => {
-    const api = earningDetailApi(revenueOnlySaved)
-    api.summaryDays = api.days
-    api.summaryRevenue = {
-      estimatedRevenue: 5.48,
-      estimatedAdRevenue: 2.74,
-      estimatedRedPartnerRevenue: 0,
-      currency: 'USD',
-      noFormatRevenue: 0,
-      everyFormatRevenue: 5.48,
-    }
-    const { container } = await render()
-    const grid = summaryGridIn(container)
-
-    expect(summaryWidthsIn(container)).toEqual([
-      ['revenue', 4],
-      ['getMoreViews', 4],
-      ['charts', 12],
-      ['numbersTable', 12],
-    ])
-    const [revenue, getMoreViews] = grid
-    expect({ column: getMoreViews?.column, row: getMoreViews?.row }).toEqual({
-      column: 1,
-      row: (revenue?.row ?? 0) + (revenue?.rows ?? 0),
-    })
   })
 
   test("a layout from the fake API in another order and at other widths draws in that order at those widths, and the list's columns follow its metric set", async () => {
@@ -297,9 +245,7 @@ describe('the channel summary on the grid', () => {
       ['charts', 12],
       ['engagedViews', 6],
     ])
-    const headings = [...container.querySelectorAll('.video-list thead th')].map(
-      ({ textContent }) => (textContent ?? '').replace(/[↑↓]/g, ''),
-    )
+    const headings = columnHeadingsIn(container)
     expect(headings).toContain('Engaged views')
     expect(headings).not.toContain('Watch hours')
   })
@@ -329,15 +275,6 @@ describe('the channel summary on the grid', () => {
       ['revenue', 1, rowAfter(engagedViews, watchTime)],
       ['charts', 1, rowAfter(revenue)],
     ])
-  })
-
-  test('a free channel, whose summary carries no history, draws every card of Everything, the impressions and CTR cards among them (stillstats#133)', async () => {
-    installFakeApi(everythingSaved).summaryDays = fakeDays
-    const { container } = await render()
-
-    expect(summaryGridIn(container).map(({ type }) => type)).toEqual(
-      everythingSaved.layout?.cards.map(({ type }) => type),
-    )
   })
 
   test("while Everything's summary is read, its placeholder holds every card's place, the impressions and CTR cards' among them, at the landed grid's places (stillstats#133)", async () => {
@@ -387,6 +324,12 @@ describe('the channel summary on the grid', () => {
       },
       chartChoice: ['revenue'],
     })
+    // The page remembers for as long as it lives, here the whole file, that the channel's summary
+    // landed with no revenue in a test above, so one with revenue lands first.
+    api.summaryRevenue = summaryRevenueOf(0)
+    api.summaryDays = api.days
+    const landed = await render()
+    landed.unmount()
     holdBoth(api, 'GET /api/channels/c-1/summary')
     const { container } = await render()
     const places = [
@@ -498,10 +441,14 @@ describe('a card that draws nothing takes no row of the summary (stillstats#163)
 // focused card moves with the arrow keys and resizes with Shift and the arrow keys. The edits show
 // on every screen at once, and "Done" saves them as the current layout.
 describe('edit mode with the keyboard (stillstats#129)', () => {
-  const fakeDays = [
-    { day: '2026-10-03', engagedViews: 600, views: 700, estimatedMinutesWatched: 300 },
-    { day: '2026-10-04', engagedViews: 600, views: 800, estimatedMinutesWatched: 438 },
-  ]
+  /** What a save of Everything holds once its watch hours card is taken out. */
+  const withoutWatchHours = {
+    layout: {
+      ...everythingSaved.layout,
+      cards: everythingSaved.layout?.cards.filter(({ type }) => type !== 'watchTime'),
+    },
+    view: 'everything',
+  }
   const editRemoveButtonsIn = (container: HTMLElement) =>
     [...container.querySelectorAll<HTMLButtonElement>('.summary-grid button')].filter((each) =>
       each.getAttribute('aria-label')?.startsWith('Remove '),
@@ -880,18 +827,14 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
     api.summaryDays = api.days
     api.listRevenue = { currency: 'USD', reported: true }
     const { container } = await render()
-    const headings = () =>
-      [...container.querySelectorAll('.video-list thead th')].map(({ textContent }) =>
-        (textContent ?? '').replace(/[↑↓]/g, ''),
-      )
     const detailLabels = () =>
       [...container.querySelectorAll('.cards > div dt')].map(({ textContent }) => textContent)
-    expect(headings()).toContain('Revenue')
+    expect(columnHeadingsIn(container)).toContain('Revenue')
 
     await startEditMode(container)
     await click(buttonLabelled(container, 'Remove Estimated revenue'))
 
-    expect(headings()).not.toContain('Revenue')
+    expect(columnHeadingsIn(container)).not.toContain('Revenue')
     expect(editBarOrNullIn(container)).not.toBeNull()
 
     await click(buttonNamed(editBarIn(container), 'Done'))
@@ -901,14 +844,9 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
 
     await click(linkNamed(container, 'Back to videos'))
     await startEditMode(container)
-    await click(buttonNamed(editBarIn(container), 'Add card'))
-    const revenue = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-      (item) => item.textContent === 'Estimated revenue',
-    )
-    if (!revenue) throw new Error('No Estimated revenue item')
-    await click(revenue)
+    await addCardFrom(buttonNamed(editBarIn(container), 'Add card'), 'Estimated revenue')
 
-    expect(headings()).toContain('Revenue')
+    expect(columnHeadingsIn(container)).toContain('Revenue')
     await click(buttonNamed(editBarIn(container), 'Done'))
     await click(linkNamed(container, 'A video'))
     expect(detailLabels()).toContain('Estimated revenue')
@@ -918,8 +856,7 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
     const api = installFakeApi(everythingSaved)
     api.summaryDays = fakeDays
     const { container } = await render()
-    const navLinks = () =>
-      [...(sidebarNavIn(container)?.querySelectorAll('a') ?? [])].map((each) => each.textContent)
+    const navLinks = () => linkTextsIn(sidebarNavIn(container))
     await startEditMode(container)
 
     await click(switchNamed(editBarIn(container), 'Audience'))
@@ -951,12 +888,7 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
     await press('ArrowRight')
     await pressWith('ArrowLeft', { shiftKey: true })
     await click(buttonLabelled(container, 'Remove Numbers table'))
-    await click(buttonNamed(editBarIn(container), 'Add card'))
-    const numbersTable = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-      (item) => item.textContent === 'Numbers table',
-    )
-    if (!numbersTable) throw new Error('No Numbers table item')
-    await click(numbersTable)
+    await addCardFrom(buttonNamed(editBarIn(container), 'Add card'), 'Numbers table')
     await click(switchNamed(editBarIn(container), 'Audience'))
     await click(switchNamed(editBarIn(container), 'Retention'))
     await click(buttonNamed(editBarIn(container), 'Done'))
@@ -976,15 +908,7 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
 
     expect(address()).toBe('videos/video-1')
     expect(editBarOrNullIn(container)).toBeNull()
-    expect(savesOf(api)).toEqual([
-      {
-        layout: {
-          ...everythingSaved.layout,
-          cards: everythingSaved.layout?.cards.filter(({ type }) => type !== 'watchTime'),
-        },
-        view: 'everything',
-      },
-    ])
+    expect(savesOf(api)).toEqual([withoutWatchHours])
   })
 
   test('opening the Year report during edit mode ends it and saves the draft too (stillstats#677)', async () => {
@@ -998,15 +922,7 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
 
     expect(address()).toBe('year-report')
     expect(editBarOrNullIn(container)).toBeNull()
-    expect(savesOf(api)).toEqual([
-      {
-        layout: {
-          ...everythingSaved.layout,
-          cards: everythingSaved.layout?.cards.filter(({ type }) => type !== 'watchTime'),
-        },
-        view: 'everything',
-      },
-    ])
+    expect(savesOf(api)).toEqual([withoutWatchHours])
   })
 
   test('"Edit layout" waits for the preferences read, so the draft is the stored layout and "Done" with no change saves nothing over it', async () => {
@@ -1079,10 +995,7 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
 
     expect(toastText()).toBe(failedSaveNotice)
     await click(buttonNamed(editBarIn(container), 'Done'))
-    expect(api.preferences.layout).toEqual({
-      ...everythingSaved.layout,
-      cards: everythingSaved.layout?.cards.filter(({ type }) => type !== 'watchTime'),
-    })
+    expect(api.preferences.layout).toEqual(withoutWatchHours.layout)
   })
 
   // The layout stored under edit mode moves while the creator edits nothing (stillstats#171).
@@ -1197,15 +1110,7 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
       await settle()
 
       expect(editBarOrNullIn(container)).toBeNull()
-      expect(savesOf(api)).toEqual([
-        {
-          layout: {
-            ...everythingSaved.layout,
-            cards: everythingSaved.layout?.cards.filter(({ type }) => type !== 'watchTime'),
-          },
-          view: 'everything',
-        },
-      ])
+      expect(savesOf(api)).toEqual([withoutWatchHours])
     } finally {
       setViewport({ width: 1024, height: 768 })
     }

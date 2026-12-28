@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { boolean, check, jsonb, pgTable, smallint, text, timestamp } from 'drizzle-orm/pg-core'
-import { isScopeUser, webPolicy } from './access.ts'
+import { isScopeUser, oneOf, webPolicy } from './access.ts'
 import { users } from './auth.ts'
 
 // The sets are written out here because this package does not depend on the API types. The API's
@@ -12,10 +12,6 @@ const chartGroupings = ['day', 'week', 'month', 'quarter'] as const
 const visibilities = ['public', 'all'] as const
 const themes = ['light', 'dark', 'system'] as const
 const views = ['everything', 'revenue'] as const
-
-function oneOf(values: readonly string[]) {
-  return sql.raw(values.map((value) => `'${value}'`).join(', '))
-}
 
 /**
  * A user's preferences, one row per user, outside any channel: the display choices (the layout among

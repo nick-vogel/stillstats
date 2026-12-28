@@ -16,7 +16,7 @@ import {
   isScopeUser,
   proGrantPolicy,
   proPickRole,
-  proStateRole,
+  proStatePolicy,
   userChannelIds,
   webPolicy,
   workerPolicy,
@@ -75,11 +75,7 @@ export const memberships = pgTable(
       using: inScope('anonymous'),
     }),
     // Only pro_state runs as app_pro_state: a pick counts while its user still owns its channel.
-    pgPolicy('memberships_pro_state', {
-      for: 'select',
-      to: proStateRole,
-      using: sql`(${inScope('user')} or ${inScope('channel')})`,
-    }),
+    proStatePolicy('memberships'),
     // Only pick_pro_channel and unpick_pro_channel run as app_pro_pick: a pick or an unpick
     // checks the scope user holds and owns the channel.
     pgPolicy('memberships_pro_pick', {

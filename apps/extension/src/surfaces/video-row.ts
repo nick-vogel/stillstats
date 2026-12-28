@@ -34,7 +34,7 @@ function anchorOf(placed: PlacedHost): Element {
 }
 
 /** What a surface draws for one video, given what `videoRowPlacer` read. */
-export interface VideoShown {
+interface VideoShown {
   document: Document
   surface: ExtensionSurface
   view: SurfaceView
@@ -48,7 +48,7 @@ export interface VideoShown {
  * How a surface draws its elements for one video: each host with the Studio element it goes
  * after or before, none for a view that shows nothing.
  */
-export type VideoRender = (shown: VideoShown) => readonly PlacedHost[]
+type VideoRender = (shown: VideoShown) => readonly PlacedHost[]
 
 /**
  * A placer for `surface`: each call places one video's engaged views in elements of the

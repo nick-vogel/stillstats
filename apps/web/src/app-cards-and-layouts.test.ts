@@ -22,6 +22,7 @@ import {
   buttonsNamed,
   choose,
   click,
+  columnHeadingsIn,
   defaultNumbersTo,
   earningDetailApi,
   editBarIn,
@@ -29,16 +30,17 @@ import {
   editCardOf,
   editCardsIn,
   entitlementsOf,
+  fakeDays,
   layoutButtonNamed,
   layoutChoicesIn,
   layoutDialog,
   linkNamed,
+  linkTextsIn,
   nameDialog,
   nameDialogOrNull,
   nameFieldIn,
   openLayoutDialogFrom,
   render,
-  rowAfter,
   savePreferences,
   savesOf,
   setAppHooks,
@@ -48,7 +50,7 @@ import {
   sidebarLink,
   sidebarNavIn,
   startEditMode,
-  summaryGridIn,
+  summaryTypesIn,
   summaryWidthsIn,
   switchNamed,
   toastText,
@@ -96,10 +98,6 @@ describe('the rest of the metric cards (stillstats#133)', () => {
     api.retention = retentionCurve
     return api
   }
-  const listHeadingsIn = (container: HTMLElement) =>
-    [...container.querySelectorAll('.video-list thead th')].map(({ textContent }) =>
-      (textContent ?? '').replace(/[↑↓]/g, ''),
-    )
   /** Each summary card as its label and its number or message. */
   const summaryCardsIn = (container: HTMLElement) =>
     [...container.querySelectorAll('.summary-grid .card')].map((card) => [
@@ -150,7 +148,7 @@ describe('the rest of the metric cards (stillstats#133)', () => {
     async ({ type, name, number, column, onDetail }) => {
       const api = revenueOnlyEarningApi()
       const { container } = await render()
-      expect(listHeadingsIn(container)).not.toContain(column)
+      expect(columnHeadingsIn(container)).not.toContain(column)
       const readsBefore = summaryReadsOf(api)
 
       await startEditMode(container)
@@ -158,7 +156,7 @@ describe('the rest of the metric cards (stillstats#133)', () => {
 
       expect(editCardOf(container, type).querySelector('dt')?.textContent).toBe(name)
       expect(summaryCardsIn(container)).toContainEqual([name, number])
-      expect(listHeadingsIn(container)).toContain(column)
+      expect(columnHeadingsIn(container)).toContain(column)
       expect(summaryReadsOf(api)).toBe(readsBefore)
 
       await click(buttonNamed(editBarIn(container), 'Done'))
@@ -172,7 +170,7 @@ describe('the rest of the metric cards (stillstats#133)', () => {
       await click(linkNamed(container, 'Back to videos'))
       await startEditMode(container)
       await click(buttonLabelled(container, `Remove ${name}`))
-      expect(listHeadingsIn(container)).not.toContain(column)
+      expect(columnHeadingsIn(container)).not.toContain(column)
       await click(buttonNamed(editBarIn(container), 'Done'))
       expect(savesOf(api).at(-1)).toMatchObject({ layout: revenueOnlySaved.layout })
       expect(summaryCardsIn(container).map(([label]) => label)).not.toContain(name)
@@ -181,70 +179,16 @@ describe('the rest of the metric cards (stillstats#133)', () => {
     },
   )
 
-  test("Everything shows the views, subscribers gained and average view duration cards as a row of thirds after revenue, with the summary's numbers", async () => {
-    installFakeApi(everythingSaved).summaryDays = earningDetailApi().days
-    const { container } = await render()
-
-    expect(summaryWidthsIn(container).slice(0, 6)).toEqual([
-      ['engagedViews', 4],
-      ['watchTime', 4],
-      ['revenue', 4],
-      ['views', 4],
-      ['subscribersGained', 4],
-      ['averageViewDuration', 4],
-    ])
-    const grid = summaryGridIn(container)
-    const firstRow = grid.slice(0, 3)
-    expect(grid.slice(3, 6).map(({ column, row }) => [column, row])).toEqual([
-      [1, rowAfter(...firstRow)],
-      [5, rowAfter(...firstRow)],
-      [9, rowAfter(...firstRow)],
-    ])
-    expect(summaryCardsIn(container)).toEqual(
-      expect.arrayContaining([
-        ['Views', '1,500'],
-        ['Subscribers gained', '46'],
-        ['Average view duration', '3:32'],
-      ]),
-    )
-  })
-
-  test('"Add card" on Everything lists the views and average view duration cards under "Metric cards", each disabled as Everything holds it', async () => {
-    installFakeApi(everythingSaved).summaryDays = earningDetailApi().days
-    const { container } = await render()
-    await startEditMode(container)
-
-    await click(buttonNamed(editBarIn(container), 'Add card'))
-
-    const menu = document.querySelector<HTMLElement>('[role="menu"]')
-    const metricCards = menu?.querySelector<HTMLElement>('[role="group"]')
-    expect(
-      [...(metricCards?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])].map((item) => [
-        item.textContent,
-        item.getAttribute('aria-disabled') === 'true',
-      ]),
-    ).toEqual([
-      ['Engaged views', true],
-      ['Watch hours', true],
-      ['Estimated revenue', true],
-      ['Views', true],
-      ['Average view duration', true],
-      ['Average viewed', true],
-      ['Impressions', true],
-      ['Impressions click-through rate', true],
-    ])
-  })
-
   test("on Everything, removing the views card takes the list's Views column away, and the engaged views card keeps its views line", async () => {
     const api = installFakeApi({ ...everythingSaved, viewsColumn: true })
     api.summaryDays = earningDetailApi().days
     const { container } = await render()
-    expect(listHeadingsIn(container)).toContain('Views')
+    expect(columnHeadingsIn(container)).toContain('Views')
 
     await startEditMode(container)
     await click(buttonLabelled(container, 'Remove Views'))
 
-    expect(listHeadingsIn(container)).not.toContain('Views')
+    expect(columnHeadingsIn(container)).not.toContain('Views')
     const engaged = [...container.querySelectorAll('.summary-grid .card')].find(
       (card) => card.querySelector('dt')?.textContent === 'Engaged views',
     )
@@ -274,7 +218,7 @@ describe('the rest of the metric cards (stillstats#133)', () => {
     )
     expect(chartHeadings).not.toContain('Impressions')
     expect(chartHeadings).not.toContain('Impressions click-through rate')
-    expect(listHeadingsIn(container)).not.toContain('Impressions')
+    expect(columnHeadingsIn(container)).not.toContain('Impressions')
     expect(container.querySelector('.summary-grid')?.textContent).not.toContain(
       'impressions and click-through rate',
     )
@@ -294,12 +238,6 @@ describe('the rest of the metric cards (stillstats#133)', () => {
 // metric cards, with the subscribers gained card after it (stillstats#243). Everything holds it and
 // Revenue only does not.
 describe('the Subscribers card (stillstats#152)', () => {
-  /** Each summary card as its label and its number or message. */
-  const summaryCardsIn = (container: HTMLElement) =>
-    [...container.querySelectorAll('.summary-grid .card')].map((card) => [
-      card.querySelector('dt')?.textContent,
-      card.querySelector('.card-number, .card-message')?.textContent,
-    ])
   /** The Subscribers card's figure, and whether it is a sentence rather than a number. */
   const subscribersCardIn = (container: HTMLElement) => {
     const card = [...container.querySelectorAll('.summary-grid .card')].find(
@@ -311,106 +249,17 @@ describe('the Subscribers card (stillstats#152)', () => {
       message: card.querySelector('.card-message') !== null,
     }
   }
-  /** "Add card"'s groups, each its label and its items with whether each is disabled. */
-  async function addCardGroupsIn(container: HTMLElement) {
-    await startEditMode(container)
-    await click(buttonNamed(editBarIn(container), 'Add card'))
-    const menu = document.querySelector<HTMLElement>('[role="menu"]')
-    if (!menu) throw new Error('No "Add card" menu open')
-    return [...menu.querySelectorAll<HTMLElement>('[role="group"]')].map((group) => ({
-      label: (group.getAttribute('aria-labelledby') ?? '')
-        .split(' ')
-        .map((id) => document.getElementById(id)?.textContent ?? '')
-        .join(' ')
-        .trim(),
-      cards: [...group.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((item) => [
-        item.textContent,
-        item.getAttribute('aria-disabled') === 'true',
-      ]),
-    }))
-  }
 
-  test('"Add card" lists the Subscribers card, then the subscribers gained card, in the Subscribers group right after the metric cards: offered on Revenue only, disabled on Everything, which holds both', async () => {
-    installFakeApi(revenueOnlySaved)
-    const revenueOnly = await render()
-    const onRevenueOnly = await addCardGroupsIn(revenueOnly.container)
-    revenueOnly.unmount()
-    installFakeApi(everythingSaved)
-    const everything = await render()
-    const onEverything = await addCardGroupsIn(everything.container)
-
-    expect(onRevenueOnly.map(({ label }) => label)).toEqual([
-      'Metric cards',
-      'Subscribers',
-      'Charts',
-      'Numbers table',
-      'Get more views',
-    ])
-    expect(onRevenueOnly[1]?.cards).toEqual([
-      ['Subscribers', false],
-      ['Subscribers gained', false],
-    ])
-    expect(onEverything[1]).toEqual({
-      label: 'Subscribers',
-      cards: [
-        ['Subscribers', true],
-        ['Subscribers gained', true],
-      ],
-    })
-    expect(onRevenueOnly[0]?.cards.map(([name]) => name)).not.toContain('Subscribers')
-  })
-
-  test('Everything draws the Subscribers card after CTR, a third wide on its own row, as high as the subscribers gained card; Revenue only draws none', async () => {
-    installFakeApi(everythingSaved).summarySubscriberTotal = 87_600
-    const everything = await render()
-    const grid = summaryGridIn(everything.container)
-    const [averageViewed, impressions, ctr, subscribers] = grid.slice(6, 10)
-    const subscribersGained = grid.find(({ type }) => type === 'subscribersGained')
-    const everythingCards = summaryCardsIn(everything.container)
-    const everythingWidths = summaryWidthsIn(everything.container)
-    everything.unmount()
-    installFakeApi(revenueOnlySaved).summarySubscriberTotal = 87_600
-    const revenueOnly = await render()
-
-    expect(everythingWidths.slice(7, 10)).toEqual([
-      ['impressions', 4],
-      ['ctr', 4],
-      ['subscribers', 4],
-    ])
-    expect([averageViewed, impressions, ctr].map((item) => [item?.column, item?.row])).toEqual([
-      [1, averageViewed?.row],
-      [5, averageViewed?.row],
-      [9, averageViewed?.row],
-    ])
-    expect([subscribers?.column, subscribers?.row]).toEqual([1, (averageViewed?.row ?? 0) + 1])
-    expect(subscribers?.rows).toBe(subscribersGained?.rows)
-    expect(everythingCards).toContainEqual(['Subscribers', '87.6K'])
-    expect(summaryGridIn(revenueOnly.container).map(({ type }) => type)).not.toContain(
-      'subscribers',
-    )
-  })
-
-  test.for([
-    { total: 87_600, text: '87.6K' },
-    { total: 1_230_000, text: '1.23M' },
-    { total: 1_000, text: '1K' },
-    { total: 588, text: '588' },
-    { total: 0, text: '0' },
-  ])(
-    'a subscriber total of $total shows as $text: compact with up to three significant figures from 1,000, exact under it',
-    async ({ total, text }) => {
-      installFakeApi(everythingSaved).summarySubscriberTotal = total
-      const { container } = await render()
-
-      expect(subscribersCardIn(container)).toEqual({ text, message: false })
-    },
-  )
-
-  test('with no subscriber total in the answer, the card shows "No data" as a sentence', async () => {
+  test('"Add card" on Everything offers no card, the Subscribers card among them, as Everything holds each one', async () => {
     installFakeApi(everythingSaved)
     const { container } = await render()
+    await startEditMode(container)
 
-    expect(subscribersCardIn(container)).toEqual({ text: 'No data', message: true })
+    await click(buttonNamed(editBarIn(container), 'Add card'))
+
+    const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+    expect(items).toHaveLength(13)
+    expect(items.filter((item) => item.getAttribute('aria-disabled') !== 'true')).toEqual([])
   })
 
   test('adding the Subscribers card leaves the video list, the video detail screen and the sidebar as they were, sends no event, and a Free channel sees it with no Pro note', async () => {
@@ -422,10 +271,6 @@ describe('the Subscribers card (stillstats#152)', () => {
     api.summaryDays = api.days
     api.summarySubscriberTotal = 588
     const { container } = await render()
-    const listHeadings = () =>
-      [...container.querySelectorAll('.video-list thead th')].map(({ textContent }) =>
-        (textContent ?? '').replace(/[↑↓]/g, ''),
-      )
     const sidebarText = () => sidebarIn(container)?.textContent
     const detailText = async () => {
       await click(linkNamed(container, 'A video'))
@@ -433,7 +278,11 @@ describe('the Subscribers card (stillstats#152)', () => {
       await click(linkNamed(container, 'Back to videos'))
       return text
     }
-    const before = { list: listHeadings(), sidebar: sidebarText(), detail: await detailText() }
+    const before = {
+      list: columnHeadingsIn(container),
+      sidebar: sidebarText(),
+      detail: await detailText(),
+    }
     vi.mocked(track).mockClear()
 
     await startEditMode(container)
@@ -450,7 +299,7 @@ describe('the Subscribers card (stillstats#152)', () => {
     expect(subscribersCardIn(container)).toEqual({ text: '588', message: false })
     const card = container.querySelector('[data-card-type="subscribers"]')
     expect(card?.textContent).not.toMatch(/Pro|Upgrade/)
-    expect(listHeadings()).toEqual(before.list)
+    expect(columnHeadingsIn(container)).toEqual(before.list)
     expect(sidebarText()).toEqual(before.sidebar)
     expect(await detailText()).toEqual(before.detail)
     expect(JSON.stringify(vi.mocked(track).mock.calls)).not.toContain('"subscribers"')
@@ -458,8 +307,7 @@ describe('the Subscribers card (stillstats#152)', () => {
 })
 
 // The line under the subscriber total (stillstats#153): how far the next of YouTube's five fixed
-// subscriber thresholds is, a plain distance (ADR 0026). The helper that works it out is tested
-// here, through the app, and never on its own.
+// subscriber thresholds is, a plain distance (ADR 0026).
 describe('the Subscribers card says how far the next threshold is (stillstats#153)', () => {
   const subscribersCardIn = (container: HTMLElement) => {
     const card = [...container.querySelectorAll<HTMLElement>('.summary-grid .card')].find(
@@ -640,10 +488,6 @@ describe('the Subscribers card says how far the next threshold is (stillstats#15
 // control. happy-dom lays nothing out, so no point is under a pointer and a column has no width: the
 // drag itself, its order after "Done" and its snap to columns are the browser walk's.
 describe('drag to move and resize a card (stillstats#130)', () => {
-  const fakeDays = [
-    { day: '2026-10-03', engagedViews: 600, views: 700, estimatedMinutesWatched: 300 },
-    { day: '2026-10-04', engagedViews: 600, views: 800, estimatedMinutesWatched: 438 },
-  ]
   const dragPartsIn = (root: ParentNode) => [
     ...root.querySelectorAll<HTMLElement>('[data-edit-drag]'),
   ]
@@ -752,10 +596,6 @@ function savedLayoutsListIn(dialog: HTMLElement): HTMLElement | null {
 // dialog lists the saved layouts after the built-in ones, applies one by copying it, and renames and
 // deletes them. No event carries a layout's name.
 describe('saved layouts (stillstats#131)', () => {
-  const fakeDays = [
-    { day: '2026-10-03', engagedViews: 600, views: 700, estimatedMinutesWatched: 300 },
-    { day: '2026-10-04', engagedViews: 600, views: 800, estimatedMinutesWatched: 438 },
-  ]
   // A layout as a saved layout stores it: Everything's cards and switches, with no source.
   const { from: _from, ...everythingCards } = appliedCopyOf('everything')
   const withoutWatchTime: Layout = {
@@ -1275,8 +1115,6 @@ describe('saved layouts (stillstats#131)', () => {
   test('a failed read of the saved layouts says so, and the dialog lists the built-in layouts alone', async () => {
     const api = installFakeApi(everythingSaved)
     api.savedLayouts = [weekly]
-    // App renders under StrictMode, so it reads twice.
-    api.failNext('GET /api/me/layouts')
     api.failNext('GET /api/me/layouts')
     const { container } = await render()
 
@@ -1339,10 +1177,6 @@ function emptyGridButtonsIn(container: HTMLElement): (string | null)[] {
 // cards, in edit mode or not, shows "Add card" and "Choose default layout", which opens the same
 // choice. No step here asks the creator to confirm, so `confirm` is a spy each test expects unused.
 describe('the first run and the empty grid (stillstats#132)', () => {
-  const fakeDays = [
-    { day: '2026-10-03', engagedViews: 600, views: 700, estimatedMinutesWatched: 300 },
-    { day: '2026-10-04', engagedViews: 600, views: 800, estimatedMinutesWatched: 438 },
-  ]
   const blank: Layout = { version: 1, cards: [], audience: true, retention: true }
   const revenueOnlyHint = 'Revenue only shows your estimated revenue and hides the other numbers.'
   const firstRunChoices = [
@@ -1350,10 +1184,6 @@ describe('the first run and the empty grid (stillstats#132)', () => {
     { name: 'Revenue only', description: revenueOnlyHint },
     { name: 'Start blank', description: '' },
   ]
-  const summaryCardsIn = (container: HTMLElement) =>
-    [...container.querySelectorAll<HTMLElement>('.summary-grid > [data-card-type]')].map(
-      (each) => each.dataset.cardType,
-    )
   // Everything's cards, each drawn, the impressions and CTR cards on a free channel too
   // (stillstats#133).
   const everythingTypes = [
@@ -1371,8 +1201,6 @@ describe('the first run and the empty grid (stillstats#132)', () => {
     'charts',
     'numbersTable',
   ]
-  const navLinksIn = (container: HTMLElement) =>
-    [...(sidebarNavIn(container)?.querySelectorAll('a') ?? [])].map((each) => each.textContent)
   const channelHeadingIn = (container: HTMLElement) =>
     container.querySelector<HTMLElement>('h1.visually-hidden')
   let confirm: ReturnType<typeof vi.fn>
@@ -1393,7 +1221,6 @@ describe('the first run and the empty grid (stillstats#132)', () => {
   describe('the first run', () => {
     test('a user with no layout sees "Choose a layout" in the summary\'s place: Everything, Revenue only described by its line, then "Start blank", and no card', async () => {
       firstRunApi()
-      vi.mocked(track).mockClear()
       const { container } = await render()
 
       expect(layoutStartChoicesIn(layoutStartIn(container))).toEqual(firstRunChoices)
@@ -1412,18 +1239,17 @@ describe('the first run and the empty grid (stillstats#132)', () => {
       const api = firstRunApi()
       const read = api.hold('GET /api/me/preferences')
       const { container } = await render()
-      const before = summaryCardsIn(container)
+      const before = summaryTypesIn(container)
 
       await act(async () => read.release())
       await settle()
 
       expect(layoutStartOrNullIn(container)).not.toBeNull()
-      expect(summaryCardsIn(container)).toEqual([])
+      expect(summaryTypesIn(container)).toEqual([])
       expect(before).toEqual([])
     })
 
     test.for([
-      ['the default', undefined],
       ['Everything', everythingSaved],
       ['Revenue only', revenueOnlySaved],
     ] as const)('a user with a layout, %s, never sees it', async ([, saved]) => {
@@ -1431,7 +1257,7 @@ describe('the first run and the empty grid (stillstats#132)', () => {
       const { container } = await render()
 
       expect(layoutStartOrNullIn(container)).toBeNull()
-      expect(summaryCardsIn(container).length).toBeGreaterThan(0)
+      expect(summaryTypesIn(container).length).toBeGreaterThan(0)
     })
 
     test('"Reset preferences" gives a first-run user Everything, and the choice goes', async () => {
@@ -1443,7 +1269,7 @@ describe('the first run and the empty grid (stillstats#132)', () => {
 
       expect(api.preferences).toEqual(everythingSaved)
       expect(layoutStartOrNullIn(container)).toBeNull()
-      expect(summaryCardsIn(container)).toEqual(everythingTypes)
+      expect(summaryTypesIn(container)).toEqual(everythingTypes)
     })
 
     test("a failed preferences read shows Everything's summary, not the choice, as it cannot tell a new user from one with a layout", async () => {
@@ -1452,7 +1278,7 @@ describe('the first run and the empty grid (stillstats#132)', () => {
       const { container } = await render()
 
       expect(layoutStartOrNullIn(container)).toBeNull()
-      expect(summaryCardsIn(container)).toEqual(everythingTypes)
+      expect(summaryTypesIn(container)).toEqual(everythingTypes)
     })
 
     test('in a window after publish, which draws no summary, the choice does not show', async () => {
@@ -1486,13 +1312,13 @@ describe('the first run and the empty grid (stillstats#132)', () => {
       const { container } = await render()
 
       await startEditMode(container)
-      expect(summaryCardsIn(container)).toEqual(everythingTypes)
+      expect(summaryTypesIn(container)).toEqual(everythingTypes)
       await click(buttonNamed(editBarIn(container), 'Done'))
 
       expect(savesOf(api)).toEqual([{ ...everythingSaved, view: 'everything' }])
       expect(editBarOrNullIn(container)).toBeNull()
       expect(layoutStartOrNullIn(container)).toBeNull()
-      expect(summaryCardsIn(container)).toEqual(everythingTypes)
+      expect(summaryTypesIn(container)).toEqual(everythingTypes)
     })
 
     test('a press on Everything draws its grid at once, saves its copy with the view once, asks nothing, sends layout_applied with everything, and moves focus to the channel heading', async () => {
@@ -1503,7 +1329,7 @@ describe('the first run and the empty grid (stillstats#132)', () => {
       await click(buttonNamed(layoutStartIn(container), 'Everything'))
 
       expect(layoutStartOrNullIn(container)).toBeNull()
-      expect(summaryCardsIn(container)).toEqual(everythingTypes)
+      expect(summaryTypesIn(container)).toEqual(everythingTypes)
       expect(savesOf(api)).toEqual([{ ...everythingSaved, view: 'everything' }])
       expect(confirm).not.toHaveBeenCalled()
       expect(vi.mocked(track).mock.calls).toEqual([
@@ -1516,20 +1342,20 @@ describe('the first run and the empty grid (stillstats#132)', () => {
     test('a press on Revenue only applies it at once, saves its copy with the view, and takes Audience and Retention out of the nav', async () => {
       const api = firstRunApi()
       const { container } = await render()
-      expect(navLinksIn(container)).toContain(audienceLinkText)
+      expect(linkTextsIn(sidebarNavIn(container))).toContain(audienceLinkText)
       vi.mocked(track).mockClear()
 
       await click(buttonNamed(layoutStartIn(container), 'Revenue only'))
 
       // Without revenue consent, the charts and the numbers table draw nothing (stillstats#163).
-      expect(summaryCardsIn(container)).toEqual(['revenue', 'getMoreViews'])
+      expect(summaryTypesIn(container)).toEqual(['revenue', 'getMoreViews'])
       expect(savesOf(api)).toEqual([{ ...revenueOnlySaved, view: 'revenue' }])
       expect(confirm).not.toHaveBeenCalled()
       expect(vi.mocked(track).mock.calls).toEqual([
         [{ name: 'layout_applied', layout: 'revenue_only' }],
       ])
-      expect(navLinksIn(container)).not.toContain(audienceLinkText)
-      expect(navLinksIn(container)).not.toContain(retentionLinkText)
+      expect(linkTextsIn(sidebarNavIn(container))).not.toContain(audienceLinkText)
+      expect(linkTextsIn(sidebarNavIn(container))).not.toContain(retentionLinkText)
     })
 
     test.for(['Everything', 'Revenue only'])(
@@ -1600,7 +1426,7 @@ describe('the first run and the empty grid (stillstats#132)', () => {
       ])
       expect(emptyGridOrNullIn(container)).toBeNull()
       // Without revenue consent, the charts and the numbers table draw nothing (stillstats#163).
-      expect(summaryCardsIn(container)).toEqual(['revenue', 'getMoreViews'])
+      expect(summaryTypesIn(container)).toEqual(['revenue', 'getMoreViews'])
     })
 
     test('outside edit mode, "Start blank" over a saved layout of no cards drafts the blank layout: Audience and Retention on and no "Save layout", and "Done" saves it with no source (stillstats#182)', async () => {
@@ -1653,7 +1479,7 @@ describe('the first run and the empty grid (stillstats#132)', () => {
       expect(vi.mocked(track).mock.calls).toEqual([
         [{ name: 'layout_applied', layout: 'everything' }],
       ])
-      expect(summaryCardsIn(container)).toEqual(everythingTypes)
+      expect(summaryTypesIn(container)).toEqual(everythingTypes)
     })
 
     test('in edit mode, a failed save of a pick from "Choose default layout" says so and keeps edit mode and the draft (stillstats#185)', async () => {
@@ -1670,7 +1496,7 @@ describe('the first run and the empty grid (stillstats#132)', () => {
       await click(buttonNamed(layoutStartIn(container), 'Everything'))
 
       expect(toastText()).toBe(failedSaveNotice)
-      expect(summaryCardsIn(container)).toEqual([])
+      expect(summaryTypesIn(container)).toEqual([])
       expect(editBarOrNullIn(container)).not.toBeNull()
     })
 

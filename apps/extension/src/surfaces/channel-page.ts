@@ -9,7 +9,7 @@ import {
 } from './page-watcher.ts'
 import { noPills, type PublicPageReads, pillPlacer, publicPageReads } from './public-pages.ts'
 import { removeSurface } from './render.ts'
-import { channelTabOf, videoIdOfLink } from './youtube-url.ts'
+import { isChannelTab, videoIdOfLink } from './youtube-url.ts'
 
 /** The video a lockup tile links, or undefined. */
 const videoIdIn = (tile: Element): string | undefined => {
@@ -32,7 +32,7 @@ export function channelPage(
   const placer = pillPlacer('channel_page')
   return {
     name: 'channel_page',
-    isOn: (url) => channelTabOf(url) !== undefined,
+    isOn: isChannelTab,
     sweep(document) {
       placer.takeDownRepointed(videoTilesIn(document), videoIdIn)
     },

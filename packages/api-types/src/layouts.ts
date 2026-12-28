@@ -145,14 +145,9 @@ export const maxLayoutCards = 32
  * The built-in layouts. Everything holds every card, so every metric, with Audience and Retention
  * on; Revenue only holds the revenue card, "Get more views", the charts and the numbers table, with
  * both off. Each is applied by copying it (`appliedCopyOf`), so a later change here moves no
- * creator's cards. The widths draw the summary the "Get more views" fix left (stillstats#123,
- * stillstats#127), with a row of the views, subscribers gained and average view duration cards
- * under its first (stillstats#133): those six and "Get more views" a third of the row each, and the
- * charts and the numbers table the whole row. Impressions, CTR and the Subscribers card
- * (stillstats#152) make a row of thirds. The Average viewed card (stillstats#634) follows average
- * view duration at a third, so impressions and CTR share its row and the Subscribers card takes
- * one of its own. Migration 0051 wrote these layouts as JSON before the Subscribers card, with
- * impressions and CTR half each; a stored copy keeps what it was given.
+ * creator's cards. The cards take a third of the row each, and the charts and the numbers table the
+ * whole row. Migration 0051 wrote older copies of these layouts as JSON, with impressions and CTR
+ * half each; a stored copy keeps what it was given.
  */
 export const builtInLayouts: Readonly<Record<BuiltInLayoutKey, Readonly<Layout>>> = {
   everything: {
