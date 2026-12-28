@@ -1630,7 +1630,7 @@ describe('the route the list reads', () => {
     })
   })
 
-  test('with the Views column off, a views sort stays, since a narrow screen shows views whatever its switch', () => {
+  test("with the Views column off, a views sort stays, since the phone's rows show the views the list is sorted by whatever their switch", () => {
     const route = listRouteOf('?sort=-views&page=2')
     expect(listRouteFor(route, { ...allOn, views: false }, true)).toBe(route)
   })

@@ -659,13 +659,13 @@ export const columns: Column[] = [...detailColumns, ...metricColumnsOf(undefined
 
 export interface ShownColumn<Row = VideoRow> {
   column: Column<Row>
-  /** Shown on a narrow screen only: views with its switch off. */
+  /** Shown at exactly 40rem alone: views with its switch off. */
   narrowOnly: boolean
 }
 
 /**
  * Each column the list shows for its switches and its column context, in order. A column switched
- * off is left out, except views, which a narrow screen shows whatever its switch; so are the source
+ * off is left out, except views, which exactly 40rem shows whatever its switch; so are the source
  * columns while the sources are hidden, and average viewed in a window after publish. A column whose
  * metric is out of the metric set is left out too (`shownIn`), so views has no narrow-only place
  * without it either.
@@ -886,12 +886,13 @@ export function hideSourcesOn(route: Route, navigate: Navigate): void {
 }
 
 /**
- * The route the list reads: a sort by watch hours, revenue or RPM while its column is switched off
- * runs newest first from the first page, as when the creator switches it off; so does a sort by a
- * source while the source columns are hidden. The Revenue column, and RPM with it, is off on a
- * channel without revenue consent, whose revenue sorts the API refuses. A views sort stays, as a
- * narrow screen shows the views column whatever its switch. Otherwise the route itself. The metric
- * set's own rule, for the sorts and filters of what it hides, is `listRouteForMetricSet`.
+ * The route the list reads: a sort by watch hours, revenue or RPM while its column is switched
+ * off runs newest first from the first page, as when the creator switches it off; so does a sort
+ * by a source while the source columns are hidden. The Revenue column, and RPM with it, is off
+ * on a channel without revenue consent, whose revenue sorts the API refuses. A views sort stays,
+ * as the phone's rows show the views the list is sorted by whatever their switch. Otherwise the
+ * route itself. The metric set's own rule, for the sorts and filters of what it hides, is
+ * `listRouteForMetricSet`.
  */
 export function listRouteFor(route: Route, switches: ColumnSwitches, sourcesShown: boolean): Route {
   const sorted = (['watchTime', 'revenue'] as const).reduce(

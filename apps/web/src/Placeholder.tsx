@@ -165,7 +165,8 @@ export function MetricChartsPlaceholder({
   /** Whether the page expects the days to carry the stored history; it does when absent. */
   historyExpected?: boolean
   /**
-   * Whether the charts group their days, as the channel summary's do (stillstats#357): off when
+   * Whether the charts group their days, as the channel summary's do (stillstats#357), and carry the
+   * upload marker rows under the first and last charts, which only the summary draws: off when
    * absent, as on the video detail.
    */
   grouped?: boolean

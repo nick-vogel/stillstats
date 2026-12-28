@@ -125,7 +125,8 @@
 }
 
 /* A disabled quiet button, such as "Clear all picks" with no pick (creator-analytics issue 1049),
-   takes the muted ink a disabled field does and no hover. */
+   takes the muted ink a disabled field does and no hover. The Year report's actions take the same
+   ink while the report is read, through `aria-disabled` so they keep focus. */
 .button-quiet:disabled,
 .year-actions .button[aria-disabled="true"] {
   border-color: var(--line);
@@ -527,9 +528,9 @@
   color: var(--ink);
 }
 
-/* The Grants tab: the reading width, as the feedback tab keeps it; the form's fields in a row that
-   wraps, each a label above its native field in the visual system's ink, line and field radius,
-   then one grant to a block, each field a label above its value, as a feedback message reads. */
+/* The Grants tab's form: its fields in a row that wraps, each a label above its native field in the
+   visual system's ink, line and field radius. Its reading width and one grant to a block share the
+   feedback tab's rules above. */
 .admin-grants-form {
   display: flex;
   flex-wrap: wrap;
@@ -2246,12 +2247,13 @@
   }
 }
 
-/* Views with its switch off: a wide screen leaves it out, and a narrow one shows it on every row. */
+/* Views with its switch off: the table shows it only at exactly 40rem, as the phone's rows take
+   over below that. */
 .video-list .video-list-narrow-only {
   display: none;
 }
 
-/* A narrower fixed column, so at 375 pixels it leaves room for the numbers scrolling beside it. The
+/* A narrower fixed column, so at 40rem it leaves room for the numbers scrolling beside it. The
    thumbnail stacks above the title and takes the column's width, as on the video page, so the
    title has the whole column and wraps to fewer lines (Nick, browser walk, 2026-10-11). */
 @media (max-width: 40rem) {
@@ -2895,6 +2897,11 @@
   font-size: 0.8125rem;
   line-height: 1.4;
   pointer-events: none;
+}
+
+/* Without the Popover API the card sits on the body, outside `.app p`. */
+.chart-hover-card p {
+  margin: 0;
 }
 
 .chart-hover-title {
@@ -5685,8 +5692,8 @@
   font-weight: 400;
 }
 
-/* The figure checklist over the report (creator-analytics issue 957): the group's name as a quiet
-   label over the boxes, as the video list's column switches. It never prints. */
+/* The figure checklist's boxes in a row that wraps (creator-analytics issue 957). Its fieldset and
+   legend share the column switches' rules. It never prints. */
 .sponsor-report-choice-options {
   display: flex;
   flex-wrap: wrap;
