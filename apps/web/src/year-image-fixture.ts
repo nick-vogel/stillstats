@@ -12,6 +12,16 @@ export function dollars(estimatedRevenue: number): YearRevenue {
   return { currency: 'USD', estimatedRevenue }
 }
 
+/** Revenue in dollars with its ad and YouTube Premium parts, the rest from memberships and Supers. */
+export function earned(estimatedRevenue: number, ads: number, premium: number) {
+  return {
+    currency: 'USD' as const,
+    estimatedRevenue,
+    estimatedAdRevenue: ads,
+    estimatedRedPartnerRevenue: premium,
+  }
+}
+
 /** A year's totals, each metric its own multiple of `scale`, so no two could be taken for one. */
 export function totals(scale: number, more: Partial<YearTotals> = {}): YearTotals {
   return {

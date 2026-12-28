@@ -16,8 +16,17 @@ import {
 import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
-import { type FakeApi, installFakeApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
-import { daysOf, earlierApi, readingAt } from './summary-charts-fixture.ts'
+import { click, type FakeApi, installFakeApi, type RenderedApp, renderApp } from './fake-api.ts'
+import {
+  daysOf,
+  earlierApi,
+  headingsIn,
+  lastSaveOf,
+  press,
+  pressedIn,
+  readingAt,
+  toggleNamed,
+} from './summary-charts-fixture.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
@@ -49,33 +58,6 @@ async function render(address = ''): Promise<HTMLElement> {
   return rendered.container
 }
 
-async function click(element: HTMLElement): Promise<void> {
-  await act(async () => element.click())
-  await settle()
-}
-
-function headingsIn(container: HTMLElement): (string | null)[] {
-  return [...container.querySelectorAll('.metric-chart h2')].map(({ textContent }) => textContent)
-}
-
-function toggleNamed(container: HTMLElement, name: string): HTMLButtonElement | null {
-  return (
-    [...container.querySelectorAll<HTMLButtonElement>('.summary-grid button.card-choose')].find(
-      ({ textContent }) => textContent === name,
-    ) ?? null
-  )
-}
-
-function pressedIn(container: HTMLElement, name: string): string | null | undefined {
-  return toggleNamed(container, name)?.getAttribute('aria-pressed')
-}
-
-async function press(container: HTMLElement, name: string): Promise<void> {
-  const toggle = toggleNamed(container, name)
-  if (!toggle) throw new Error(`No toggle named ${name}`)
-  await click(toggle)
-}
-
 function buttonNamed(container: HTMLElement, name: string): HTMLButtonElement {
   const button = [...container.querySelectorAll<HTMLButtonElement>('button')].find(
     ({ textContent }) => textContent === name,
@@ -94,12 +76,6 @@ function groupingsOfferedIn(container: HTMLElement): string[] | null {
   return group
     ? [...group.querySelectorAll('[role="radio"]')].map(({ textContent }) => textContent ?? '')
     : null
-}
-
-function lastSaveOf(api: FakeApi): unknown {
-  return api.requests
-    .filter(({ method, path }) => `${method} ${path}` === 'PUT /api/me/preferences')
-    .at(-1)?.body
 }
 
 /**

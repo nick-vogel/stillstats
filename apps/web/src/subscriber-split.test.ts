@@ -29,7 +29,7 @@ describe('the subscriber split', () => {
     expect(split.subscribedWidth).toBe(25)
   })
 
-  test('with no engaged view on either side, shows the bare numbers with no share', () => {
+  test('with no engaged view on either side, shows the bare numbers with no share, and draws none for subscribers', () => {
     const split = subscriberSplitOf(
       {
         subscribed: { engagedViews: 0, views: 0 },
@@ -42,14 +42,6 @@ describe('the subscriber split', () => {
       { label: 'Subscribers', text: '0' },
       { label: 'Non-subscribers', text: '0' },
     ])
-  })
-
-  test('with no engaged view on either side, draws no share for subscribers', () => {
-    const split = subscriberSplitOf({
-      subscribed: { engagedViews: 0, views: 0 },
-      unsubscribed: { engagedViews: 0, views: 3 },
-    })
-
     expect(split.subscribedWidth).toBe(0)
   })
 })

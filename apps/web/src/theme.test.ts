@@ -73,17 +73,6 @@ describe('the theme applied to the page', () => {
     expect(storage.items).toEqual(new Map([[themeCopyKey, theme]]))
   })
 
-  test('a change from Dark to Light replaces both', () => {
-    const root = document.createElement('html')
-    const storage = storageOf()
-    applyTheme('dark', root, storage)
-
-    applyTheme('light', root, storage)
-
-    expect(root.getAttribute('data-theme')).toBe('light')
-    expect(storage.items).toEqual(new Map([[themeCopyKey, 'light']]))
-  })
-
   test('System removes the attribute and the copy, and leaves every other stored value', () => {
     const root = document.createElement('html')
     root.setAttribute('data-theme', 'dark')

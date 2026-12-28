@@ -21,6 +21,7 @@ import {
   requirePickerDialog,
   requirePickerField,
   settle,
+  setViewport,
 } from './fake-api.ts'
 import { revenueOnlySaved } from './layout-seeds.ts'
 import { addChartHeading } from './summary-grid.ts'
@@ -36,12 +37,6 @@ afterEach(() => {
   vi.mocked(track).mockClear()
   localStorage.clear()
 })
-
-function setViewport(viewport: { width: number; height: number }): void {
-  ;(
-    window as unknown as { happyDOM: { setViewport(size: typeof viewport): void } }
-  ).happyDOM.setViewport(viewport)
-}
 
 const phone = { width: 375, height: 812 }
 const desktop = { width: 1440, height: 900 }
@@ -103,6 +98,13 @@ function orderIn(container: HTMLElement): string[] {
     }
     return (child as HTMLElement).dataset.cardType ?? child.tagName
   })
+}
+
+/** The order of the summary placeholder's places, as `orderIn` reads the landed cards'. */
+function placeholderOrderIn(container: HTMLElement): (string | undefined)[] {
+  return [...container.querySelectorAll('.placeholders .summary-grid > *')].map((child) =>
+    child.classList.contains('summary-add-chart') ? '+' : (child as HTMLElement).dataset.cardType,
+  )
 }
 
 function toggleNamed(container: HTMLElement, name: string): HTMLButtonElement {
@@ -191,13 +193,6 @@ describe('the channel screen puts the charted figure first on a phone (stillstat
 
   test('on a phone a layout leads with its chart only while it holds the charts card and shows a chart: with no charts card, or every chart off, it keeps its saved order', async () => {
     setViewport(phone)
-    chartFirstApi(true)
-    rendered = await renderApp()
-
-    expect(orderIn(rendered.container).slice(0, 3)).toEqual(['engagedViews', 'charts', '+'])
-    rendered.unmount()
-    rendered = null
-
     const noCharts = customLayout(['numbersTable', 'watchTime', 'engagedViews', 'getMoreViews'])
     chartFirstApi(true, noCharts)
     rendered = await renderApp()
@@ -253,34 +248,12 @@ describe('the channel screen puts the charted figure first on a phone (stillstat
     },
   )
 
-  test('a custom layout on a phone leads with its charted figure and keeps the rest in saved order', async () => {
-    setViewport(phone)
-    chartFirstApi(true, {
-      ...customLayout(['getMoreViews', 'numbersTable', 'watchTime', 'charts', 'engagedViews']),
-      chartChoice: ['engagedViews'],
-    })
-    rendered = await renderApp()
-
-    expect(orderIn(rendered.container)).toEqual([
-      'engagedViews',
-      'charts',
-      '+',
-      'watchTime',
-      'getMoreViews',
-      'numbersTable',
-    ])
-  })
-
   test("while the summary is read, the placeholder holds the phone's order, so the cards land where their places were", async () => {
     setViewport(phone)
     const api = chartFirstApi(true)
     const held = api.hold('GET /api/channels/c-1/summary')
     rendered = await renderApp()
-    const placeholderTypes = [
-      ...rendered.container.querySelectorAll('.placeholders .summary-grid > *'),
-    ].map((child) =>
-      child.classList.contains('summary-add-chart') ? '+' : (child as HTMLElement).dataset.cardType,
-    )
+    const placeholderTypes = placeholderOrderIn(rendered.container)
 
     held.release()
     await settle()
@@ -321,13 +294,7 @@ describe('the channel screen puts the charted figure first on a phone (stillstat
       )
       if (!year) throw new Error('No 2025 in the date range picker')
       await click(year)
-      const placeholderTypes = [
-        ...rendered.container.querySelectorAll('.placeholders .summary-grid > *'),
-      ].map((child) =>
-        child.classList.contains('summary-add-chart')
-          ? '+'
-          : (child as HTMLElement).dataset.cardType,
-      )
+      const placeholderTypes = placeholderOrderIn(rendered.container)
 
       held.release()
       await settle()
@@ -342,11 +309,7 @@ describe('the channel screen puts the charted figure first on a phone (stillstat
     const api = chartFirstApi(true, customLayout(['engagedViews', 'charts', 'revenue']))
     const held = api.hold('GET /api/channels/c-1/summary')
     rendered = await renderApp()
-    const placeholderTypes = [
-      ...rendered.container.querySelectorAll('.placeholders .summary-grid > *'),
-    ].map((child) =>
-      child.classList.contains('summary-add-chart') ? '+' : (child as HTMLElement).dataset.cardType,
-    )
+    const placeholderTypes = placeholderOrderIn(rendered.container)
 
     held.release()
     await settle()

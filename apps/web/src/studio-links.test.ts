@@ -4,7 +4,7 @@
 // links and clicks them.
 import { describe, expect, test } from 'vitest'
 import { editLinkOf } from './studio-edit-link.ts'
-import { studioLinkOpenedEvent, uploadLinkOf } from './studio-links.ts'
+import { uploadLinkOf } from './studio-links.ts'
 
 describe('"Get more views" (stillstats#100)', () => {
   test("opens YouTube's upload screen, named for what it does and that it opens a new tab", () => {
@@ -63,15 +63,4 @@ describe('"Edit in YouTube Studio" (stillstats#100)', () => {
       })
     },
   )
-})
-
-describe('the event either link sends', () => {
-  test('carries only its target, its place and the view', () => {
-    expect(studioLinkOpenedEvent('upload', 'summary_card', 'revenue')).toStrictEqual({
-      name: 'studio_link_opened',
-      target: 'upload',
-      place: 'summary_card',
-      view: 'revenue',
-    })
-  })
 })

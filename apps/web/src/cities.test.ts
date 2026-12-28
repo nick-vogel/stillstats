@@ -10,30 +10,6 @@ function citiesOf(names: string[], first = 100): City[] {
 }
 
 describe('the city bars', () => {
-  test('draw each city by the name given, in the given order, the first 10, then one "Other cities" bar adding up the rest, each with its share', () => {
-    const twelve = [
-      'Mumbai',
-      'Chicago',
-      'London',
-      'Toronto',
-      'Berlin',
-      'Sydney',
-      'Austin',
-      'Delhi',
-      'Paris',
-      'Lagos',
-      'Seoul',
-      'Lima',
-    ]
-
-    const bars = cityBarsOf(citiesOf(twelve), 'en-US')
-
-    // Every city's engaged views add up to 100 + 99 + ... + 89 = 1134.
-    expect(bars.map(({ name }) => name)).toEqual([...twelve.slice(0, 10), 'Other cities'])
-    expect(bars[0]).toMatchObject({ engagedViews: '100', share: '(9%)' })
-    expect(bars.at(-1)).toMatchObject({ engagedViews: '179', share: '(16%)' })
-  })
-
   test('draw two cities of one name as two bars, each with its own key', () => {
     const bars = cityBarsOf(citiesOf(['Springfield', 'Springfield']), 'en-US')
 

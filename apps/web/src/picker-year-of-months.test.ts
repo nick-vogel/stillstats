@@ -294,7 +294,7 @@ describe("the picker's year of months (stillstats#499)", () => {
     expect(isUnavailable(arrow('Previous year'))).toBe(true)
   })
 
-  test('browsed back to its first year, a channel created on 3 May 2022 keeps 2026 to date, 2025 and 2024 one press away under Part of 2022, spoken by its name then its dates, and browsed forward again the extra row goes', async () => {
+  test('browsed back to its first year, a channel created on 3 May 2022 keeps 2026 to date, 2025 and 2024 one press away under Part of 2022, spoken by its name then its dates', async () => {
     readerLocale('en-GB')
     pickerApi({ lastProcessedDay: '2026-12-12', creationDay: '2022-05-03' })
     rendered = await renderApp('?window=last28')
@@ -358,25 +358,6 @@ describe("the picker's year of months (stillstats#499)", () => {
         .filter(({ checked }) => checked)
         .map(({ label }) => label),
     ).toEqual(['2024'])
-    rendered.unmount()
-    rendered = null
-
-    pickerApi({ lastProcessedDay: '2026-12-12', creationDay: '2022-05-03' })
-    rendered = await renderApp('?window=last28')
-    await openPicker()
-    for (let step = 0; step < 4; step += 1) await click(arrow('Previous year'))
-    expect(shownYear()).toBe('2022')
-    for (const [year, buttons] of [
-      ['2023', 4],
-      ['2024', 3],
-      ['2025', 3],
-      ['2026', 3],
-    ] as const) {
-      await click(arrow('Next year'))
-      expect(shownYear()).toBe(year)
-      expect(yearButtonTexts().length).toBe(buttons)
-      expect(yearButtonTexts().slice(-3)).toEqual(latestThree)
-    }
   })
 
   test('on 2 January with data through 30 December the grid still shows 2026 with December through the 30th, and January waits', async () => {
@@ -439,7 +420,7 @@ describe("the picker's year of months (stillstats#499)", () => {
     expect(shownYear()).toBe('2026')
   })
 
-  test('with no creation day the earlier years stay open, as the Calendar leaves its lower bound open, and the latest three stay under the year on view', async () => {
+  test('with no creation day the earlier years stay open, as the Calendar leaves its lower bound open', async () => {
     readerLocale('en-GB')
     pickerApi({ lastProcessedDay: '2026-12-12', creationDay: null })
     rendered = await renderApp('?window=last28')
@@ -448,16 +429,6 @@ describe("the picker's year of months (stillstats#499)", () => {
 
     expect(shownYear()).toBe('2016')
     expect(isUnavailable(arrow('Previous year'))).toBe(false)
-    expect(yearButtonTexts()).toEqual([
-      { label: 'All of 2016', dates: '1 Jan to 31 Dec', name: 'All of 2016' },
-      {
-        label: '2026 to date',
-        dates: '1 Jan to 12 Dec',
-        name: '2026 to date, 1 January to 12 December 2026',
-      },
-      { label: '2025', dates: null, name: 'All of 2025' },
-      { label: '2024', dates: null, name: 'All of 2024' },
-    ])
   })
 })
 

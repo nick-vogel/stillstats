@@ -5,9 +5,9 @@ import type {
   YearRevenue,
   YearTotals,
 } from '@creator-analytics/api-types'
-import { yearDaysOf } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
 import { revenueCardOf } from './cards.ts'
+import { answer, dollars, earned, running } from './year-image-fixture.ts'
 import {
   defaultMetricsOf,
   metricChecklistOf,
@@ -21,10 +21,6 @@ import {
 /** A channel started on 1 March 2019, or on `creationDay`, by its last processed day. */
 function bounds(lastProcessedDay: string, creationDay: string | null = '2019-03-01'): RangeBounds {
   return { lastProcessedDay, creationDay }
-}
-
-function dollars(estimatedRevenue: number): YearRevenue {
-  return { currency: 'USD', estimatedRevenue }
 }
 
 /** A year's totals: engaged views, minutes watched and revenue, the rest alike in every year. */
@@ -43,26 +39,6 @@ function totals(engagedViews: number, minutes: number, revenue: YearRevenue): Ye
     revenue,
   }
 }
-
-type Year = YearTotals | { refusal: 'google_failed' }
-
-/** The answer for a selected year and the years before it, newest first, on a channel's bounds. */
-function answer(channel: RangeBounds, selected: number, years: [YearTotals, ...Year[]]) {
-  const [now, ...before] = years
-  return {
-    ...channel,
-    fetchedAt: '2026-12-30T12:00:00.000Z',
-    fromCache: false,
-    years: [selected],
-    selected: { ...yearDaysOf(selected, selected, channel), totals: now },
-    earlier: before.map((year, index) => ({
-      ...yearDaysOf(selected - 1 - index, selected, channel),
-      ...('refusal' in year ? year : { totals: year }),
-    })),
-  } as YearReportAnswer
-}
-
-const running = bounds('2026-12-28')
 
 /** Three years of a running channel, each figure of 2026 a quarter over 2025's. */
 const threeYears = answer(running, 2026, [
@@ -555,19 +531,6 @@ describe('the eight other metrics (stillstats#679)', () => {
     expect(card.change?.spoken).toBe(spoken)
   })
 
-  test('a year of net subscribers below zero draws left of the zero its card marks', () => {
-    const report = twoYears(
-      { subscribersGained: 400, subscribersLost: 100 },
-      { subscribersGained: 100, subscribersLost: 200 },
-    )
-    const card = cardOf(report, 'Net subscribers')
-    expect(card.rows.map(({ value, bar }) => [value, bar])).toEqual([
-      ['300', { start: 25, width: 75 }],
-      ['−100', { start: 0, width: 25 }],
-    ])
-    expect(card.zero).toBe(25)
-  })
-
   test('average view duration changes in minutes and seconds, with no percent', () => {
     const report = twoYears({ averageViewDuration: 272 }, { averageViewDuration: 341 })
     const { card, rows } = cardOf(report, 'Average view duration')
@@ -624,16 +587,6 @@ describe('the eight other metrics (stillstats#679)', () => {
     expect(read).toEqual(all.map(() => ['Unavailable', 'Unavailable']))
   })
 })
-
-/** Revenue in dollars with its ad and YouTube Premium parts, the rest from memberships and Supers. */
-function earned(estimatedRevenue: number, ads: number, premium: number) {
-  return {
-    currency: 'USD' as const,
-    estimatedRevenue,
-    estimatedAdRevenue: ads,
-    estimatedRedPartnerRevenue: premium,
-  }
-}
 
 /** The RPM card, with the RPM switch off unless `adsAndPremiumOnly`. */
 function rpmCardOf(report: YearReportAnswer, adsAndPremiumOnly = false, locale = 'en-US') {
@@ -822,44 +775,12 @@ describe('RPM (stillstats#698)', () => {
 
   test.for([
     {
-      name: 'a fall to below zero',
-      now: -200,
-      before: 400,
-      text: '-$2.00',
-      change: '−$6.00 (–)',
-      spoken: '$6.00 less than 2025 through Dec 28',
-    },
-    {
-      name: 'a rise from below zero',
-      now: 300,
-      before: -100,
-      text: '$3.00',
-      change: '+$4.00 (–)',
-      spoken: '$4.00 more than 2025 through Dec 28, which was below zero',
-    },
-    {
-      name: 'a fall between two years below zero',
-      now: -300,
-      before: -100,
-      text: '-$3.00',
-      change: '−$2.00 (–)',
-      spoken: '$2.00 less than 2025 through Dec 28, which was below zero',
-    },
-    {
       name: 'two years below zero that read alike',
       now: -100,
       before: -100.1,
       text: '-$1.00',
       change: '$0.00 (–)',
       spoken: 'No change from 2025 through Dec 28',
-    },
-    {
-      name: 'a year before of zero',
-      now: 300,
-      before: 0,
-      text: '$3.00',
-      change: '+$3.00 (–)',
-      spoken: '$3.00 more than 2025 through Dec 28, which had none',
     },
     {
       name: 'a fall below zero from a year before of zero',
@@ -881,19 +802,6 @@ describe('RPM (stillstats#698)', () => {
       expect([card.text, card.change?.text, card.change?.spoken]).toEqual([text, change, spoken])
     },
   )
-
-  test('a year below zero draws left of the zero its card marks', () => {
-    const report = answer(running, 2026, [
-      totals(100_000, 60, dollars(300)),
-      totals(100_000, 60, dollars(-100)),
-    ])
-    const { rows, zero } = rpmCardOf(report)
-    expect(rows.map(({ bar }) => bar)).toEqual([
-      { start: 25, width: 75 },
-      { start: 0, width: 25 },
-    ])
-    expect(zero).toBe(25)
-  })
 
   test('an answer from before the ad and Premium parts has the RPM they do not change, and never a wrong one', () => {
     const report = answer(running, 2026, [

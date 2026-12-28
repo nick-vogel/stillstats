@@ -9,6 +9,7 @@ import type { TransactionEvent } from '../src/scrub.ts'
 export interface SentEvent {
   environment?: string
   release?: string
+  message?: string
   exception?: { values?: { value?: string }[] }
 }
 

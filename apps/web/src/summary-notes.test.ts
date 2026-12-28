@@ -10,7 +10,14 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { type FakeApi, installFakeApi, type RenderedApp, renderApp } from './fake-api.ts'
 import { longDateOf } from './processing.ts'
 import { revenueText } from './revenue.ts'
-import { click, openToggletips, press, pressEnter, pressOutside } from './toggletip-presses.ts'
+import {
+  click,
+  openToggletips,
+  press,
+  pressEnter,
+  pressOutside,
+  timesShown,
+} from './toggletip-presses.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
@@ -146,11 +153,6 @@ function openToggletipDescriptions(): (string | null | undefined)[][] {
       .filter(Boolean)
       .map((id) => document.getElementById(id)?.textContent),
   )
-}
-
-/** How many times `text` shows in the document. */
-function timesShown(text: string): number {
-  return document.body.textContent?.split(text).length - 1
 }
 
 /** Whether each element comes after the one before it in the document. */

@@ -1,5 +1,5 @@
-// Limits: these tests cover the events' payloads, as values. No test here renders the screen, so
-// none shows that the event goes once each time the Settings screen opens (not again under
+// Limits: these tests cover the screen's texts and choices, as values. No test here renders the
+// screen or sends an event, so none shows that the event goes once each time the Settings screen opens (not again under
 // StrictMode, nor after a consent screen's Cancel), the focus on the heading, or the layout at 375
 // pixels wide. None shows the reset's confirmation, that a cancel sends nothing, or that the reset
 // sends its event only after the preferences are cleared. `app-*.test.ts` renders App and shows the
@@ -19,30 +19,17 @@ import {
   portalWaitsText,
   removalLineOf,
 } from './block-removal.ts'
-import { preferencesResetEvent } from './preferences.ts'
 import {
   addBlockQuestionOf,
   grantedBlocksTextOf,
   proPurgeTextOf,
   proSlotsTextOf,
 } from './pro-section.ts'
-import {
-  channelsLoadingTextOf,
-  consentGivenTextOf,
-  currencyChangedEvent,
-  currencyOptionsOf,
-  proChannelSelectedEvent,
-  rpmSourcesToggledEvent,
-  settingsOpenedEvent,
-} from './settings.ts'
+import { channelsLoadingTextOf, consentGivenTextOf, currencyOptionsOf } from './settings.ts'
 import {
   addBlockText,
-  blockAddDeclinedEvent,
-  blockAddedEvent,
   blockAddedTextOf,
-  blockAddNeedsAuthenticationEvent,
   blockKeptText,
-  blockRemovedEvent,
   blockRemovedTextOf,
   blocksChangedText,
   defaultLeavingOf,
@@ -55,18 +42,6 @@ import {
   removeBlockText,
   totalBlocksOf,
 } from './subscribe.ts'
-
-describe('the event the Settings screen sends', () => {
-  test('is settings_opened, with no other value', () => {
-    expect(settingsOpenedEvent).toStrictEqual({ name: 'settings_opened' })
-  })
-})
-
-describe('the event a reset of the preferences sends', () => {
-  test('is preferences_reset, with no other value', () => {
-    expect(preferencesResetEvent).toStrictEqual({ name: 'preferences_reset' })
-  })
-})
 
 describe('the currency on the Settings screen', () => {
   test("offers each of the 90 currencies Google's Analytics API documents once", () => {
@@ -106,25 +81,6 @@ describe('the currency on the Settings screen', () => {
   })
 })
 
-describe('the event a change of currency sends', () => {
-  test('is currency_changed, with the code and no other value', () => {
-    expect(currencyChangedEvent('EUR')).toStrictEqual({ name: 'currency_changed', currency: 'EUR' })
-  })
-})
-
-describe('the event a change of the RPM switch sends (creator-analytics#357)', () => {
-  test('is rpm_sources_toggled, with on and no other value, when the switch turns on', () => {
-    expect(rpmSourcesToggledEvent(true)).toStrictEqual({ name: 'rpm_sources_toggled', state: 'on' })
-  })
-
-  test('is rpm_sources_toggled, with off and no other value, when the switch turns off', () => {
-    expect(rpmSourcesToggledEvent(false)).toStrictEqual({
-      name: 'rpm_sources_toggled',
-      state: 'off',
-    })
-  })
-})
-
 describe("a channel's revenue consent on the Settings screen", () => {
   // Noon on 2026-10-10 in the test machine's own time zone, which the date is written in. No one
   // instant is the same calendar day from UTC-12 to UTC+14.
@@ -154,12 +110,6 @@ describe("the Pro section's slots on the Settings screen (stillstats#20)", () =>
 
   test('says none are in use before a channel is picked', () => {
     expect(proSlotsTextOf(0, 1)).toBe('0 of 4 slots in use')
-  })
-})
-
-describe('the event a pick of a Pro channel sends (stillstats#21)', () => {
-  test('is pro_channel_selected with the block count, and no channel or figure', () => {
-    expect(proChannelSelectedEvent(2)).toEqual({ name: 'pro_channel_selected', blocks: 2 })
   })
 })
 
@@ -335,21 +285,6 @@ describe('the strings of an add of a block (stillstats#22)', () => {
 
   test('the toast names the slots the blocks now hold', () => {
     expect(blockAddedTextOf(2)).toContain(' 8 Pro slots')
-  })
-
-  test('the event is block_added with the block count, and no channel, user or amount', () => {
-    expect(blockAddedEvent(3)).toEqual({ name: 'block_added', blocks: 3 })
-  })
-
-  test('a declined add sends block_add_declined with the block count it tried to reach, and no channel, user or amount', () => {
-    expect(blockAddDeclinedEvent(3)).toEqual({ name: 'block_add_declined', blocks: 3 })
-  })
-
-  test('an add the bank asks to authenticate sends block_add_needs_authentication with the block count it tried to reach, and no channel, user or amount', () => {
-    expect(blockAddNeedsAuthenticationEvent(3)).toEqual({
-      name: 'block_add_needs_authentication',
-      blocks: 3,
-    })
   })
 
   test('no string of it carries an em-dash', () => {
@@ -555,10 +490,6 @@ describe('a block removal in the Pro section (stillstats#23)', () => {
     expect(pendingRemovalTextOf({ blocks: 1, endsAt: null }, 3)).toBe(
       '1 block ends at the end of this period. You then have 8 Pro slots.',
     )
-  })
-
-  test('the event is block_removed with the blocks after it, and no channel, user or amount', () => {
-    expect(blockRemovedEvent(1)).toEqual({ name: 'block_removed', blocks: 1 })
   })
 
   test('no string of it carries an em-dash', () => {

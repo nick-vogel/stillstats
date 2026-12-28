@@ -31,8 +31,10 @@ describe('the text of the consent screens', () => {
 })
 
 describe('the events of the consent screens', () => {
-  test('opening the connection screen records connect_channel_clicked', () => {
-    expect(openedEvent({ consent: 'connection' })).toEqual({ name: 'connect_channel_clicked' })
+  test('opening the connection screen records connect_channel_clicked, and no landing', () => {
+    for (const route of [{}, { upgrade: true }] as const) {
+      expect(openedEvent(connectionRequestOf(route))).toEqual({ name: 'connect_channel_clicked' })
+    }
   })
 
   test('opening the revenue consent screen records give_revenue_consent_clicked, and no channel id', () => {
@@ -42,10 +44,13 @@ describe('the events of the consent screens', () => {
   })
 
   test('continuing past the connection screen records consent_screen_continued with connection', () => {
-    expect(continuedEvent({ consent: 'connection' })).toEqual({
-      name: 'consent_screen_continued',
-      consent: 'connection',
-    })
+    // The landing never reaches the event.
+    for (const landing of [{}, { landing: 'upgrade' }] as const) {
+      expect(continuedEvent({ consent: 'connection', ...landing })).toEqual({
+        name: 'consent_screen_continued',
+        consent: 'connection',
+      })
+    }
   })
 
   test('continuing past the revenue consent screen records consent_screen_continued with revenue, and no channel id', () => {
@@ -80,15 +85,5 @@ describe('the landing of a sign-in or a connect', () => {
   test("the signed-out screen's sign-in asks for the hop to the connect consent, with the landing when it has one", () => {
     expect(signInPathOf('upgrade')).toBe('/api/auth/sign-in/google?then=connect&landing=upgrade')
     expect(signInPathOf(undefined)).toBe('/api/auth/sign-in/google?then=connect')
-  })
-
-  test('a connection consent with a landing records the same events as one without, and no landing', () => {
-    const request = connectionRequestOf({ upgrade: true })
-
-    expect(openedEvent(request)).toEqual({ name: 'connect_channel_clicked' })
-    expect(continuedEvent(request)).toEqual({
-      name: 'consent_screen_continued',
-      consent: 'connection',
-    })
   })
 })
