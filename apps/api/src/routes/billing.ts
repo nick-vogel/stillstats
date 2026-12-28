@@ -165,6 +165,7 @@ export async function entitlementsAnswerOf(
  * Only a user with a live subscription may: an ended one subscribes again through Checkout.
  * GET /api/me/block-preview: what one more block costs, read from Stripe: the subscription's own
  * price, the prorated charge for the rest of the paid period, before tax, and the proration date.
+ * 409 `removal_pending` while a removal is pending, one that only Stripe knows of included.
  * POST /api/me/blocks `{ blocks, prorationDate }`: raises the user's subscription to the block
  * count the preview answered and charges the card at once, prorated from the preview's date
  * (stillstats#17), and once Stripe has applied the raise records its answer at once, so the new
@@ -297,6 +298,7 @@ export function billingRoute(
     if (block.removalPending) return refuse(c, 'removal_pending')
     // Outside the transaction, as the Checkout's.
     const preview = await billing.previewBlock({ subscriptionId: block.subscription })
+    if (preview.kind !== 'preview') return refuse(c, preview.kind)
     return c.json({
       blocks: preview.blocks,
       plan: preview.plan,

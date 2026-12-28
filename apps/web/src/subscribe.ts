@@ -35,8 +35,8 @@ export const manageSubscriptionText = 'Manage subscription' // approved by Nick 
 export const portalOpenedEvent: ProductEvent = { name: 'customer_portal_opened' }
 
 // Drafted for stillstats#22, for Nick's word-for-word approval: the action that adds a block, the
-// toast once the block is added, and the alert of a refused add. The question it asks first is in
-// `pro-section.ts`.
+// toast once the block is added. The question it asks first is in `pro-section.ts`, and the alerts of
+// a refused add in `block-refusals.ts`.
 /** The action that adds one block of Pro to the user's subscription. */
 export const addBlockText = 'Add a block'
 
@@ -44,20 +44,6 @@ export const addBlockText = 'Add a block'
 export function blockAddedTextOf(blocks: number): string {
   return `Block added. You now have ${blocks * slotsPerBlock} Pro slots.`
 }
-
-/** The alert of an add the API refused because the blocks changed since the preview. */
-export const blocksChangedText =
-  'Your blocks changed since that price was shown. Add a block again to see the new price.'
-
-// Drafted for stillstats#17 copy review, approved by Nick word for word on 2026-11-29.
-/** The alert of an add the API refused because its preview's price is no longer the charge. */
-export const previewExpiredText =
-  'That price is out of date. Add a block again to see the new price.'
-
-// Drafted for stillstats#17 copy review, approved by Nick word for word on 2026-11-29.
-/** The alert of an add whose card was declined, which added no block and charged nothing. */
-export const paymentDeclinedText =
-  'Your card was declined. No block was added and nothing was charged. To use another card, open Manage subscription, then add the block again.'
 
 /**
  * The event an add the API accepted sends: the user's blocks after it, and no channel, user or
@@ -78,8 +64,8 @@ export function blockAddNeedsAuthenticationEvent(blocks: number): ProductEvent {
 }
 
 // Drafted for stillstats#23, for Nick's word-for-word approval: the toast of a removal and of its
-// undo, the line beside "Manage subscription" for the last block, and the alerts of a refused removal. No
-// em-dash. The removal's texts that only the Settings screen shows are in `block-removal.ts`.
+// undo. No em-dash. The removal's texts that only the Settings screen shows are in
+// `block-removal.ts`, and the alerts of a refused one in `block-refusals.ts`.
 /**
  * The reader's own day of a moment, ISO 8601, in the locale's long date, for the end of a paid
  * period. A purge date and a grant's end are UTC days, which `longDateOf` writes.
@@ -95,20 +81,6 @@ export function blockRemovedTextOf(periodEnd: string, locale?: string): string {
 
 /** The toast of the undo of a pending removal. */
 export const blockKeptText = 'Your block stays.'
-
-/** The line beside "Manage subscription" for the last block, which Stillstats does not remove. */
-export const lastBlockText = 'To stop Pro, cancel your subscription in the Customer Portal.'
-
-/** The alerts of a removal the API refused. */
-export const removalRefusalTexts = {
-  picks_changed: 'Your Pro channels changed since you chose. Remove a block again to choose again.',
-  blocks_changed: 'Your blocks changed since you chose. Remove a block again.',
-  removal_pending: 'A block is already set to end. Keep it first to remove another.',
-  cancellation_pending: 'Your subscription is already set to cancel at the end of this period.',
-  last_block: lastBlockText,
-  no_removal: 'No block is set to end.',
-  block_ended: 'This block has already ended. Your Pro channels change in a moment.',
-} as const
 
 /**
  * The event a removal the API accepted sends: the user's paid blocks once it takes effect, and no
