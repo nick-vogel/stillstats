@@ -131,6 +131,8 @@ Not ready. Zero critical, zero high, two medium and zero low findings. Restore t
 - No verify agent ran: both findings are MEDIUM and their proofs ran.
 - The applied migration `0042_pro_picks_by_owner.sql` still says no login role is a member of `app_pro_pick`. It stays, since an applied migration does not change.
 
+- `6d71aba1` also reworded one comment line in each of `pro-grant-policies.test.ts` and `pro-pick-policies.test.ts`. The brief left that optional, and #795 keeps row-level security tests as they are, so a later commit puts both files back.
+
 ### Known regressions, deferred
 
 None.

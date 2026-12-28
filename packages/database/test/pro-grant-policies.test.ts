@@ -8,7 +8,7 @@ import { databaseUrls } from './harness.ts'
 // system scopes and none in any other. The roles that count a capacity read a user's grants
 // under their own policies on pro_grants: app_pro_state in the user and channel scopes, app_billing
 // in the anonymous scope, app_pro_pick the scope user's own, and app_web the user scope's own.
-// The harness's `app` login role is no member of app_pro_grant or the definer roles, so it cannot
+// app_pro_grant and the definer roles have no login member, so the harness's `app` role cannot
 // reach them: this file seeds rows past the policies on the admin connection, then SET ROLE to the
 // role under test, and reads and writes under its policies alone, in one transaction that rolls
 // back.
