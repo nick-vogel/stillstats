@@ -1,11 +1,11 @@
-import { randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
-import { channels, memberships, proPicks, userSubscriptions } from '../src/schema.ts'
+import { memberships, proPicks, userSubscriptions } from '../src/schema.ts'
 import type { Scoped, ScopeKind, WebDatabase, WorkerDatabase } from '../src/scopes.ts'
 import { test } from './harness.ts'
 import { cancelRemoval, recordUserSubscription, scheduleRemoval, unpickChannel } from './pro.ts'
-import { seedUser } from './seed.ts'
+import { refusalOf } from './scope-answers.ts'
+import { ownedChannel } from './seed.ts'
 
 const ownerId = 'removals-owner'
 const otherId = 'removals-other'
@@ -13,17 +13,6 @@ const connectedAt = new Date('2026-11-17T12:00:00.000Z')
 
 /** The time `n` minutes after the first channel was connected. */
 const connected = (n: number) => new Date(connectedAt.getTime() + n * 60 * 1000)
-
-/** A channel the user owns, connected at `at`, with no pick and no end of Pro. */
-async function ownedChannel(web: WebDatabase, worker: WorkerDatabase, userId: string, at: Date) {
-  await seedUser(web, userId)
-  const channelId = randomUUID()
-  await worker.forChannel(channelId, async (scope) => {
-    await scope.sql.insert(channels).values({ id: channelId, youtubeChannelId: `UC${channelId}` })
-    await scope.sql.insert(memberships).values({ channelId, userId, role: 'owner', createdAt: at })
-  })
-  return channelId
-}
 
 async function ownedChannels(
   web: WebDatabase,
@@ -50,18 +39,6 @@ function subscribe(web: WebDatabase, userId: string, quantity = 2) {
       eventCreated: connected(100),
     }),
   )
-}
-
-/** The error a statement fails with, run in a savepoint so a refusal leaves the scope usable. */
-function refusalOf(scope: Scoped<ScopeKind>, statement: (scope: Scoped<ScopeKind>) => unknown) {
-  return scope.sql
-    .transaction(async (attempt) => {
-      await statement({ ...scope, sql: attempt })
-    })
-    .then(
-      () => undefined,
-      (error: unknown) => error,
-    )
 }
 
 function pendingOf(web: WebDatabase, userId: string) {

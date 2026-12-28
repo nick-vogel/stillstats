@@ -9,7 +9,7 @@ import type { AskBackground } from './messages.ts'
 export const youtubeOrigins = ['https://www.youtube.com/*']
 
 /** The id the background registers the youtube.com content script under. */
-export const youtubeContentScriptId = 'youtube'
+const youtubeContentScriptId = 'youtube'
 
 /** The file WXT writes `src/entrypoints/youtube.content.ts` to, which the background registers. */
 export const youtubeContentScriptFile = 'content-scripts/youtube.js'
@@ -182,7 +182,7 @@ export async function keepYouTubeAccessInStep({
  */
 export const youtubeAccessRemovedMessage = { type: 'youtube-access-removed' } as const
 
-export function isYouTubeAccessRemoved(message: unknown): boolean {
+function isYouTubeAccessRemoved(message: unknown): boolean {
   return (
     typeof message === 'object' &&
     message !== null &&

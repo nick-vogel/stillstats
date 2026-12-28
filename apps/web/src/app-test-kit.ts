@@ -173,6 +173,13 @@ export function entitlementsOf(
 /** The user's live subscription of one block, its slot taken by the channel. */
 export const subscribedToOneBlock = { canManage: true, blocks: 1, slotsInUse: 1 }
 
+/** The fake channel as the user's own, paid, on that subscription. */
+export const paidChannelEntitlements = entitlementsOf(subscribedToOneBlock, {
+  channelId: fakeChannel.id,
+  tier: 'paid',
+  canManage: true,
+})
+
 /**
  * The toasts' landmark, which Base UI portals to the document's body, outside the app's container,
  * or null before the toaster mounts.
@@ -771,6 +778,36 @@ export async function clickLeftToTheBrowser(link: HTMLElement): Promise<boolean>
 
 export const anotherChannel: ListedChannel = { ...fakeChannel, id: 'c-2', title: 'Second channel' }
 
+/** Two videos of three processed days each, for the launch chart. */
+export const videoA = {
+  ...fakeVideo,
+  id: 'video-a',
+  title: 'Video A',
+  engagedViewsByDay: [10, 20, 30],
+}
+export const videoB = {
+  ...fakeVideo,
+  id: 'video-b',
+  title: 'Video B',
+  engagedViewsByDay: [90, 5, 60],
+}
+
+/** $5.48 over the channel's 1,200 engaged views, `noFormatRevenue` of it tied to no format. */
+export const summaryRevenueOf = (noFormatRevenue: number) => ({
+  estimatedRevenue: 5.48,
+  estimatedAdRevenue: 2.74,
+  estimatedRedPartnerRevenue: 0,
+  currency: 'USD' as const,
+  noFormatRevenue,
+  everyFormatRevenue: 5.48,
+})
+
+/** The channel summary's days, two of them, with no stored history. */
+export const fakeDays = [
+  { day: '2026-10-03', engagedViews: 600, views: 700, estimatedMinutesWatched: 300 },
+  { day: '2026-10-04', engagedViews: 600, views: 800, estimatedMinutesWatched: 438 },
+]
+
 /** Whether each element comes after the one before it in the document. */
 export function inDocumentOrder(elements: Element[]): boolean {
   return elements.every((each, index) => {
@@ -850,6 +887,33 @@ export function rowAfter(...cards: ReturnType<typeof summaryGridIn>): number {
   return Math.max(...cards.map(({ row, rows }) => row + rows))
 }
 
+/** The headings of the columns of the table in `place`, the video list's by default, without their sort marks. */
+export function columnHeadingsIn(container: HTMLElement, place = '.video-list'): string[] {
+  return [...container.querySelectorAll(`${place} thead th`)].map(({ textContent }) =>
+    (textContent ?? '').replace(/[↑↓]/g, ''),
+  )
+}
+
+/** The headings of the metric charts on view, in order. */
+export function chartHeadingsIn(container: HTMLElement) {
+  return [...container.querySelectorAll('.metric-chart h2')].map(({ textContent }) => textContent)
+}
+
+/** The texts of the notes on the page, in order. */
+export function notesIn(container: HTMLElement) {
+  return [...container.querySelectorAll('p.note')].map(({ textContent }) => textContent)
+}
+
+/** The texts of the links in `nav`, in order, none with no nav. */
+export function linkTextsIn(nav: HTMLElement | null) {
+  return [...(nav?.querySelectorAll('a') ?? [])].map((each) => each.textContent)
+}
+
+/** The types of the summary grid's cards, in order. */
+export function summaryTypesIn(container: HTMLElement) {
+  return summaryGridIn(container).map(({ type }) => type)
+}
+
 /** Each type and width of the summary grid's cards, in order. */
 export function summaryWidthsIn(container: HTMLElement) {
   return summaryGridIn(container).map(({ type, width }) => [type, width])
@@ -866,7 +930,7 @@ export function editBarIn(container: HTMLElement): HTMLElement {
   return bar
 }
 
-/** The summary grid's focusable cards in order, each its card type, its width and its name. */
+/** The summary grid's focusable cards in order. */
 export function editCardsIn(container: HTMLElement) {
   return [
     ...container.querySelectorAll<HTMLElement>('.summary-grid > [data-card-type][tabindex="0"]'),

@@ -66,7 +66,7 @@ export async function startFakeOpenPanel({
   await once(server, 'listening')
   const bound = server.address() as AddressInfo
   const fake: FakeOpenPanel = {
-    apiUrl: `http://${bound.family === 'IPv6' ? `[${bound.address}]` : bound.address}:${bound.port}`,
+    apiUrl: `http://${bound.address}:${bound.port}`,
     clientId: 'fake-openpanel-client-id',
     clientSecret: 'fake-openpanel-client-secret',
     received,

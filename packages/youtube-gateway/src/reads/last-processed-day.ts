@@ -1,4 +1,5 @@
 import { type DateRange, hourMs, type ReadDefinition } from '../read-definition.ts'
+import { channelDailyMetrics } from './channel-metrics.ts'
 import { videoMetricNames } from './video-metrics.ts'
 
 /**
@@ -13,18 +14,7 @@ export const lastProcessedDay: ReadDefinition<DateRange, string | null> = {
   cacheKey: ({ startDate, endDate }) => `lastProcessedDay:${startDate}:${endDate}`,
   cacheWindowMs: 6 * hourMs,
   async fetch(google, { startDate, endDate }) {
-    const response = await google.analytics((api) =>
-      api.reports.query({
-        ids: 'channel==MINE',
-        startDate,
-        endDate,
-        dimensions: 'day',
-        metrics: videoMetricNames.join(','),
-      }),
-    )
-    // The latest day, not the last row. Google documents no row order without `sort`, whose
-    // dimensions or metrics "determine the sort order" (reports.query page, checked 2026-10-07).
-    const days = (response.data.rows ?? []).map(([day]) => String(day)).sort()
-    return days.at(-1) ?? null
+    const days = await channelDailyMetrics(google, { startDate, endDate }, videoMetricNames)
+    return days.at(-1)?.day ?? null
   },
 }

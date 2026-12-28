@@ -58,8 +58,8 @@ async function storedPurgeDateOf(
 
 /**
  * Whether the channel is Pro, as pro_state answers it (migration 0041): its owner picked it, the
- * pick ranks inside the owner's capacity, 4 slots for each live paid block, and the owner still
- * owns it. It answers false for a channel the scope does not admit.
+ * pick ranks inside the owner's capacity, 4 slots for each live paid or granted block, and the owner
+ * still owns it. It answers false for a channel the scope does not admit.
  */
 async function isPro(tx: Scoped<'user' | 'channel'>, channelId: string): Promise<boolean> {
   const result = await tx.sql.execute<{ pro: boolean }>(
@@ -70,7 +70,7 @@ async function isPro(tx: Scoped<'user' | 'channel'>, channelId: string): Promise
 
 /**
  * The channel's Entitlement: paid while the channel is Pro, picked inside its owner's capacity
- * of a live paid subscription, and free otherwise. A free channel carries its own purge date, on
+ * of paid and granted blocks, and free otherwise. A free channel carries its own purge date, on
  * its pro_ends row, while the scope's clock is before it, the ended state. Only a channel the user
  * holds, or the channel scope's own, can read as paid; any other reads as free.
  */
@@ -414,16 +414,14 @@ export async function cancelBlockRemoval(
 export type PickRefusal = 'not_connected' | 'not_owner' | 'no_free_slot'
 
 /** What a pick or an unpick answers: whether it changed the picks, or why it was refused. */
-export type PickAnswer<TRefusal extends PickRefusal = PickRefusal> =
-  | { ok: true; changed: boolean }
-  | { ok: false; refusal: TRefusal }
+export type PickAnswer = { ok: true; changed: boolean } | { ok: false; refusal: PickRefusal }
 
 type PickOutcome = 'picked' | 'unpicked' | 'unchanged' | PickRefusal
 
 /**
  * The scope user picks the channel for one of their Pro slots, through the pick_pro_channel
- * function (migration 0042): only its owner may, and only into a free slot of a live paid
- * subscription, so swapping a channel in takes another out first. A pick that turns the channel
+ * function (migration 0042): only its owner may, and only into a free slot of a paid or granted
+ * block, so swapping a channel in takes another out first. A pick that turns the channel
  * Pro clears its purge date, so a pick before it keeps the history, and sends its history
  * download now, which stores no day the channel was Free (`freePeriods`); after the purge, the
  * download starts again from the reports YouTube still holds, as a return does, and stores only
@@ -443,24 +441,17 @@ export async function pickProChannel(tx: Scoped<'user'>, channelId: string): Pro
  * The freed slot fills with nothing. A pick beyond the capacity that ranks inside it once this one
  * leaves turns Pro, and its history download is sent, as a pick's is.
  */
-export async function unpickProChannel(
-  tx: Scoped<'user'>,
-  channelId: string,
-): Promise<PickAnswer<'not_connected' | 'not_owner'>> {
+export async function unpickProChannel(tx: Scoped<'user'>, channelId: string): Promise<PickAnswer> {
   const result = await tx.sql.execute<{ outcome: PickOutcome; turned_pro: string[] }>(
     sql`select outcome, turned_pro from unpick_pro_channel(${channelId}::uuid, ${purgeDateOf(tx.now).toISOString()}::timestamptz)`,
   )
-  const answer = await pickAnswerOf(tx, result.rows[0], 'unpick_pro_channel')
-  if (!answer.ok && answer.refusal === 'no_free_slot') {
-    throw new Error('unpick_pro_channel answered no_free_slot')
-  }
-  return answer as PickAnswer<'not_connected' | 'not_owner'>
+  return pickAnswerOf(tx, result.rows[0], 'unpick_pro_channel')
 }
 
 /**
  * Fills a free slot of the scope user with the channel they just connected, so a new channel is
- * Pro while a slot is free, and stays free when every slot is in use, or without a live paid
- * subscription, so the bill never grows without the creator's action. Answers whether it picked
+ * Pro while a slot is free, and stays free when every slot is in use, or without a paid or granted
+ * block, so the bill never grows without the creator's action. Answers whether it picked
  * the channel. The claim already sent the channel's history download.
  */
 export async function fillFreeSlot(tx: Scoped<'user'>, channelId: string): Promise<boolean> {
@@ -478,7 +469,7 @@ async function pickAnswerOf(
   name: string,
 ): Promise<PickAnswer> {
   if (!answer?.outcome) throw new Error(`${name} answered no outcome`)
-  await sendTurnedProDownloads(tx, answer.turned_pro ?? [])
+  await sendTurnedProDownloads(tx, answer.turned_pro)
   switch (answer.outcome) {
     case 'picked':
     case 'unpicked':
@@ -663,7 +654,7 @@ export async function recordSubscription(
   )
   const [answer] = result.rows
   if (!answer?.outcome) throw new Error('record_user_subscription answered no outcome')
-  await sendTurnedProDownloads(tx, answer.turned_pro ?? [])
+  await sendTurnedProDownloads(tx, answer.turned_pro)
   return {
     outcome: answer.outcome,
     pendingSchedule: answer.pending_schedule,
@@ -700,12 +691,7 @@ export async function clearReleasedRemoval(
   )
 }
 
-/**
- * Sends the ensureReportingJob job of each channel that turned Pro, in the caller's transaction,
- * so its history downloads now and not at the next daily roster run (#1034), throttled to one per
- * channel in each `subscribedSlotSeconds` slot under its own purpose, so the roster's daily slot
- * for the channel neither blocks it nor is taken by it.
- */
+/** Sends each channel's ensureReportingJob job now, throttled as `recordSubscription` describes. */
 async function sendTurnedProDownloads(
   tx: Scoped<'anonymous' | 'user' | 'admin'>,
   channelIds: string[],
@@ -783,7 +769,7 @@ export async function createProGrant(
   const [answer] = result.rows
   if (!answer?.outcome) throw new Error('create_pro_grant answered no outcome')
   if (answer.outcome === 'no_user' || !answer.grant_id) return { ok: false, refusal: 'no_user' }
-  await sendTurnedProDownloads(tx, answer.turned_pro ?? [])
+  await sendTurnedProDownloads(tx, answer.turned_pro)
   if (endsAt) await tx.enqueue('proGrantEnd', { grantId: answer.grant_id }, { startAfter: endsAt })
   return { ok: true, grantId: answer.grant_id }
 }

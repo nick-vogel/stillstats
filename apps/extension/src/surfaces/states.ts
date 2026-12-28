@@ -19,7 +19,7 @@ export type LineClick = 'sign-in' | 'connect' | 'web-app'
  * the refusal line, the access line and the connect prompt. A surface tells the creator which one
  * applies, since each has a different fix.
  */
-export type StatusLine = 'sign-in-line' | 'refusal-line' | 'access-line' | 'connect-prompt'
+type StatusLine = 'sign-in-line' | 'refusal-line' | 'access-line' | 'connect-prompt'
 
 /** A status line that links the Stillstats web app: every one but the access line. */
 type LinkedStatusLine = Exclude<StatusLine, 'access-line'>
@@ -47,7 +47,7 @@ export type SurfaceView =
   | { kind: 'nothing' }
 
 /** A view that adds the extension's numbers to a surface: its figure, or "Not processed yet". */
-export type AnswerView = Extract<SurfaceView, { kind: 'figure' | 'not-processed' }>
+type AnswerView = Extract<SurfaceView, { kind: 'figure' | 'not-processed' }>
 
 /** The views that add the extension's numbers to a surface, which `extension_surface_shown` counts. */
 export function showsAnswer(view: SurfaceView): view is AnswerView {

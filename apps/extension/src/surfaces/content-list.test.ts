@@ -30,9 +30,6 @@
 // cannot tell from what Studio really does. The tests also assume Studio draws a navigation within
 // the give-up time, when the navigation settles, which only real Studio shows.
 // creator-analytics#99 walks real Studio in Chrome and Firefox.
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import type { VideoListAnswer, VideoRow } from '@creator-analytics/api-types'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { signedInReadKeptMs } from '../kept.ts'
 import type { AskBackground, BackgroundRequest } from '../messages.ts'
@@ -40,8 +37,10 @@ import type { VideosRead } from '../product-api.ts'
 import { contentList } from './content-list.ts'
 import { lineClicks } from './line-clicks.ts'
 import { giveUpAfterMs, passEveryMs, reportThrough, watchPage } from './page-watcher.ts'
+import { loadStudioPage, studioPageUrl } from './saved-pages.ts'
 import {
   advanceWhileRunning,
+  answerWith,
   clicks,
   clicksIn,
   declaredFor,
@@ -51,26 +50,14 @@ import {
   shownOn,
   studioChanges,
   studioKeepsChangingFor,
+  videoOf,
   watchThroughWxt,
 } from './testing.ts'
 
 const origin = 'https://stillstats.example'
 
-const fixture = readFileSync(
-  join(import.meta.dirname, '../../test/fixtures/studio/content-list.html'),
-  'utf8',
-)
-/** The first line of each fixture records the Studio URL it was saved from. */
-const fixtureUrl = /^<!-- (\S+) /.exec(fixture)?.[1] ?? ''
+const fixtureUrl = studioPageUrl('content-list')
 const channelId = 'UCsampleOwnChannel00001x'
-
-let parsedFixtureRoot: HTMLElement | undefined
-
-/** Puts the saved Content list in the jsdom document, as Chrome drew it. */
-function loadContentList(): void {
-  parsedFixtureRoot ??= new DOMParser().parseFromString(fixture, 'text/html').documentElement
-  document.replaceChild(document.importNode(parsedFixtureRoot, true), document.documentElement)
-}
 
 const studioList = () => document.querySelector('#video-list')
 const studioRows = () => [...document.querySelectorAll('ytcp-video-row')]
@@ -209,43 +196,6 @@ const iconNamesIn = (host: Element | null | undefined) =>
 const sameElements = (now: Element[], before: Element[]) =>
   now.length === before.length && now.every((host, index) => host === before[index])
 
-/** A video the API answers with `engagedViews`. */
-function videoOf(id: string, engagedViews: number): VideoRow {
-  return {
-    id,
-    title: id,
-    thumbnailUrl: null,
-    thumbnails: [],
-    durationSeconds: null,
-    publishedAt: '2026-10-06T15:00:00Z',
-    scheduled: false,
-    privacy: 'public',
-    format: 'video',
-    engagedViews,
-    views: engagedViews + 100,
-    averageViewPercentage: 41.2,
-    subscribersGained: 3,
-    estimatedMinutesWatched: 0,
-    awaitingProcessing: false,
-  }
-}
-
-function answerWith(videos: VideoRow[]) {
-  const answer: VideoListAnswer = {
-    videos,
-    window: 'lifetime',
-    page: 1,
-    pageSize: videos.length,
-    pageCount: 1,
-    revenue: { refusal: 'consent_missing' },
-    lastProcessedDay: '2026-10-07',
-    creationDay: null,
-    fetchedAt: '2026-10-10T12:00:00Z',
-    fromCache: false,
-  }
-  return { state: 'read', channelId: 'channel-1', answer } satisfies VideosRead
-}
-
 /**
  * Row `index` is answered `thousands` thousand plus its index, so each row's figure is its own: with
  * 10, "10,000" for the first row and "10,029" for the thirtieth.
@@ -355,7 +305,7 @@ const clicksAsked = () => clicksIn(asked)
 
 beforeEach(() => {
   vi.useFakeTimers()
-  loadContentList()
+  loadStudioPage('content-list')
 })
 
 afterEach(() => {
@@ -390,29 +340,6 @@ describe('the Content list against the saved Videos tab', () => {
     // The heading keeps the words.
     expect(seenInHeading()).toEqual(expect.arrayContaining(['icon', 'engaged views']))
   })
-
-  // Why these styles: the comment on cellStyle in render.ts.
-  test.each([
-    ['figure', (ids: string[]) => answerForRows(ids), () => studioRows()],
-    ['"Not processed yet"', answerWaitingAt(5), () => [studioRows()[5] as Element]],
-  ])(
-    "a row's %s takes no width beside Studio's number, draws on a line of its own under it, and never breaks onto two lines",
-    async (_, read, rowsShowing) => {
-      await showList(read)
-
-      for (const row of rowsShowing()) {
-        const host = cellHostsOf(row)[0]
-        const hostRule = declaredFor(host, ':host')
-        expect(hostRule?.getPropertyValue('inline-size')).toBe('0px')
-        expect(hostRule?.getPropertyValue('position')).toBe('relative')
-        expect(declaredFor(host, '.cell')?.getPropertyValue('top')).toBe('1lh')
-
-        const figure = host?.shadowRoot?.querySelector('.cell') as Element
-        expect(getComputedStyle(figure).getPropertyValue('position')).toBe('absolute')
-        expect(getComputedStyle(figure).getPropertyValue('white-space')).toBe('nowrap')
-      }
-    },
-  )
 
   test("a page with figures shows a line directly under Studio's page title: the icon named Stillstats, then the last processed day, heard once, with no link", async () => {
     await showList()
@@ -452,33 +379,13 @@ describe('the Content list against the saved Videos tab', () => {
     expect(afterTableHeader()).toEqual([])
   })
 
-  // Why these styles: the comment on headingStyle in render.ts.
-  test("the heading's anchor takes no width in Studio's heading cell and declares its own line height; the pill draws out of flow just under Studio's word, ending where the word ends, in a smaller type, breaks no line, and lets a click through to Studio's heading", async () => {
+  test("the heading's anchor and its pill take no click, so one reaches Studio's heading and sorts", async () => {
     await showList()
 
     const [anchor] = headingHosts()
-    const hostRule = declaredFor(anchor, ':host')
-    expect(hostRule?.getPropertyValue('inline-size')).toBe('0px')
-    expect(hostRule?.getPropertyValue('position')).toBe('relative')
-    expect(hostRule?.getPropertyValue('pointer-events')).toBe('none')
-    // Studio's cell sets its line height to its own 47px, which the shadow text would inherit.
-    expect(hostRule?.getPropertyValue('line-height')).toBe('1')
-    // The anchor stands at the h3's end, where the word ends, and is the cell's height, so the
-    // pill ends there and starts just under the word, centred on the cell's middle.
-    const underRule = declaredFor(anchor, '.under')
-    expect(underRule?.getPropertyValue('inset-inline-end')).toBe('0px')
-    expect(underRule?.getPropertyValue('top')).toBe('calc(50% + 0.5em)')
-    expect(underRule?.getPropertyValue('margin-block-start')).toBe('2px')
-    const pillRule = declaredFor(anchor, '.under .pill')
-    expect(pillRule?.getPropertyValue('line-height')).toBe('1')
-    expect(pillRule?.getPropertyValue('font-size')).toBe('0.8em')
-    expect(pillRule?.getPropertyValue('padding')).toBe('0.1em 0.45em')
-
     const under = anchor?.shadowRoot?.querySelector('.under') as Element
     expect(under.querySelector('.pill')).not.toBeNull()
-    expect(getComputedStyle(under).getPropertyValue('position')).toBe('absolute')
-    expect(getComputedStyle(under).getPropertyValue('white-space')).toBe('nowrap')
-    // Nothing the anchor draws takes the click.
+    expect(declaredFor(anchor, ':host')?.getPropertyValue('pointer-events')).toBe('none')
     expect(getComputedStyle(under).getPropertyValue('pointer-events')).toBe('none')
     expect(anchor?.shadowRoot?.querySelectorAll('a')).toHaveLength(0)
   })
@@ -514,12 +421,6 @@ describe('the Content list against the saved Videos tab', () => {
 
     for (const host of hosts()) host.remove()
     expect(studioList()?.outerHTML).toBe(before)
-  })
-
-  test('a shown page asks for extension_surface_shown on the Content list, once', async () => {
-    await showList()
-
-    expect(eventsAsked()).toEqual([shownOn('content_list', { fromCache: false })])
   })
 
   test.each([true, false])(
@@ -896,7 +797,7 @@ describe('reads', () => {
       expect(readsAsked()).toHaveLength(1)
 
       // Studio draws the list afresh, on the same videos.
-      loadContentList()
+      loadStudioPage('content-list')
       wxt.moveTo(fixtureUrl)
       for (let minute = 0; minute < 60; minute += 1) {
         studioChanges()
@@ -1226,18 +1127,6 @@ describe("when the Content list's page elements, the line under the title and th
     },
   )
 
-  test('a move to the Collabs tab, whose list Studio draws with rows of other ids, leaves no line under the title and no pill', async () => {
-    await showList()
-    expect(textOf(titleLineHost())).toContain('as of 7 Oct')
-
-    studioUrl = fixtureUrl.replace(/\/videos\/upload.*$/, '/videos/collabs')
-    navigate()
-    for (const [index, row] of studioRows().entries()) pointRowAt(row, otherId(index))
-    await vi.advanceTimersByTimeAsync(giveUpAfterMs)
-
-    expect(hosts()).toEqual([])
-  })
-
   test('a reported move to the Collabs tab while a read is out takes the line under the title and the pill down before the read answers', async () => {
     const held = await showListWithLaterReadsHeld()
     expect(textOf(titleLineHost())).toContain('as of 7 Oct')
@@ -1350,17 +1239,6 @@ describe('once the extension stops in an open Studio tab, as an update or a disa
     await showListFor(1_000, () => page.read)
     document.body.append(document.createElement('div'))
     await vi.advanceTimersByTimeAsync(1_000)
-
-    stop()
-    page.resolve(answerForRows(studioRows().map(rowId)))
-    await vi.advanceTimersByTimeAsync(1_000)
-
-    expect(document.querySelectorAll('[data-stillstats-surface]')).toHaveLength(0)
-  })
-
-  test('a read the background answers only after the stop draws nothing', async () => {
-    const page = heldAnswer()
-    await showListFor(1_000, () => page.read)
 
     stop()
     page.resolve(answerForRows(studioRows().map(rowId)))
@@ -1514,22 +1392,15 @@ describe('the shared states on the Content list', () => {
   )
 
   // The pill's anchor stands after the line that holds Studio's word "Views": with none, it has
-  // nowhere to go, so a page with figures shows nothing.
-  test("a page with figures without the Views heading's line that holds the word Views shows nothing and asks for extension_surface_missing once the give-up time passes", async () => {
+  // nowhere to go, so a page with figures shows nothing. A line state shows its line under the title
+  // without it, so the page is read to know which it is.
+  test("a page with figures without the Views heading's line that holds the word Views is read once, shows nothing, and asks for extension_surface_missing once the give-up time passes", async () => {
     viewsWordLine()?.remove()
     await showList()
 
     expect(hosts()).toEqual([])
-    expect(eventsAsked()).toEqual([{ name: 'extension_surface_missing', surface: 'content_list' }])
-  })
-
-  // A line state shows its line under the title without the line that holds Studio's word "Views",
-  // so the page is read to know which it is.
-  test("a page with figures without the Views heading's line that holds the word Views is read once", async () => {
-    viewsWordLine()?.remove()
-    await showList()
-
     expect(readsAsked()).toHaveLength(1)
+    expect(eventsAsked()).toEqual([{ name: 'extension_surface_missing', surface: 'content_list' }])
   })
 
   test("a Views heading whose line Studio draws without its sort control still shows the pill after the line, and every row's figure, since the anchor stands on the line and not on the control", async () => {

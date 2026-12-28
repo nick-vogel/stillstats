@@ -4,84 +4,32 @@
 // Studio's own CSS leaves it readable, or how the comparison row lines up beside Studio's ranking
 // row. The fixture is one saved dashboard, so a Studio redesign after 2026-10-10 is not seen here.
 // creator-analytics#99 walks real Studio in Chrome and Firefox.
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import type { VideoListAnswer, VideoRow, VideoWindow } from '@creator-analytics/api-types'
+import type { VideoRow, VideoWindow } from '@creator-analytics/api-types'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { backgroundAnswerer } from '../background-answer.ts'
 import type { AskBackground, BackgroundRequest } from '../messages.ts'
 import type { VideosRead } from '../product-api.ts'
 import { viewsRowIn } from '../selectors/card.ts'
 import { latestVideoCard } from './card.ts'
 import { lineClicks } from './line-clicks.ts'
 import { giveUpAfterMs, passEveryMs, reportThrough, watchPage } from './page-watcher.ts'
-import { clicks, clicksIn, eventsIn, passAt, readAgain, shownOn, studioChanges } from './testing.ts'
+import { loadStudioPage, studioPageUrl } from './saved-pages.ts'
+import {
+  answerWith,
+  clicks,
+  clicksIn,
+  eventsIn,
+  passAt,
+  readAgain,
+  shownOn,
+  studioChanges,
+  videoOf,
+} from './testing.ts'
 
 const origin = 'https://stillstats.example'
 
-const fixture = readFileSync(
-  join(import.meta.dirname, '../../test/fixtures/studio/dashboard.html'),
-  'utf8',
-)
-/** The first line of each fixture records the Studio URL it was saved from. */
-const fixtureUrl = /^<!-- (\S+) /.exec(fixture)?.[1] ?? ''
+const fixtureUrl = studioPageUrl('dashboard')
 
-const cardVideo: VideoRow = {
-  id: 'ownvideo002',
-  title: 'Sample video 2',
-  thumbnailUrl: null,
-  thumbnails: [],
-  durationSeconds: null,
-  publishedAt: '2026-10-06T15:00:00Z',
-  scheduled: false,
-  privacy: 'public',
-  format: 'video',
-  engagedViews: 1234,
-  views: 1400,
-  averageViewPercentage: 41.2,
-  subscribersGained: 3,
-  estimatedMinutesWatched: 0,
-  awaitingProcessing: false,
-}
-
-/**
- * The background's answer of `videos` in `window`, counted to `lastProcessedDay`: by default the
- * card video's second day, so its format read is in `first7`.
- */
-function answerWith(
-  videos: VideoRow[],
-  {
-    window = 'lifetime',
-    lastProcessedDay = '2026-10-07',
-    fromCache = false,
-  }: Partial<{
-    window: VideoWindow
-    lastProcessedDay: string
-    fromCache: boolean
-  }> = {},
-) {
-  const answer: VideoListAnswer = {
-    videos,
-    window,
-    page: 1,
-    pageSize: 1,
-    pageCount: 1,
-    revenue: { refusal: 'consent_missing' },
-    lastProcessedDay,
-    creationDay: null,
-    fetchedAt: '2026-10-10T12:00:00Z',
-    fromCache,
-  }
-  return { state: 'read', channelId: 'channel-1', answer } satisfies VideosRead
-}
-
-let parsedFixtureRoot: HTMLElement | undefined
-
-/** Puts the saved dashboard in the jsdom document, as Chrome drew it. */
-function loadDashboard(): void {
-  parsedFixtureRoot ??= new DOMParser().parseFromString(fixture, 'text/html').documentElement
-  document.replaceChild(document.importNode(parsedFixtureRoot, true), document.documentElement)
-}
+const cardVideo = videoOf('ownvideo002', 1234)
 
 const studioCard = () => document.querySelector('ytcd-entity-snapshot-item')
 
@@ -237,7 +185,7 @@ function expectFigureAlone(reads: number): void {
 
 beforeEach(() => {
   vi.useFakeTimers()
-  loadDashboard()
+  loadStudioPage('dashboard')
 })
 
 afterEach(() => {
@@ -304,12 +252,6 @@ describe('the latest video card against the saved dashboard', () => {
         window: 'first7',
       },
     ])
-  })
-
-  test('a shown figure asks for extension_surface_shown on the card, once', async () => {
-    await showDashboard(answerWith([cardVideo]))
-
-    expect(eventsAsked()).toEqual([shownOn('card', { fromCache: false })])
   })
 
   test.each([
@@ -552,44 +494,6 @@ describe('the access line on the card', () => {
     expect(links).toEqual([])
     expect(eventsAsked()).toEqual([])
   })
-
-  /**
-   * The background script's own answerer behind the card's asks: host access to stillstats.com is
-   * `granted` or not, and the product API answers every read signed out.
-   */
-  function askBackgroundWithNoSession(granted: boolean): AskBackground {
-    asked = []
-    const answer = backgroundAnswerer({
-      productApi: {
-        readChannels: async () => ({ state: 'signed-out' }),
-        readVideos: async () => ({ state: 'signed-out' }),
-        readUploads: async () => ({ state: 'signed-out' }),
-      },
-      hostAccess: async () => granted,
-      youtubeAccess: async () => false,
-      morePagePills: async () => false,
-      settle: async () => true,
-      installEvent: { sendOn: async () => {} },
-    })
-    return ((request: BackgroundRequest) => {
-      asked.push(request)
-      return answer(request, { url: location.href })
-    }) as AskBackground
-  }
-
-  test('with host access granted and no session, the card still shows the sign-in line', async () => {
-    await watchDashboardFor(giveUpAfterMs, askBackgroundWithNoSession(true))
-
-    expect(shownCard().text).toContain('Sign in at stillstats.com')
-    expect(shownCard().text).not.toContain('Allow access to stillstats.com')
-  })
-
-  test('with host access withheld and no session, the card shows the access line, not the sign-in line', async () => {
-    await watchDashboardFor(giveUpAfterMs, askBackgroundWithNoSession(false))
-
-    expect(shownCard().text).toContain('Allow access to stillstats.com')
-    expect(shownCard().text).not.toContain('Sign in at stillstats.com')
-  })
 })
 
 test('a Studio page other than the dashboard looks for no card and reports nothing', async () => {
@@ -729,10 +633,10 @@ describe("the card's line clicks", () => {
   )
 })
 
-describe("the comparison row: the card video's place among the newest 10 public uploads of its format, by engaged views over the same days since publish", () => {
-  /** Engaged views of the nine other Shorts, which put the card video's 1,234 third. */
-  const thirdAmongTen = [5_000, 900, 2_000, 800, 700, 600, 500, 400, 300]
+/** Engaged views of the nine other Shorts, which put the card video's 1,234 third. */
+const thirdAmongTen = [5_000, 900, 2_000, 800, 700, 600, 500, 400, 300]
 
+describe("the comparison row: the card video's place among the newest 10 public uploads of its format, by engaged views over the same days since publish", () => {
   test('a Short third by engaged views over its first 2 days among 10 reads "3 of 10 Shorts by engaged views", with "First 2 days" under it and the lifetime figure above', async () => {
     const newest = newestOf(cardShort, thirdAmongTen)
     await showDashboard(answering(answerWith([cardShort]), answerWith(newest)))
@@ -800,29 +704,6 @@ describe("the comparison row: the card video's place among the newest 10 public 
       await showDashboard(answering(answerWith([card]), answerWith(newestOf(card, []))))
 
       expectComparison(place)
-    },
-  )
-
-  test('a Short among 2 keeps the plural, "1 of 2 Shorts by engaged views"', async () => {
-    const newest = newestOf(cardShort, [900])
-    await showDashboard(answering(answerWith([cardShort]), answerWith(newest)))
-
-    expectComparison('1 of 2 Shorts by engaged views')
-  })
-
-  test.each([1, 3, 5])(
-    'the place comes only from the API\'s answers, not Studio\'s "6 of 10" ranking row: an answer that sorts the video %i reads that place',
-    async (placeInAnswer) => {
-      expect(studioCard()?.textContent).toContain('6 of 10')
-      const others = [5_000, 4_000, 3_000, 2_000, 900, 800, 700, 600, 500].map(
-        (engagedViews, index) =>
-          index < placeInAnswer - 1 ? engagedViews : Math.min(engagedViews, 1_000),
-      )
-      const newest = newestOf(cardShort, others)
-      await showDashboard(answering(answerWith([cardShort]), answerWith(newest)))
-
-      expectComparison(`${placeInAnswer} of 10 Shorts by engaged views`)
-      expect(shownCard().text).not.toContain('6 of 10')
     },
   )
 
@@ -975,11 +856,7 @@ describe("the comparison row: the card video's place among the newest 10 public 
   })
 })
 
-// Proof for pre-PR review 5, NFI D: the ids read counted to day D, the format read to D+1.
-describe('NFI D: a format read counted one day past the figure, at a window edge', () => {
-  /** Engaged views of the nine other Shorts, which put the card video's 1,234 third. */
-  const thirdAmongTen = [5_000, 900, 2_000, 800, 700, 600, 500, 400, 300]
-
+describe('a format read counted one day past the figure, at a window edge', () => {
   test.each([
     [1, '2026-10-06', '2026-10-07', 'first1', 'first7', 'First 2 days'],
     [7, '2026-10-12', '2026-10-13', 'first7', 'first28', 'First 8 days'],

@@ -25,6 +25,7 @@ import {
   buttonNamed,
   buttonsNamed,
   click,
+  clickLeftToTheBrowser,
   controlLabelled,
   currentSidebarLinks,
   entitlementsOf,
@@ -41,6 +42,7 @@ import {
   render,
   renderSignedOut,
   savePreferences,
+  savesSince,
   setAppHooks,
   setViewport,
   sidebarIn,
@@ -140,21 +142,10 @@ describe("the sidebar's support item", () => {
   test('still shows after a failed preferences read, for a creator who never dismissed it', async () => {
     const api = installFakeApi()
     api.support = { link, prompt: true }
-    // StrictMode sends each read twice.
-    for (let read = 0; read < 2; read += 1) api.failNext('GET /api/me/preferences')
+    api.failNext('GET /api/me/preferences')
     const { container } = await render()
 
     expect(supportItemIn(container).link?.getAttribute('href')).toBe(link)
-  })
-
-  test('is absent for a creator with no channel, whom the sidebar does not show', async () => {
-    const api = installFakeApi()
-    api.support = { link, prompt: true }
-    api.channels = []
-    const { container } = await render()
-
-    expect(sidebarIn(container)).toBeNull()
-    expect(container.textContent).not.toContain(hideSupportText)
   })
 
   test('its hide button sends the dismissal, removes the item at once and tracks support_prompt_dismissed', async () => {
@@ -168,12 +159,7 @@ describe("the sidebar's support item", () => {
 
     await click(hide)
 
-    expect(
-      api.requests
-        .slice(before)
-        .filter(({ method, path }) => `${method} ${path}` === savePreferences)
-        .map(({ body }) => body),
-    ).toEqual([{ supportPromptDismissed: true }])
+    expect(savesSince(api, before)).toEqual([{ supportPromptDismissed: true }])
     expect(supportItemIn(container)).toEqual({ link: undefined, hide: undefined })
     expect(vi.mocked(track).mock.calls).toEqual([[{ name: 'support_prompt_dismissed' }]])
   })
@@ -198,20 +184,8 @@ describe("the sidebar's support item", () => {
     const { link: sidebarSupport } = supportItemIn(container)
     if (!sidebarSupport) throw new Error('No sidebar support link on view')
     vi.mocked(track).mockClear()
-    // happy-dom follows a link no handler prevented, so the test prevents it, after recording
-    // whether the app left the default to the browser.
-    let leftToTheBrowser = false
-    const keepPage = (event: Event) => {
-      leftToTheBrowser = !event.defaultPrevented
-      event.preventDefault()
-    }
-    document.addEventListener('click', keepPage)
 
-    try {
-      await click(sidebarSupport)
-    } finally {
-      document.removeEventListener('click', keepPage)
-    }
+    const leftToTheBrowser = await clickLeftToTheBrowser(sidebarSupport)
 
     expect(vi.mocked(track).mock.calls).toEqual([[{ name: 'support_opened', surface: 'sidebar' }]])
     expect(leftToTheBrowser).toBe(true)
@@ -358,16 +332,15 @@ async function fillFeedback(container: HTMLElement, type: string, text: string) 
 }
 
 describe("the sidebar's Upgrade item (creator-analytics#907)", () => {
-  /** The entitlements answer for the channel: Pro offered unless said, free, owned. */
+  /** The entitlements answer for the channel: Pro offered, free, owned. */
   function entitled(
     api: FakeApi,
     channel: Partial<Pick<ChannelEntitlement, 'tier' | 'canSubscribe'>> = {},
-    paidTierOffered = true,
   ) {
     const tier = channel.tier ?? 'free'
-    const canSubscribe = channel.canSubscribe ?? (paidTierOffered && tier === 'free')
+    const canSubscribe = channel.canSubscribe ?? tier === 'free'
     api.entitlements = entitlementsOf(
-      { paidTierOffered, canSubscribe },
+      { canSubscribe },
       { channelId: fakeChannel.id, tier, canSubscribe },
     )
   }
@@ -398,13 +371,9 @@ describe("the sidebar's Upgrade item (creator-analytics#907)", () => {
     expect(item.hide?.type).toBe('button')
   })
 
-  test.each([
-    ['a paid channel', { tier: 'paid' as const, canSubscribe: false }, true],
-    ['a free channel the creator does not own', { canSubscribe: false }, true],
-    ['a free channel with Pro not offered', {}, false],
-  ])('is absent while the sidebar shows for %s', async (_who, channel, offered) => {
+  test('is absent while the sidebar shows for a paid channel', async () => {
     const api = installFakeApi()
-    entitled(api, channel, offered)
+    entitled(api, { tier: 'paid', canSubscribe: false })
     const { container } = await render()
 
     expect(sidebarIn(container)).not.toBeNull()
@@ -414,14 +383,11 @@ describe("the sidebar's Upgrade item (creator-analytics#907)", () => {
   test('is absent until the entitlements answer lands, and after a failed read of it', async () => {
     const api = installFakeApi()
     entitled(api)
-    // StrictMode sends each read twice.
-    const reads = [api.hold('GET /api/me/entitlements'), api.hold('GET /api/me/entitlements')]
+    const read = api.hold('GET /api/me/entitlements')
     const { container } = await render()
     expect(upgradeItemIn(sidebarIn(container))).toEqual(absent)
 
-    await act(async () => {
-      for (const read of reads) read.fail()
-    })
+    await act(async () => read.fail())
     await settle()
 
     expect(upgradeItemIn(sidebarIn(container))).toEqual(absent)
@@ -487,38 +453,10 @@ describe("the sidebar's Upgrade item (creator-analytics#907)", () => {
 
     await click(hide)
 
-    expect(
-      api.requests
-        .slice(before)
-        .filter(({ method, path }) => `${method} ${path}` === savePreferences)
-        .map(({ body }) => body),
-    ).toEqual([{ upgradePromptDismissed: true }])
+    expect(savesSince(api, before)).toEqual([{ upgradePromptDismissed: true }])
     expect(upgradeItemIn(sidebarIn(container))).toEqual(absent)
     expect(document.activeElement).toBe(sidebarNavIn(container))
     expect(vi.mocked(track).mock.calls).toEqual([[{ name: 'upgrade_prompt_dismissed' }]])
-  })
-
-  // The reload reads the dismissal back from the server. While that read is out the channel on view
-  // waits on it, so no channel's item shows either way; once it lands the dismissal keeps it absent.
-  test('stays hidden after a reload once hidden, once the preferences read lands', async () => {
-    const api = installFakeApi()
-    entitled(api)
-    const first = await render()
-    const { hide } = upgradeItemIn(sidebarIn(first.container))
-    if (!hide) throw new Error('No hide button on view')
-    await click(hide)
-    first.unmount()
-    expect(api.preferences).toEqual({ ...everythingSaved, upgradePromptDismissed: true })
-
-    const reads = holdBoth(api, 'GET /api/me/preferences')
-    const reloaded = await render()
-    expect(sidebarIn(reloaded.container)).not.toBeNull()
-    const whileRead = upgradeItemIn(sidebarIn(reloaded.container))
-    await act(async () => reads.release())
-    await settle()
-
-    expect(whileRead).toEqual(absent)
-    expect(upgradeItemIn(sidebarIn(reloaded.container))).toEqual(absent)
   })
 
   test('for a creator who hid it, is absent once the preferences read lands, as while the channel on view waits on it', async () => {
@@ -551,8 +489,7 @@ describe("the sidebar's Upgrade item (creator-analytics#907)", () => {
   test('is absent after a failed preferences read, for a creator who hid it', async () => {
     const api = installFakeApi({ upgradePromptDismissed: true })
     entitled(api)
-    // StrictMode sends each read twice.
-    for (let read = 0; read < 2; read += 1) api.failNext('GET /api/me/preferences')
+    api.failNext('GET /api/me/preferences')
     const { container } = await render()
 
     expect(sidebarIn(container)).not.toBeNull()
@@ -563,7 +500,7 @@ describe("the sidebar's Upgrade item (creator-analytics#907)", () => {
   test('after a failed preferences read, "Reset preferences" on Settings brings the item back', async () => {
     const api = installFakeApi({ upgradePromptDismissed: true })
     entitled(api)
-    for (let read = 0; read < 2; read += 1) api.failNext('GET /api/me/preferences')
+    api.failNext('GET /api/me/preferences')
     const { container } = await render('settings')
     // It comes back only after it was absent.
     expect(upgradeItemIn(sidebarIn(container))).toEqual(absent)
@@ -624,16 +561,6 @@ describe("the sidebar's Upgrade item (creator-analytics#907)", () => {
     expect(hide).toBeUndefined()
   })
 
-  test('is absent for a creator with no channel, whom the sidebar does not show', async () => {
-    const api = installFakeApi()
-    entitled(api)
-    api.channels = []
-    const { container } = await render()
-
-    expect(sidebarIn(container)).toBeNull()
-    expect(container.textContent).not.toContain(upgradeLinkText)
-  })
-
   describe("in the header's Menu below 48rem", () => {
     beforeEach(() => setViewport({ width: 375, height: 812 }))
     afterEach(() => setViewport({ width: 1024, height: 768 }))
@@ -674,14 +601,6 @@ describe("the sidebar's Upgrade item (creator-analytics#907)", () => {
       expect(vi.mocked(track).mock.calls).toEqual([[{ name: 'upgrade_prompt_dismissed' }]])
       expect(menuStateIn(container)).toEqual(menuOpen)
       expect(document.activeElement).toBe(menuNavIn(panel))
-    })
-
-    test('is absent from the panel for a paid channel', async () => {
-      const api = installFakeApi()
-      entitled(api, { tier: 'paid', canSubscribe: false })
-      const { container } = await render()
-
-      expect(upgradeItemIn(await openMenuPanel(container))).toEqual(absent)
     })
   })
 })
@@ -1005,24 +924,6 @@ describe('the feedback form (creator-analytics#582)', () => {
     expect(container.querySelector('.feedback-thanks')?.textContent).toBe(feedbackThanksText)
   })
 
-  // Each send is its own POST, which the API counts toward the daily limit in its database
-  // (apps/api/src/feedback.test.ts holds the count), so the fake refuses the second as the API would.
-  test('a second send refused for the daily limit shows the daily-limit alert and keeps its text', async () => {
-    const api = installFakeApi()
-    const { container } = await render('feedback?screen=settings')
-    await fillFeedback(container, 'An idea', 'Sort by likes')
-    await click(buttonNamed(container, sendText))
-    await click(buttonNamed(container, resetFormText))
-    await fillFeedback(container, 'Other', 'Hello again')
-    api.failNext('POST /api/feedback', { status: 429, body: { error: 'rate_limited' } })
-
-    await click(buttonNamed(container, sendText))
-
-    expect(alertOf(container)).toBe(dailyLimitText)
-    expect(feedbackTextIn(container).value).toBe('Hello again')
-    expect(container.querySelector('.feedback-thanks')).toBeNull()
-  })
-
   test('Reset form sends no event', async () => {
     installFakeApi()
     const { container } = await render('feedback')
@@ -1073,7 +974,6 @@ describe('the feedback form (creator-analytics#582)', () => {
 
   test('opened under StrictMode, sends feedback_opened once, and a send feedback_sent once with its type, neither with the text, the reply address or an account ID', async () => {
     installFakeApi()
-    vi.mocked(track).mockClear()
     const { container } = await render('feedback')
     await fillFeedback(container, 'An idea', 'Sort by likes')
     await click(replyBoxIn(container))

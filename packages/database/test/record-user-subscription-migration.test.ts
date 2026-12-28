@@ -7,7 +7,12 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { openWebDatabase, openWorkerDatabase } from '../src/open.ts'
 import { channels, memberships, userSubscriptions } from '../src/schema.ts'
 import type { Scoped, ScopeKind } from '../src/scopes.ts'
-import { type MigrationDatabase, migrationDatabase, noJobs } from './migration-database.ts'
+import {
+  type MigrationDatabase,
+  migrationDatabase,
+  noJobs,
+  seenWaiting,
+} from './migration-database.ts'
 import { recordUserSubscription } from './pro.ts'
 import { seedUser } from './seed.ts'
 
@@ -64,27 +69,6 @@ function withEnding(before: FunctionMetadata): FunctionMetadata {
   const cancellation = 'says_cancel boolean, cancel_time timestamp with time zone'
   const args = before.args.replace('OUT outcome', `${cancellation}, OUT outcome`)
   return { ...before, args: `${args}, OUT pending_schedule text, OUT cancel_conflict boolean` }
-}
-
-async function waitForLock(
-  admin: pg.Pool,
-  migratorPid: number,
-  settled: () => boolean,
-): Promise<boolean> {
-  const deadline = Date.now() + 5_000
-  while (!settled() && Date.now() < deadline) {
-    const { rows } = await admin.query(
-      `select 1 from pg_stat_activity
-        where datname = current_database()
-          and pid <> $1
-          and wait_event_type = 'Lock'
-          and query like '%record_user_subscription(%'`,
-      [migratorPid],
-    )
-    if (rows.length > 0) return true
-    await new Promise((resolve) => setTimeout(resolve, 20))
-  }
-  return false
 }
 
 describe('migrations from 0059 keep record_user_subscription metadata and running-API shape (stillstats#643)', () => {
@@ -279,11 +263,6 @@ describe.for([
         const migrator = await migratorPool.connect()
         let inTransaction = false
         try {
-          const { rows: pidRows } = await migrator.query<{ pid: number }>(
-            'select pg_backend_pid() as pid',
-          )
-          const migratorPid = pidRows[0]?.pid ?? 0
-
           await migrator.query('begin')
           inTransaction = true
           // Hold the table lock a DDL migration takes on user_subscriptions so the in-flight call
@@ -305,7 +284,7 @@ describe.for([
             })
 
           const waited = await database.asAdmin((admin) =>
-            waitForLock(admin, migratorPid, () => settled),
+            seenWaiting(admin, () => settled, '%record_user_subscription(%'),
           )
           await migrator.query('commit')
           inTransaction = false

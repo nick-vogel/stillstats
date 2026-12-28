@@ -5,7 +5,7 @@ import type { SurfaceOptions } from './page-watcher.ts'
  * Whether a tab draws the engaged views pill in its new places: `refreshing` while the last answer
  * was on and the one that replaces it is still out.
  */
-export type Release = 'off' | 'on' | 'refreshing'
+type Release = 'off' | 'on' | 'refreshing'
 
 /**
  * Whether the engaged views pill's new places on www.youtube.com are released

@@ -8,7 +8,7 @@ const channelPages = 'ytd-browse[page-subtype="channels"]'
  * The channel page on screen. YouTube keeps the pages it showed before in the document, hidden, so
  * the surface places only in this one.
  */
-export function channelPageIn(document: Document): Element | null {
+function channelPageIn(document: Document): Element | null {
   return document.querySelector(`${channelPages}:not([hidden])`)
 }
 
@@ -27,7 +27,7 @@ export function channelTabIn(document: Document): Element | null {
  * The tab's grid of videos: the Videos and Live tabs' `ytd-rich-grid-renderer`, or the Home tab's
  * `ytd-section-list-renderer` of shelves. Not by `#contents`, which the Home tab nests many times.
  */
-export function tabGridIn(page: Element): Element | null {
+function tabGridIn(page: Element): Element | null {
   return page.querySelector(
     'ytd-two-column-browse-results-renderer #primary :is(ytd-rich-grid-renderer, ytd-section-list-renderer)',
   )

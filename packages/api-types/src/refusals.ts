@@ -84,23 +84,4 @@ export type ConsentLandingRefusal =
   | 'channel_held_elsewhere'
   | 'channel_disconnecting'
   | 'channel_mismatch'
-  | Exclude<
-      Refusal,
-      | 'quota_reserved'
-      | 'video_not_found'
-      | 'not_monetized'
-      | 'not_owner'
-      | 'already_subscribed'
-      | 'not_subscribed'
-      | 'no_free_slot'
-      | 'blocks_changed'
-      | 'last_block'
-      | 'removal_pending'
-      | 'cancellation_pending'
-      | 'picks_changed'
-      | 'no_removal'
-      | 'block_ended'
-      | 'preview_expired'
-      | 'payment_declined'
-      | 'payment_action_required'
-    >
+  | Extract<Refusal, 'not_connected' | 'connection_revoked' | 'consent_missing' | 'google_failed'>

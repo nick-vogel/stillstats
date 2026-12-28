@@ -19,8 +19,6 @@ const dayMetricNames = [
  * In no set order. Google omits a day with no views, and every day after the last processed day.
  */
 export const videoDailySeries = oneVideoRead<VideoDayNumbers[]>({
-  // Versioned since the value gained watch time: a value cached in the old shape, with no
-  // minutes, is never read as the new one.
   cacheKeyPrefix: 'videoDailySeries:v2',
   dimensions: 'day',
   metrics: dayMetricNames.join(','),
@@ -43,8 +41,7 @@ const dayWithRevenueMetricNames = [
 // a day with views, its revenue 0 on a day with none.
 /**
  * The daily series with each day's estimated revenue, in one query, in the request's currency and
- * in no set order. Needs the monetary scope; Google answers a channel outside the YouTube Partner
- * Program with zeros as often as with a 403 (Nick's walk of 2026-10-10).
+ * in no set order. Needs the monetary scope.
  */
 export const videoDailySeriesWithRevenue = oneVideoRead<
   VideoDayNumbersWithRevenue[],

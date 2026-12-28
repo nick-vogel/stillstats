@@ -39,8 +39,6 @@ export const channelTotalsMetricNames = [
  */
 export const channelTotals: ReadDefinition<ChannelRangeRequest, ChannelTotals> = {
   needs: ['yt-analytics.readonly'],
-  // Versioned since the value gained subscribers gained and average view duration, then average
-  // view percentage (stillstats#634): a value cached in an old shape is never read as the new one.
   cacheKey: (request) => channelRangeKeyOf('channelTotals:v4', request),
   cacheWindowMs: 6 * hourMs,
   fetch: (google, request) => channelMetrics(google, request, channelTotalsMetricNames),

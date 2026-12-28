@@ -1,7 +1,7 @@
 import { pacificDayOf } from '@creator-analytics/api-types'
 import type { VideoNumbers } from '../channel-data.ts'
 import { oneVideoIdOf, oneVideoOf } from './one-video.ts'
-import { asksChannel, metricHeader, type Report } from './report.ts'
+import { asksChannel, metricHeader, metricsAmong, type Report } from './report.ts'
 import { rowsOf } from './rows.ts'
 import { numbersOverRange } from './video-numbers.ts'
 
@@ -22,16 +22,6 @@ const sponsorMetricNames = [
   'subscribersGained',
 ] as const satisfies readonly (keyof VideoNumbers)[]
 
-type SponsorMetric = (typeof sponsorMetricNames)[number]
-
-/** The query's metrics, when each is one of the nine. */
-function metricNamesOf(query: URLSearchParams): SponsorMetric[] | undefined {
-  const metrics = (query.get('metrics') ?? '').split(',')
-  return metrics.every((metric) => (sponsorMetricNames as readonly string[]).includes(metric))
-    ? (metrics as SponsorMetric[])
-    : undefined
-}
-
 /**
  * One video's sponsor report numbers over a date range: no dimension, a `video==<id>` filter, and
  * metrics all among the nine. The fake answers the numbers the video holds for that exact range,
@@ -39,11 +29,12 @@ function metricNamesOf(query: URLSearchParams): SponsorMetric[] | undefined {
  * other range, as `videoWindowSummary` does. A number the video does not hold is 0.
  */
 export const videoSponsorFigures: Report = {
-  matches: (query) => asksChannel(query, null) && !!oneVideoIdOf(query) && !!metricNamesOf(query),
+  matches: (query) =>
+    asksChannel(query, null) && !!oneVideoIdOf(query) && !!metricsAmong(query, sponsorMetricNames),
   needsMonetaryScope: () => false,
   answer(asked) {
     const { query } = asked
-    const metrics = metricNamesOf(query) ?? []
+    const metrics = metricsAmong(query, sponsorMetricNames) ?? []
     const [startDate, endDate] = [query.get('startDate') ?? '', query.get('endDate') ?? '']
     const upload = oneVideoOf(asked)
     const lifetime = !!upload?.publishedAt && startDate <= pacificDayOf(upload.publishedAt)

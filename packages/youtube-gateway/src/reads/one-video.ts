@@ -13,6 +13,17 @@ export interface EngagedViewsAndViews {
   views: number
 }
 
+/** The `toValue` of a read of engaged views and views by one dimension. */
+export const engagedViewsAndViewsBy =
+  (dimension: string) =>
+  (records: Record<string, unknown>[]): Record<string, EngagedViewsAndViews> =>
+    Object.fromEntries(
+      records.map((record) => [
+        String(record[dimension]),
+        { engagedViews: Number(record.engagedViews ?? 0), views: Number(record.views ?? 0) },
+      ]),
+    )
+
 /** A request for one video's revenue over the range, in a currency. */
 export type OneVideoRevenueRequest = OneVideoRequest & InCurrency
 

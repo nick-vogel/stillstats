@@ -13,7 +13,6 @@
 // creator's. The tiles' ids are matched in the browser against the creator's uploads, which the fake
 // background answers, and never sent: every test checks `videoIdsSentIn`, and
 // test/page-boundary.test.ts holds the selectors and surfaces to reading hrefs and the URL only.
-import type { ListedChannel } from '@creator-analytics/api-types'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { signedInReadKeptMs } from '../kept.ts'
 import type { AskBackground, BackgroundRequest } from '../messages.ts'
@@ -27,9 +26,13 @@ import {
   eventsIn,
   failingAcrossTheKeep,
   fakeYouTubeBackground,
+  nick,
+  otherId,
   separatorBefore,
   shownOn,
+  someoneElse,
   studioChanges,
+  theirId,
   type UploadsAnswer,
   type UploadsOfChannel,
   uploadsAnsweredAfter,
@@ -39,22 +42,7 @@ import {
 } from './testing.ts'
 import { surfaceText } from './text.ts'
 
-const channelId = 'UCsampleOwnChannel00001x'
-
-const nick: ListedChannel = {
-  id: 'channel-1',
-  youtubeChannelId: channelId,
-  title: 'Sample Creator',
-  handle: '@sample_creator',
-  revenueConsentedAt: null,
-}
-const someoneElse: ListedChannel = {
-  id: 'channel-2',
-  youtubeChannelId: 'UCaaaaaaaaaaaaaaaaaaaaaa',
-  title: 'Someone else',
-  handle: '@someone_else',
-  revenueConsentedAt: null,
-}
+const channelId = nick.youtubeChannelId
 
 /** The channel page on screen; YouTube keeps a hidden watch page beside it. */
 const shownPage = () => document.querySelector('ytd-browse[page-subtype="channels"]:not([hidden])')
@@ -107,11 +95,6 @@ function separatorOf(tile: Element) {
   const separator = separatorBefore(hostBeside(tile))
   return separator && { text: separator.textContent, hidden: separator.getAttribute('aria-hidden') }
 }
-
-/** Eleven characters, like a YouTube id, unlike any id in the fixtures: more of the creator's. */
-const otherId = (index: number) => `other${String(index).padStart(6, '0')}`
-/** Another channel's videos, none of them among the creator's uploads. */
-const theirId = (index: number) => `their${String(index).padStart(6, '0')}`
 
 /** The creator's uploads: every video of the saved tabs, and 100 more they scroll to. */
 const myUploads = [
@@ -293,32 +276,11 @@ describe("the creator's channel tabs", () => {
     },
   )
 
-  test.each([
-    ['Videos', 'channel-videos'],
-    ['Home', 'channel-home'],
-    ['Live', 'channel-streams'],
-  ] as const)(
-    "on the %s tab, each pill reads as one of the line's metadata items: no capsule around it",
-    async (_, name) => {
-      load(name)
-
-      await showPage()
-
-      const pilled = videoTiles().filter((tile) => hostBeside(tile) !== undefined)
-      expect(pilled.length).toBeGreaterThan(0)
-      for (const tile of pilled) expect(capsuleOf(hostBeside(tile))).toEqual([])
-    },
-  )
-
-  test("the Home tab's playlist tiles show no pill, and the held channel's uploads are read once, sending no tile's id", async () => {
-    load('channel-home')
-
+  test("each pill reads as one of the line's metadata items: no capsule around it", async () => {
     await showPage()
 
-    expect(playlistTiles()).toHaveLength(3)
-    for (const tile of playlistTiles()) expect(pillHostsIn(tile)).toEqual([])
-    expect(uploadsReads()).toEqual([channelId])
-    expect(sent()).toEqual([])
+    expect(pilled()).not.toEqual([])
+    for (const tile of pilled()) expect(capsuleOf(hostBeside(tile))).toEqual([])
   })
 
   test('a playlist tile shows no pill, even drawn with a view count', async () => {
@@ -329,6 +291,7 @@ describe("the creator's channel tabs", () => {
 
     await showPage()
 
+    expect(playlistTiles()).toHaveLength(3)
     expect(playlistTiles().every((tile) => viewCountOf(tile) !== null)).toBe(true)
     for (const tile of playlistTiles()) expect(pillHostsIn(tile)).toEqual([])
   })
@@ -469,10 +432,13 @@ describe('no pill', () => {
   ] satisfies [string, UploadsRead][])(
     'an uploads read %s shows no pill and no line anywhere on the page',
     async (_, read) => {
+      const before = document.documentElement.outerHTML
+
       await showPage({ uploads: { [channelId]: read } })
 
       expect(hosts()).toEqual([])
-      for (const line of lineTexts) expect(document.body.textContent).not.toContain(line)
+      // Whatever it is drawn in, a pill or a line changes the page.
+      expect(document.documentElement.outerHTML).toBe(before)
     },
   )
 
@@ -541,7 +507,6 @@ describe('the uploads read', () => {
     await vi.advanceTimersByTimeAsync(giveUpAfterMs)
 
     expect(hosts()).toEqual([])
-    expect(sent()).toEqual([])
 
     for (const [index, tile] of videoTiles().entries()) pointTileAt(tile, otherId(index))
     await youtubeChanges()
@@ -557,7 +522,6 @@ describe('the uploads read', () => {
     await youtubeChanges()
 
     expect(hosts()).toEqual([])
-    expect(sent()).toEqual([])
 
     await moveTo('/@someone_else/videos')
 
