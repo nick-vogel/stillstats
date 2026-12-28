@@ -6,19 +6,24 @@ import type { ScopeKind } from './scopes.ts'
 export const migrationRole = pgRole('app_migrator').existing()
 export const webRole = pgRole('app_web')
 export const workerRole = pgRole('app_worker')
-// Owns the claim_channel function and nothing else, and no login role is a member of it. A claim
-// has to see memberships the user does not hold, which no policy of app_web admits.
-export const claimRole = pgRole('app_claim')
-// Owns the connection_roster function and nothing else, and no login role is a member of it. It
-// reads the roster columns of the connections, which the system scope must not read as app_worker.
-export const rosterRole = pgRole('app_roster')
-// Owns the feedback_count_today function and nothing else, and no login role is a member of it. It
-// counts a user's own feedback messages, which the user scope may send and must not read.
-export const feedbackCountRole = pgRole('app_feedback_count')
 
-// Each role below owns only the functions named here, and no login role is a member of it.
-// record_user_subscription, record_user_subscription_payment and the retired channel ones, which
-// raise: Stripe's webhook calls them in the anonymous scope, which touches none of their rows.
+// The roles below own the functions that reach past the policies of app_web and app_worker. The
+// migration role is a member of each, which it needs to give a function away. The API's and the
+// worker's login roles must never be, or they could SET ROLE to it.
+
+// claim_channel: a claim has to see memberships the user does not hold, which no policy of app_web
+// admits.
+export const claimRole = pgRole('app_claim')
+// connection_roster: it reads the roster columns of the connections, which the system scope must
+// not read as app_worker.
+export const rosterRole = pgRole('app_roster')
+// feedback_count_today: it counts a user's own feedback messages, which the user scope may send and
+// must not read.
+export const feedbackCountRole = pgRole('app_feedback_count')
+// record_user_subscription and record_user_subscription_payment, for Stripe's webhook,
+// pend_account_cancellation, for a subscription still live at Stripe once its user is deleted, and
+// the retired channel ones, which raise: they run in the anonymous scope, which touches none of
+// their rows.
 export const billingRole = pgRole('app_billing')
 // pro_state: it ranks a pick by its owner's subscription and other picks, which neither a member's
 // user scope nor a channel scope may read.
