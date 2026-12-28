@@ -107,12 +107,11 @@ export const deletionLog = pgTable(
 )
 
 /**
- * A Stripe subscription a channel deletion still has to cancel and refund. The deletion writes it
- * before it deletes the channel's rows, which take the channel's subscriptions row with them, so
- * it outlives its channel and its channel id has no foreign key. It exists only while the
- * cancellation is pending: the cancellation job deletes it once Stripe accepts the cancellation
- * and the refund, so no Stripe id outlives a completed cancellation. Only the deletion's channel
- * scope reads or writes it.
+ * A Stripe subscription a channel deletion of the release before blocks still had to cancel and
+ * refund. This release reads and writes none of it (stillstats#52): the previous release's worker
+ * still reads it during and after a deploy (docs/deploy.md, "The release step"), migration 0067
+ * stops the release while a row is pending, and the remove release drops it. It outlives its
+ * channel, so its channel id has no foreign key.
  */
 export const subscriptionCancellations = pgTable(
   'subscription_cancellations',

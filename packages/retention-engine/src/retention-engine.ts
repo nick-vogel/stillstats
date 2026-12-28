@@ -12,7 +12,6 @@ import {
   memberships,
   requestTimings,
   type Scoped,
-  subscriptionCancellations,
 } from '@creator-analytics/database'
 import type { Reporter } from '@creator-analytics/reporter'
 import { and, count, eq, isNull, sql } from 'drizzle-orm'
@@ -31,10 +30,7 @@ export interface DeletionJobData {
   channelId: string
 }
 
-export type DeletionJobName = Extract<
-  JobName,
-  'deleteChannel' | 'cancelSubscription' | 'deletionCheck' | 'deletionAlarm'
->
+export type DeletionJobName = Extract<JobName, 'deleteChannel' | 'deletionCheck' | 'deletionAlarm'>
 
 /** Reads the data of a deletion job as pg-boss stored it. */
 export function deletionJobData(name: DeletionJobName, data: JobData): DeletionJobData {
@@ -148,14 +144,6 @@ async function openRequest(tx: Scoped<'channel'>, requestId: string) {
     .from(deletionRequests)
     .where(and(eq(deletionRequests.id, requestId), isNull(deletionRequests.completedAt)))
   return request
-}
-
-async function pendingCancellation(tx: Scoped<'channel'>, requestId: string) {
-  const [pending] = await tx.sql
-    .select()
-    .from(subscriptionCancellations)
-    .where(eq(subscriptionCancellations.deletionRequestId, requestId))
-  return pending
 }
 
 async function pendingAccountCancellation(tx: Scoped<'system'>, cancellationId: string) {
@@ -277,25 +265,6 @@ export function createRetention({ deletionLogKey, reporter, canceller }: Retenti
     },
 
     /**
-     * Cancels and refunds the subscription a channel deletion of the release before blocks left
-     * pending, then deletes the pending row. No deletion of this release writes one: it stays to
-     * drain a row an old worker wrote during the deploy, and the remove release drops it. A Stripe
-     * error throws, so pg-boss retries it, and the row stays for the alarm.
-     */
-    async cancelSubscription(tx: Scoped<'channel'>, { requestId, channelId }: DeletionJobData) {
-      const pending = await pendingCancellation(tx, requestId)
-      if (!pending) return
-      if (!canceller) throw new Error('Stripe is not configured, so the cancellation cannot run')
-      await canceller.cancelAndRefund(pending.stripeSubscriptionId, {
-        cancellationId: pending.id,
-        channelId,
-      })
-      await tx.sql
-        .delete(subscriptionCancellations)
-        .where(eq(subscriptionCancellations.id, pending.id))
-    },
-
-    /**
      * Cancels the subscription an account deletion left pending at once and refunds the unused
      * part (ADR 0022), then deletes the pending row, in the system scope, since the account and
      * its channels are gone. A Stripe error throws, so pg-boss retries it, and the row stays for
@@ -331,22 +300,12 @@ export function createRetention({ deletionLogKey, reporter, canceller }: Retenti
       if (await openRequest(tx, data.requestId)) await tx.enqueue('deleteChannel', { ...data })
     },
 
-    /**
-     * Reports the deletion if its request is still open 12 hours after it was made, and its
-     * subscription's cancellation if that is still pending.
-     */
+    /** Reports the deletion if its request is still open 12 hours after it was made. */
     async deletionAlarm(tx: Scoped<'channel'>, data: DeletionJobData) {
       const context = { requestId: data.requestId, channelId: data.channelId }
       if (await openRequest(tx, data.requestId)) {
         reporter.report({
           message: 'A channel deletion is still incomplete 12 hours after its request',
-          context,
-        })
-      }
-      if (await pendingCancellation(tx, data.requestId)) {
-        reporter.report({
-          message:
-            'A subscription cancellation is still pending 12 hours after its deletion request',
           context,
         })
       }
