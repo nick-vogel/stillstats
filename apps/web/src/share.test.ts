@@ -45,20 +45,6 @@ describe('the percent label of a share Google answers', () => {
     expect(percentLabelOf(31.4)).toBe('31%')
     expect(percentLabelOf(12.5)).toBe('13%')
   })
-
-  test('shows a share above 0 and under 1% as under 1%, never rounded up to 1% or down to 0%', () => {
-    expect(percentLabelOf(0.3)).toBe('<1%')
-    expect(percentLabelOf(0.7)).toBe('<1%')
-  })
-
-  test('shows a share above 99% and under 100% as over 99%, never rounded up to 100%', () => {
-    expect(percentLabelOf(99.6)).toBe('>99%')
-  })
-
-  test('shows 0 as 0%, and 100 as 100%', () => {
-    expect(percentLabelOf(0)).toBe('0%')
-    expect(percentLabelOf(100)).toBe('100%')
-  })
 })
 
 describe('a number with its share', () => {

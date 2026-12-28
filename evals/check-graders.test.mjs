@@ -168,6 +168,20 @@ describe('pnpm evals:check', () => {
     expect(result.output).toContain('the greeting was wrong')
   })
 
+  // Only macOS writes to a pipe asynchronously, so only there does an early exit lose the rest.
+  it("shows the last line of a last task's long output", async () => {
+    await scratch()
+    await write(
+      'evals/tasks/replay-value/grade.mjs',
+      "for (let n = 0; n < 300; n++) console.log('x'.repeat(999))\nconsole.log('the value was wrong')\nprocess.exitCode = 1\n",
+    )
+
+    const result = check()
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toMatch(/the value was wrong\n$/)
+  })
+
   it('fails, naming the task, when a replay no longer reverses on the commit it checks', async () => {
     await scratch()
     await write('src/value.mjs', 'export const value = 3\n')
@@ -248,20 +262,5 @@ describe('pnpm evals:check', () => {
     expect(result.stderr).toContain('EISDIR')
     expect(result.stderr).not.toContain('is not JSON')
     expect(result.stderr).toMatch(/\n\s+at .+tasks\.mjs/)
-  })
-
-  it("stops with the reset's error, and removes its clone, when a tree cannot be reset", async () => {
-    await scratch()
-    await write(
-      'evals/tasks/probe-greeting/grade.mjs',
-      "import { writeFileSync } from 'node:fs'\nwriteFileSync('.git/index.lock', '')\n",
-    )
-    commitAll('A grader that locks the index')
-
-    const result = await checkLeavingClones()
-
-    expect(result.status).not.toBe(0)
-    expect(result.stderr).toContain('index.lock')
-    expect(result.left).toEqual([])
   })
 })

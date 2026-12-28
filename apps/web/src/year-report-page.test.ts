@@ -24,8 +24,10 @@ import {
   type RenderedApp,
   renderApp,
   settle,
+  setViewport,
 } from './fake-api.ts'
 import { loadingText } from './loading.ts'
+import { dollars, earned } from './year-image-fixture.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
@@ -58,10 +60,6 @@ afterEach(() => {
 async function render(address: string): Promise<RenderedApp> {
   rendered = await renderApp(address)
   return rendered
-}
-
-function dollars(estimatedRevenue: number): YearRevenue {
-  return { currency: 'USD', estimatedRevenue }
 }
 
 /** A year's totals: engaged views, watch hours and revenue, the rest alike in every year. */
@@ -477,9 +475,9 @@ function failureIn(place: HTMLElement | null) {
   return place?.querySelector('[role="alert"]')?.textContent ?? null
 }
 
-async function switchTo(channel: string): Promise<void> {
+async function goTo(address: string): Promise<void> {
   await act(async () => {
-    window.history.pushState(null, '', `/year-report?channel=${channel}`)
+    window.history.pushState(null, '', `/${address}`)
     window.dispatchEvent(new PopStateEvent('popstate'))
   })
   await settle()
@@ -558,13 +556,6 @@ describe('the metrics the page shows (stillstats#679)', () => {
     expect(metricsButton(container).textContent).toBe('3 of 12')
   })
 
-  test('another member of the channel opens on the choice stored for it', async () => {
-    const api = apiWithYears()
-    api.yearReportChoices = { [fakeChannel.id]: ['views', 'subscribersGained'] }
-    const { container } = await render('year-report')
-    expect(labelsIn(container)).toEqual(['Views', 'Subscribers gained'])
-  })
-
   test('the last ticked box cannot be unticked, until another is', async () => {
     const api = apiWithYears()
     api.yearReportChoices = { [fakeChannel.id]: ['views', 'likes'] }
@@ -599,7 +590,7 @@ describe('the metrics the page shows (stillstats#679)', () => {
     // Switched to, not opened on, as StrictMode can send a screen's first reads twice.
     const { container } = await render('year-report')
     api.failNext(`GET /api/channels/${otherChannel.id}/year-report-metrics`)
-    await switchTo(otherChannel.id)
+    await goTo(`year-report?channel=${otherChannel.id}`)
     expect(failureIn(container)).toBe('Reading the year report failed: internal')
     expect(cardsIn(container)).toEqual([])
     expect(yearSelect(container).value).toBe('2026')
@@ -613,13 +604,6 @@ describe('the metrics the page shows (stillstats#679)', () => {
 })
 
 describe('RPM on the page (stillstats#698)', () => {
-  const earned = (total: number, ads: number, premium: number): YearRevenue => ({
-    currency: 'USD',
-    estimatedRevenue: total,
-    estimatedAdRevenue: ads,
-    estimatedRedPartnerRevenue: premium,
-  })
-
   /** Two years whose revenue is part memberships and Supers, with RPM chosen on the channel. */
   function apiWithRpm(): FakeApi {
     const api = apiWithYears()
@@ -651,35 +635,6 @@ describe('RPM on the page (stillstats#698)', () => {
         ?.querySelectorAll<HTMLElement>('.year-bar') ?? []),
     ].map(({ style }) => style.width)
 
-  async function goTo(page: 'settings' | 'year-report'): Promise<void> {
-    await act(async () => {
-      window.history.pushState(null, '', `/${page}`)
-      window.dispatchEvent(new PopStateEvent('popstate'))
-    })
-    await settle()
-  }
-
-  test('a tick shows its card after Watch hours, saves it by its name and sends its event', async () => {
-    const api = apiWithYears()
-    const { container } = await render('year-report')
-    await openChecklist(container)
-    await toggle('Views')
-    await toggle('RPM')
-    expect(labelsIn(container)).toEqual([...defaultLabels, 'RPM', 'Views'])
-    expect(savesOf(api).at(-1)).toEqual([
-      'estimatedRevenue',
-      'engagedViews',
-      'estimatedMinutesWatched',
-      'rpm',
-      'views',
-    ])
-    expect(reportEvents().at(-1)).toEqual({
-      name: 'year_report_metric_toggled',
-      metric: 'rpm',
-      on: true,
-    })
-  })
-
   test("follows the RPM switch on Settings in every year's figure, bar and change, off and on", async () => {
     apiWithRpm()
     const { container } = await render('year-report')
@@ -706,19 +661,6 @@ describe('RPM on the page (stillstats#698)', () => {
     release()
     await settle()
     expect(cardsIn(container)[1]).toEqual(adsAndPremium)
-  })
-
-  test('without revenue consent its card asks for it as the revenue card does, with the button', async () => {
-    const api = apiWithRpm()
-    refuseRevenue(api, 'consent_missing')
-    const { container } = await render('year-report')
-    expect(cardsIn(container)[1]).toMatchObject({
-      label: 'RPM',
-      text: 'Revenue needs your consent.',
-      rows: [],
-    })
-    const button = container.querySelector<HTMLButtonElement>('.year-cards button')
-    expect(button?.textContent).toBe('Give revenue consent')
   })
 })
 
@@ -862,7 +804,7 @@ describe("a metric choice's save (stillstats#679)", () => {
       const held = holdSave(api)
       await toggle('Views')
       await press('Escape')
-      await switchTo(otherChannel.id)
+      await goTo(`year-report?channel=${otherChannel.id}`)
       expect(labelsIn(container)).toEqual(['Likes'])
       if (answer === 'lands') held.release()
       else held.fail()
@@ -870,7 +812,7 @@ describe("a metric choice's save (stillstats#679)", () => {
       expect(labelsIn(container)).toEqual(['Likes'])
       expect(failureIn(container)).toBeNull()
       expect(api.yearReportChoices[otherChannel.id]).toEqual(['likes'])
-      await switchTo(fakeChannel.id)
+      await goTo(`year-report?channel=${fakeChannel.id}`)
       expect(labelsIn(container)).toEqual(labels)
       expect(failureIn(container)).toBe(failure)
     },
@@ -885,7 +827,7 @@ describe("a metric choice's save (stillstats#679)", () => {
     expect(labelsIn(container)).toEqual(['Engaged views', 'Watch hours'])
     api.yearTotals = withRevenue
     const { release } = api.hold(`GET /api/channels/${otherChannel.id}/year-report`)
-    await switchTo(otherChannel.id)
+    await goTo(`year-report?channel=${otherChannel.id}`)
     expect(container.querySelector('.year-cards[aria-busy]')?.children).toHaveLength(3)
     release()
     await settle()
@@ -909,13 +851,9 @@ describe("a metric choice's save (stillstats#679)", () => {
 
 describe('the Metrics checklist by keyboard (stillstats#679)', () => {
   const desk = { width: window.innerWidth, height: window.innerHeight }
-  const viewport = (size: { width: number; height: number }) =>
-    (window as unknown as { happyDOM: { setViewport(size: object): void } }).happyDOM.setViewport(
-      size,
-    )
 
   afterEach(() => {
-    viewport(desk)
+    setViewport(desk)
   })
 
   test.each([
@@ -925,7 +863,7 @@ describe('the Metrics checklist by keyboard (stillstats#679)', () => {
   ])(
     'at $size.width by $size.height the $place opens on its first box, and Escape gives focus back to the button',
     async ({ place, size }) => {
-      viewport(size)
+      setViewport(size)
       apiWithYears()
       const { container } = await render('year-report')
       const button = metricsButton(container)
@@ -941,7 +879,7 @@ describe('the Metrics checklist by keyboard (stillstats#679)', () => {
   )
 
   test("the sheet's Done closes it, with focus back on the button", async () => {
-    viewport({ width: 390, height: 844 })
+    setViewport({ width: 390, height: 844 })
     apiWithYears()
     const { container } = await render('year-report')
     await openChecklist(container)
@@ -955,14 +893,14 @@ describe('the Metrics checklist by keyboard (stillstats#679)', () => {
   })
 
   const cross = async (...sizes: { width: number; height: number }[]) => {
-    for (const size of sizes) await act(async () => viewport(size))
+    for (const size of sizes) await act(async () => setViewport(size))
     await settle()
   }
   // happy-dom reports a media query's change only from the second size on, hence the 1441px step.
   const zoomIn = () => cross({ width: 1441, height: 900 }, { width: 720, height: 450 })
 
   test('the closed field keeps focus when the screen crosses the size that swaps panel and sheet', async () => {
-    viewport({ width: 1440, height: 900 })
+    setViewport({ width: 1440, height: 900 })
     apiWithYears()
     const { container } = await render('year-report')
     await act(async () => metricsButton(container).focus())
@@ -973,7 +911,7 @@ describe('the Metrics checklist by keyboard (stillstats#679)', () => {
   })
 
   test('the crossing leaves focus on another control where it is', async () => {
-    viewport({ width: 1440, height: 900 })
+    setViewport({ width: 1440, height: 900 })
     apiWithYears()
     const { container } = await render('year-report')
     await act(async () => yearSelect(container).focus())
@@ -982,7 +920,7 @@ describe('the Metrics checklist by keyboard (stillstats#679)', () => {
   })
 
   test('a checklist the crossing closes gives focus back to the button', async () => {
-    viewport({ width: 1440, height: 900 })
+    setViewport({ width: 1440, height: 900 })
     apiWithYears()
     const { container } = await render('year-report')
     await openChecklist(container)

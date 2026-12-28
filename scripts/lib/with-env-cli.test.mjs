@@ -1,10 +1,10 @@
 import { spawnSync } from 'node:child_process'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { cpSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import { expectedNames } from './local-env.mjs'
+import { testTempDir } from './test-temp-dir.mjs'
 
 // eng-pipeline#58. The paths of `node scripts/with-env.mjs` where it refuses or
 // cannot start, run for real. None of them reaches a profile's command, and none
@@ -16,7 +16,7 @@ const EXPECTED = expectedNames(readFileSync(join(REPO_ROOT, '.env.example'), 'ut
 
 /** A PATH that holds this node and nothing else, so `sops` cannot be found. */
 function nodeOnlyPath() {
-  const dir = mkdtempSync(join(tmpdir(), 'with-env-path-'))
+  const dir = testTempDir('with-env-path-')
   symlinkSync(process.execPath, join(dir, 'node'))
   return dir
 }
@@ -33,7 +33,7 @@ const wrapper = (args, env, script = WRAPPER) =>
 
 /** A copy of this checkout's wrapper, package.json and .env.example, so a test can add files. */
 function checkoutCopy() {
-  const root = mkdtempSync(join(tmpdir(), 'with-env-copy-'))
+  const root = testTempDir('with-env-copy-')
   cpSync(join(REPO_ROOT, 'scripts'), join(root, 'scripts'), { recursive: true })
   for (const file of ['package.json', '.env.example'])
     cpSync(join(REPO_ROOT, file), join(root, file))
@@ -55,7 +55,7 @@ describe('with-env, where it stops', () => {
     const root = checkoutCopy()
     const run = wrapper(
       ['migrate'],
-      shellWithoutExpected({ SOPS_ENV_DIR: mkdtempSync(join(tmpdir(), 'no-envs-')) }),
+      shellWithoutExpected({ SOPS_ENV_DIR: testTempDir('no-envs-') }),
       join(root, 'scripts', 'with-env.mjs'),
     )
     expect(run.status).toBe(1)
@@ -68,7 +68,7 @@ describe('with-env, where it stops', () => {
 
   // The secrets repo holds the file, but this machine has no `sops`.
   it('fails with exit 1 and a hint when the secrets repo has the file and sops is missing', () => {
-    const envs = mkdtempSync(join(tmpdir(), 'envs-'))
+    const envs = testTempDir('envs-')
     mkdirSync(join(envs, 'creator-analytics'))
     writeFileSync(join(envs, 'creator-analytics', 'local.env'), '')
     const run = wrapper(['migrate'], {
@@ -104,7 +104,7 @@ describe('env:check, with no secrets repo', () => {
   const check = (root) =>
     spawnSync(process.execPath, [join(root, 'scripts', 'check-local-env.mjs')], {
       cwd: root,
-      env: shellWithoutExpected({ SOPS_ENV_DIR: mkdtempSync(join(tmpdir(), 'no-envs-')) }),
+      env: shellWithoutExpected({ SOPS_ENV_DIR: testTempDir('no-envs-') }),
       encoding: 'utf8',
     })
 

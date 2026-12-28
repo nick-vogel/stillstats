@@ -854,6 +854,11 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
     expect(editCardOf(container, 'impressions').textContent).toContain(
       'No stored history in this range',
     )
+    const place = () => editCardOf(container, 'impressions').getAttribute('aria-label')
+    expect(place()).toBe('Impressions, place 8 of 13')
+    await act(async () => editCardOf(container, 'impressions').focus())
+    await press('ArrowLeft')
+    expect(place()).toBe('Impressions, place 7 of 13')
     await click(buttonLabelled(container, 'Remove Impressions'))
     await click(buttonNamed(editBarIn(container), 'Done'))
 

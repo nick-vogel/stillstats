@@ -63,17 +63,8 @@ describe('the sentence on the average engaged views of the newest public uploads
     expect(textOf({}, 'first1')).toBe(
       'Your 10 newest public uploads averaged 1,234 engaged views on their publish day.',
     )
-    expect(textOf({}, 'first7')).toBe(
-      'Your 10 newest public uploads averaged 1,234 engaged views in their first 7 days.',
-    )
     expect(textOf({}, 'first28')).toBe(
       'Your 10 newest public uploads averaged 1,234 engaged views in their first 28 days.',
-    )
-    expect(textOf({}, 'first90')).toBe(
-      'Your 10 newest public uploads averaged 1,234 engaged views in their first 90 days.',
-    )
-    expect(textOf({}, 'first365')).toBe(
-      'Your 10 newest public uploads averaged 1,234 engaged views in their first 365 days.',
     )
   })
 

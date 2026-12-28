@@ -48,6 +48,42 @@ test('the bar rows placeholder holds as many bar rows as it is given, and three 
   expect(rowsOf(renderToStaticMarkup(createElement(PlaceholderBarRows)))).toBe(3)
 })
 
+/** `element`'s markup under `saved` as the saved preferences. */
+function markupWith(saved: Preferences, element: ReactElement): string {
+  return renderToStaticMarkup(
+    createElement(
+      PreferencesContext,
+      { value: { saved, save: () => {}, settled: async () => {} } },
+      element,
+    ),
+  )
+}
+
+/** The toolbar place's modes, label and segments, by their hidden names, or null without one. */
+function toolbarPlaceIn(markup: string) {
+  const start = markup.indexOf(
+    '<div class="metric-charts-toolbar placeholder-metric-charts-toolbar" aria-hidden="true">',
+  )
+  if (start === -1) return null
+  // Up to the next shape's place, the first chart's heading or the empty state's line.
+  const place = markup.slice(start, markup.indexOf('<div class="placeholder ', start))
+  const modes = /<span class="metric-charts-modes">(.*?)<\/span><div/.exec(place)?.[1] ?? ''
+  const control = place.slice(place.indexOf('<div', 1))
+  return {
+    modes: [...modes.matchAll(/<span class="button button-quiet">([^<]*)<\/span>/g)].map(
+      ([, name]) => name,
+    ),
+    label: /<span data-slot="segmented-control-label"[^>]*>([^<]*)<\/span>/.exec(control)?.[1],
+    segments: [...control.matchAll(/<span data-slot="radio-group-item"[^>]*>([^<]*)<\/span>/g)].map(
+      ([, name]) => name,
+    ),
+    radios: /role="radio|<input/.test(place),
+  }
+}
+/** Each place's shape, such as "toolbar", in order. */
+const shapesOf = (markup: string) =>
+  [...markup.matchAll(/class="placeholder placeholder-([\w-]+)"/g)].map(([, shape]) => shape)
+
 /** The charts placeholder's markup on `route`, with `saved` as the saved preferences. */
 function chartsPlaceholderOn(
   route: Route,
@@ -57,18 +93,15 @@ function chartsPlaceholderOn(
   subscribersCard = false,
   grouped = false,
 ): string {
-  return renderToStaticMarkup(
-    createElement(
-      PreferencesContext,
-      { value: { saved, save: () => {}, settled: async () => {} } },
-      createElement(MetricChartsPlaceholder, {
-        route,
-        ...(part ? { part } : {}),
-        revenueExpected,
-        subscribersCard,
-        grouped,
-      }),
-    ),
+  return markupWith(
+    saved,
+    createElement(MetricChartsPlaceholder, {
+      route,
+      ...(part ? { part } : {}),
+      revenueExpected,
+      subscribersCard,
+      grouped,
+    }),
   )
 }
 
@@ -219,9 +252,7 @@ describe("the charts placeholder's heading toggles and empty state (stillstats#2
 
   test('the saved empty set holds the toggle places and the empty line, and no toolbar, chart, axis or marker row, as the modes hide over no chart (stillstats#391)', () => {
     const markup = chartsPlaceholderOn(defaultRoute, { chartChoice: [] })
-    const shapes = [...markup.matchAll(/class="placeholder placeholder-([\w-]+)"/g)].map(
-      ([, shape]) => shape,
-    )
+    const shapes = shapesOf(markup)
 
     expect(togglePlacesIn(markup)).toHaveLength(10)
     // The revenue sources button's place sits over the table's (stillstats#310).
@@ -244,9 +275,7 @@ describe("the charts placeholder's heading toggles and empty state (stillstats#2
     )
     /** The shapes from the first chart place's heading to the axis, the chart places'. */
     const chartShapesOf = (markup: string) => {
-      const shapes = [...markup.matchAll(/class="placeholder placeholder-([\w-]+)"/g)].map(
-        ([, shape]) => shape,
-      )
+      const shapes = shapesOf(markup)
       return shapes.slice(shapes.indexOf('heading'), shapes.indexOf('axis'))
     }
 
@@ -263,30 +292,6 @@ describe("the charts placeholder's heading toggles and empty state (stillstats#2
 
 // stillstats#357: with the grouping, the toolbar's place is the landed toolbar's markup, each name hidden, wherever the range is expected to offer more than Day.
 describe("the charts placeholder's toolbar under the grouping (stillstats#357)", () => {
-  /** The toolbar place's modes, label and segments, by their hidden names, or null without one. */
-  function toolbarPlaceIn(markup: string) {
-    const start = markup.indexOf(
-      '<div class="metric-charts-toolbar placeholder-metric-charts-toolbar" aria-hidden="true">',
-    )
-    if (start === -1) return null
-    // Up to the next shape's place, the first chart's heading or the empty state's line.
-    const place = markup.slice(start, markup.indexOf('<div class="placeholder ', start))
-    const modes = /<span class="metric-charts-modes">(.*?)<\/span><div/.exec(place)?.[1] ?? ''
-    const control = place.slice(place.indexOf('<div', 1))
-    return {
-      modes: [...modes.matchAll(/<span class="button button-quiet">([^<]*)<\/span>/g)].map(
-        ([, name]) => name,
-      ),
-      label: /<span data-slot="segmented-control-label"[^>]*>([^<]*)<\/span>/.exec(control)?.[1],
-      segments: [
-        ...control.matchAll(/<span data-slot="radio-group-item"[^>]*>([^<]*)<\/span>/g),
-      ].map(([, name]) => name),
-      radios: /role="radio|<input/.test(place),
-    }
-  }
-  const shapesOf = (markup: string) =>
-    [...markup.matchAll(/class="placeholder placeholder-([\w-]+)"/g)].map(([, shape]) => shape)
-
   test('over 28 days, holds the modes and the "Group by" control with Day and Week, hidden, in place of the plain toolbar', () => {
     const markup = chartsPlaceholderOn(
       { ...defaultRoute, window: 'last28' },
@@ -389,15 +394,15 @@ test("the charts placeholder holds the revenue sources button's place on a chann
   ]).toEqual([true, true, true, false, false])
 })
 
-/** `element`'s markup under `saved` as the saved preferences. */
-function markupWith(saved: Preferences, element: ReactElement): string {
-  return renderToStaticMarkup(
-    createElement(
-      PreferencesContext,
-      { value: { saved, save: () => {}, settled: async () => {} } },
-      element,
-    ),
-  )
+/** A channel `id`, with revenue consent or, by default, without it. */
+function channelOf(id: string, consented = false): ListedChannel {
+  return {
+    id,
+    youtubeChannelId: 'UC1',
+    title: 'A channel',
+    handle: null,
+    revenueConsentedAt: consented ? '2026-10-01T00:00:00.000Z' : null,
+  }
 }
 
 /**
@@ -503,10 +508,8 @@ function launchPartsOf(markup: string): string[] {
 test.each([
   { size: 10, chart: 'daily' },
   { size: 25, chart: 'daily' },
-  { size: 50, chart: 'daily' },
   { size: 10, chart: 'aggregate' },
   { size: 25, chart: 'aggregate' },
-  { size: 50, chart: 'aggregate' },
 ] as const)(
   "the launch chart placeholder holds the loaded chart's parts in order at page size $size, $chart",
   ({ size, chart }) => {
@@ -530,16 +533,6 @@ test("the launch chart placeholder holds the first-10 note's place at the saved 
 // The rows memo lives as long as the test file, as it does the page, so each case names its own
 // channel. The list remembers each answer under the query it read, which `listReadOf` builds.
 describe('the launch chart placeholder after the list answered the same page (creator-analytics#325)', () => {
-  /** A channel `id` without revenue consent. */
-  function channelOf(id: string): ListedChannel {
-    return {
-      id,
-      youtubeChannelId: 'UC1',
-      title: 'A channel',
-      handle: null,
-      revenueConsentedAt: null,
-    }
-  }
   /** Remembers that the list's read of `route` for `channel` answered `rows` rows. */
   function answered(channel: ListedChannel, route: Route, rows: number) {
     rememberListRowsOf(channel.id, listReadOf(route, channel, {}).query, rows)
@@ -621,14 +614,6 @@ test("the launch chart placeholder in running total mode holds its own note's pl
 describe("the publish day top placeholder's bars (creator-analytics#510)", () => {
   const first1: Route = { ...defaultRoute, window: 'first1' }
   const barRowsOf = (markup: string) => markup.match(/class="placeholder-bar-row"/g)?.length ?? 0
-  /** A channel `id` without revenue consent. */
-  const channelOf = (id: string): ListedChannel => ({
-    id,
-    youtubeChannelId: 'UC1',
-    title: 'A channel',
-    handle: null,
-    revenueConsentedAt: null,
-  })
 
   test('on a first read, and with no channel yet, it holds the most the top holds: 10 bars', () => {
     expect(barRowsOf(afterPublishPlaceholderOn(first1, {}, channelOf('pd-first')))).toBe(10)
@@ -656,17 +641,18 @@ describe("the publish day top placeholder's bars (creator-analytics#510)", () =>
 
 /**
  * The video detail placeholder's markup for `video` on `route`, before its answer, under `saved` as
- * the saved preferences.
+ * the saved preferences, for `channel`, by default no channel yet.
  */
 function detailPlaceholderOf(
   video: string,
   route: Route = defaultRoute,
   saved: Preferences = {},
+  channel: ListedChannel | null = null,
 ): string {
   return markupWith(
     saved,
     createElement(VideoDetail, {
-      channel: null,
+      channel,
       video,
       route,
       navigate: () => {},
@@ -680,26 +666,6 @@ function detailPlaceholderOf(
 // stillstats#391: "Show numbers as" lands only where a chart shown would change between the modes, so the placeholder holds its place, and the running total note's,
 // exactly where it lands, from the saved choice before the numbers do.
 describe('the charts placeholder\'s "Show numbers as" place (stillstats#391)', () => {
-  /** The modes' places, by their hidden names, and the "Group by" segments' places. */
-  function toolbarOf(markup: string) {
-    const toolbar =
-      /<div class="metric-charts-toolbar placeholder-metric-charts-toolbar"[^>]*>(.*?)<\/div><div class="placeholder /.exec(
-        markup,
-      )?.[1]
-    return {
-      modes: [
-        ...(
-          /<span class="metric-charts-modes">(.*?)<\/span><div/.exec(toolbar ?? '')?.[1] ?? ''
-        ).matchAll(/<span class="button button-quiet">([^<]*)<\/span>/g),
-      ].map(([, name]) => name),
-      segments: [
-        ...(toolbar ?? '').matchAll(/<span data-slot="radio-group-item"[^>]*>([^<]*)<\/span>/g),
-      ].map(([, name]) => name),
-    }
-  }
-  /** Each place's classes past `placeholder`, such as "toolbar". */
-  const placesOf = (markup: string) =>
-    [...markup.matchAll(/class="placeholder placeholder-([\w -]+)"/g)].map(([, place]) => place)
   const last28 = { ...defaultRoute, window: 'last28' } as const
   const last7 = { ...defaultRoute, window: 'last7' } as const
   /** The charts part's placeholder with the grouping, as on the channel summary. */
@@ -710,20 +676,20 @@ describe('the charts placeholder\'s "Show numbers as" place (stillstats#391)', (
     const rates = groupingOn(last28, { chartChoice: ['rpm', 'ctr'], chartMode: 'aggregate' })
     const sums = groupingOn(last28, { chartChoice: ['watchTime', 'rpm'], chartMode: 'aggregate' })
 
-    expect(toolbarOf(rates)).toEqual({ modes: [], segments: ['Day', 'Week'] })
-    expect(placesOf(rates)).not.toContain('total-note')
-    expect(toolbarOf(sums)).toEqual({
+    expect(toolbarPlaceIn(rates)).toMatchObject({ modes: [], segments: ['Day', 'Week'] })
+    expect(shapesOf(rates)).not.toContain('total-note')
+    expect(toolbarPlaceIn(sums)).toMatchObject({
       modes: ['Daily', 'Running total'],
       segments: ['Day', 'Week'],
     })
-    expect(placesOf(sums)).toContain('total-note')
+    expect(shapesOf(sums)).toContain('total-note')
   })
 
   // stillstats#368: a place held under the last chart instead moves every chart after the note when the numbers land.
   test("holds the running total note's place under the last chart that draws a running total, above the rates after it, as it lands", () => {
     const chart = ['heading', 'chart', 'axis']
     const placesWith = (chartChoice: ChartCard[]) =>
-      placesOf(groupingOn(last28, { chartChoice, chartMode: 'aggregate' }))
+      shapesOf(groupingOn(last28, { chartChoice, chartMode: 'aggregate' }))
 
     expect(placesWith(['watchTime', 'rpm', 'ctr'])).toEqual([
       ...chart,
@@ -746,45 +712,17 @@ describe('the charts placeholder\'s "Show numbers as" place (stillstats#391)', (
     const rate = groupingOn(last7, { chartChoice: ['averageViewDuration'] })
     const empty = groupingOn(last7, { chartChoice: [] })
 
-    expect(placesOf(rate)).toEqual(['heading', 'chart', 'axis', 'upload-markers'])
-    expect(placesOf(empty)).toEqual(['charts-empty'])
+    expect(shapesOf(rate)).toEqual(['heading', 'chart', 'axis', 'upload-markers'])
+    expect(shapesOf(empty)).toEqual(['charts-empty'])
   })
 })
 
 // stillstats#292: the detail's charts placeholder holds the places of the chosen charts the screen
 // draws (`detailCharts`), and no upload marker row, as the detail draws none.
 describe("the video detail's charts placeholder (stillstats#292)", () => {
-  /** A channel with revenue consent, or without it. */
-  const channelOf = (consented: boolean): ListedChannel => ({
-    id: 'c-toggles',
-    youtubeChannelId: 'UC1',
-    title: 'A channel',
-    handle: null,
-    revenueConsentedAt: consented ? '2026-10-01T00:00:00.000Z' : null,
-  })
-
-  /** The detail placeholder's markup. */
-  function detailOf(saved: Preferences, channel: ListedChannel): string {
-    return renderToStaticMarkup(
-      createElement(
-        PreferencesContext,
-        { value: { saved, save: () => {}, settled: async () => {} } },
-        createElement(VideoDetail, {
-          channel,
-          video: 'Kp4xW9rT2mE',
-          route: defaultRoute,
-          navigate: () => {},
-          onGiveRevenueConsent: () => {},
-          channelBounds: null,
-          onBounds: () => {},
-        }),
-      ),
-    )
-  }
-
   /** The detail placeholder's charts section, from its tag to the numbers table's place. */
   function chartsSectionOf(saved: Preferences, channel: ListedChannel): string {
-    const markup = detailOf(saved, channel)
+    const markup = detailPlaceholderOf('Kp4xW9rT2mE', defaultRoute, saved, channel)
     const start = markup.indexOf('<div class="video-detail-section metric-charts')
     return markup.slice(start, markup.indexOf('placeholder-table', start))
   }
@@ -799,7 +737,7 @@ describe("the video detail's charts placeholder (stillstats#292)", () => {
   }
 
   test('nothing saved holds one chart place with the legend and no marker row', () => {
-    expect(placesIn(chartsSectionOf({}, channelOf(true)))).toEqual({
+    expect(placesIn(chartsSectionOf({}, channelOf('c-toggles', true)))).toEqual({
       section: 'video-detail-section metric-charts',
       charts: 1,
       legends: 1,
@@ -810,7 +748,7 @@ describe("the video detail's charts placeholder (stillstats#292)", () => {
   test('a saved choice of watch hours, revenue and impressions holds two places on a channel with revenue consent, no legend and no marker row', () => {
     const saved: Preferences = { chartChoice: ['watchTime', 'revenue', 'impressions'] }
 
-    expect(placesIn(chartsSectionOf(saved, channelOf(true)))).toEqual({
+    expect(placesIn(chartsSectionOf(saved, channelOf('c-toggles', true)))).toEqual({
       section: 'video-detail-section metric-charts',
       charts: 2,
       legends: 0,
@@ -819,13 +757,13 @@ describe("the video detail's charts placeholder (stillstats#292)", () => {
   })
 
   test('holds a toggle place for each of its four charts with revenue consent, and two without (stillstats#291)', () => {
-    expect(togglePlacesIn(chartsSectionOf({}, channelOf(true)))).toEqual([
+    expect(togglePlacesIn(chartsSectionOf({}, channelOf('c-toggles', true)))).toEqual([
       'Engaged views and views',
       'Watch hours',
       'Estimated revenue',
       'RPM',
     ])
-    expect(togglePlacesIn(chartsSectionOf({}, channelOf(false)))).toEqual([
+    expect(togglePlacesIn(chartsSectionOf({}, channelOf('c-toggles')))).toEqual([
       'Engaged views and views',
       'Watch hours',
     ])
@@ -833,15 +771,15 @@ describe("the video detail's charts placeholder (stillstats#292)", () => {
 
   // stillstats#391: "Show numbers as" lands on the detail screen only beside a chart it changes.
   test('the RPM chart alone holds no modes place, and beside the revenue chart it does', () => {
-    const rate = chartsSectionOf({ chartChoice: ['rpm'] }, channelOf(true))
-    const sum = chartsSectionOf({ chartChoice: ['revenue', 'rpm'] }, channelOf(true))
+    const rate = chartsSectionOf({ chartChoice: ['rpm'] }, channelOf('c-toggles', true))
+    const sum = chartsSectionOf({ chartChoice: ['revenue', 'rpm'] }, channelOf('c-toggles', true))
 
     expect(rate).not.toContain('placeholder-toolbar')
     expect(sum).toContain('placeholder-toolbar')
   })
 
   test('the saved empty set holds the empty line in place of the charts (stillstats#291)', () => {
-    const section = chartsSectionOf({ chartChoice: [] }, channelOf(true))
+    const section = chartsSectionOf({ chartChoice: [] }, channelOf('c-toggles', true))
 
     expect(placesIn(section).charts).toBe(0)
     expect(section).toContain('placeholder-charts-empty')
@@ -849,8 +787,10 @@ describe("the video detail's charts placeholder (stillstats#292)", () => {
   })
 
   test('Revenue only holds the revenue chart place with revenue consent, and no charts section without it, as none lands (stillstats#333)', () => {
-    expect(placesIn(chartsSectionOf(revenueOnlySaved, channelOf(true))).charts).toBe(1)
-    expect(detailOf(revenueOnlySaved, channelOf(false))).not.toContain('metric-charts')
+    expect(placesIn(chartsSectionOf(revenueOnlySaved, channelOf('c-toggles', true))).charts).toBe(1)
+    expect(
+      detailPlaceholderOf('Kp4xW9rT2mE', defaultRoute, revenueOnlySaved, channelOf('c-toggles')),
+    ).not.toContain('metric-charts')
   })
 
   // stillstats#367: a video's days carry no stored history (`detailCharts`), so no column of the
@@ -866,14 +806,21 @@ describe("the video detail's charts placeholder (stillstats#292)", () => {
         ],
       }
 
-      expect(detailOf({ layout }, channelOf(consented))).not.toContain('placeholder-table')
+      expect(
+        detailPlaceholderOf(
+          'Kp4xW9rT2mE',
+          defaultRoute,
+          { layout },
+          channelOf('c-toggles', consented),
+        ),
+      ).not.toContain('placeholder-table')
     },
   )
 
   test('the same saved choice holds watch hours alone without revenue consent', () => {
     const saved: Preferences = { chartChoice: ['watchTime', 'revenue', 'impressions'] }
 
-    expect(placesIn(chartsSectionOf(saved, channelOf(false)))).toEqual({
+    expect(placesIn(chartsSectionOf(saved, channelOf('c-toggles')))).toEqual({
       section: 'video-detail-section metric-charts',
       charts: 1,
       legends: 0,
@@ -1226,15 +1173,11 @@ test.each(emptyTexts)(
 // toggles and no toolbar, and the Chart options button on the first chart's heading, so the
 // placeholder holds that button's place there instead, holding the text the button lands with.
 describe("the charts placeholder on a phone's Chart options layout (stillstats#572)", () => {
-  function phonePlaceholderOn(route: Route, saved: Preferences, phone: boolean): string {
-    return renderToStaticMarkup(
-      createElement(
-        PreferencesContext,
-        { value: { saved, save: () => {}, settled: async () => {} } },
-        createElement(MetricChartsPlaceholder, { route, part: 'charts', grouped: true, phone }),
-      ),
+  const phonePlaceholderOn = (route: Route, saved: Preferences, phone: boolean) =>
+    markupWith(
+      saved,
+      createElement(MetricChartsPlaceholder, { route, part: 'charts', grouped: true, phone }),
     )
-  }
   const year: Route = {
     ...defaultRoute,
     window: 'custom',

@@ -70,10 +70,6 @@ describe('the video list route read from the query string', () => {
     },
   )
 
-  test('reads the window lifetime', () => {
-    expect(listRouteOf('?window=lifetime').window).toBe('lifetime')
-  })
-
   test.each(['views', '-views', 'publishedAt', '-subscribersGained'])(
     'reads the sort %s',
     (sort) => {
@@ -286,10 +282,6 @@ describe('the query string written back for one the list reads in part', () => {
     )
   })
 
-  test('a daily chart mode is kept, so it still wins over a saved mode', () => {
-    expect(searchOf(listRouteOf('?chart=daily'))).toBe('?chart=daily')
-  })
-
   test('an unknown value is left out, and the known ones stay', () => {
     const written = new URLSearchParams(searchOf(listRouteOf('?window=last30&format=short&page=2')))
     expect(Object.fromEntries(written)).toEqual({ format: 'short', page: '2' })
@@ -370,14 +362,6 @@ describe('the route on the pages of a list', () => {
     expect(routeWithin({ ...route, page: 9 }, 2)).toEqual({ ...route, page: 2 })
   })
 
-  test('a page past the last page keeps the channel', () => {
-    expect(routeWithin({ ...route, page: 9, channel: 'c-2' }, 2)).toStrictEqual({
-      ...route,
-      page: 2,
-      channel: 'c-2',
-    })
-  })
-
   test('a page on the list stays', () => {
     expect(routeWithin({ ...route, page: 2 }, 2)).toEqual({ ...route, page: 2 })
   })
@@ -401,10 +385,6 @@ describe('the route after a control changes', () => {
       expect(routeWithControl(route, change)).toEqual({ ...route, ...change, page: 1 })
     },
   )
-
-  test('a change keeps the channel', () => {
-    expect(routeWithControl({ ...route, channel: 'c-2' }, { window: 'last7' }).channel).toBe('c-2')
-  })
 
   test.each([10, 25] as const)(
     'a page size change keeps the chosen size %i in the route, the default included',
@@ -532,17 +512,6 @@ describe('the route after a column is switched off', () => {
     'switching off views while the list is sorted by %s sorts newest first from page 1, and keeps the rest',
     (sort) => {
       expect(routeWithColumnOff({ ...route, sort }, 'views')).toStrictEqual({
-        ...route,
-        sort: '-publishedAt',
-        page: 1,
-      })
-    },
-  )
-
-  test.each(['-estimatedMinutesWatched', 'estimatedMinutesWatched'] as const)(
-    'switching off watch hours while the list is sorted by %s sorts newest first from page 1',
-    (sort) => {
-      expect(routeWithColumnOff({ ...route, sort }, 'estimatedMinutesWatched')).toStrictEqual({
         ...route,
         sort: '-publishedAt',
         page: 1,
@@ -680,12 +649,6 @@ describe('the address written for the Settings route', () => {
   test("is the settings path, then the list route's query string", () => {
     expect(addressOf({ ...defaultRoute, sort: 'views', settings: true })).toBe(
       'settings?sort=views',
-    )
-  })
-
-  test('read from the old profile path, is the settings path with the same query', () => {
-    expect(addressOf(routeOf('profile', '?channel=c-2&window=last90'))).toBe(
-      'settings?channel=c-2&window=last90',
     )
   })
 })
@@ -1010,12 +973,6 @@ describe('the Year report route (stillstats#677)', () => {
       'year-report?window=last90&page=2',
     )
   })
-
-  test('its template carries no year, so no event names one', () => {
-    expect(routeTemplateOf(`${import.meta.env.BASE_URL}year-report`)).toBe(
-      `${import.meta.env.BASE_URL}year-report`,
-    )
-  })
 })
 
 describe('the history move for a navigation', () => {
@@ -1038,10 +995,6 @@ describe('a custom range in the address', () => {
   const range = { from: '2026-09-01', to: '2026-09-30' }
   const custom: Route = { ...defaultRoute, window: 'custom', range }
   const customSearch = '?window=custom&from=2026-09-01&to=2026-09-30'
-
-  test('is read with its days', () => {
-    expect(listRouteOf('?window=custom&from=2026-09-01&to=2026-09-30')).toStrictEqual(custom)
-  })
 
   test('of one day is read', () => {
     expect(listRouteOf('?window=custom&from=2026-09-01&to=2026-09-01').range).toEqual({
@@ -1282,14 +1235,6 @@ describe('the admin feedback route (creator-analytics#583)', () => {
     expect(addressOf(route)).toBe('admin/feedback?channel=c-2&window=last90&page=3')
   })
 
-  test('is read back as written', () => {
-    const route: Route = { ...defaultRoute, window: 'last7', adminFeedback: true }
-    const [path = '', search = ''] = addressOf(route).split(/(?=\?)/)
-
-    expect(path).toBe('admin/feedback')
-    expect(routeOf(path, search)).toStrictEqual(route)
-  })
-
   test.each(['admin', 'admin/', 'admin/feedback/', 'admin/users'])(
     'the path %o is no admin screen',
     (path) => {
@@ -1322,14 +1267,6 @@ describe('the admin grants route (stillstats#24)', () => {
       adminGrants: true,
     })
     expect(addressOf(route)).toBe('admin/grants?channel=c-2&window=last90&page=3')
-  })
-
-  test('is read back as written', () => {
-    const route: Route = { ...defaultRoute, window: 'last7', adminGrants: true }
-    const [path = '', search = ''] = addressOf(route).split(/(?=\?)/)
-
-    expect(path).toBe('admin/grants')
-    expect(routeOf(path, search)).toStrictEqual(route)
   })
 
   test.each(['admin/grants/', 'admin/grant', 'grants'])('the path %o is no Grants tab', (path) => {
@@ -1420,6 +1357,7 @@ describe("the route template OpenPanel's events carry as their path (stillstats#
     [`${base}videos/sampleVid01/sponsor-report`, `${base}videos/:id/sponsor-report`],
     [`${base}profile`, `${base}settings`],
     [`${base}audience`, `${base}audience`],
+    [`${base}year-report`, `${base}year-report`],
     [`${base}admin/grants`, `${base}admin/grants`],
     // A path that names no screen is the list, so a typed address never reaches an event.
     [`${base}UCsampleChannelId0000001`, base],

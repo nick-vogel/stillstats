@@ -56,6 +56,22 @@ describe('node evals/task.mjs grade', () => {
   })
 })
 
+describe('node evals/task.mjs grade, piped', () => {
+  // Only macOS writes to a pipe asynchronously, so only there does an early exit lose the rest.
+  it("passes on every byte of a long output, and the grader's exit code", async () => {
+    await scratch()
+    await writeFile(
+      join(dir, 'tasks', 'probe-env', 'grade.mjs'),
+      "for (let n = 0; n < 300; n++) console.log('x'.repeat(999))\nprocess.exitCode = 3\n",
+    )
+
+    const result = task(['grade', 'probe-env', '--tree', join(dir, 'tree')])
+
+    expect(result.status).toBe(3)
+    expect(result.stdout).toHaveLength(300_000)
+  })
+})
+
 describe('node evals/task.mjs, when a step fails', () => {
   it('prints the task and the reason, with no stack, for a task outside the format', async () => {
     await scratch()

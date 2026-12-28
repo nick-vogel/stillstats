@@ -13,9 +13,9 @@
 // could still raise a content security policy violation; `pnpm test:browser` walks the built app
 // in Chrome and fails on one, on the routes and states it visits (creator-analytics#361).
 // The rule 3 test (ADR 0014) reads the CSS the build serves, so it sees what Tailwind emits and the
-// visual system's tokens as built. Its shadcn values are a fixture read from shadcn's docs for one
-// version (shadcn-default-theme.ts), so a default shadcn adds later is caught only once the
-// fixture has it.
+// visual system's tokens as built. It refuses every colour outside the tokens. shadcn's radius is a
+// fixture read from shadcn's docs for one version (shadcn-default-theme.ts), so a default that is no
+// colour and that shadcn adds later is caught only once the fixture has it.
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -55,7 +55,7 @@ import {
 import { markdownParserMarkers } from '../../../packages/releases/test/testing.ts'
 import { startApi } from '../../api/test/start-api.ts'
 import { themeCopyKey } from '../src/theme.ts'
-import { coloursOutsideTokens, preflightRulesIn, shadcnDefaultsIn } from './built-css.ts'
+import { blockAt, coloursOutsideTokens, preflightRulesIn, shadcnDefaultsIn } from './built-css.ts'
 import { shadcnDefaultTheme } from './shadcn-default-theme.ts'
 
 const webDirectory = fileURLToPath(new URL('..', import.meta.url))
@@ -87,16 +87,7 @@ async function builtCss(): Promise<string> {
 function utilityLayersIn(css: string): string {
   const uncommented = css.replace(/\/\*[\s\S]*?\*\//g, '')
   return [...uncommented.matchAll(/@layer\s+utilities\s*\{/g)]
-    .map((opening) => {
-      const open = (opening.index ?? 0) + opening[0].length - 1
-      let depth = 0
-      for (let at = open; at < uncommented.length; at++) {
-        if (uncommented[at] === '{') depth += 1
-        if (uncommented[at] === '}') depth -= 1
-        if (depth === 0) return uncommented.slice(open + 1, at)
-      }
-      return uncommented.slice(open + 1)
-    })
+    .map((opening) => blockAt(uncommented, (opening.index ?? 0) + opening[0].length - 1))
     .join('\n')
 }
 

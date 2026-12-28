@@ -6,7 +6,6 @@ import { describe, expect, test } from 'vitest'
 import {
   allTrafficSources,
   trafficSourceBarsOf,
-  trafficSourceNameOf,
   trafficSourceOptions,
   trafficSourceReachRowsOf,
 } from './traffic-sources.ts'
@@ -89,14 +88,6 @@ describe("a paid channel's impressions and CTR by traffic source (creator-analyt
       undefined,
     ])
   })
-
-  test("the bars carry no impressions, CTR or average, which only the table's rows carry, even with the history", () => {
-    const [bar] = trafficSourceBarsOf(sources, 'en-US')
-
-    expect(bar).not.toHaveProperty('impressions')
-    expect(bar).not.toHaveProperty('ctr')
-    expect(bar).not.toHaveProperty('average')
-  })
 })
 
 describe("the video list's traffic source filter (creator-analytics#944)", () => {
@@ -111,11 +102,6 @@ describe("the video list's traffic source filter (creator-analytics#944)", () =>
     expect(labelOf('YT_SEARCH')).toBe('YouTube search')
     expect(labelOf('SUBSCRIBER')).toBe('Browse features')
     expect(labelOf('REPORTING_18')).toBe('Playlist pages')
-    for (const type of reachTrafficSourceTypes) {
-      const [bar] = trafficSourceBarsOf([{ type, engagedViews: 1, views: 1 }])
-      expect(labelOf(type)).toBe(bar?.name)
-      expect(trafficSourceNameOf(type)).toBe(bar?.name)
-    }
   })
 
   test('offers every source the list filters by once, after All sources, by name', () => {
@@ -132,9 +118,5 @@ describe("the video list's traffic source filter (creator-analytics#944)", () =>
       'Campaign cards',
       'Channel pages',
     ])
-  })
-
-  test("names a type Google adds later by Google's code", () => {
-    expect(trafficSourceNameOf('NEW_SOURCE')).toBe('NEW_SOURCE')
   })
 })

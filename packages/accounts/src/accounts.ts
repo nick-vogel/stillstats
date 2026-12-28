@@ -118,7 +118,8 @@ export function createAccounts({ vault }: { vault: TokenVault }): Accounts {
       const [claimed] = rows
       if (!claimed) throw new Error('claim_channel returned no row')
       if (claimed.channelId === null) return { ok: false, refusal: claimed.outcome }
-      await vault.attach(tx, claimed.channelId, grant)
+      const attached = await vault.attach(tx, claimed.channelId, grant)
+      if (!attached.ok) return { ok: false, refusal: 'channel_disconnecting' }
       // A job, not a Google call here, so a Reporting API outage never fails a connect; the job
       // exists only if the connection commits, and the daily roster retries a failed one.
       await tx.enqueue('ensureReportingJob', { channelId: claimed.channelId })

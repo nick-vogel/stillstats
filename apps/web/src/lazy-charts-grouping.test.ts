@@ -11,25 +11,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { fakeChannel, installFakeApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
 import { revenueOnlySaved } from './layout-seeds.ts'
 
-const chunk = vi.hoisted(() => {
-  let pending = true
-  let release = () => {}
-  let blocker = Promise.resolve()
-  return {
-    isPending: () => pending,
-    promise: () => blocker,
-    reset() {
-      pending = true
-      blocker = new Promise<void>((resolve) => {
-        release = resolve
-      })
-    },
-    release() {
-      pending = false
-      release()
-    },
-  }
-})
+const chunk = await vi.hoisted(async () => (await import('./chunk-gate.ts')).chunkGateOf())
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 

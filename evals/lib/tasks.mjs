@@ -216,8 +216,8 @@ export async function restoreHidden(task, { tree, arm, git }) {
  * TEST_DATABASE_ADMIN_URL: with it set, the test database setup drops a database another run is
  * using.
  */
-export function grade(task, { tree, env = process.env }) {
-  const { TEST_DATABASE_ADMIN_URL: _, ...graderEnv } = env
+export function grade(task, { tree }) {
+  const { TEST_DATABASE_ADMIN_URL: _, ...graderEnv } = process.env
   return new Promise((resolvePromise) => {
     const child = spawn(process.execPath, [task.grader, task.dir], {
       cwd: tree,

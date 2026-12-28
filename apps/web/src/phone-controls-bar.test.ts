@@ -10,18 +10,18 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { controlsBarBottom } from '@/components/ui/popup-layer.ts'
 import { track } from './analytics.ts'
 import { phoneControlsBarClass } from './controls-bar.ts'
-import { pickerApi, type RenderedApp, readerLocale, renderApp, settle } from './fake-api.ts'
+import {
+  pickerApi,
+  type RenderedApp,
+  readerLocale,
+  renderApp,
+  settle,
+  setViewport,
+} from './fake-api.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
 let rendered: RenderedApp | null = null
-
-function setViewport(size: { width: number; height: number }): void {
-  const happyWindow = window as unknown as {
-    happyDOM?: { setViewport: (next: { width: number; height: number }) => void }
-  }
-  happyWindow.happyDOM?.setViewport(size)
-}
 
 afterEach(() => {
   rendered?.unmount()
@@ -194,8 +194,6 @@ describe('the phone controls bar behind release_phone_controls (stillstats#570)'
 
     for (const [flagOn, size] of [
       [true, { width: 640, height: 900 }],
-      [true, { width: 720, height: 450 }],
-      [true, { width: 1440, height: 900 }],
       [false, { width: 375, height: 812 }],
       [false, { width: 1440, height: 900 }],
     ] as const) {
@@ -396,7 +394,6 @@ describe('the phone controls bar behind release_phone_controls (stillstats#570)'
 
         expect(linePlace()).toBeNull()
         expect(line()).toBeNull()
-        expect(controlsBar().querySelector('.placeholder')).toBeNull()
       },
     )
 

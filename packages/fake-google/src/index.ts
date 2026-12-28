@@ -167,8 +167,11 @@ export interface FakeGoogle {
    * answer: the fake destroys its connection, as a network outage would.
    */
   dropDataApi(pathname: string): void
-  /** Every later Analytics API report request gets no answer, as with `dropDataApi`. */
-  dropAnalyticsApi(): void
+  /**
+   * Every later Analytics API report request gets no answer, as with `dropDataApi`. With `only`, the
+   * queries it picks alone get none, and every other is answered.
+   */
+  dropAnalyticsApi(only?: (query: URLSearchParams) => boolean): void
   /** The Reporting API answers every later request with this HTTP error status. */
   failReporting(status: number): void
   /** Every later Reporting API request gets no answer, as with `dropDataApi`. */
@@ -481,7 +484,7 @@ export async function startFakeGoogle(): Promise<FakeGoogle> {
     only: ((query: URLSearchParams) => boolean) | undefined
   } | null = null
   const droppedDataApiPaths = new Set<string>()
-  let analyticsDropped = false
+  let analyticsDropped: (query: URLSearchParams) => boolean = () => false
   const heldDataApiPaths = new Set<string>()
   let analyticsHeld = false
   let youtubeApiListener: ((url: URL) => void | Promise<void>) | null = null
@@ -749,7 +752,7 @@ export async function startFakeGoogle(): Promise<FakeGoogle> {
   function report(req: IncomingMessage, url: URL, res: ServerResponse) {
     const query = url.searchParams
     analyticsRequests.push(query)
-    if (analyticsDropped) return void res.destroy()
+    if (analyticsDropped(query)) return void res.destroy()
     if (analyticsHeld) return
     if (analyticsFailure !== null && (analyticsFailure.only?.(query) ?? true)) {
       const { status, error } = analyticsFailure
@@ -977,8 +980,8 @@ export async function startFakeGoogle(): Promise<FakeGoogle> {
     dropDataApi(pathname) {
       droppedDataApiPaths.add(pathname)
     },
-    dropAnalyticsApi() {
-      analyticsDropped = true
+    dropAnalyticsApi(only = () => true) {
+      analyticsDropped = only
     },
     failReporting(status) {
       reportingFailure = status
