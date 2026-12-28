@@ -28,7 +28,7 @@
 
 ## Confirmed Issues
 
-### 1. A deployment bypasses the previous worker's cached refund failure (MEDIUM)
+### 1. A deployment bypasses the previous worker's cached refund failure — MEDIUM
 
 - **Location:** `packages/retention-engine/src/subscription-cancellation.ts:123-142`, `README.md:93`
 - **Attribution:** Introduced. Base line 134 used `refund-${cancellationId}-${amount}`. The range search for `refund-${cancellationId}-${paymentIntent}` identifies `d7beee23` above.
@@ -56,7 +56,7 @@ Keep the previous key for the initial refund against the PaymentIntent the previ
 - **Do not touch:** The queue, expiry policy and failed-refund webhook. See the dismissals below. Do not rotate keys on each retry.
 - **Proof:** `node docs/reviews/stillstats-837/repro/across-release.mjs` fails with one accepted refund. It must pass with zero accepted and the original 500. Run `pnpm test packages/retention-engine/src/subscription-cancellation.test.ts packages/fake-stripe/src/fake-stripe.test.ts` with the database harness.
 
-### 2. A retry can finish short when a manual refund is canceled (MEDIUM)
+### 2. A retry can finish short when a manual refund is canceled — MEDIUM
 
 - **Location:** `packages/retention-engine/src/subscription-cancellation.ts:98-120,142-150`
 - **Attribution:** Introduced for split invoices. The base at lines 90-107 returned on the first tagged payment and had no split allocation. The range search for `if (!refundedByUs)` identifies `d7beee23` above. This branch creates the partial first installment and then drops its newly available balance on retry.
