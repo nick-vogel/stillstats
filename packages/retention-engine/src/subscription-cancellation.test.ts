@@ -738,6 +738,33 @@ describe('the Stripe canceller', () => {
     expect(stripe.refunds.map((body) => Number(body.get('amount')))).toEqual([200])
   })
 
+  test('a repeated run refunds the rest once a refund made by hand, which had left room for a part only, is canceled', async ({
+    stripe,
+    canceller,
+  }) => {
+    const { paymentIntent } = stripe.addSubscription({
+      id: 'sub_reopened',
+      customer: 'cus_reopened',
+      periodStart,
+      periodEnd,
+      amountPaid: 700,
+    })
+    const byHand = stripe.addRefund({
+      paymentIntent: paymentIntent ?? '',
+      amount: 500,
+      status: 'pending',
+    })
+    stripe.setNow(tenDaysIn)
+    const cancellation = { cancellationId: randomUUID() }
+
+    await canceller.cancelAndRefund('sub_reopened', cancellation)
+    stripe.setRefundStatus(byHand, 'canceled')
+    await canceller.cancelAndRefund('sub_reopened', cancellation)
+    await canceller.cancelAndRefund('sub_reopened', cancellation)
+
+    expect(stripe.refunds.map((body) => Number(body.get('amount')))).toEqual([200, 267])
+  })
+
   test('a refund the worker before stillstats#837 asked for, and Stripe answered with an error, is replayed and not asked for afresh', async ({
     stripe,
     canceller,
@@ -808,6 +835,60 @@ describe('the Stripe canceller, on an invoice more than one payment paid', () =>
       [first, 300],
       [second, 167],
     ])
+  })
+
+  test.for(['canceled', 'failed'] as const)(
+    'a refund made by hand that is %s between attempts gives back the room it took on a payment already refunded, once',
+    async (status, { stripe, canceller }) => {
+      const [first = '', second = ''] = splitSubscription(stripe, [
+        { amount: 300 },
+        { amount: 400 },
+      ])
+      stripe.setNow(periodStart)
+      const byHand = stripe.addRefund({ paymentIntent: first, amount: 150, status: 'pending' })
+      const cancellation = { cancellationId: randomUUID() }
+      const attempt = () => canceller.cancelAndRefund('sub_split', cancellation)
+
+      stripe.failRefunds(503, second)
+      await expect(attempt()).rejects.toMatchObject({ statusCode: 503 })
+      stripe.setRefundStatus(byHand, status)
+      stripe.failRefunds(503, first)
+      await expect(attempt()).rejects.toMatchObject({ statusCode: 503 })
+      expect(refundsOf(stripe)).toEqual([
+        [first, 150],
+        [second, 400],
+      ])
+      stripe.failRefunds(null)
+      await attempt()
+      await attempt()
+
+      expect(refundsOf(stripe)).toEqual([
+        [first, 150],
+        [second, 400],
+        [first, 150],
+      ])
+    },
+  )
+
+  test('a refund of ours that failed keeps its amount on its payment for the person who pays it out, though a refund by hand there was canceled', async ({
+    stripe,
+    canceller,
+  }) => {
+    const [first = '', second = ''] = splitSubscription(stripe, [{ amount: 300 }, { amount: 400 }])
+    stripe.setNow(periodStart)
+    const cancellation = { cancellationId: randomUUID() }
+    stripe.addRefund({ paymentIntent: first, amount: 150, status: 'canceled' })
+    stripe.addRefund({ paymentIntent: second, amount: 100 })
+    stripe.addRefund({
+      paymentIntent: first,
+      amount: 300,
+      status: 'failed',
+      metadata: { stillstats_cancellation_id: cancellation.cancellationId },
+    })
+
+    await canceller.cancelAndRefund('sub_split', cancellation)
+
+    expect(refundsOf(stripe)).toEqual([[second, 300]])
   })
 
   test('two payments of the same amount are each refunded in full when the whole period is unused', async ({

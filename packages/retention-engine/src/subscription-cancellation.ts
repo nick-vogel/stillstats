@@ -97,28 +97,37 @@ export function createStripeCanceller({
       // Stripe can pend it again once the first cancellation is done (migration 0061). Every
       // payment is read before any is refunded, so a refund made on a later one is known by then.
       let due = unused
-      const open: { paymentIntent: string; left: number }[] = []
+      const open: { paymentIntent: string; left: number; refundedBefore: number }[] = []
+      const reopened: typeof open = []
       for (const { paymentIntent, amountPaid } of payments) {
         let left = amountPaid
-        let refundedByUs = false
+        let refundedBefore = 0
+        let givenBack = 0
         for await (const refund of stripe.refunds.list({
           payment_intent: paymentIntent,
           limit: 100,
         })) {
-          if (refund.metadata?.[cancellationMetadataKey]) {
-            due -= refund.amount
-            refundedByUs = true
-          }
           // docs.stripe.com/refunds ("Handle failed refunds" and "Cancel a refund") and
           // docs.stripe.com/api/refunds/object, read 2026-12-27: a refund whose status is `failed`
           // or `canceled` returned the money to the Stripe balance, so only other refunds lower
-          // what is left to refund on the PaymentIntent.
-          if (refund.status !== 'failed' && refund.status !== 'canceled') left -= refund.amount
+          // what is left to refund on the PaymentIntent. One of ours lowers it whatever its status,
+          // since a person pays a failed one out (stillstats#671).
+          if (refund.metadata?.[cancellationMetadataKey]) {
+            due -= refund.amount
+            refundedBefore += refund.amount
+            left -= refund.amount
+          } else if (refund.status === 'failed' || refund.status === 'canceled') {
+            givenBack += refund.amount
+          } else {
+            left -= refund.amount
+          }
         }
-        if (!refundedByUs) open.push({ paymentIntent, left })
+        if (refundedBefore === 0) open.push({ paymentIntent, left, refundedBefore })
+        // A payment of ours is refunded again only for what a refund made by hand gave back.
+        else reopened.push({ paymentIntent, left: Math.min(left, givenBack), refundedBefore })
       }
 
-      for (const { paymentIntent, left } of open) {
+      for (const { paymentIntent, left, refundedBefore } of [...open, ...reopened]) {
         const amount = Math.min(due, left)
         if (amount <= 0) continue
         // docs.stripe.com/api/idempotent_requests and docs.stripe.com/error-low-level, read
@@ -130,7 +139,10 @@ export function createStripeCanceller({
         // request before attempting another payment. The PaymentIntent keeps apart two payments
         // refunded the same amount. The first one the invoice lists goes without it, the key a
         // worker from before stillstats#837 sent, so its cached failure is replayed too.
+        // What was refunded on it before keeps a second refund of the same amount apart from the
+        // first.
         const payment = paymentIntent === firstListed ? '' : `${paymentIntent}-`
+        const after = refundedBefore === 0 ? '' : `-after-${refundedBefore}`
         await stripe.refunds.create(
           {
             payment_intent: paymentIntent,
@@ -140,7 +152,7 @@ export function createStripeCanceller({
               ...(channelId && { [channelMetadataKey]: channelId }),
             },
           },
-          { idempotencyKey: `refund-${cancellationId}-${payment}${amount}` },
+          { idempotencyKey: `refund-${cancellationId}-${payment}${amount}${after}` },
         )
         due -= amount
       }
