@@ -30,6 +30,7 @@ import { loadingText } from './loading.ts'
 import { everyMetric, historyShownIn } from './metric-set.ts'
 import { newestAverageTextOf, newestHistoryAverageTextOf } from './newest-average.ts'
 import { LoadingStatus, Placeholder } from './Placeholder.tsx'
+import { usePhoneWidth } from './phone-width.ts'
 import {
   type ColumnSwitches,
   columnPreferenceOf,
@@ -109,7 +110,6 @@ import {
   videoListViewOf,
   visibilitySwitchLabel,
 } from './video-list.ts'
-import { usePhoneLayout, useWideViewport } from './wide-viewport.ts'
 
 function noHover() {}
 
@@ -476,7 +476,6 @@ export function VideoList({
   onBounds,
   controlsBar,
   paid,
-  phoneControls = false,
 }: {
   /**
    * Null while the channels or the preferences are read, so a sort in the address stays until the
@@ -503,11 +502,6 @@ export function VideoList({
    * place of the history's filters before the channel's first answer lands.
    */
   paid: boolean
-  /**
-   * Whether `release_phone_controls` is on (stillstats#573), which App reads: off when absent.
-   * Below 40rem with it on, the video list reads as expandable rows with a "Sort by" control.
-   */
-  phoneControls?: boolean
 }) {
   const channelId = channel === null ? null : channel.id
   const consented = channel !== null && channel.revenueConsentedAt !== null
@@ -682,7 +676,7 @@ export function VideoList({
     }
   })
 
-  const phone = usePhoneLayout(phoneControls)
+  const phone = usePhoneWidth()
   const history = historyFiltersShownOf(shown.answer, channelId, paid, route, metrics)
   const visibilitySwitch = (
     <Switch
@@ -780,7 +774,6 @@ export function VideoList({
           markedVideoId={markedVideoId}
           onRowHover={onRowHover}
           controlsBar={controlsBar}
-          phoneControls={phoneControls}
           onListRead={() => {
             listRead.current = true
           }}
@@ -808,7 +801,6 @@ export function VideoListRows({
   markedVideoId,
   onRowHover,
   controlsBar,
-  phoneControls = false,
   onListRead,
 }: {
   shown: Omit<VideoListShown, 'body'>
@@ -826,16 +818,14 @@ export function VideoListRows({
   markedVideoId: string | null
   onRowHover: (videoId: string | null) => void
   controlsBar: RefObject<HTMLElement | null> | undefined
-  /** Whether `release_phone_controls` is on (stillstats#573): off when absent. */
-  phoneControls?: boolean
   /**
    * Told when a pager link, a sort heading in the table, or the phone Sort by select starts a read,
    * so focus moves to a refusal alert if the read fails.
    */
   onListRead: () => void
 }) {
-  const wide = useWideViewport()
-  const phoneRows = phoneControls && !wide
+  // Below 40rem the list reads as expandable rows with a "Sort by" control (stillstats#573).
+  const phoneRows = usePhoneWidth()
   const table = useRef<HTMLTableElement>(null)
   const phoneList = useRef<HTMLUListElement>(null)
   const sortSelect = useRef<HTMLSelectElement>(null)

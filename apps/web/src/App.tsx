@@ -785,8 +785,6 @@ export function App({
   }
   // Whether Retention's phone layout is on (stillstats#576), below 40rem alone.
   const phoneRetention = flagOf(clientSettings, 'release_phone_retention')
-  // Whether the phone controls bar layout is on (stillstats#570).
-  const phoneControls = flagOf(clientSettings, 'release_phone_controls')
   // Before useRoute, whose read of the address drops the parameter, so a reload thanks no one twice.
   const [supportThanks] = useState(() => supportThanksOf(window.location.search))
   const [route, navigate] = useRoute()
@@ -1953,7 +1951,6 @@ export function App({
                           route={route}
                           navigate={navigate}
                           onGiveRevenueConsent={giveShownChannelRevenueConsent}
-                          phoneControls={phoneControls}
                           channelBounds={channelBounds}
                           onBounds={takeListBounds}
                           historyReadable={historyReadableOf(entitlements, shownChannelId)}
@@ -1977,7 +1974,6 @@ export function App({
                           navigate={navigate}
                           bounds={channelBounds}
                           onBounds={takeListBounds}
-                          phoneControls={phoneControls}
                         />
                       </Suspense>
                     ) : screenShown && route.yearReport ? (
@@ -1989,7 +1985,6 @@ export function App({
                           navigate={navigate}
                           bounds={channelBounds}
                           onBounds={takeListBounds}
-                          phoneControls={phoneControls}
                           onGiveRevenueConsent={giveShownChannelRevenueConsent}
                         />
                       </Suspense>
@@ -2010,7 +2005,6 @@ export function App({
                             ref={controlsBar}
                             metrics={metrics}
                             processedLine
-                            phoneControls={phoneControls}
                             reading={boundsReading}
                           >
                             <ChangeSwitch
@@ -2060,7 +2054,6 @@ export function App({
                               bounds={channelBounds}
                               onBounds={takeListBounds}
                               historyReadable={historyReadableOf(entitlements, shownChannelId)}
-                              phoneControls={phoneControls}
                             />
                             <VideoList
                               channel={channelOnView}
@@ -2072,7 +2065,6 @@ export function App({
                               onBounds={takeListBounds}
                               controlsBar={controlsBar}
                               paid={channelPaidOf(entitlements, shownChannelId)}
-                              phoneControls={phoneControls}
                             />
                           </div>
                         </>

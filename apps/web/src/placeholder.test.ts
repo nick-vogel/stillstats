@@ -1169,9 +1169,9 @@ test.each(emptyTexts)(
   },
 )
 
-// stillstats#572: below 40rem with `release_phone_controls` on, the charts land with no heading
-// toggles and no toolbar, and the Chart options button on the first chart's heading, so the
-// placeholder holds that button's place there instead, holding the text the button lands with.
+// stillstats#572: below 40rem the charts land with no heading toggles and no toolbar, and the Chart
+// options button on the first chart's heading, so the placeholder holds that button's place there
+// instead, holding the text the button lands with.
 describe("the charts placeholder on a phone's Chart options layout (stillstats#572)", () => {
   const phonePlaceholderOn = (route: Route, saved: Preferences, phone: boolean) =>
     markupWith(

@@ -1638,16 +1638,12 @@ export async function mountFromBootstrap(
   }
 }
 
-/** The app at a phone's width with `release_phone_controls` on, and its video list's Filters button. */
+/** The app at a phone's width, and its video list's Filters button. */
 export async function renderPhoneFilters(): Promise<{
   app: RenderedApp
   filters: HTMLButtonElement
 }> {
   const api = pickerApi()
-  api.clientSettings = {
-    ...api.clientSettings,
-    flags: { ...api.clientSettings.flags, release_phone_controls: true },
-  }
   api.listHistory = { firstDay: '2026-01-01', newestDay: '2026-12-12' }
   setViewport({ width: 375, height: 812 })
   const app = await renderApp('?window=last28')

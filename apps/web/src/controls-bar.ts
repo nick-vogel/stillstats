@@ -28,8 +28,8 @@ export const dateRangeLabel = 'Date range'
 export const formatLabel = 'Format'
 
 /**
- * The class the controls bar carries below 40rem when `release_phone_controls` is on
- * (stillstats#570), where the bar scrolls away with the page instead of sticking.
+ * The class the controls bar carries below 40rem (stillstats#570), where the bar scrolls away with
+ * the page instead of sticking.
  */
 export const phoneControlsBarClass = 'controls-bar-phone'
 

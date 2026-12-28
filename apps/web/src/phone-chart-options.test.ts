@@ -53,13 +53,9 @@ function daysOf(count: number): ChannelDay[] {
   }))
 }
 
-/** The fake API with `release_phone_controls` as `phoneControls` gives it, over 200 days. */
-function optionsApi(phoneControls: boolean, saved: Preferences = {}): FakeApi {
+/** The fake API with `saved` over 200 days. */
+function optionsApi(saved: Preferences = {}): FakeApi {
   const api = installFakeApi(saved)
-  api.clientSettings = {
-    ...api.clientSettings,
-    flags: { ...api.clientSettings.flags, release_phone_controls: phoneControls },
-  }
   api.summaryDays = daysOf(200)
   api.days = daysOf(2)
   return api
@@ -158,9 +154,9 @@ async function resize(viewport: { width: number; height: number }): Promise<void
 }
 
 describe('on a phone the chart controls open in a Chart options sheet (stillstats#572)', () => {
-  test('below 40rem with the flag on, the charts card holds no toggles and no toolbar, and the first chart heading holds a button named for the grouping', async () => {
+  test('below 40rem the charts card holds no toggles and no toolbar, and the first chart heading holds a button named for the grouping', async () => {
     setViewport(phone)
-    optionsApi(true, { chartGrouping: 'month' })
+    optionsApi({ chartGrouping: 'month' })
     rendered = await renderApp(summaryAddress)
     const card = chartsCard(rendered.container)
 
@@ -178,7 +174,7 @@ describe('on a phone the chart controls open in a Chart options sheet (stillstat
 
   test('the sheet holds Show charts, Group by and Show numbers as in that order, then Done, and a choice changes the chart behind it and the button', async () => {
     setViewport(narrowPhone)
-    optionsApi(true, { chartGrouping: 'month' })
+    optionsApi({ chartGrouping: 'month' })
     rendered = await renderApp(summaryAddress)
     const { container } = rendered
     vi.mocked(track).mockClear()
@@ -217,7 +213,7 @@ describe('on a phone the chart controls open in a Chart options sheet (stillstat
 
   test('opening moves focus into the sheet, and Done, Close and Escape each close it and return focus to the button, sending nothing', async () => {
     setViewport(phone)
-    const api = optionsApi(true)
+    const api = optionsApi()
     rendered = await renderApp(summaryAddress)
     const { container } = rendered
     vi.mocked(track).mockClear()
@@ -240,7 +236,7 @@ describe('on a phone the chart controls open in a Chart options sheet (stillstat
 
   test("one video's sheet has Show charts and Show numbers as with no Group by", async () => {
     setViewport(phone)
-    optionsApi(true)
+    optionsApi()
     rendered = await renderApp(videoAddress)
     const charts = rendered.container.querySelector<HTMLElement>('.metric-charts')
     if (!charts) throw new Error('No video charts')
@@ -256,7 +252,7 @@ describe('on a phone the chart controls open in a Chart options sheet (stillstat
 
   test('the grouping and mode chosen in the sheet survive a resize across 40rem, where the toolbar takes them back', async () => {
     setViewport(phone)
-    optionsApi(true)
+    optionsApi()
     rendered = await renderApp(summaryAddress)
     const { container } = rendered
 
@@ -278,36 +274,29 @@ describe('on a phone the chart controls open in a Chart options sheet (stillstat
     )
   })
 
-  test('from 40rem up with the flag on, and below it with the flag off, the charts card keeps its toggles and toolbar and has no Chart options button', async () => {
+  test('from 40rem up the charts card keeps its toggles and toolbar and has no Chart options button', async () => {
     // The proof first, so the parity below cannot pass on a build that never takes the sheet.
     setViewport(phone)
-    optionsApi(true)
+    optionsApi()
     rendered = await renderApp(summaryAddress)
     expect(optionsButton(chartsCard(rendered.container))).not.toBeNull()
     rendered.unmount()
     rendered = null
 
-    for (const [viewport, flag] of [
-      [desktop, true],
-      [phone, false],
-    ] as const) {
-      setViewport(viewport)
-      optionsApi(flag)
-      rendered = await renderApp(summaryAddress)
-      const card = chartsCard(rendered.container)
+    setViewport(desktop)
+    optionsApi()
+    rendered = await renderApp(summaryAddress)
+    const card = chartsCard(rendered.container)
 
-      expect(optionsButton(card)).toBeNull()
-      expect(card.querySelector('.chart-toggles')).not.toBeNull()
-      expect(card.querySelector('.metric-charts-toolbar')).not.toBeNull()
-      expect(radioIn(card, 'Quarter')).toBeTruthy()
-      rendered.unmount()
-      rendered = null
-    }
+    expect(optionsButton(card)).toBeNull()
+    expect(card.querySelector('.chart-toggles')).not.toBeNull()
+    expect(card.querySelector('.metric-charts-toolbar')).not.toBeNull()
+    expect(radioIn(card, 'Quarter')).toBeTruthy()
   })
 
   test('turning the first chart off in the sheet, and then the last, keeps the sheet open with focus on the pressed toggle', async () => {
     setViewport(phone)
-    optionsApi(true, { chartChoice: ['watchTime', 'views'] })
+    optionsApi({ chartChoice: ['watchTime', 'views'] })
     rendered = await renderApp(summaryAddress)
     const { container } = rendered
     const headings = () =>
@@ -339,7 +328,7 @@ describe('on a phone the chart controls open in a Chart options sheet (stillstat
 
   test('with every chart turned off on a phone, the button sits on its own row over the empty line, and the sheet can turn a chart back on', async () => {
     setViewport(phone)
-    optionsApi(true, { chartChoice: [] })
+    optionsApi({ chartChoice: [] })
     rendered = await renderApp(summaryAddress)
     const { container } = rendered
     const card = chartsCard(container)
@@ -361,16 +350,13 @@ describe('on a phone the chart controls open in a Chart options sheet (stillstat
 
 test('Average viewed on a phone (stillstats#635)', async () => {
   setViewport(phone)
-  const api = optionsApi(true, {
+  const api = optionsApi({
     layout: appliedCopyOf('everything'),
     chartChoice: ['averageViewPercentage'],
   })
   api.clientSettings = {
     ...api.clientSettings,
-    flags: {
-      release_phone_controls: true,
-      release_phone_retention: true,
-    },
+    flags: { release_phone_retention: true },
   }
   api.summaryAverageViewPercentage = { all: 122 }
   api.summaryDays = api.summaryDays.map((day) => ({ ...day, averageViewPercentage: 122 }))

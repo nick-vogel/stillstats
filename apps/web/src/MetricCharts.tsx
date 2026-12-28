@@ -555,9 +555,9 @@ export function MetricCharts({
    */
   chartOrder?: readonly ChartCard[] | undefined
   /**
-   * Whether the charts take the phone's layout (`usePhoneLayout`, stillstats#572): below 40rem with
-   * `release_phone_controls` on, the heading toggles, "Group by" and "Show numbers as" move into
-   * the Chart options sheet, whose button sits on the first chart's heading. Off when absent.
+   * Whether the charts take the phone's layout (`usePhoneWidth`, stillstats#572): below 40rem the
+   * heading toggles, "Group by" and "Show numbers as" move into the Chart options sheet, whose
+   * button sits on the first chart's heading. Off when absent.
    */
   phone?: boolean
   /**
