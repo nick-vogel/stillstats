@@ -150,20 +150,6 @@ export function popupViewOf({
 }
 
 /**
- * The relay answers a signed-out request 401 and relays nothing, so a click on the sign-in link is
- * held until a popup open finds the creator signed in.
- */
-export function signInClickToSend({
-  pending,
-  read,
-}: {
-  pending: boolean
-  read: PopupRead
-}): boolean {
-  return pending && read.state === 'signed-in'
-}
-
-/**
  * Kept in the popup's localStorage, which needs no manifest permission and outlives both the popup
  * and an idle background script.
  */
@@ -187,8 +173,9 @@ export function heldSignInClick({
   return {
     hold: () => storage.setItem(signInPendingKey, 'true'),
     async sendOn(read) {
-      const pending = storage.getItem(signInPendingKey) !== null
-      if (!signInClickToSend({ pending, read })) return
+      // The relay answers a signed-out request 401 and relays nothing, so a click is held until a
+      // popup open finds the creator signed in.
+      if (storage.getItem(signInPendingKey) === null || read.state !== 'signed-in') return
       // Through `then`, so an ask that throws before it returns a promise is caught like one the
       // background never answers. Either way the click stays held for the next open.
       const settled = await Promise.resolve()

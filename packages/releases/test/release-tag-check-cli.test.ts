@@ -3,12 +3,12 @@
 // file, and the exit code that stops the workflow before any migration.
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdtemp, readFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { describe, expect, test } from 'vitest'
+import { temporaryFolder } from './temporary-folder.ts'
 import { fixtureContentRoot } from './testing.ts'
 
 const cli = fileURLToPath(new URL('../src/release-tag-check-cli.ts', import.meta.url))
@@ -21,7 +21,7 @@ interface Run {
 }
 
 async function releaseTagCheck(tag: string): Promise<Run> {
-  const notesFile = join(await mkdtemp(join(tmpdir(), 'release-tag-check-')), 'notes.md')
+  const notesFile = join(await temporaryFolder('release-tag-check-'), 'notes.md')
   try {
     const { stdout, stderr } = await promisify(execFile)(
       process.execPath,

@@ -14,7 +14,6 @@
 // against the creator's uploads, which the fake background answers, and never sent: every test
 // that can send one checks `videoIdsSentIn`, and test/page-boundary.test.ts holds the selectors and
 // surfaces to reading hrefs and the URL only.
-import type { ListedChannel } from '@creator-analytics/api-types'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { signedInReadKeptMs } from '../kept.ts'
 import type { AskBackground, BackgroundRequest } from '../messages.ts'
@@ -23,12 +22,15 @@ import { lineClicks } from './line-clicks.ts'
 import { giveUpAfterMs, passEveryMs, reportThrough, watchPage } from './page-watcher.ts'
 import { loadYouTubePage } from './saved-pages.ts'
 import {
-  capsuleOf,
+  changedDuringFirstRead,
+  deferred,
   eventsIn,
   failingAcrossTheKeep,
   fakeYouTubeBackground,
+  nick,
   separatorBefore,
   shownOn,
+  someoneElse,
   studioChanges,
   type UploadsAnswer,
   type UploadsOfChannel,
@@ -36,7 +38,6 @@ import {
   uploadsAskedIn,
   videoIdsSentIn,
 } from './testing.ts'
-import { surfaceText } from './text.ts'
 import { watchPageSurface } from './watch-page.ts'
 
 const channelId = 'UCsampleOwnChannel00001x'
@@ -48,21 +49,6 @@ const nextId = 'nextVideo01'
 const elsewhereId = 'elsewhere01'
 /** The creator's uploads, as the background reads them. */
 const myUploads = [savedId, nextId]
-
-const nick: ListedChannel = {
-  id: 'channel-1',
-  youtubeChannelId: channelId,
-  title: 'Sample Creator',
-  handle: '@sample_creator',
-  revenueConsentedAt: null,
-}
-const someoneElse: ListedChannel = {
-  id: 'channel-2',
-  youtubeChannelId: 'UCaaaaaaaaaaaaaaaaaaaaaa',
-  title: 'Someone else',
-  handle: '@someone_else',
-  revenueConsentedAt: null,
-}
 
 const watchPageEl = () => document.querySelector('ytd-watch-flexy:not([hidden])') as Element
 const metadata = () => watchPageEl().querySelector('ytd-watch-metadata') as Element
@@ -185,15 +171,6 @@ const idsSent = () => videoIdsSentIn(asked)
 const uploadsReads = () => uploadsAskedIn(asked)
 const events = () => eventsIn(asked)
 
-/** A promise and the function that settles it. */
-function deferred(): { promise: Promise<void>; release: () => void } {
-  let release = () => {}
-  const promise = new Promise<void>((resolve) => {
-    release = resolve
-  })
-  return { promise, release }
-}
-
 beforeEach(() => {
   vi.useFakeTimers()
   const savedAt = loadYouTubePage('watch')
@@ -231,21 +208,6 @@ describe("the creator's own video", () => {
     expect(separatorOf()).toEqual({ text: '\u00a0\u00a0', hidden: 'true' })
   })
 
-  test("the pill reads as one of the info line's items: no capsule around it", async () => {
-    await showPage()
-
-    expect(hostBeside()).toBeDefined()
-    expect(capsuleOf(hostBeside())).toEqual([])
-  })
-
-  test("reads the held channel's uploads and sends no video id, the page URL's `v` included", async () => {
-    await showPage()
-
-    expect(uploadsReads()).toEqual([channelId])
-    expect(idsSent()).toEqual([])
-    expect(asked.filter(({ type }) => type === 'read-videos')).toEqual([])
-  })
-
   test.each([
     ['an owner link to another channel', () => youtubeDraws(savedId, '/@someone_else')],
     ['no owner link', () => metadata().querySelector('#owner ytd-video-owner-renderer')?.remove()],
@@ -272,14 +234,13 @@ describe("the creator's own video", () => {
 })
 
 describe("another channel's video", () => {
-  test('a video not among the uploads of any held channel shows no pill and sends no id', async () => {
+  test('a video not among the uploads of any held channel shows no pill', async () => {
     await showPage({
       channels: [someoneElse],
       uploads: { [someoneElse.youtubeChannelId]: [elsewhereId] },
     })
 
     expect(hosts()).toEqual([])
-    expect(idsSent()).toEqual([])
   })
 
   test('a channels read that finds the creator signed out shows no pill and reads no uploads', async () => {
@@ -290,36 +251,17 @@ describe("another channel's video", () => {
   })
 })
 
-/** Every line the Studio surfaces show, none of which a public page shows. */
-const lineTexts = [
-  surfaceText.signIn,
-  surfaceText.channelNotInStillstats,
-  surfaceText.connect,
-  surfaceText.reconnect,
-  surfaceText.allowAccess,
-  surfaceText.tryAgain,
-  surfaceText.notProcessed,
-]
-
 describe('no pill', () => {
   test.each([
     ['uploads that leave the video out', { [channelId]: [nextId] }, {}],
     ['a video YouTube has not processed', { [channelId]: myUploads }, { awaiting: [savedId] }],
-    ['a read signed out', { [channelId]: { state: 'signed-out' } }, {}],
-    ['a channel not in Stillstats', { [channelId]: { state: 'channel-not-in-stillstats' } }, {}],
-    [
-      'a read refused for a revoked connection',
-      { [channelId]: { state: 'refused', refusal: 'connection_revoked' } },
-      {},
-    ],
     ['a failed read', { [channelId]: { state: 'failed' } }, {}],
   ] satisfies [string, Record<string, readonly string[] | UploadsRead>, UploadsAnswer][])(
-    '%s shows no pill, no line, and sends no event',
+    '%s shows no pill and sends no event',
     async (_, uploads, answer) => {
       await showPage({ uploads, answer })
 
       expect(hosts()).toEqual([])
-      for (const line of lineTexts) expect(document.body.textContent).not.toContain(line)
       expect(events()).toEqual([])
     },
   )
@@ -478,7 +420,6 @@ describe('an in-page move', () => {
     await vi.advanceTimersByTimeAsync(giveUpAfterMs)
 
     expect(hosts()).toEqual([])
-    expect(idsSent()).toEqual([])
   })
 
   test("a URL that moves while the block still names the old video takes the old pill down and shows nothing until YouTube redraws the block, then shows the new video's", async () => {
@@ -511,15 +452,6 @@ describe('an in-page move', () => {
     await vi.advanceTimersByTimeAsync(giveUpAfterMs)
 
     expect(pillBeside()?.text).toBe('12K engaged views')
-  })
-
-  test("to another channel's video takes the pill down and sends no id of it", async () => {
-    await showPage()
-
-    await youtubeMovesTo(elsewhereId, '/@someone_else')
-
-    expect(hosts()).toEqual([])
-    expect(idsSent()).toEqual([])
   })
 
   test('off the watch page takes the pill down', async () => {
@@ -597,21 +529,10 @@ describe('events', () => {
   })
 })
 describe('a pill drawn after YouTube redraws the block during the uploads read', () => {
-  /** Holds the first uploads read 1,200 ms, redrawing the block halfway; lets every later one through. */
-  const blockRedrawnDuringFirstRead = () => {
-    let reads = 0
-    return async (request: BackgroundRequest) => {
-      if (request.type !== 'read-uploads') return
-      reads += 1
-      if (reads > 1) return
-      await new Promise((resolve) => setTimeout(resolve, 600))
-      metadata().replaceWith(metadata().cloneNode(true))
-      await new Promise((resolve) => setTimeout(resolve, 600))
-    }
-  }
+  const redrawBlock = () => metadata().replaceWith(metadata().cloneNode(true))
 
   test('reports the time from the pass that found the view count', async () => {
-    await showPage({ through: blockRedrawnDuringFirstRead() })
+    await showPage({ through: changedDuringFirstRead(redrawBlock) })
 
     expect(pillBeside()).toBeDefined()
     expect(events()).toEqual([

@@ -15,40 +15,18 @@ import { rowsOf } from './rows.ts'
  * channel summary's totals add subscribers gained, average view duration and average view
  * percentage (stillstats#634). A year report asks for all ten of its figures (stillstats#677).
  */
-const totalsMetrics: Record<string, (keyof ChannelNumbers)[]> = {
-  'engagedViews,views': ['engagedViews', 'views'],
-  'engagedViews,views,estimatedMinutesWatched': [
-    'engagedViews',
-    'views',
-    'estimatedMinutesWatched',
-  ],
-  'engagedViews,views,estimatedMinutesWatched,subscribersGained,averageViewDuration,averageViewPercentage':
-    [
-      'engagedViews',
-      'views',
-      'estimatedMinutesWatched',
-      'subscribersGained',
-      'averageViewDuration',
-      'averageViewPercentage',
-    ],
-  'views,engagedViews,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,likes,comments,shares,subscribersGained,subscribersLost':
-    [
-      'views',
-      'engagedViews',
-      'estimatedMinutesWatched',
-      'averageViewDuration',
-      'averageViewPercentage',
-      'likes',
-      'comments',
-      'shares',
-      'subscribersGained',
-      'subscribersLost',
-    ],
-}
+const totalsMetricLists = [
+  'engagedViews,views',
+  'engagedViews,views,estimatedMinutesWatched',
+  'engagedViews,views,estimatedMinutesWatched,subscribersGained,averageViewDuration,averageViewPercentage',
+  'views,engagedViews,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,likes,comments,shares,subscribersGained,subscribersLost',
+]
 
 function totalsMetricsOf(query: URLSearchParams): (keyof ChannelNumbers)[] | undefined {
   const metrics = query.get('metrics') ?? ''
-  return Object.hasOwn(totalsMetrics, metrics) ? totalsMetrics[metrics] : undefined
+  return totalsMetricLists.includes(metrics)
+    ? (metrics.split(',') as (keyof ChannelNumbers)[])
+    : undefined
 }
 
 /**

@@ -71,11 +71,9 @@ export function keptFlag({
   }
 
   return () => {
-    asking ??= ask()
-      .catch(() => false)
-      .finally(() => {
-        asking = undefined
-      })
+    asking ??= ask().finally(() => {
+      asking = undefined
+    })
     return asking
   }
 }

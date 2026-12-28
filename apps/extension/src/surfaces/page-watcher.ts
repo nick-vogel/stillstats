@@ -68,7 +68,7 @@ export const redrawnFrom = (fromCache: boolean, counts: Redrawn['counts']): Redr
  * The placement an answer of `place` stands for. A cut read drew nothing, so it found nothing; a
  * redrawn one stands for what it counts as.
  */
-export const placementOf = (answer: PlaceAnswer): Placement =>
+const placementOf = (answer: PlaceAnswer): Placement =>
   typeof answer === 'string'
     ? answer
     : answer.placement === 'cut'
@@ -152,12 +152,8 @@ export const giveUpAfterMs = 5_000
  * Whether a surface keeps what it placed `at` rather than asking again. A line (sign in, connect,
  * reconnect, try again, allow access) is kept `signedInReadKeptMs`: the creator acts on it in
  * another tab or in the browser and comes back to Studio, which keeps its page as it was, so only
- * time tells a surface to look again. A shown answer is kept for as long as what it was read for
- * stands: on the card, its Views row; on the Content list, the page's channel and rows, carried into
- * the next navigation until that one settles (one read ahead of WXT's report only a line's time,
- * until a pass of that navigation reuses it); on the analytics page, its key metric header, video
- * and period, and, for a shown figure, the Views number row. A card figure whose comparison row
- * could not be read is kept as a line, so both are asked again.
+ * time tells a surface to look again. A shown answer is kept until its surface judges that what it
+ * was read for no longer stands.
  */
 export function isKept({ placement, at }: { placement: Placement; at: number }): boolean {
   return placement === 'shown' || Date.now() - at < signedInReadKeptMs

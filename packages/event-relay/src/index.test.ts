@@ -16,14 +16,7 @@ test('an event OpenPanel accepts and never answers is given up after the send ti
   openPanel.answerNothing()
   const reporter = recordingReporter()
   const timeout = new AbortController()
-  const relay = createEventRelay(
-    {
-      apiUrl: openPanel.apiUrl,
-      clientId: openPanel.clientId,
-      clientSecret: openPanel.clientSecret,
-    },
-    { reporter, sendTimeout: () => timeout.signal },
-  )
+  const relay = createEventRelay(openPanel, { reporter, sendTimeout: () => timeout.signal })
 
   const sent = relay.send({ name: 'extension_installed' }, { userAgent: undefined, ip: undefined })
   // Stands in for a loaded full run, which can stall the event loop between the send and the
@@ -46,21 +39,11 @@ test('a server event delivered to an OpenPanel that refuses it rejects with the 
   const openPanel = await startFakeOpenPanel()
   openPanel.answerWith(503)
   const reporter = recordingReporter()
-  const relay = createEventRelay(
-    {
-      apiUrl: openPanel.apiUrl,
-      clientId: openPanel.clientId,
-      clientSecret: openPanel.clientSecret,
-    },
-    { reporter },
-  )
+  const relay = createEventRelay(openPanel, { reporter })
 
   const rejected = await relay
     .deliverServerEvent({ name: 'revenue', __revenue: 900, currency: 'usd' })
-    .then(
-      () => undefined,
-      (error: unknown) => error,
-    )
+    .catch((error: unknown) => error)
 
   expect(rejected).toBeInstanceOf(Error)
   expect(rejected).toMatchObject({ message: 'OpenPanel refused a server event with status 503' })
@@ -73,40 +56,23 @@ test('a server event delivered to an OpenPanel that never answers rejects with t
   openPanel.answerNothing()
   const reporter = recordingReporter()
   const timeout = new AbortController()
-  const relay = createEventRelay(
-    {
-      apiUrl: openPanel.apiUrl,
-      clientId: openPanel.clientId,
-      clientSecret: openPanel.clientSecret,
-    },
-    { reporter, sendTimeout: () => timeout.signal },
-  )
+  const relay = createEventRelay(openPanel, { reporter, sendTimeout: () => timeout.signal })
 
-  const delivered = relay
-    .deliverServerEvent({ name: 'revenue', __revenue: 900, currency: 'usd' })
-    .then(
-      () => undefined,
-      (error: unknown) => error,
-    )
-  await openPanel.untilReceived(1)
   const reason = new DOMException('The send timeout fired', 'TimeoutError')
+  const refused = expect(
+    relay.deliverServerEvent({ name: 'revenue', __revenue: 900, currency: 'usd' }),
+  ).rejects.toBe(reason)
+  await openPanel.untilReceived(1)
   timeout.abort(reason)
 
-  expect(await delivered).toBe(reason)
+  await refused
   expect(reporter.reports).toEqual([])
 })
 
 test('a server event OpenPanel accepts is delivered and resolves', async () => {
   const openPanel = await startFakeOpenPanel()
   const reporter = recordingReporter()
-  const relay = createEventRelay(
-    {
-      apiUrl: openPanel.apiUrl,
-      clientId: openPanel.clientId,
-      clientSecret: openPanel.clientSecret,
-    },
-    { reporter },
-  )
+  const relay = createEventRelay(openPanel, { reporter })
 
   await relay.deliverServerEvent({ name: 'revenue', __revenue: 900, currency: 'usd' })
 

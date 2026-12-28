@@ -3,36 +3,18 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql'
 import { generateDrizzleJson, generateMigration } from 'drizzle-kit/api'
-import pg from 'pg'
+import type pg from 'pg'
 import type { TestProject } from 'vitest/node'
 import { jobSchema } from '../src/jobs.ts'
 import { forceRowLevelSecurity, migrate } from '../src/migrate.ts'
 import * as schema from '../src/schema.ts'
 import type { DatabaseUrls } from './database-urls.ts'
 import * as fixtures from './fixtures.ts'
+import { urlOf, withPool } from './pools.ts'
 import { droppedRoles } from './roles.ts'
 
 const database = 'creator_analytics_test'
 const workerDatabasePrefix = `${database}_worker_`
-
-function urlFor(adminUrl: string, role?: string, name = database): string {
-  const url = new URL(adminUrl)
-  url.pathname = `/${name}`
-  if (role) {
-    url.username = role
-    url.password = role
-  }
-  return url.toString()
-}
-
-async function withPool(url: string, work: (pool: pg.Pool) => Promise<void>): Promise<void> {
-  const pool = new pg.Pool({ connectionString: url })
-  try {
-    await work(pool)
-  } finally {
-    await pool.end()
-  }
-}
 
 /**
  * pg-boss reads its clock through `job_now()`, Postgres's `now()` as installed: a job's throttle
@@ -70,7 +52,7 @@ async function prepare(adminUrl: string, workers: number): Promise<DatabaseUrls[
     await admin.query(`create database ${database} owner app_migrator`)
   })
 
-  await withPool(urlFor(adminUrl, 'app_migrator'), async (migrator) => {
+  await withPool(urlOf(adminUrl, database, 'app_migrator'), async (migrator) => {
     await migrate(migrator)
     const statements = await generateMigration(
       generateDrizzleJson(schema),
@@ -81,7 +63,7 @@ async function prepare(adminUrl: string, workers: number): Promise<DatabaseUrls[
     await readScopeClockInJobs(migrator)
   })
 
-  await withPool(urlFor(adminUrl), async (admin) => {
+  await withPool(urlOf(adminUrl, database), async (admin) => {
     await admin.query('grant app_web, app_worker to app_test')
   })
 
@@ -98,10 +80,10 @@ async function prepare(adminUrl: string, workers: number): Promise<DatabaseUrls[
   })
 
   return names.map((name) => ({
-    admin: urlFor(adminUrl, undefined, name),
-    migrator: urlFor(adminUrl, 'app_migrator', name),
-    app: urlFor(adminUrl, 'app_test', name),
-    bypass: urlFor(adminUrl, 'bypass_test', name),
+    admin: urlOf(adminUrl, name),
+    migrator: urlOf(adminUrl, name, 'app_migrator'),
+    app: urlOf(adminUrl, name, 'app_test'),
+    bypass: urlOf(adminUrl, name, 'bypass_test'),
   }))
 }
 

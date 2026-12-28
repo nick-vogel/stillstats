@@ -1,20 +1,15 @@
 // Limits: these tests read fixture folders written to a temporary directory, never the package's
 // own notes/ and highlights/, so they hold the rules and not the content Nick commits. The site
 // test builds the real site from the committed fixture root and holds every page rule over it.
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { describe, expect, test } from 'vitest'
-import {
-  newestAppRelease,
-  packageContentRoot,
-  readReleaseContent,
-  releasePagePath,
-} from '../src/index.ts'
+import { newestAppRelease, packageContentRoot, readReleaseContent } from '../src/index.ts'
+import { temporaryFolder } from './temporary-folder.ts'
 
 /** A content root holding each file at its path, relative to the root. */
 async function contentRootWith(files: Record<string, string>): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), 'release-content-'))
+  const root = await temporaryFolder('release-content-')
   for (const [path, text] of Object.entries(files)) {
     await mkdir(dirname(join(root, path)), { recursive: true })
     await writeFile(join(root, path), text)
@@ -211,10 +206,6 @@ describe('a valid set of release notes and highlights', () => {
     const manifest = JSON.parse(await readFile(join(packageContentRoot, 'package.json'), 'utf8'))
 
     expect(manifest.name).toBe('@creator-analytics/releases')
-  })
-
-  test("a release page's path is /releases/ and the version", () => {
-    expect(releasePagePath('2026.11.9.1')).toBe('/releases/2026.11.9.1')
   })
 })
 

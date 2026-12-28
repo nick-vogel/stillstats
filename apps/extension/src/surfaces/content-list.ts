@@ -267,19 +267,12 @@ export function contentList(options: SurfaceOptions): Surface {
     // elements of a list Studio no longer shows; the sweep does both, outside the pass lock.
     sweep(document, passAgain) {
       const list = videoListIn(document)
-      if (!list) {
-        const reReading = readingKey !== undefined && readingKey === answered?.key
-        emptySweeps = reReading ? emptySweeps + 1 : 0
-        if (reReading && emptySweeps === 1) passAgain()
-        else takeDownPage()
-        return
-      }
-      const rows = videoRowsIn(list)
+      const rows = list ? videoRowsIn(list) : []
       dropChangedRows(rows)
-      const empty = tableHeaderIn(list) !== null && !rows.some((row) => rowIdOf(row))
+      const empty = !list || (tableHeaderIn(list) !== null && !rows.some((row) => rowIdOf(row)))
       const reReading = readingKey !== undefined && readingKey === answered?.key
       emptySweeps = reReading && empty ? emptySweeps + 1 : 0
-      if (!empty || readingKey === undefined) return
+      if (!empty || (list && readingKey === undefined)) return
       // Rows a read is out for, other than the answered ones, are a page the page's elements (the
       // line under the title, and the pill in the Views heading) do not stand on yet, so a list with
       // none is no redraw of its rows: they come down at once. While the answered rows themselves
@@ -303,13 +296,9 @@ export function contentList(options: SurfaceOptions): Surface {
       emptyPasses = list && header && ids.length === 0 ? emptyPasses + 1 : 0
       if (emptyPasses === 1) passAgain()
       if (emptyPasses >= 2) takeDownPage()
-      // With no Views heading, a figure would show with no pill near it to say what it counts;
-      // with no page title, the line that dates the figures, or a line state's line, has nowhere to
-      // go. The page's elements come down together, so a list whose header stands without either
-      // takes the line, the pill and the rows' figures down. The Views heading's line that holds the
-      // word "Views", which the pill's anchor follows, is needed only by an answer with figures: an
-      // answer with figures held from before comes down too when that line is gone, while a line
-      // state's line goes under the title and stands on no label, so the page is read to know.
+      // Without a Views heading or a page title nothing can stand (`takeDownPageAndRows`). Without
+      // the heading's line that holds the word "Views", a held answer with figures comes down too,
+      // while a line state does not need that line, so the held read decides.
       if (
         list &&
         header &&

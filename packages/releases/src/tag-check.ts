@@ -6,8 +6,6 @@ import {
 } from './read-release-content.ts'
 import { isAppVersion, isExtensionVersion } from './version.ts'
 
-export type ReleaseTagCheck = { deploy: true; version: string } | { deploy: false }
-
 export type ReleaseForTag = { deploy: true; version: string; body: string } | { deploy: false }
 
 /**
@@ -23,7 +21,7 @@ const extensionTagPrefix = 'extension-'
  * the page that describes it. An extension tag deploys nothing. Any other tag throws, with a
  * message for the workflow's log.
  */
-export function checkReleaseTag(tag: string, releases: readonly Release[]): ReleaseTagCheck {
+export function checkReleaseTag(tag: string, releases: readonly Release[]): ReleaseForTag {
   if (
     tag.startsWith(extensionTagPrefix) &&
     isExtensionVersion(tag.slice(extensionTagPrefix.length))
@@ -46,7 +44,7 @@ export function checkReleaseTag(tag: string, releases: readonly Release[]): Rele
       `The tag "${tag}" does not match the newest app release note in the commit, ${newest.version}.`,
     )
   }
-  return { deploy: true, version: tag }
+  return { deploy: true, version: tag, body: newest.body }
 }
 
 /**
@@ -55,10 +53,5 @@ export function checkReleaseTag(tag: string, releases: readonly Release[]): Rele
  * an extension tag. A tag the check refuses throws, as `checkReleaseTag` does.
  */
 export function releaseForTag(tag: string, root: string = packageContentRoot): ReleaseForTag {
-  const { releases } = readReleaseContent(root)
-  const check = checkReleaseTag(tag, releases)
-  if (!check.deploy) return check
-  const note = releases.find(({ product, version }) => product === 'app' && version === tag)
-  if (!note) throw new Error(`The tag "${tag}" passed the check, but no app note has its version.`)
-  return { deploy: true, version: check.version, body: note.body }
+  return checkReleaseTag(tag, readReleaseContent(root).releases)
 }

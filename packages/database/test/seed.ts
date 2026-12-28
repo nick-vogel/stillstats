@@ -31,6 +31,27 @@ export async function seedUser(web: WebDatabase, userId: string): Promise<void> 
 }
 
 /**
+ * A channel the user owns, connected at `connectedAt` or else at the scope's clock, with no pick
+ * and no end of Pro, written as the claim writes it.
+ */
+export async function ownedChannel(
+  web: WebDatabase,
+  worker: WorkerDatabase,
+  userId: string,
+  connectedAt?: Date,
+): Promise<string> {
+  await seedUser(web, userId)
+  const channelId = randomUUID()
+  await worker.forChannel(channelId, async (scope) => {
+    await scope.sql.insert(channels).values({ id: channelId, youtubeChannelId: `UC${channelId}` })
+    await scope.sql
+      .insert(memberships)
+      .values({ channelId, userId, role: 'owner', createdAt: connectedAt ?? scope.now })
+  })
+  return channelId
+}
+
+/**
  * A channel the user owns, with one row in every channel-owned table, so a test of a deletion or
  * a policy fails on a table that holds nothing. Returns the channel id; the YouTube channel id is
  * `UC` followed by it.

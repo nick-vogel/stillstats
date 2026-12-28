@@ -59,32 +59,17 @@ const cellStyle = `
 ${pillStyle}`
 
 // The Content list's pill in Studio's Views column heading: the engaged views pill with no figure,
-// small, under Studio's word "Views" and ending where the word ends (creator-analytics#230). The day
-// the figures run through is not here but in the page's line under Studio's page title. Studio's
-// layout of that heading, from Nick's console in real Studio on 2026-10-15 at 7dc845d, in viewport
-// px (the saved fixtures carry no styles): the heading cell, div[role=columnheader].tablecell-views,
-// is a flex row with align-items normal, so its items stretch, no wrap and justify-content
-// flex-end, position relative, overflow visible, 243 to 290 top to bottom and 606 to 690 across,
-// 12px padding each side. In it the h3, 646 to 678, is a block with overflow hidden holding the sort
-// control, a flex button, and the word's span, 32px wide. Studio sets the cell's line height to its
-// own 47px, so the word's 14px text box, 260 to 274, is centred on the cell's middle, 266.5. The h3
-// clips anything drawn outside its 32px, and an inline anchor inside it pushed the word out of its
-// box (#230's first anchor blanked the heading), so the pill draws from an anchor of no width placed
-// as a flex item of the cell directly after the h3: at 678, where the word ends, stretched to the
-// cell's 243 to 290, so it widens no column however narrow. Shadow text inherits Studio's 47px line
-// height, and at 7dc845d every line of ours was 47px tall (the old pill drew 241 to 292, the old day
-// 290 to 337, over the first row), so the host declares its own line height, 1, and the pill
-// declares it again over pillStyle's `font: inherit`. The pill starts half the heading's 12px type
-// plus 2px below the anchor's middle: 266.5 + 6 + 2 = 274.5, just under the word's text box. It is
-// 0.8em, 9.6px, with 0.1em padding above and below, so 9.6 + 1.9 = 11.5px tall, and ends at 286, 4px
-// above the cell's bottom at 290. Under a cell that centres its items instead, the anchor is one
-// 12px line centred on the same middle, and the pill lands the same. At 9.6px the pill is about 86px
-// wide, so from 678 it reaches about 14px past the cell's start into the end of the Date heading's
-// cell (unmeasured), as the old pill beside the word reached further. Neither the cell's type nor its layout
-// is read from the page, which test/page-boundary.test.ts forbids. The heading sorts the table
-// when clicked, and the pill sits over it: neither the host nor anything it draws takes pointer
-// events, so a click falls through to Studio's heading. creator-analytics#230's hand check in Chrome
-// confirms the arithmetic.
+// small, under Studio's word "Views" and ending where the word ends (creator-analytics#230). The h3
+// that holds the word clips anything drawn outside its 32px, and an inline anchor inside it blanked
+// the heading, so the pill draws from an anchor of no width placed as a flex item of the heading's
+// cell directly after the h3, which widens no column. The cell's line height is its own 47px, and
+// shadow text inherits it, so the host declares its own, 1, and the pill declares it again over
+// pillStyle's `font: inherit`. The word's 14px text box is centred on the cell's middle, so the
+// pill starts half the heading's 12px type plus 2px below the anchor's middle, just under the word,
+// and at 0.8em it ends 4px above the cell's bottom. The saved fixtures carry no styles, so these
+// sizes are from real Studio (2026-10-15), and none is read from the page, which
+// test/page-boundary.test.ts forbids. The heading sorts the table when clicked, and the pill sits
+// over it, so nothing here takes pointer events and a click falls through to Studio's heading.
 const headingStyle = `
 :host { display: block; position: relative; inline-size: 0; flex: none; pointer-events: none; line-height: 1; }
 .anchor::before { content: "\\200B"; }
@@ -93,21 +78,14 @@ ${pillStyle}
 .under .pill { font-size: 0.8em; padding: 0.1em 0.45em; line-height: 1; }
 `
 
-// The analytics page's figure, inside Studio's Views tile under Studio's number: the visible words
-// "engaged views", then the mark and the number on the line under them, then "Lifetime" under that
-// only when the figure's period is not Studio's. The label comes first in the markup as well as on
-// screen, so a screen reader hears it before the figure, as Studio's tile reads "Views" before its
-// number. The host sits after the tile's number row, so it inherits the number's bold display face,
-// and in Nick's Chrome re-tests of creator-analytics#229 the label and the period read in it. So the
-// label and the period declare the font of Studio's own "Views" label, Roboto in normal weight,
-// muted, and 15% smaller than they were (1em and 0.8em), still in em so they scale with the tile.
-// Roboto is declared, never read from the page, which test/page-boundary.test.ts forbids. The
-// mark and the number keep the tile's font. Stacked lines add no width to a tile whose width Studio
-// sets. The host is a block as wide as the tile, so it centres its own content under Studio's number
-// and changes none of Studio's elements or styles (creator-analytics#229). It inherits the tile's
-// text colour and sets no colour or background of its own, so it reads in Studio's light and dark
-// themes. The look is not measured: the saved fixtures carry no styles, so creator-analytics#229's
-// hand check in Chrome confirms or tunes it.
+// The analytics page's figure, in Studio's Views tile after its number row: the words "engaged
+// views", then the mark and the number, then "Lifetime" only when the figure's period is not
+// Studio's. The label comes first in the markup too, so a screen reader hears it before the figure.
+// The host inherits the number's bold display face, so the label and the period declare the font of
+// Studio's own "Views" label, never read from the page (test/page-boundary.test.ts forbids it).
+// Stacked lines add no width to a tile whose width Studio sets, and the host is as wide as the tile,
+// so it centres its own content. It sets no colour of its own, so it reads in Studio's light and
+// dark themes (creator-analytics#229).
 const figureStyle = `
 :host { display: block; text-align: center; }
 .figure { display: inline-flex; align-items: baseline; gap: 0.35em; font: inherit; color: inherit; }
@@ -182,16 +160,12 @@ export interface OpenedLink extends SurfaceLink {
 /** Told which line link the creator opened, with a click or a middle-click. */
 export type LineOpened = (click: LineClick) => void
 
-function lineOf(document: Document, view: LineView, lineOpened?: LineOpened): HTMLElement {
+function lineOf(document: Document, view: LineView, lineOpened: LineOpened): HTMLElement {
   if (view.line === 'access-line')
     return element(document, 'div', { className: 'answer', text: view.text })
   const line = element(document, 'div', { className: 'answer' })
   if (view.text) line.append(view.text, ' ')
-  line.append(
-    lineOpened
-      ? whenOpened(newTabLink(document, view.link), () => lineOpened(view.click))
-      : newTabLink(document, view.link),
-  )
+  line.append(whenOpened(newTabLink(document, view.link), () => lineOpened(view.click)))
   return line
 }
 
@@ -203,7 +177,7 @@ function throughOf(document: Document, text: string): HTMLElement {
 function answerOf(
   document: Document,
   view: Exclude<SurfaceView, { kind: 'nothing' }>,
-  lineOpened: LineOpened | undefined,
+  lineOpened: LineOpened,
 ): HTMLElement {
   if (view.kind === 'line') return lineOf(document, view, lineOpened)
   const answer = element(document, 'div', { className: 'answer' })
@@ -282,16 +256,11 @@ function pillOf(document: Document, figure?: string): HTMLElement {
 }
 
 /** The pill holding `figure` if given, then `answer`. */
-function labelledRow(
-  document: Document,
-  answer: HTMLElement | undefined,
-  { figure }: { figure?: string | undefined } = {},
-): HTMLElement {
+function labelledRow(document: Document, answer: HTMLElement, figure?: string): HTMLElement {
   const name = element(document, 'div', { className: 'name' })
   name.append(pillOf(document, figure))
   const row = element(document, 'div', { className: 'row' })
-  row.append(name)
-  if (answer) row.append(answer)
+  row.append(name, answer)
   return row
 }
 
@@ -313,7 +282,7 @@ export function renderSurface({
   surface: ExtensionSurface
   view: SurfaceView
   comparison?: ComparisonView | undefined
-  lineOpened?: LineOpened | undefined
+  lineOpened: LineOpened
 }): HTMLElement | undefined {
   if (view.kind === 'nothing') return undefined
   const answer = answerOf(document, view, lineOpened)
@@ -322,7 +291,7 @@ export function renderSurface({
     document,
     surface,
     rowStyle,
-    labelledRow(document, answer, { figure }),
+    labelledRow(document, answer, figure),
     ...(comparison ? [comparisonRow(document, comparison)] : []),
   )
 }
@@ -349,7 +318,7 @@ export function renderVideoAnalytics({
   view: SurfaceView
   periodLabel?: string | undefined
   link?: OpenedLink | undefined
-  lineOpened?: LineOpened | undefined
+  lineOpened: LineOpened
 }): { figure: HTMLElement | undefined; line: HTMLElement | undefined } {
   if (view.kind === 'nothing') return { figure: undefined, line: undefined }
   if (view.kind === 'line')
@@ -390,7 +359,7 @@ export function renderPageLine({
   document: Document
   surface: ExtensionSurface
   view: PageView
-  lineOpened?: LineOpened | undefined
+  lineOpened: LineOpened
 }): HTMLElement {
   return markedLine(
     document,

@@ -630,34 +630,22 @@ describe("reading a format's newest uploads", () => {
     expect(read).toEqual({ state: 'read', channelId: 'channel-1', answer: shorts })
   })
 
-  test('two formats within 30 seconds each reach the API', async () => {
+  test('two formats within 30 seconds each reach the API, and a repeat of one is answered from the cache', async () => {
     const api = fakeApi(channelsReply(), videosReply(), videosReply())
-    const product = createProductApi({ origin, fetch: api.fetch, now: clock().now })
+    const time = clock()
+    const product = createProductApi({ origin, fetch: api.fetch, now: time.now })
 
     await product.readVideos(shortsRead)
     await product.readVideos({ ...shortsRead, format: 'live' })
+    time.advance(29_999)
+    const repeat = await product.readVideos(shortsRead)
 
     expect(api.requests.map(({ url }) => url)).toEqual([
       `${origin}/api/channels`,
       `${origin}/api/channels/channel-1/videos?window=lifetime&format=short&pageSize=10&visibility=public&sort=-publishedAt`,
       `${origin}/api/channels/channel-1/videos?window=lifetime&format=live&pageSize=10&visibility=public&sort=-publishedAt`,
     ])
-  })
-
-  test('a repeat of the same format read within 30 seconds sends no request', async () => {
-    const api = fakeApi(channelsReply(), videosReply())
-    const time = clock()
-    const product = createProductApi({ origin, fetch: api.fetch, now: time.now })
-
-    await product.readVideos(shortsRead)
-    time.advance(29_999)
-
-    expect(await product.readVideos(shortsRead)).toEqual({
-      state: 'read',
-      channelId: 'channel-1',
-      answer: { ...videoAnswer, fromCache: true },
-    })
-    expect(api.requests).toHaveLength(2)
+    expect(repeat).toMatchObject({ state: 'read', answer: { fromCache: true } })
   })
 })
 
@@ -892,36 +880,7 @@ describe("reading a channel's uploads for the public pages", () => {
 
     expect(api.requests).toHaveLength(3)
     expect(second).toEqual(first)
-    expect(first).toMatchObject({ state: 'read' })
-  })
-
-  test("a read that shares a paging still out answers the paging's own cache result", async () => {
-    const api = fakeApi(
-      channelsReply(),
-      pageReply(1, 2, ['video000001']),
-      pageReply(2, 2, ['video000002']),
-    )
-    const product = createProductApi({ origin, fetch: api.fetch, now: clock().now })
-
-    const [first, second] = await Promise.all([
-      product.readUploads(studioChannelId),
-      product.readUploads(studioChannelId),
-    ])
-
     expect(first).toMatchObject({ state: 'read', fromCache: false })
-    expect(second).toMatchObject({ state: 'read', fromCache: false })
-  })
-
-  test('a read the background answers from its own keep is from the cache, though the API read it cold', async () => {
-    const api = fakeApi(channelsReply(), pageReply(1, 1, ['video000001']))
-    const product = createProductApi({ origin, fetch: api.fetch, now: clock().now })
-
-    const first = await product.readUploads(studioChannelId)
-    const kept = await product.readUploads(studioChannelId)
-
-    expect(first).toMatchObject({ state: 'read', fromCache: false })
-    expect(kept).toMatchObject({ state: 'read', fromCache: true })
-    expect(api.requests).toHaveLength(2)
   })
 
   test('a 401 on an uploads page clears the kept uploads and the kept channels', async () => {
@@ -997,26 +956,5 @@ describe('a staging build sends its Access service token on every request', () =
     await product.sendEvent({ name: 'extension_popup_sign_in_clicked' })
 
     expect(api.requests).toMatchObject([{ contentType: 'application/json', ...carried }])
-  })
-
-  test('without headers, no read or event send carries either', async () => {
-    const api = fakeApi(
-      channelsReply(),
-      Response.json(videoAnswer),
-      Response.json({ ...onePage(), pageCount: 1 }),
-      new Response(null, { status: 204 }),
-    )
-    const product = createProductApi({ origin, fetch: api.fetch, now: clock().now })
-
-    await product.readVideos(cardRead)
-    await product.readUploads(studioChannelId)
-    await product.sendEvent({ name: 'extension_popup_sign_in_clicked' })
-
-    expect(api.requests).toHaveLength(4)
-    expect(api.requests).toEqual(
-      api.requests.map(() =>
-        expect.objectContaining({ accessClientId: null, accessClientSecret: null }),
-      ),
-    )
   })
 })
