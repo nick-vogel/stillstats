@@ -26,6 +26,8 @@
 
 - Keep the validated target as the value passed to the rollback command, as on the base. The release tag check and staging migration check likewise return the result their callers consume.
 - Describe the runtime and migration logins separately, following `docs/deploy.md:172-176`. Leave the grants and policy implementations alone.
+- Remediation 1: the rollback check returns `{ version }` again, as on the base, with the type local to its module. The command prints the returned version, not its input.
+- Remediation 1: the login rule for the function-owning roles is stated once, above all eight in `access.ts`, and each role's comment names only its functions and why it needs them.
 
 ## Confirmed Issues
 
@@ -117,3 +119,18 @@ No new standalone test file. The Stripe tests now actually advance the schedule 
 ## Verdict
 
 Not ready. Zero critical, zero high, two medium and zero low findings. Restore the rollback assertions and correct the role description before opening the PR. No runtime regression was confirmed.
+
+## Remediation — 2026-12-27
+
+| Finding    | Commit                                                                                                                     | Proof                                                                                                                                                              | Comments added                                                            | Verify verdict                                    |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- | ------------------------------------------------- |
+| 1 (MEDIUM) | `72082425` stillstats#795 pre-PR review 1 finding 1: five rollback tests no longer checked the accepted version            | red→green: `sh docs/reviews/stillstats-795/repro/rollback-target.sh` (exit 1, then 0), and the five assertions in `rollback-check.test.ts` (5 failed, then passed) | 0                                                                         | proved by execution                               |
+| 2 (MEDIUM) | `6d71aba1` stillstats#795 pre-PR review 1 finding 2: the role comments left out the migration login and a billing function | the brief's two greps: the nine statements unchanged, the six conflicting descriptions now none. The diff holds comment lines only                                 | 15 rewritten lines, no net new comment block beyond the shared login rule | proved by the greps and by reading the migrations |
+
+- On the fixed tree, before the two commits, the full suite passed (8,558 passed and 2 expected failures in 358 files), as did `pnpm typecheck` and `pnpm lint` (125 warnings and 3 informational diagnostics, the counts the review recorded). `pnpm build`, `pnpm test:tooling`, `pnpm test:evals` and the browser walk were not run.
+- No verify agent ran: both findings are MEDIUM and their proofs ran.
+- The applied migration `0042_pro_picks_by_owner.sql` still says no login role is a member of `app_pro_pick`. It stays, since an applied migration does not change.
+
+### Known regressions, deferred
+
+None.
