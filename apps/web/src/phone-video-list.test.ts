@@ -2,8 +2,8 @@
 // Limits: these tests render App in happy-dom against a fake API (`fake-api.ts`). happy-dom lays
 // nothing out and evaluates no stylesheet rules, so side-by-side title/figure geometry, stretched
 // link hit testing, real Chrome focusout timing on 40rem resize, overflow checks at 375px and
-// 320px in light and dark mode, disclosure expansion layout, and unchanged desktop/flag-off table
-// boxes are checked in the headless Chrome walk (`pnpm test:browser`), and VoiceOver on iOS is
+// 320px in light and dark mode, disclosure expansion layout, and the switch back to a table at
+// 720px are checked in the headless Chrome walk (`pnpm test:browser`), and VoiceOver on iOS is
 // Nick's check, along with real phone keyboards and safe areas.
 
 import { act } from 'react'

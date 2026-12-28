@@ -6,8 +6,8 @@
 // stub API with the sample channel on a free port the system picks, so two runs never collide, and
 // walks them in headless Chrome: every route, then the states each step names, then every route
 // again in dark mode, at a 375px phone width, and in both, each visit's step naming its mode
-// (creator-analytics#382). Each step's comment says what fails it. No step reaches YouTube: a fake
-// player stands in for it, and every other request to YouTube is refused.
+// (creator-analytics#382). Each step's name says what it checks, and its error what failed. No step
+// reaches YouTube: a fake player stands in for it, and every other request to YouTube is refused.
 //
 // It fails on any content security policy violation, and says which route or state each came from.
 // The build writes the policy into the page as a meta tag, so the stub, which sends no policy
@@ -115,8 +115,9 @@ const fakeYouTubeIframeApiPath = '/sample/youtube-iframe-api.js'
 
 /**
  * The build's environment, without the hosts that would send the walk's events or errors, with
- * the web app's fixture highlights, as no real one is committed yet (creator-analytics#577), and
- * with the fake YouTube player in place of YouTube's (creator-analytics#645).
+ * the web app's fixture highlights in place of the released ones, so the "What's new" step looks for
+ * the same headings after every release (creator-analytics#577), and with the fake YouTube player
+ * in place of YouTube's (creator-analytics#645).
  */
 function buildEnvironment(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {
@@ -1986,7 +1987,6 @@ try {
             )
           }
 
-          const exit = await control('button', 'Exit focus mode')
           // stillstats#803: a file dragged over a chip, one with a thumbnail and one without, turns
           // the chip's border to the stage's accent, and the border goes back as the drag leaves.
           const borders = await evaluate(`(async () => {
@@ -2023,6 +2023,7 @@ try {
             )
           }
 
+          const exit = await control('button', 'Exit focus mode')
           const exitAt = await centreInView(exit)
           await pressAt(exitAt.x, exitAt.y)
           await outOfFocusMode(where, 'a press on "Exit focus mode"')
@@ -6022,7 +6023,6 @@ try {
     }
   })
 
-  /** The first control of this role whose accessible name starts with `start`, by object id. */
   // stillstats#803: the app's own margin for paragraphs once won over three lines that sit by the
   // element they belong to. At 1280px and 375px, signed out, the agreement line is 16px under
   // "Sign in with Google", as on the homepage; in Settings, the hint of the RPM switch runs 6.4px
@@ -6062,6 +6062,7 @@ try {
     if (problems.length > 0) throw new Error(problems.join('; '))
   })
 
+  /** The first control of this role whose accessible name starts with `start`, by object id. */
   async function controlStarting(
     role: string,
     start: string,
@@ -10333,8 +10334,8 @@ try {
     return {
       chartBottom: bottom(chart),
       countTop: top(count),
-      picksTop: top(picks),
       countBottom: bottom(count),
+      picksTop: top(picks),
       picksBottom: bottom(picks),
       headingTop: top(heading),
       sideways: document.documentElement.scrollWidth > width,
@@ -10357,8 +10358,8 @@ try {
   type RetentionPhoneLayout = {
     chartBottom: number
     countTop: number
-    picksTop: number
     countBottom: number
+    picksTop: number
     picksBottom: number
     headingTop: number
     sideways: boolean
@@ -11295,7 +11296,7 @@ try {
                   stuckTop,
                 }
               })()`)) as { hasSelect: boolean; hasRadios: boolean; stuckTop: number }
-              if (bar.hasSelect || bar.hasRadios !== expectRadios || bar.stuckTop > 0.5) {
+              if (bar.hasSelect || bar.hasRadios !== expectRadios || Math.abs(bar.stuckTop) > 0.5) {
                 problems.push(`${screenName} at ${label}, bar changed: ${JSON.stringify(bar)}`)
               }
             }
@@ -12550,7 +12551,7 @@ try {
     ]
     for (const [width, metrics] of widths) {
       await walk(
-        `state: the summary lands in its placeholder's places with the change line at ${width}`,
+        `state: the summary lands in its placeholder's places on Lifetime, with no change line, at ${width}`,
         () =>
           withFlags({}, async () => {
             await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
