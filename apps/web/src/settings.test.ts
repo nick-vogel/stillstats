@@ -12,18 +12,35 @@ import type {
 } from '@creator-analytics/api-types'
 import { describe, expect, onTestFinished, test, vi } from 'vitest'
 import {
+  blocksChangedText,
+  changeOpenText,
+  keepBeforeAddText,
+  lastBlockRefusedText,
+  lastBlockText,
+  lastPaidBlockText,
+  paymentDeclinedText,
+  previewExpiredText,
+  removalRefusalTexts,
+  subscriptionEndedText,
+  subscriptionInactiveText,
+} from './block-refusals.ts'
+import {
   cancelRemovalText,
   confirmRemovalText,
+  defaultLeavingOf,
+  keepBlockText,
   losesProTextOf,
   pendingRemovalTextOf,
   portalWaitsText,
   removalLineOf,
+  removeBlockText,
 } from './block-removal.ts'
 import {
   addBlockQuestionOf,
   grantedBlocksTextOf,
   proPurgeTextOf,
   proSlotsTextOf,
+  subscriptionEndsTextOf,
 } from './pro-section.ts'
 import { channelsLoadingTextOf, consentGivenTextOf, currencyOptionsOf } from './settings.ts'
 import {
@@ -31,15 +48,7 @@ import {
   blockAddedTextOf,
   blockKeptText,
   blockRemovedTextOf,
-  blocksChangedText,
-  defaultLeavingOf,
-  keepBlockText,
-  lastBlockText,
-  paymentDeclinedText,
-  previewExpiredText,
   proSectionOf,
-  removalRefusalTexts,
-  removeBlockText,
   totalBlocksOf,
 } from './subscribe.ts'
 
@@ -125,6 +134,7 @@ describe("each owned channel's pick control in the Pro section (stillstats#21)",
       canAddBlock: true,
       canRemoveBlock: false,
       removal: null,
+      cancelsAt: null,
       blocks: 1,
       grants: [],
       slotsInUse: 1,
@@ -224,6 +234,7 @@ describe('the Pro section carries whether the user may add a block (stillstats#2
       canAddBlock,
       canRemoveBlock: false,
       removal: null,
+      cancelsAt: null,
       blocks: 1,
       grants: [],
       slotsInUse: 1,
@@ -295,6 +306,10 @@ describe('the strings of an add of a block (stillstats#22)', () => {
       blocksChangedText,
       previewExpiredText,
       paymentDeclinedText,
+      subscriptionEndedText,
+      subscriptionInactiveText,
+      changeOpenText,
+      keepBeforeAddText,
     ]
     expect(strings.filter((text) => text.includes('\u2014'))).toEqual([])
   })
@@ -314,6 +329,7 @@ describe('a Pro grant in the Pro section (stillstats#24)', () => {
       canAddBlock: false,
       canRemoveBlock: false,
       removal: null,
+      cancelsAt: null,
       blocks: 0,
       grants,
       slotsInUse,
@@ -415,6 +431,27 @@ describe('a Pro grant in the Pro section (stillstats#24)', () => {
   })
 })
 
+describe('the line on the day a cancelled subscription ends (stillstats#57)', () => {
+  const cancelsAt = new Date(2027, 0, 17, 12).toISOString()
+  const lineWith = (...ends: (string | null)[]) =>
+    subscriptionEndsTextOf(
+      cancelsAt,
+      ends.map((endsAt) => ({ blocks: 1, endsAt })),
+      'en-GB',
+    )
+  const allTurnFree = 'Your subscription ends on 17 January 2027. Your Pro channels turn Free then.'
+  const grantStays = 'Your subscription ends on 17 January 2027. Your granted slots stay.'
+
+  test.each([
+    { grants: [], line: allTurnFree },
+    { grants: [null], line: grantStays },
+    { grants: ['2027-01-10T00:00:00.000Z', '2027-02-01T00:00:00.000Z'], line: grantStays },
+    { grants: ['2027-01-10T00:00:00.000Z'], line: allTurnFree },
+  ])('with grants that end on $grants', ({ grants, line }) => {
+    expect(lineWith(...grants)).toBe(line)
+  })
+})
+
 describe('a block removal in the Pro section (stillstats#23)', () => {
   const answer: EntitlementsAnswer = {
     paidTierOffered: true,
@@ -423,6 +460,7 @@ describe('a block removal in the Pro section (stillstats#23)', () => {
     canAddBlock: false,
     canRemoveBlock: false,
     removal: { blocks: 1, endsAt: '2026-12-17T12:00:00.000Z' },
+    cancelsAt: null,
     blocks: 2,
     grants: [],
     slotsInUse: 2,
@@ -505,6 +543,8 @@ describe('a block removal in the Pro section (stillstats#23)', () => {
       blockKeptText,
       portalWaitsText,
       lastBlockText,
+      lastPaidBlockText,
+      lastBlockRefusedText,
       ...Object.values(removalRefusalTexts),
     ]
     expect(strings.filter((text) => text.includes('\u2014'))).toEqual([])

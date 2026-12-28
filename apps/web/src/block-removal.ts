@@ -1,10 +1,22 @@
 import type { BlockRemovalPreviewAnswer, PendingRemoval } from '@creator-analytics/api-types'
 import { dayOf, slotsPerBlock } from './subscribe.ts'
 
-// Drafted for stillstats#23, for Nick's word-for-word approval: the chooser's line and each chosen
+// Drafted for stillstats#23, for Nick's word-for-word approval: the action that removes a block at
+// the end of the paid period and the undo of a pending removal, the chooser's line and each chosen
 // channel's date, its two buttons, the line of a pending removal, and the note on the Customer
 // Portal while one is pending. No em-dash. Only the Settings screen shows them, so they are apart
 // from `subscribe.ts`, which the app's first load holds, and load with Settings.
+/** The action that removes one block of Pro at the end of the paid period. */
+export const removeBlockText = 'Remove a block'
+
+/** The undo of a pending removal. */
+export const keepBlockText = 'Keep the block'
+
+/** The channels the chooser checks first: the newest Pro picks, as many as must leave. */
+export function defaultLeavingOf(preview: BlockRemovalPreviewAnswer): string[] {
+  return preview.channels.slice(0, preview.leave)
+}
+
 /**
  * The chooser's line: the Pro slots the user holds once the removal takes effect, paid and
  * granted, and when, and while the slots left cannot hold every Pro channel, how many to choose.

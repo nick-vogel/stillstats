@@ -244,13 +244,17 @@ export async function scheduleRemoval(
 
 /**
  * The scope user clears their pending block removal, through cancel_block_removal, which answers
- * the schedule it held, null for none.
+ * the schedule it held, null for none: that of `released` alone when given, and any without it, as
+ * an API image from before migration 0065 calls it.
  */
 export async function cancelRemoval(
   scope: Scoped<'user'>,
+  released?: string,
 ): Promise<{ outcome: string; schedule: string | null }> {
   const { rows } = await scope.sql.execute<{ outcome: string; schedule: string | null }>(
-    sql`select outcome, schedule from cancel_block_removal()`,
+    released === undefined
+      ? sql`select outcome, schedule from cancel_block_removal()`
+      : sql`select outcome, schedule from cancel_block_removal(${released})`,
   )
   const [row] = rows
   if (!row?.outcome) throw new Error('cancel_block_removal answered no outcome')
