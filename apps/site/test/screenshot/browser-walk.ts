@@ -509,8 +509,8 @@ try {
    * Runs `act` with `flags` on, which the stub serves for those steps alone (`setFlags`), so every
    * other step walks the page with them off. The web app reads the flags at load, so `act` navigates
    * after they are set; after `act` they go off, any held read is let go, the page is in light mode
-   * at 1280px again and loads again with them off. The web app reads no flag today, so each step
-   * passes `{}` and calls this for that reset alone.
+   * at 1280px again and loads again with them off. No step turns a flag on today: each passes `{}`
+   * and calls this for that reset alone.
    */
   async function withFlags(
     flags: Record<string, boolean>,

@@ -55,10 +55,25 @@ import {
 } from './app-test-kit.ts'
 import { audienceHeading, noNumbersText } from './audience.ts'
 import {
+  blocksChangedText,
+  changeOpenText,
+  keepBeforeAddText,
+  lastBlockRefusedText,
+  lastBlockText,
+  lastPaidBlockText,
+  paymentDeclinedText,
+  previewExpiredText,
+  removalRefusalTexts,
+  subscriptionEndedText,
+  subscriptionInactiveText,
+} from './block-refusals.ts'
+import {
   cancelRemovalText,
   confirmRemovalText,
+  keepBlockText,
   losesProTextOf,
   pendingRemovalTextOf,
+  removeBlockText,
 } from './block-removal.ts'
 import { formatFilterOptions } from './controls-bar.ts'
 import {
@@ -105,14 +120,7 @@ import {
   blockAddedTextOf,
   blockKeptText,
   blockRemovedTextOf,
-  blocksChangedText,
-  keepBlockText,
-  lastBlockText,
   manageSubscriptionText,
-  paymentDeclinedText,
-  previewExpiredText,
-  removalRefusalTexts,
-  removeBlockText,
   subscribeTexts,
 } from './subscribe.ts'
 import { supportHeading, supportLinkText, supportThanksText } from './support.ts'
@@ -1929,8 +1937,9 @@ describe("a Pro grant in the Settings screen's Pro section (stillstats#24)", () 
       '1 of 16 slots in use',
       grantedBlocksTextOf(1, grantEnd),
       '2 blocks granted',
-      // One paid block: the last, which the Customer Portal cancels (stillstats#23).
-      lastBlockText,
+      // One paid block, the last, which the Customer Portal cancels, and the grants stay
+      // (stillstats#71).
+      lastPaidBlockText,
     ])
     expect(grantedBlocksTextOf(1, grantEnd, 'en-GB')).toBe(
       '1 block granted, ends on 1 December 2026',
@@ -2228,6 +2237,33 @@ describe('"Remove a block" in the Pro section (stillstats#23)', () => {
     expect(proSectionLinesIn(container)).toContain(lastBlockText)
   })
 
+  test.each([
+    { blocks: 2, flag: true },
+    { blocks: 1, flag: true },
+    { blocks: 2, flag: false },
+    { blocks: 1, flag: false },
+  ])(
+    'a cancelled subscription of $blocks blocks says the day it ends, and nothing to cancel or remove, only with release_subscription_ending on: $flag',
+    async ({ blocks, flag }) => {
+      const api = owner({ blocks })
+      // Noon in the browser's own zone, so the day reads the same everywhere.
+      const day = new Date(2027, 0, 17, 12)
+      api.entitlements = { ...api.entitlements, cancelsAt: day.toISOString() }
+      api.clientSettings = {
+        ...api.clientSettings,
+        flags: { ...api.clientSettings.flags, release_subscription_ending: flag },
+      }
+      const { container } = await render('settings')
+
+      const lines = proSectionLinesIn(container)
+      const written = new Intl.DateTimeFormat(undefined, { dateStyle: 'long' }).format(day)
+      expect(lines.filter((line) => line?.includes(written))).toHaveLength(flag ? 1 : 0)
+      expect(lines.includes(lastBlockText)).toBe(!flag && blocks === 1)
+      expect(buttonsNamed(container, removeBlockText)).toHaveLength(!flag && blocks === 2 ? 1 : 0)
+      expect(buttonsNamed(container, manageSubscriptionText)).toHaveLength(1)
+    },
+  )
+
   test('the chooser opens with the two newest picks checked, each with the day it loses Pro', async () => {
     const api = owner()
     const { container } = await render('settings')
@@ -2464,6 +2500,323 @@ describe('"Remove a block" in the Pro section (stillstats#23)', () => {
     expect(toastText()).toBe(blockKeptText)
     expect(alertOf(container)).toBeNull()
   })
+})
+
+// What refuses a block's change often happened in another tab, so the fake's state changes behind the
+// screen's back, and the refusal is the fake's own answer to it.
+describe('a block change refused for what changed since Settings was drawn (stillstats#45, #64, #68, #71)', () => {
+  const owned = sampleChannels.slice(0, 5)
+
+  async function ownerOnSettings({
+    grants = [],
+  }: {
+    grants?: FakeApi['entitlements']['grants']
+  } = {}) {
+    const api = installFakeApi()
+    api.channels = owned
+    api.entitlements = entitlementsOf(
+      {
+        canManage: true,
+        canAddBlock: true,
+        canRemoveBlock: true,
+        blocks: 2,
+        slotsInUse: 5,
+        grants,
+      },
+      ...owned.map(({ id }) => ({ channelId: id, tier: 'paid' as const })),
+    )
+    const { container } = await render('settings')
+    return { api, container }
+  }
+
+  function endSubscription(api: FakeApi) {
+    api.entitlements = entitlementsOf(
+      { canSubscribe: true },
+      ...owned.map(({ id }) => ({ channelId: id, tier: 'free' as const, canSubscribe: true })),
+    )
+  }
+
+  function removeInAnotherTab(api: FakeApi) {
+    api.entitlements = {
+      ...api.entitlements,
+      canAddBlock: false,
+      canRemoveBlock: false,
+      removal: { blocks: 1, endsAt: fakePeriodEnd },
+    }
+  }
+
+  function cutToLastBlock(api: FakeApi) {
+    api.entitlements = { ...api.entitlements, blocks: 1, canRemoveBlock: false }
+  }
+
+  /** Runs `meanwhile` while the question of an add is open, then confirms it. */
+  const whileAsked = (meanwhile: () => void) =>
+    vi.stubGlobal('confirm', () => {
+      meanwhile()
+      return true
+    })
+
+  const press = async (container: HTMLElement, name: string) => {
+    await click(buttonNamed(container, name))
+    await settle()
+  }
+
+  test.for([
+    { step: 'the price of an add', at: 'preview', button: addBlockText },
+    { step: 'the confirm of an add', at: 'confirm', button: addBlockText },
+    { step: 'the preview of a removal', at: 'preview', button: removeBlockText },
+    { step: 'the confirm of a removal', at: 'confirm', button: removeBlockText },
+  ])(
+    'a subscription that ended before $step says so, and the subscribe buttons take the place of the block buttons',
+    async ({ at, button }) => {
+      const { api, container } = await ownerOnSettings()
+      if (at === 'preview') endSubscription(api)
+      else whileAsked(() => endSubscription(api))
+
+      await press(container, button)
+      if (at === 'confirm' && button === removeBlockText) {
+        endSubscription(api)
+        await press(container, confirmRemovalText)
+      }
+
+      expect(alertOf(container)).toBe(subscriptionEndedText)
+      expect(buttonsNamed(container, subscribeTexts.monthly)).toHaveLength(1)
+      expect(buttonsNamed(container, addBlockText)).toEqual([])
+      expect(buttonsNamed(container, removeBlockText)).toEqual([])
+      expect(toastText()).toBeNull()
+    },
+  )
+
+  test.for([
+    { step: 'the price of an add', at: 'preview', button: addBlockText, text: keepBeforeAddText },
+    { step: 'its confirm', at: 'confirm', button: addBlockText, text: keepBeforeAddText },
+    {
+      step: 'the preview of a second one',
+      at: 'preview',
+      button: removeBlockText,
+      text: removalRefusalTexts.removal_pending,
+    },
+  ])(
+    'a removal made before $step says to keep the block first, beside "Keep the block"',
+    async ({ at, button, text }) => {
+      const { api, container } = await ownerOnSettings()
+      if (at === 'preview') removeInAnotherTab(api)
+      else whileAsked(() => removeInAnotherTab(api))
+
+      await press(container, button)
+
+      expect(alertOf(container)).toBe(text)
+      expect(buttonsNamed(container, keepBlockText)).toHaveLength(1)
+      expect(buttonsNamed(container, addBlockText)).toEqual([])
+      expect(toastText()).toBeNull()
+    },
+  )
+
+  test.for([
+    { button: addBlockText, route: 'GET /api/me/block-preview', text: changeOpenText },
+    { button: removeBlockText, route: 'GET /api/me/block-removal', text: changeOpenText },
+  ])(
+    'a change only Stripe knows of names no "Keep the block", as Settings has none, on "$button"',
+    async ({ button, route, text }) => {
+      const { api, container } = await ownerOnSettings()
+      api.failNext(route, { status: 409, body: { refusal: 'removal_pending' } })
+
+      await press(container, button)
+
+      expect(alertOf(container)).toBe(text)
+      expect(buttonsNamed(container, keepBlockText)).toEqual([])
+    },
+  )
+
+  // The screen may show neither a "Keep the block" nor the user's grants as they are now, so the
+  // texts of a failed read name neither.
+  test.for([
+    {
+      refused: 'an add while a block is set to end',
+      button: addBlockText,
+      change: removeInAnotherTab,
+      text: changeOpenText,
+    },
+    {
+      refused: 'a removal while a block is set to end',
+      button: removeBlockText,
+      change: removeInAnotherTab,
+      text: changeOpenText,
+    },
+    {
+      refused: 'an add once the subscription is not paid',
+      button: addBlockText,
+      change: endSubscription,
+      text: subscriptionInactiveText,
+    },
+    {
+      refused: 'a removal once the subscription is not paid',
+      button: removeBlockText,
+      change: endSubscription,
+      text: subscriptionInactiveText,
+    },
+    {
+      refused: 'a removal of the last paid block',
+      button: removeBlockText,
+      change: cutToLastBlock,
+      text: lastBlockRefusedText,
+    },
+  ])(
+    '$refused, whose fresh read fails, still says why, and leaves the screen as it was',
+    async ({ button, change, text }) => {
+      const { api, container } = await ownerOnSettings()
+      const before = proSectionLinesIn(container)
+      change(api)
+      api.failNext('GET /api/me/entitlements')
+
+      await press(container, button)
+
+      expect(alertOf(container)).toBe(text)
+      expect(proSectionLinesIn(container)).toEqual(before)
+      expect(buttonsNamed(container, button)[0]?.disabled).toBe(false)
+    },
+  )
+
+  test('a declined card whose fresh read fails still says the card was declined', async () => {
+    const { api, container } = await ownerOnSettings()
+    vi.stubGlobal('confirm', () => true)
+    api.failNext('POST /api/me/blocks', { status: 402, body: { refusal: 'payment_declined' } })
+    api.failNext('GET /api/me/entitlements')
+
+    await press(container, addBlockText)
+
+    expect(alertOf(container)).toBe(paymentDeclinedText)
+  })
+
+  test.for([{ button: addBlockText }, { button: removeBlockText }])(
+    'on a subscription Stripe holds as unpaid, "$button" says it is not active, beside "Manage subscription"',
+    async ({ button }) => {
+      const { api, container } = await ownerOnSettings()
+      api.entitlements = {
+        ...api.entitlements,
+        blocks: 0,
+        canAddBlock: false,
+        canRemoveBlock: false,
+      }
+
+      await press(container, button)
+
+      expect(alertOf(container)).toBe(subscriptionInactiveText)
+      expect(buttonsNamed(container, manageSubscriptionText)).toHaveLength(1)
+      expect(buttonsNamed(container, subscribeTexts.monthly)).toEqual([])
+    },
+  )
+
+  // The refusal's read is held as the API answered it, before the change the user makes next.
+  describe('while the read after a refusal is on its way', () => {
+    async function refusedRemovalWaiting() {
+      const { api, container } = await ownerOnSettings()
+      vi.stubGlobal('confirm', () => true)
+      cutToLastBlock(api)
+      const read = api.hold('GET /api/me/entitlements', { answerAt: 'request' })
+      await press(container, removeBlockText)
+      const land = async () => {
+        await act(async () => read.release())
+        await settle()
+      }
+      return { api, container, land }
+    }
+
+    test('an add that goes through keeps its slots on screen, and no alert of the refusal comes', async () => {
+      const { container, land } = await refusedRemovalWaiting()
+      await press(container, addBlockText)
+      expect(proSectionLinesIn(container)).toContain('5 of 8 slots in use')
+
+      await land()
+
+      expect(proSectionLinesIn(container)).toContain('5 of 8 slots in use')
+      expect(buttonsNamed(container, removeBlockText)).toHaveLength(1)
+      expect(alertOf(container)).toBeNull()
+    })
+
+    test('a channel taken out of Pro stays out on screen, and the refusal still says why', async () => {
+      const { container, land } = await refusedRemovalWaiting()
+      const inPro = buttonsNamed(container, unpickChannelText)
+      await click(inPro[0] as HTMLElement)
+      await settle()
+
+      await land()
+
+      expect(buttonsNamed(container, unpickChannelText)).toHaveLength(inPro.length - 1)
+      expect(alertOf(container)).toBe(lastBlockText)
+    })
+
+    test('a second refusal whose own read fails leaves the first read to redraw the screen', async () => {
+      const { api, container, land } = await refusedRemovalWaiting()
+      api.failNext('GET /api/me/entitlements')
+      await press(container, removeBlockText)
+      const alert = alertOf(container)
+
+      await land()
+
+      expect(alert).not.toBeNull()
+      expect(alertOf(container)).toBe(alert)
+      expect(buttonsNamed(container, removeBlockText)).toEqual([])
+    })
+  })
+
+  test.for([{ order: 'before' }, { order: 'after' }])(
+    "a removal's chooser that opens $order the read after a declined card leaves the alert of the decline",
+    async ({ order }) => {
+      const { api, container } = await ownerOnSettings()
+      vi.stubGlobal('confirm', () => true)
+      const preview = api.hold('GET /api/me/block-removal')
+      await press(container, removeBlockText)
+      api.failNext('POST /api/me/blocks', { status: 402, body: { refusal: 'payment_declined' } })
+      const read = api.hold('GET /api/me/entitlements')
+      await press(container, addBlockText)
+
+      for (const held of order === 'before' ? [preview, read] : [read, preview]) {
+        await act(async () => held.release())
+        await settle()
+      }
+
+      expect(buttonsNamed(container, confirmRemovalText)).toHaveLength(1)
+      expect(alertOf(container)).toBe(paymentDeclinedText)
+    },
+  )
+
+  test.for([
+    { step: 'its price', meanwhile: false },
+    { step: 'its confirm', meanwhile: true },
+  ])(
+    'keeping the block clears the advice to keep it, which refused an add at $step',
+    async ({ meanwhile }) => {
+      const { api, container } = await ownerOnSettings()
+      if (meanwhile) whileAsked(() => removeInAnotherTab(api))
+      else removeInAnotherTab(api)
+      await press(container, addBlockText)
+      expect(alertOf(container)).toBe(keepBeforeAddText)
+
+      await press(container, keepBlockText)
+
+      expect(toastText()).toBe(blockKeptText)
+      expect(alertOf(container)).toBeNull()
+      expect(buttonsNamed(container, addBlockText)).toHaveLength(1)
+    },
+  )
+
+  test.for([
+    { holds: 'no grant', grants: [], text: lastBlockText },
+    { holds: 'a grant', grants: [{ blocks: 1, endsAt: null }], text: lastPaidBlockText },
+  ])(
+    'a removal of what is the last paid block by now, with $holds, says what cancelling does',
+    async ({ grants, text }) => {
+      const { api, container } = await ownerOnSettings({ grants })
+      cutToLastBlock(api)
+
+      await press(container, removeBlockText)
+
+      expect(alertOf(container)).toBe(text)
+      expect(proSectionLinesIn(container)).toContain(text)
+      expect(buttonsNamed(container, removeBlockText)).toEqual([])
+    },
+  )
 })
 
 describe('a Disconnect in the Pro section (stillstats#17)', () => {

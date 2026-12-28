@@ -14,6 +14,9 @@ export const feedbackScreens = [
   'settings',
   'whats_new',
   'extension',
+  'retention',
+  'upgrade',
+  'year_report',
 ] as const
 export type FeedbackScreen = (typeof feedbackScreens)[number]
 

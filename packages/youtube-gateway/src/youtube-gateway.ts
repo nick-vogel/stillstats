@@ -91,9 +91,12 @@ export interface YouTubeGatewayOptions {
   userDailyLimits?: UserDailyLimits | undefined
 }
 
+/** What a reservation answered: the units, or whose limit refused them. */
+type QuotaReservation = 'granted' | 'user_limit' | 'shared_limit'
+
 /** Where a read's Google calls take their quota units, and give an unanswered call's back. */
 interface CallQuota {
-  reserve(api: YouTubeApi, cost: number): Promise<boolean>
+  reserve(api: YouTubeApi, cost: number): Promise<QuotaReservation>
   refund(api: YouTubeApi, cost: number): Promise<void> | void
 }
 
@@ -442,16 +445,20 @@ class RefusedCall extends Error {
   readonly refusal: 'quota_reserved' | GoogleFailure | NotMonetized | RateLimited
   /** Google's Retry-After, for a rate_limited refusal. */
   readonly rateLimit: RateLimit | undefined
+  /** True when `quota_reserved` came from the caller's own daily limit, not the shared quota. */
+  readonly userLimit: boolean
 
-  constructor(refusal: 'quota_reserved' | GoogleFailure | NotMonetized)
+  constructor(refusal: 'quota_reserved', options?: { userLimit?: boolean })
+  constructor(refusal: GoogleFailure | NotMonetized)
   constructor(refusal: RateLimited, rateLimit: RateLimit)
   constructor(
     refusal: 'quota_reserved' | GoogleFailure | NotMonetized | RateLimited,
-    rateLimit?: RateLimit,
+    extra?: RateLimit | { userLimit?: boolean },
   ) {
     super(refusal)
     this.refusal = refusal
-    this.rateLimit = rateLimit
+    this.rateLimit = extra && 'retryAfterSeconds' in extra ? extra : undefined
+    this.userLimit = extra !== undefined && 'userLimit' in extra && extra.userLimit === true
   }
 }
 
@@ -469,6 +476,12 @@ type CachedPayload<V> = { value: V } | { refusal: NotMonetized }
 
 /** Maximum concurrent cold-cache Google reads inside one `readManyScoped` batch. */
 const maxConcurrentReads = 8
+
+/**
+ * Maximum coalesced retries a joined read makes after caller-scoped leader failures before running
+ * directly under its own scope, bounding waits under a stream of failing leaders.
+ */
+const maxCoalescedRetries = 8
 
 /** Reads whose primary Google API is the YouTube Data API (every other read uses Analytics). */
 const dataApiReads = new Set<keyof Reads>(['channelSnippet', 'uploads'])
@@ -647,7 +660,10 @@ export function createYouTubeGateway({
   ): GoogleCalls {
     const monetary = monetaryChannel !== undefined
     async function call<T>(api: YouTubeApi, cost: number, run: () => Promise<T>): Promise<T> {
-      if (!(await quota.reserve(api, cost))) throw new RefusedCall('quota_reserved')
+      const reservation = await quota.reserve(api, cost)
+      if (reservation !== 'granted') {
+        throw new RefusedCall('quota_reserved', { userLimit: reservation === 'user_limit' })
+      }
       let answer: GoogleAnswer<T>
       let unanswered = false
       const started = performance.now()
@@ -880,20 +896,25 @@ export function createYouTubeGateway({
     quotaDay: string,
     cost: number,
     taken?: UserUnits[],
-  ): Promise<boolean> {
+  ): Promise<QuotaReservation> {
     const owner = await quotaOwnerOf(tx, quotaDay)
     if (owner !== undefined && userQuota.reserve(owner, api, quotaDay, cost, false) < cost) {
       logger.warn(`Refused a YouTube ${api} API call at a user's daily limit`, { quotaDay })
-      return false
+      return 'user_limit'
     }
-    const mine = owner === undefined ? undefined : { owner, api, quotaDay, units: cost }
-    if (mine) taken?.push(mine)
-    const reserved = await reserveSharedQuota(tx, api, quotaDay, cost)
-    if (!reserved && mine) {
-      userQuota.refund(mine.owner, api, quotaDay, cost)
-      mine.units = 0
+    let reserved: boolean
+    try {
+      reserved = await reserveSharedQuota(tx, api, quotaDay, cost)
+    } catch (error) {
+      if (owner !== undefined) userQuota.refund(owner, api, quotaDay, cost)
+      throw error
     }
-    return reserved
+    if (!reserved) {
+      if (owner !== undefined) userQuota.refund(owner, api, quotaDay, cost)
+      return 'shared_limit'
+    }
+    if (owner !== undefined) taken?.push({ owner, api, quotaDay, units: cost })
+    return 'granted'
   }
 
   /**
@@ -906,7 +927,7 @@ export function createYouTubeGateway({
     api: 'data' | 'analytics',
     quotaDay: string,
     want: number,
-    taken: UserUnits[],
+    taken?: UserUnits[],
   ): Promise<number> {
     const owner = await quotaOwnerOf(tx, quotaDay)
     if (owner === undefined) return reserveSharedUpTo(tx, api, quotaDay, want)
@@ -914,11 +935,16 @@ export function createYouTubeGateway({
     if (userGrant < want) {
       logger.warn(`Limited a YouTube ${api} API wave at a user's daily limit`, { quotaDay })
     }
-    const mine = { owner, api, quotaDay, units: userGrant }
-    taken.push(mine)
-    const grant = await reserveSharedUpTo(tx, api, quotaDay, userGrant)
+    if (userGrant === 0) return 0
+    let grant: number
+    try {
+      grant = await reserveSharedUpTo(tx, api, quotaDay, userGrant)
+    } catch (error) {
+      userQuota.refund(owner, api, quotaDay, userGrant)
+      throw error
+    }
     userQuota.refund(owner, api, quotaDay, userGrant - grant)
-    mine.units = grant
+    if (grant > 0) taken?.push({ owner, api, quotaDay, units: grant })
     return grant
   }
 
@@ -1068,7 +1094,7 @@ export function createYouTubeGateway({
         const available = waveQuota.budget.get(api) ?? 0
         if (available >= cost) {
           waveQuota.budget.set(api, available - cost)
-          return true
+          return 'granted'
         }
         return reserveInScope(waveQuota.runScope, (tx, taken) =>
           reserveQuota(tx, api, waveQuota.quotaDay, cost, taken),
@@ -1255,15 +1281,18 @@ export function createYouTubeGateway({
      * Runs one wave of distinct cache misses: joins any already in-flight singleflight reads,
      * pre-reserves quota atomically in Postgres once for newly owned reads, executes Google calls
      * concurrently with zero open Postgres transactions, and flushes refunds and cache writes in a
-     * single post-wave DB transaction. If a leader fails or loses caller authority mid-flight,
-     * followers fall back once under their own scope instead of inheriting the leader's failure.
+     * single post-wave DB transaction. If a leader fails, hits its own user limit, or loses caller
+     * authority mid-flight, waiting followers retry and coalesce onto one new leader instead of
+     * inheriting the leader's failure or duplicating the Google call.
      */
     async function runWave(
       waveEntries: MissEntry[],
-      allowCoalesce = true,
+      retries = 0,
+      seenFlights = new Set<Promise<FlightResult>>(),
     ): Promise<Map<string, AnyResult>> {
       const waveResults = new Map<string, AnyResult>()
       if (waveEntries.length === 0) return waveResults
+      const allowCoalesce = retries < maxCoalescedRetries
 
       const joined: { entry: MissEntry; flight: Promise<FlightResult> }[] = []
       const owned: {
@@ -1276,7 +1305,8 @@ export function createYouTubeGateway({
       for (const entry of waveEntries) {
         const flightKey = singleflightKey(channelId, entry[0])
         const existing = allowCoalesce ? inFlight.get(flightKey) : undefined
-        if (existing) {
+        if (existing && !seenFlights.has(existing)) {
+          seenFlights.add(existing)
           joined.push({ entry, flight: existing })
         } else {
           let resolve!: (value: FlightResult) => void
@@ -1362,7 +1392,11 @@ export function createYouTubeGateway({
                 ok: false
                 refusal: NotMonetized
               }
-            | { cacheable: false; refusal: Exclude<ReadRefusal, NotMonetized> }
+            | {
+                cacheable: false
+                refusal: Exclude<ReadRefusal, NotMonetized>
+                userLimit?: boolean
+              }
         }
 
         const pendingRefunds = (): [YouTubeApi, number][] => {
@@ -1473,7 +1507,11 @@ export function createYouTubeGateway({
                     return {
                       item: ownedItem,
                       googleMs: googleTime.ms,
-                      outcome: { cacheable: false, refusal },
+                      outcome: {
+                        cacheable: false,
+                        refusal,
+                        userLimit: error instanceof RefusedCall && error.userLimit,
+                      },
                     }
                   }
                 },
@@ -1557,8 +1595,9 @@ export function createYouTubeGateway({
               }
             }
             const callerScopedRefusal =
-              !result.ok &&
-              (result.refusal === 'not_connected' || result.refusal === 'consent_missing')
+              (!result.ok &&
+                (result.refusal === 'not_connected' || result.refusal === 'consent_missing')) ||
+              (!outcome.cacheable && outcome.userLimit === true)
             ownedItem.resolve(
               callerScopedRefusal ? { retry: true } : { retry: false, result, googleMs },
             )
@@ -1596,7 +1635,7 @@ export function createYouTubeGateway({
 
       await Promise.all([runJoined, runOwned])
       if (retryFromJoined.length > 0) {
-        const retried = await runWave(retryFromJoined, false)
+        const retried = await runWave(retryFromJoined, retries + 1, seenFlights)
         for (const [key, value] of retried) waveResults.set(key, value)
       }
       return waveResults

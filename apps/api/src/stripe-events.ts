@@ -2,7 +2,7 @@ import { billingPlans } from '@creator-analytics/api-types'
 import { isInternalId } from '@creator-analytics/database'
 import { purgeDateOf, type SubscriptionFields } from '@creator-analytics/entitlements'
 import Stripe from 'stripe'
-import { channelMetadataKey, planOfPrice, userMetadataKey } from './billing.ts'
+import { channelMetadataKey, planOfPrice, removalMetadataKey, userMetadataKey } from './billing.ts'
 
 export type ReadStripeEvent = { ok: true; event: Stripe.Event } | { ok: false }
 
@@ -128,6 +128,20 @@ function dateOf(seconds: number): Date {
   return new Date(seconds * 1000)
 }
 
+/**
+ * When Stripe will end the subscription, or null while it renews. `cancel_at` is the date it "will
+ * automatically get canceled", and `cancel_at_period_end` cancels it at the end of the current
+ * period (stripe-node 23.2.0's types of the Subscription object, read 2026-12-27). Either is
+ * enough, whichever of them the Customer Portal or the dashboard sets.
+ */
+function cancelsAtOf(
+  subscription: Stripe.Subscription,
+  item: Stripe.SubscriptionItem,
+): Date | null {
+  if (subscription.cancel_at) return dateOf(subscription.cancel_at)
+  return subscription.cancel_at_period_end ? dateOf(item.current_period_end) : null
+}
+
 type SubscriptionRead =
   | { kind: 'ignored' }
   | { kind: 'no_item' }
@@ -172,6 +186,7 @@ function subscriptionFieldsOf(
       periodEnd: dateOf(item.current_period_end),
       quantity: quantityOf(item),
       purgeAfter,
+      cancellation: { at: cancelsAtOf(subscription, item) },
     },
   }
 }
@@ -244,6 +259,7 @@ export function subscriptionEventOf(event: Stripe.Event): SubscriptionEvent {
         periodEnd: null,
         quantity: null,
         purgeAfter: null,
+        cancellation: null,
         eventCreated: dateOf(event.created),
       },
       unexpectedInterval: false,
@@ -327,6 +343,18 @@ export function subscriptionPaymentOf(event: Stripe.Event): SubscriptionPayment 
     amountExcludingTax: invoice.total_excluding_tax,
     currency: invoice.currency,
   }
+}
+
+/**
+ * The ID of the block removal's schedule a verified event says was released, or null for any other
+ * event, one of another product's schedule on the same Stripe account included, by the marker
+ * `removeBlock` sets on its own. A release "will stop scheduling of its phases, but leave any existing subscription in
+ * place" (docs.stripe.com/api/subscription_schedules/release, read 2026-11-27).
+ */
+export function releasedScheduleOf(event: Stripe.Event): string | null {
+  if (event.type !== 'subscription_schedule.released') return null
+  const { id, metadata } = event.data.object
+  return metadata?.[removalMetadataKey] === 'true' ? id : null
 }
 
 /**

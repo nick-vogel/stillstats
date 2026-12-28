@@ -16,9 +16,10 @@ import {
 import { recordUserSubscription } from './pro.ts'
 import { seedUser } from './seed.ts'
 
-// stillstats#643, stillstats#644 and stillstats#51: 0059, 0060, 0062 and 0063 each drop and create
-// record_user_subscription in one transaction. All keep the signature, owner, settings and grants, so
-// the running API image keeps calling it during and after the deploy. Any call waiting on the
+// stillstats#643, stillstats#644 and stillstats#51: 0059, 0060, 0062, 0063 and 0065 each drop and create
+// record_user_subscription in one transaction. All keep the owner, settings, grants and first ten
+// arguments, and 0065 adds two with a default, so the running API image keeps calling it during and
+// after the deploy. Any call waiting on the
 // migration's lock rejects on commit instead of resuming with the old body, so Stripe delivers the
 // event again to the new body.
 
@@ -28,6 +29,8 @@ const migration60 = '0060_late_other_subscription'
 const migration61 = '0061_pend_account_cancellation'
 const migration62 = '0062_purge_window_and_early_renewal'
 const migration63 = '0063_first_grant_lock'
+const migration64 = '0064_pick_insert_owner'
+const migration65 = '0065_subscription_ending'
 
 interface FunctionMetadata {
   args: string
@@ -59,6 +62,13 @@ async function readFunctionMetadata(pool: pg.Pool): Promise<FunctionMetadata> {
   const [row] = rows
   if (!row) throw new Error('record_user_subscription is absent from pg_proc')
   return row
+}
+
+/** The metadata with the arguments and the answer 0065 adds. */
+function withEnding(before: FunctionMetadata): FunctionMetadata {
+  const cancellation = 'says_cancel boolean, cancel_time timestamp with time zone'
+  const args = before.args.replace('OUT outcome', `${cancellation}, OUT outcome`)
+  return { ...before, args: `${args}, OUT pending_schedule text, OUT cancel_conflict boolean` }
 }
 
 describe('migrations from 0059 keep record_user_subscription metadata and running-API shape (stillstats#643)', () => {
@@ -102,8 +112,8 @@ describe('migrations from 0059 keep record_user_subscription metadata and runnin
     await database?.drop()
   })
 
-  test('preserves signature, owner, SECURITY DEFINER, search_path, volatility and grants', () => {
-    expect(after).toEqual(before)
+  test('keeps the ten arguments and both answers, and preserves owner, SECURITY DEFINER, search_path, volatility and grants', () => {
+    expect(after).toEqual(withEnding(before))
     expect(after).toMatchObject({
       owner: 'app_billing',
       securityDefiner: true,
@@ -205,6 +215,7 @@ describe.for([
   { previous: migration59, migration: migration60 },
   { previous: migration61, migration: migration62 },
   { previous: migration62, migration: migration63 },
+  { previous: migration64, migration: migration65 },
 ])('$migration under a migration lock (stillstats#51)', ({ previous, migration }) => {
   const migrationFile = join(import.meta.dirname, '../drizzle', `${migration}.sql`)
   let database: MigrationDatabase
@@ -279,7 +290,9 @@ describe.for([
           inTransaction = false
 
           const firstAttempt = await waitingCall
-          expect(await database.asAdmin(readFunctionMetadata)).toEqual(before)
+          expect(await database.asAdmin(readFunctionMetadata)).toEqual(
+            migration === migration65 ? withEnding(before) : before,
+          )
           expect(waited).toBe(true)
           expect(firstAttempt).toMatchObject({
             ok: false,
@@ -294,7 +307,9 @@ describe.for([
       })
 
       expect(
-        await web.asUser(ownerId, (scope) => scope.sql.select().from(userSubscriptions)),
+        await web.asUser(ownerId, (scope) =>
+          scope.sql.select({ status: userSubscriptions.status }).from(userSubscriptions),
+        ),
       ).toEqual([])
 
       const retry = await web.asAnonymous((scope) => recordUserSubscription(scope, event))

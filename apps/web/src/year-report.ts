@@ -51,7 +51,6 @@ export const yearReportText = {
   metricsToInclude: 'Metrics to include',
   /** The spoken name of the close button on the checklist's sheet. */
   closeMetrics: 'Close metrics',
-  /** Under the checklist's sheet, to close it. */
   /** The spoken name of the Views card's info button, and of the note it opens. */
   aboutViews: 'About these views',
   /** The button that opens the panel of the **Year image**, and the panel's title (stillstats#688). */
