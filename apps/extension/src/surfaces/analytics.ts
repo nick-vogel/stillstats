@@ -176,10 +176,11 @@ export function videoAnalyticsPage(options: SurfaceOptions): Surface {
       const { videoId, youtubeChannelId, header, card, viewsNumberRow, period } = found
       const { window, label } = period
       // The new page changes period with no navigation, so a read may land after the creator picked
-      // another one.
+      // another one, or while Studio marks none. A detached header is Studio's redraw, which the
+      // placer tells apart itself.
       const stillOnPeriod = () => {
         const now = keyMetricsIn(document, url)?.period
-        return !now || (now.window === window && now.label === label)
+        return now ? now.window === window && now.label === label : !header.isConnected
       }
       const placement = await placeRow({
         document,

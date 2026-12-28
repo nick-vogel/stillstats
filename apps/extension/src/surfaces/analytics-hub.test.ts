@@ -210,6 +210,38 @@ describe('the creator picks another period on the new analytics page, whose URL 
   })
 })
 
+test.each([
+  [
+    'marks no period as selected',
+    () => {
+      for (const chip of chips()) chip.setAttribute('aria-selected', 'false')
+    },
+  ],
+  [
+    "gives the section another video's id",
+    () =>
+      section()?.setAttribute(
+        'data-target-id',
+        'video_overview_time_period_dependent_section_ownvideo001',
+      ),
+  ],
+])(
+  'an answer that lands while Studio %s is not drawn, and does not count as shown',
+  async (_, change) => {
+    loadStudioPage('video-analytics-hub-28-days')
+    const answers: ((read: VideosRead) => void)[] = []
+    await showPage(() => new Promise((resolve) => answers.push(resolve)))
+    change()
+    answers[0]?.(answered())
+    await vi.advanceTimersByTimeAsync(0)
+    expect(hosts()).toEqual([])
+    await vi.advanceTimersByTimeAsync(1_000)
+
+    expect(hosts()).toEqual([])
+    expect(eventsIn(asked).map(({ name }) => name)).not.toContain('extension_surface_shown')
+  },
+)
+
 describe('the new analytics page when Studio has not drawn it as saved', () => {
   test.each([
     [
