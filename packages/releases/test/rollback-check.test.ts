@@ -19,7 +19,7 @@ describe('the rollback check', () => {
       release('app', '2026.11.9', '2026-11-09'),
     ]
 
-    expect(() => checkRollback('2026.11.9', releases)).not.toThrow()
+    expect(checkRollback('2026.11.9', releases)).toEqual({ version: '2026.11.9' })
   })
 
   test('a rollback past one remove release is refused, naming it', () => {
@@ -54,7 +54,7 @@ describe('the rollback check', () => {
       release('app', '2026.11.9', '2026-11-09'),
     ]
 
-    expect(() => checkRollback('2026.11.10', releases)).not.toThrow()
+    expect(checkRollback('2026.11.10', releases)).toEqual({ version: '2026.11.10' })
   })
 
   test('a remove release older than the target does not block it', () => {
@@ -64,7 +64,7 @@ describe('the rollback check', () => {
       release('app', '2026.11.9', '2026-11-09', true),
     ]
 
-    expect(() => checkRollback('2026.11.10', releases)).not.toThrow()
+    expect(checkRollback('2026.11.10', releases)).toEqual({ version: '2026.11.10' })
   })
 
   // The extension's SemVer number is chosen to compare newer than the CalVer target, so only the
@@ -76,7 +76,7 @@ describe('the rollback check', () => {
       release('app', '2026.11.9', '2026-11-09'),
     ]
 
-    expect(() => checkRollback('2026.11.9', releases)).not.toThrow()
+    expect(checkRollback('2026.11.9', releases)).toEqual({ version: '2026.11.9' })
   })
 
   test('a rollback to the newest app release passes, putting the same images back', () => {
@@ -85,7 +85,7 @@ describe('the rollback check', () => {
       release('app', '2026.11.9', '2026-11-09'),
     ]
 
-    expect(() => checkRollback('2026.11.10', releases)).not.toThrow()
+    expect(checkRollback('2026.11.10', releases)).toEqual({ version: '2026.11.10' })
   })
 
   test('a rollback to a version with no release note is refused', () => {

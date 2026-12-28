@@ -14,8 +14,8 @@ if (version === undefined) {
   process.exit(1)
 }
 try {
-  rollbackFor(version, process.env.RELEASE_CONTENT_ROOT || packageContentRoot)
-  console.log(`version=${version}`)
+  const rollback = rollbackFor(version, process.env.RELEASE_CONTENT_ROOT || packageContentRoot)
+  console.log(`version=${rollback.version}`)
 } catch (error) {
   console.error((error as Error).message)
   process.exit(1)
