@@ -102,9 +102,12 @@ export interface Billing {
    * What one more block of the subscription costs, read from Stripe: the price of its item, which
    * it keeps on a rise (ADR 0022), and the preview of its next invoice at one block more from now,
    * the proration date, whose proration lines from that date are the charge for the rest of the
-   * paid period.
+   * paid period. `removal_pending` while a schedule other than a finished removal of Stillstats' is
+   * attached, as `addBlock` answers then, so no price is shown for an add it refuses.
    */
-  previewBlock(block: { subscriptionId: string }): Promise<BlockPreview>
+  previewBlock(block: {
+    subscriptionId: string
+  }): Promise<BlockPreview | { kind: 'removal_pending' }>
   /**
    * Raises the subscription's quantity to `blocks` and charges the proration from the preview's
    * `prorationDate` at once, under an idempotency key that names this add, and answers Stripe's
@@ -244,6 +247,7 @@ export type RemovalRefusal =
 
 /** What one more block costs, as `Billing.previewBlock` reads it from Stripe. */
 export interface BlockPreview {
+  kind: 'preview'
   /** The number of blocks after the add. */
   blocks: number
   /** The plan the item's price bills at. */
@@ -425,13 +429,15 @@ export function createBilling({
     return releaseIfFinished(await stripe.subscriptionSchedules.retrieve(scheduleId))
   }
 
+  function isEnded({ status }: Stripe.SubscriptionSchedule): boolean {
+    return status === 'released' || status === 'completed'
+  }
+
   /**
    * Whether the schedule a subscription was read with leaves it free to change: a finished removal,
    * released here, or one released or completed since that read, by the webhook say.
    */
   async function clearSchedule(scheduleId: string): Promise<boolean> {
-    const isEnded = ({ status }: Stripe.SubscriptionSchedule) =>
-      status === 'released' || status === 'completed'
     const schedule = await stripe.subscriptionSchedules.retrieve(scheduleId)
     if (isEnded(schedule)) return true
     return releaseIfFinished(schedule).catch(async (error: unknown) => {
@@ -820,6 +826,11 @@ export function createBilling({
     },
     async previewBlock({ subscriptionId }) {
       const block = await blockOf(subscriptionId)
+      // A finished removal is left for the add to release: a preview changes nothing at Stripe.
+      if (block.schedule !== null) {
+        const schedule = await stripe.subscriptionSchedules.retrieve(block.schedule)
+        if (!isEnded(schedule) && !isFinishedRemoval(schedule)) return { kind: 'removal_pending' }
+      }
       const blocks = block.quantity + 1
       // docs.stripe.com/api/invoices/create_preview, read 2026-11-27, and the #18 spike: the
       // preview of the next invoice with the item at one block more and `create_prorations`
@@ -850,6 +861,7 @@ export function createBilling({
         )
         .reduce((sum, line) => sum + line.amount, 0)
       return {
+        kind: 'preview',
         blocks,
         plan: block.plan,
         price: block.price,
