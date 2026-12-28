@@ -1987,6 +1987,42 @@ try {
           }
 
           const exit = await control('button', 'Exit focus mode')
+          // stillstats#803: a file dragged over a chip, one with a thumbnail and one without, turns
+          // the chip's border to the stage's accent, and the border goes back as the drag leaves.
+          const borders = await evaluate(`(async () => {
+            const drawn = () => new Promise((resolve) =>
+              requestAnimationFrame(() => requestAnimationFrame(resolve)))
+            const probe = document.createElement('span')
+            probe.style.color = 'var(--accent)'
+            document.querySelector('.t-focus').append(probe)
+            const accent = getComputedStyle(probe).color
+            probe.remove()
+            const found = []
+            for (const slot of ['A', 'B']) {
+              const chip = document.querySelector('.t-chip[data-slot="' + slot + '"]')
+              const lit = () => getComputedStyle(chip).borderTopColor === accent
+              const states = [lit()]
+              for (const type of ['dragenter', 'dragleave']) {
+                chip.dispatchEvent(new DragEvent(type, { bubbles: true, relatedTarget: document.body }))
+                await drawn()
+                states.push(lit())
+              }
+              found.push(states)
+            }
+            return JSON.stringify(found)
+          })()`)
+          if (
+            borders !==
+            JSON.stringify([
+              [false, true, false],
+              [false, true, false],
+            ])
+          ) {
+            throw new Error(
+              `In ${where}, chips A and B lit before, during and after a drag in focus mode: ${String(borders)}`,
+            )
+          }
+
           const exitAt = await centreInView(exit)
           await pressAt(exitAt.x, exitAt.y)
           await outOfFocusMode(where, 'a press on "Exit focus mode"')

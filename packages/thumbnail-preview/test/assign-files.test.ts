@@ -14,6 +14,10 @@ const svg = (name: string): CandidateFile => ({ name, type: 'image/svg+xml', siz
 const heic = (name: string): CandidateFile => ({ name, type: 'image/heic', size: 2048 })
 const huge = (name: string): CandidateFile => ({ name, type: 'image/png', size: 40 * 1024 * 1024 })
 
+/** Starts a decode in a slot that has not landed, as a large file's does for a moment. */
+const pending = (state: ToolState, slot: SlotId): ToolState =>
+  toolReducer(state, { type: 'decode-started', slot, generation: 1 })
+
 /** Fills a slot without touching the object-URL ledger, which is step 5's suite. */
 const filled = (state: ToolState, slot: SlotId, name = 'existing.png'): ToolState => {
   const generation = 1
@@ -202,6 +206,28 @@ describe('the two messages, each shown only when its condition occurred', () => 
     assert.ok(!/\bzero\b/.test(message), message)
     assert.ok(/all three slots are full/.test(message), message)
     assert.ok(/Remove one/.test(message), message)
+  })
+
+  it('gives no file to a slot whose image is still loading, which would lose that image', () => {
+    const state = pending(initialToolState(), 'A')
+    const plan = planAssignment([png('1.png'), png('2.png'), png('3.png')], state, 'B')
+
+    assert.deepEqual(
+      plan.assignments.map(({ slot, file }) => [slot, file.name]),
+      [
+        ['B', '1.png'],
+        ['C', '2.png'],
+      ],
+    )
+    assert.equal(plan.overflow, 1)
+  })
+
+  it('says the tool is full when an image is pasted while all three still load', () => {
+    const state = pending(pending(pending(initialToolState(), 'A'), 'B'), 'C')
+    const plan = planAssignment([png('4.png')], state)
+
+    assert.deepEqual(plan.assignments, [])
+    assert.ok(/all three slots are full/.test(overflowMessage(plan) ?? ''))
   })
 
   it('agrees in number when a single file is dropped into a full tool', () => {
