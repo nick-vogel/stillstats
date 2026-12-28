@@ -67,14 +67,7 @@ function fakeScripting({ registered = false }: { registered?: boolean } = {}) {
     string,
     { id: string; matches?: string[]; js?: string[]; runAt?: string }
   >()
-  if (registered) {
-    scripts.set('youtube', {
-      id: 'youtube',
-      matches: ['https://www.youtube.com/*'],
-      js: ['content-scripts/youtube.js'],
-      runAt: 'document_idle',
-    })
-  }
+  if (registered) scripts.set('youtube', registeredScript)
   const injected: { tabId: number; files: string[] }[] = []
   const registerCalls: unknown[] = []
   const scripting = {
@@ -175,9 +168,10 @@ describe('the background keeps the youtube.com content script in step with YouTu
     expect([...background.scripts.values()]).toEqual([registeredScript])
     expect(background.injected).toEqual(injectedInto(11, 12))
     expect(background.settled).toEqual([{ name: 'extension_youtube_access_granted' }])
+    expect(background.told).toEqual([])
   })
 
-  test('a removal unregisters the script and sends the removed event', async () => {
+  test('a removal unregisters the script, tells the open tabs once, and sends the removed event', async () => {
     const background = fakeBackground({ granted: true, registered: true })
     await keepYouTubeAccessInStep(background.options)
 
@@ -187,6 +181,7 @@ describe('the background keeps the youtube.com content script in step with YouTu
     expect([...background.scripts.values()]).toEqual([])
     expect(background.injected).toEqual([])
     expect(background.settled).toEqual([{ name: 'extension_youtube_access_removed' }])
+    expect(background.told).toEqual([{ type: 'youtube-access-removed' }])
   })
 
   // Firefox's `data_collection` grant reaches the same listeners with no origin.
@@ -194,7 +189,7 @@ describe('the background keeps the youtube.com content script in step with YouTu
     ['Studio', { origins: ['https://studio.youtube.com/*'] }],
     ['stillstats.com', { origins: ['https://stillstats.com/*'] }],
     ["Firefox's data collection", { origins: [], permissions: [] }],
-  ])('a change naming only %s registers, injects and sends nothing', async (_, change) => {
+  ])('a change naming only %s registers, injects, tells and sends nothing', async (_, change) => {
     const grantedBackground = fakeBackground({ granted: true, registered: true })
     const withheldBackground = fakeBackground()
     await keepYouTubeAccessInStep(grantedBackground.options)
@@ -208,6 +203,7 @@ describe('the background keeps the youtube.com content script in step with YouTu
     expect([...withheldBackground.scripts.values()]).toEqual([])
     expect(withheldBackground.injected).toEqual([])
     expect([...grantedBackground.settled, ...withheldBackground.settled]).toEqual([])
+    expect([...grantedBackground.told, ...withheldBackground.told]).toEqual([])
   })
 
   test('a start with YouTube access granted and no script registers it and injects it into open youtube.com tabs, sending no event', async () => {
@@ -218,15 +214,17 @@ describe('the background keeps the youtube.com content script in step with YouTu
     expect([...background.scripts.values()]).toEqual([registeredScript])
     expect(background.injected).toEqual(injectedInto(11, 12))
     expect(background.settled).toEqual([])
+    expect(background.told).toEqual([])
   })
 
-  test('a start with a script registered and no YouTube access unregisters it, sending no event', async () => {
+  test('a start with a script registered and no YouTube access unregisters it and tells the open tabs, sending no event', async () => {
     const background = fakeBackground({ registered: true })
 
     await keepYouTubeAccessInStep(background.options)
 
     expect([...background.scripts.values()]).toEqual([])
     expect(background.settled).toEqual([])
+    expect(background.told).toEqual([{ type: 'youtube-access-removed' }])
   })
 
   test.each([
@@ -241,6 +239,7 @@ describe('the background keeps the youtube.com content script in step with YouTu
     expect(background.options.scripting.unregisterContentScripts).not.toHaveBeenCalled()
     expect(background.injected).toEqual([])
     expect(background.settled).toEqual([])
+    expect(background.told).toEqual([])
   })
 
   test('a grant during the start repair registers the script once', async () => {
@@ -288,60 +287,6 @@ describe('the background keeps the youtube.com content script in step with YouTu
 })
 
 describe('the background tells the open tabs once YouTube access is removed', () => {
-  test('a removal tells the open tabs once, with the removal message', async () => {
-    const background = fakeBackground({ granted: true, registered: true })
-    await keepYouTubeAccessInStep(background.options)
-
-    background.remove(youtube)
-    await nextTask()
-
-    expect(background.told).toEqual([{ type: 'youtube-access-removed' }])
-  })
-
-  test('a start repair that unregisters the script tells the open tabs', async () => {
-    const background = fakeBackground({ registered: true })
-
-    await keepYouTubeAccessInStep(background.options)
-
-    expect(background.told).toEqual([{ type: 'youtube-access-removed' }])
-  })
-
-  test.each([
-    ['granted and registered', { granted: true, registered: true }],
-    ['withheld and not registered', { granted: false, registered: false }],
-    ['granted and not registered', { granted: true, registered: false }],
-  ])('a start with YouTube access %s tells nothing', async (_, state) => {
-    const background = fakeBackground(state)
-
-    await keepYouTubeAccessInStep(background.options)
-
-    expect(background.told).toEqual([])
-  })
-
-  test('a grant tells nothing', async () => {
-    const background = fakeBackground()
-    await keepYouTubeAccessInStep(background.options)
-
-    background.add(youtube)
-    await nextTask()
-
-    expect(background.told).toEqual([])
-  })
-
-  test.each([
-    ['Studio', { origins: ['https://studio.youtube.com/*'] }],
-    ['stillstats.com', { origins: ['https://stillstats.com/*'] }],
-    ["Firefox's data collection", { origins: [], permissions: [] }],
-  ])('a removal naming only %s tells nothing', async (_, change) => {
-    const background = fakeBackground({ granted: true, registered: true })
-    await keepYouTubeAccessInStep(background.options)
-
-    background.remove(change)
-    await nextTask()
-
-    expect(background.told).toEqual([])
-  })
-
   test('a grant just after a removal injects the script only once the tabs are told', async () => {
     const background = fakeBackground({ granted: true, registered: true })
     const order: string[] = []

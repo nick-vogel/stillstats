@@ -22,7 +22,7 @@ import { removeSurface } from './render.ts'
 import {
   channelOfLink,
   heldChannelOf,
-  shortsTabOf,
+  isShortsTab,
   shortsVideoOf,
   videoIdOfLink,
 } from './youtube-url.ts'
@@ -221,9 +221,9 @@ export function shorts(
 
   return {
     name: 'shorts',
-    isOn: (url) => shortsTabOf(url) !== undefined || shortsVideoOf(url) !== undefined,
+    isOn: (url) => isShortsTab(url) || shortsVideoOf(url) !== undefined,
     found: (document, url) =>
-      shortsTabOf(url) ? channelTabIn(document) !== null : !!channelBarIn(document).channelHref,
+      isShortsTab(url) ? channelTabIn(document) !== null : !!channelBarIn(document).channelHref,
     // Before any read: one Short's figure never sits under another Short's channel name.
     sweep(document) {
       placer.takeDownRepointed(shortsTilesIn(document), shortIdIn)
@@ -238,7 +238,7 @@ export function shorts(
         takePlayerDown(document)
     },
     place(page) {
-      if (shortsTabOf(page.url)) return placeTab(page)
+      if (isShortsTab(page.url)) return placeTab(page)
       const videoId = shortsVideoOf(page.url)
       return videoId ? placePlayer(page, videoId) : Promise.resolve('not-found')
     },

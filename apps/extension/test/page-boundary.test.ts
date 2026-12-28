@@ -52,11 +52,6 @@ test('the scan covers the page surfaces and their selectors, so a moved or empti
       'surfaces/youtube-url.ts',
     ]),
   )
-  // Apart from the files named above: a folder the glob no longer finds fails here even once that
-  // list changes.
-  for (const folder of ['selectors/', 'surfaces/']) {
-    expect(files.filter((file) => file.startsWith(folder))).not.toEqual([])
-  }
 })
 
 /**

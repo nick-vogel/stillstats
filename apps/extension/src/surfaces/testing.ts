@@ -2,7 +2,9 @@ import type {
   ExtensionEvent,
   ExtensionSurface,
   ListedChannel,
+  VideoListAnswer,
   VideoRow,
+  VideoWindow,
 } from '@creator-analytics/api-types'
 import { expect, vi } from 'vitest'
 import { signedInReadKeptMs } from '../kept.ts'
@@ -12,7 +14,7 @@ import {
   type SurfaceEvent,
   surfaceEventNames,
 } from '../messages.ts'
-import type { ChannelsRead, UploadsRead } from '../product-api.ts'
+import type { ChannelsRead, UploadsRead, VideosRead } from '../product-api.ts'
 import { giveUpAfterMs, passEveryMs, type Surface, watchPage } from './page-watcher.ts'
 
 /** The two ways a creator opens a link: a click, and a middle-click, which fires `auxclick`. */
@@ -208,6 +210,81 @@ export function videoOf(id: string, engagedViews: number): VideoRow {
     subscribersGained: 3,
     estimatedMinutesWatched: 0,
     awaitingProcessing: false,
+  }
+}
+
+/**
+ * The background's answer of `videos` in `window`, counted to `lastProcessedDay`: by default the
+ * second day of a `videoOf`, so the card's format read for one is in `first7`.
+ */
+export function answerWith(
+  videos: VideoRow[],
+  {
+    window = 'lifetime',
+    lastProcessedDay = '2026-10-07',
+    fromCache = false,
+  }: Partial<{
+    window: VideoWindow
+    lastProcessedDay: string
+    fromCache: boolean
+  }> = {},
+) {
+  const answer: VideoListAnswer = {
+    videos,
+    window,
+    page: 1,
+    pageSize: 1,
+    pageCount: 1,
+    revenue: { refusal: 'consent_missing' },
+    lastProcessedDay,
+    creationDay: null,
+    fetchedAt: '2026-10-10T12:00:00Z',
+    fromCache,
+  }
+  return { state: 'read', channelId: 'channel-1', answer } satisfies VideosRead
+}
+
+/** The creator's own channel: the one the saved youtube.com pages are of. */
+export const nick: ListedChannel = {
+  id: 'channel-1',
+  youtubeChannelId: 'UCsampleOwnChannel00001x',
+  title: 'Sample Creator',
+  handle: '@sample_creator',
+  revenueConsentedAt: null,
+}
+/** A second channel, the creator's or another's as the test holds it. */
+export const someoneElse: ListedChannel = {
+  id: 'channel-2',
+  youtubeChannelId: 'UCaaaaaaaaaaaaaaaaaaaaaa',
+  title: 'Someone else',
+  handle: '@someone_else',
+  revenueConsentedAt: null,
+}
+
+/** Eleven characters, like a YouTube id, unlike any id in the fixtures: more of the creator's. */
+export const otherId = (index: number) => `other${String(index).padStart(6, '0')}`
+/** Another channel's videos and Shorts, none of them among the creator's uploads. */
+export const theirId = (index: number) => `their${String(index).padStart(6, '0')}`
+
+/** A promise and the function that settles it. */
+export function deferred(): { promise: Promise<void>; release: () => void } {
+  let release = () => {}
+  const promise = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  return { promise, release }
+}
+
+/** Holds the first uploads read 1,200 ms, making `change` halfway; lets every later one through. */
+export const changedDuringFirstRead = (change: () => void) => {
+  let reads = 0
+  return async (request: BackgroundRequest) => {
+    if (request.type !== 'read-uploads') return
+    reads += 1
+    if (reads > 1) return
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    change()
+    await new Promise((resolve) => setTimeout(resolve, 600))
   }
 }
 

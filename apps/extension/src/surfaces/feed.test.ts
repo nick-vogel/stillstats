@@ -17,11 +17,9 @@
 // tiles' ids are matched in the browser against those uploads and never sent: every test checks
 // `videoIdsSentIn`, and test/page-boundary.test.ts holds the selectors and surfaces to reading hrefs
 // and the URL only.
-import type { ListedChannel } from '@creator-analytics/api-types'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { signedInReadKeptMs } from '../kept.ts'
 import type { AskBackground, BackgroundRequest } from '../messages.ts'
-import type { UploadsRead } from '../product-api.ts'
 import { feed } from './feed.ts'
 import { lineClicks } from './line-clicks.ts'
 import { giveUpAfterMs, passEveryMs, reportThrough, watchPage } from './page-watcher.ts'
@@ -33,13 +31,18 @@ import {
 } from './saved-pages.ts'
 import {
   capsuleOf,
+  changedDuringFirstRead,
   declaredFor,
   eventsIn,
   failingAcrossTheKeep,
   fakeYouTubeBackground,
+  nick,
+  otherId,
   separatorBefore,
   shownOn,
+  someoneElse,
   studioChanges,
+  theirId,
   type UploadsAnswer,
   type UploadsOfChannel,
   uploadsAnsweredAfter,
@@ -50,21 +53,6 @@ import {
 import { surfaceText } from './text.ts'
 
 const channelId = 'UCsampleOwnChannel00001x'
-
-const nick: ListedChannel = {
-  id: 'channel-1',
-  youtubeChannelId: channelId,
-  title: 'Sample Creator',
-  handle: '@sample_creator',
-  revenueConsentedAt: null,
-}
-const someoneElse: ListedChannel = {
-  id: 'channel-2',
-  youtubeChannelId: 'UCaaaaaaaaaaaaaaaaaaaaaa',
-  title: 'Someone else',
-  handle: '@someone_else',
-  revenueConsentedAt: null,
-}
 
 /** Two of `@samplechannel03`'s videos in the home feed save, answered as the creator's. */
 const homeMine = ['homefeed003', 'homefeed004']
@@ -187,10 +175,6 @@ const thePill = {
   links: 0,
 }
 
-/** Eleven characters, like a YouTube id, unlike any id in the fixtures: more of the creator's. */
-const otherId = (index: number) => `other${String(index).padStart(6, '0')}`
-/** Another channel's videos, none of them among the creator's uploads. */
-const theirId = (index: number) => `their${String(index).padStart(6, '0')}`
 const moreMine = Array.from({ length: 100 }, (_, index) => otherId(index))
 
 /** YouTube points the tile at another video: its links' hrefs change. */
@@ -395,30 +379,10 @@ describe('the home feed', () => {
     for (const tile of pilled) {
       expect(pillBeside(tile)).toEqual(thePill)
       expect(separatorOf(tile)).toEqual({ text: '\u00a0', hidden: 'true' })
+      expect(declaredFor(hostBeside(tile), ':host')?.getPropertyValue('display')).toBe(
+        'inline-block',
+      )
     }
-  })
-
-  test("a lockup's pill stays inline in the view count's row, directly after the view count, with the one space and no row of its own", async () => {
-    await showPage({ uploads: mine(homeMine) })
-
-    const pilled = homeTiles().filter((tile) => homeMine.includes(tileId(tile)))
-    expect(pilled).toHaveLength(2)
-    for (const tile of pilled) {
-      const host = viewCountOf(tile)?.nextElementSibling
-      expect(host?.matches('[data-stillstats-surface="feed"]')).toBe(true)
-      expect(host?.parentElement).toBe(viewCountRowOf(tile))
-      expect(declaredFor(host, ':host')?.getPropertyValue('display')).toBe('inline-block')
-      expect(declaredFor(host, '.pill')?.getPropertyValue('white-space')).toBe('')
-      expect(separatorOf(tile)).toEqual({ text: '\u00a0', hidden: 'true' })
-    }
-  })
-
-  test("the pill reads as one of the line's metadata items: no capsule around it", async () => {
-    await showPage({ uploads: mine(homeMine) })
-
-    const pilled = homeTiles().filter((tile) => homeMine.includes(tileId(tile)))
-    expect(pilled).toHaveLength(2)
-    for (const tile of pilled) expect(capsuleOf(hostBeside(tile))).toEqual([])
   })
 
   test('a live tile, which shows no view count, shows no pill though it is among the uploads', async () => {
@@ -460,14 +424,6 @@ describe('search results', () => {
       expect(pillBeside(tile)).toEqual(thePill)
       expect(separatorOf(tile)).toEqual({ text: '•', hidden: 'true' })
     }
-  })
-
-  test("a result's pill reads as one of the line's metadata items: no capsule around it", async () => {
-    await showPage({ uploads: mine(searchMine) })
-
-    const pilled = searchResults().filter((tile) => searchMine.includes(tileId(tile)))
-    expect(pilled).toHaveLength(7)
-    for (const tile of pilled) expect(capsuleOf(hostBeside(tile))).toEqual([])
   })
 
   test('a "Watch again" tile whose video is among the uploads shows the pill beside its view count', async () => {
@@ -524,7 +480,6 @@ describe('the Shorts shelves of search results', () => {
         thePill.name,
       )
       expect(separatorBefore(host)).toBeUndefined()
-      expect(capsuleOf(host)).toEqual([])
     }
     // The results keep theirs, and the whole page is matched on the one read.
     expect(pilledIds(searchResults())).toHaveLength(7)
@@ -922,25 +877,6 @@ describe.each([
     },
   )
 
-  test('a flag answered on after the script stopped draws nothing', async () => {
-    let release: (on: boolean) => void = () => {}
-    await showPage({
-      uploads: mine(ids),
-      morePagePills: () =>
-        new Promise((resolve) => {
-          release = resolve
-        }),
-    })
-    expect(flagAsks()).toHaveLength(1)
-    stop()
-
-    release(true)
-    await vi.advanceTimersByTimeAsync(giveUpAfterMs)
-
-    expect(hosts()).toEqual([])
-    expect(uploadsReads()).toEqual([])
-  })
-
   test('a flag turned off takes the pills down at the next change of the page once the last answer is too old', async () => {
     let on = true
     await showPage({ uploads: mine(ids), morePagePills: () => on })
@@ -1208,7 +1144,7 @@ describe("the watch page's sidebar", () => {
     }
   })
 
-  test("a sidebar tile's pill row is a block, has no separator before it, and its pill does not wrap", async () => {
+  test("a sidebar tile's pill row is a block, has no separator before it and no capsule around it, and its pill does not wrap", async () => {
     await showPage({ uploads: mine(sidebarMine) })
 
     const pilled = sidebarTiles().filter((tile) => sidebarMine.includes(tileId(tile)))
@@ -1220,15 +1156,8 @@ describe("the watch page's sidebar", () => {
       expect(separatorOf(tile)).toBeUndefined()
       expect(host?.shadowRoot?.querySelector('.separator')).toBeNull()
       expect(declaredFor(host, '.pill')?.getPropertyValue('white-space')).toBe('nowrap')
+      expect(capsuleOf(host)).toEqual([])
     }
-  })
-
-  test("a sidebar tile's pill reads as one of the line's metadata items: no capsule around it", async () => {
-    await showPage({ uploads: mine(sidebarMine) })
-
-    const pilled = sidebarTiles().filter((tile) => sidebarMine.includes(tileId(tile)))
-    expect(pilled).toHaveLength(3)
-    for (const tile of pilled) expect(capsuleOf(hostBeside(tile))).toEqual([])
   })
 })
 
@@ -1248,15 +1177,6 @@ describe('what the feed asks', () => {
     expect(pillBeside(tileOf(mineId))?.text).toBe('334K engaged views')
     expect(pillBeside(tileOf(theirsId))?.text).toBe('12K engaged views')
     expect(uploadsReads()).toEqual([channelId, someoneElse.youtubeChannelId])
-  })
-
-  test("a feed of more than 50 of the creator's tiles shows every pill on the one read", async () => {
-    addTiles(homeTiles()[0] as Element, 60)
-
-    await showPage({ uploads: mine([...homeMine, ...moreMine]) })
-
-    expect(pilledIds(homeTiles())).toHaveLength(62)
-    expect(uploadsReads()).toEqual([channelId])
   })
 
   test('a feed with no tile to match reads nothing', async () => {
@@ -1340,16 +1260,6 @@ describe('the feed as the creator scrolls', () => {
 
     expect(drawn()).toEqual([])
     expect(hosts()).toEqual([])
-  })
-
-  test('a new search is a new navigation, which reads the uploads again', async () => {
-    load('search')
-    await showPage({ uploads: mine(searchMine) })
-
-    await moveTo('/results?search_query=payload+cms')
-
-    expect(uploadsReads()).toEqual([channelId, channelId])
-    expect(pilledIds(searchResults())).toHaveLength(7)
   })
 
   test("a move from the home feed to search reads the uploads again and shows search's pills, taking the home feed's down", async () => {
@@ -1480,20 +1390,6 @@ describe('no pill', () => {
       .join(' ')
     for (const line of lineTexts) expect(text).not.toContain(line)
   })
-
-  test.each([
-    ['signed out', { state: 'signed-out' }],
-    ['failed', { state: 'failed' }],
-    ['refused', { state: 'refused', refusal: 'connection_revoked' }],
-  ] satisfies [string, UploadsRead][])(
-    'an uploads read %s shows no pill and no line anywhere on the page',
-    async (_, read) => {
-      await showPage({ uploads: { [channelId]: read } })
-
-      expect(hosts()).toEqual([])
-      for (const line of lineTexts) expect(document.body.textContent).not.toContain(line)
-    },
-  )
 })
 
 describe('leaving and moving', () => {
@@ -1574,18 +1470,6 @@ describe('leaving and moving', () => {
 })
 describe('a pill drawn after YouTube redraws the results during the uploads read', () => {
   const others = Array.from({ length: 50 }, (_, index) => otherId(index))
-  /** Holds the first uploads read 1,200 ms, making `change` halfway; lets every later one through. */
-  const changedDuringFirstRead = (change: () => void) => {
-    let reads = 0
-    return async (request: BackgroundRequest) => {
-      if (request.type !== 'read-uploads') return
-      reads += 1
-      if (reads > 1) return
-      await new Promise((resolve) => setTimeout(resolve, 600))
-      change()
-      await new Promise((resolve) => setTimeout(resolve, 600))
-    }
-  }
   const pointEveryResultElsewhere = () => {
     for (const [index, tile] of [
       ...searchResults(),

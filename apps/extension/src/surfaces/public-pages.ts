@@ -27,7 +27,7 @@ type Pills = ReadonlyMap<string, PillView>
  * background's 30-second keep. A read that held no answer draws no pill and does not count.
  * `answered` is true when at least one uploads read answered.
  */
-export interface PillsRead {
+interface PillsRead {
   pills: Pills
   fromCache: boolean
   answered: boolean

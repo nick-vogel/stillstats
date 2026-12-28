@@ -3,20 +3,11 @@
 // that the message leaves before the browser closes the popup; creator-analytics#101 clicks "Open
 // Stillstats" in Chrome and Firefox and watches the relay.
 import { describe, expect, test } from 'vitest'
-import type { AskBackground, BackgroundRequest } from './messages.ts'
 import { type PopupRead, popupViewOf } from './popup.ts'
 import { linkElement } from './popup-link.ts'
+import { failureModes, nextTask, recordingAsk } from './testing.ts'
 
 const origin = 'https://stillstats.example'
-
-function recordingAsk() {
-  const asked: BackgroundRequest[] = []
-  const ask = (async (request: BackgroundRequest) => {
-    asked.push(request)
-    return true
-  }) as AskBackground
-  return { asked, ask }
-}
 
 function linkOf(read: PopupRead) {
   const view = popupViewOf({ read, origin, youtubeAccess: false })
@@ -74,29 +65,14 @@ test('a right-click, which opens the context menu and no tab, asks for no event 
 
 // The background never answers when it restarted, and Chrome's sendMessage throws before it returns
 // a promise once the extension is updated under an open popup.
-const failingAsks: [string, AskBackground][] = [
-  [
-    'the background never answers',
-    (async () => {
-      throw new Error('Could not establish connection. Receiving end does not exist.')
-    }) as AskBackground,
-  ],
-  [
-    'the ask throws before it returns a promise',
-    (() => {
-      throw new Error('Extension context invalidated.')
-    }) as AskBackground,
-  ],
-]
-
 const opens: [string, (element: HTMLElement) => void][] = [
   ['a click', (element) => element.click()],
   ['a middle-click', (element) => auxClick(element, 1)],
 ]
 
 describe.each(opens)('%s on the "Open Stillstats" link', (_, open) => {
-  test.each(failingAsks)(
-    'when %s, throws nothing in the listener and leaves no unhandled rejection',
+  test.each(failureModes)(
+    'when the ask %s, throws nothing in the listener and leaves no unhandled rejection',
     async (_, failingAsk) => {
       const unhandled: unknown[] = []
       const record = (reason: unknown) => unhandled.push(reason)
@@ -112,7 +88,7 @@ describe.each(opens)('%s on the "Open Stillstats" link', (_, open) => {
       try {
         const link = linkOf({ state: 'signed-in', channels: [] })
         open(linkElement({ document, link, ask: failingAsk }))
-        await new Promise((resolve) => setTimeout(resolve))
+        await nextTask()
       } finally {
         process.off('unhandledRejection', record)
         window.removeEventListener('error', recordThrown)

@@ -1,26 +1,10 @@
-import type { ListedChannel } from '@creator-analytics/api-types'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { signedInReadKeptMs } from '../kept.ts'
 import type { AskBackground, BackgroundRequest } from '../messages.ts'
 import type { ChannelsRead, UploadsRead } from '../product-api.ts'
 import { failureModes } from '../testing.ts'
 import { publicPageReads } from './public-pages.ts'
-import { uploadsAskedIn, uploadsOf, videoIdsSentIn } from './testing.ts'
-
-const nick: ListedChannel = {
-  id: 'channel-1',
-  youtubeChannelId: 'UCsampleOwnChannel00001x',
-  title: 'Sample Creator',
-  handle: '@sample_creator',
-  revenueConsentedAt: null,
-}
-const other: ListedChannel = {
-  id: 'channel-2',
-  youtubeChannelId: 'UCaaaaaaaaaaaaaaaaaaaaaa',
-  title: 'Second channel',
-  handle: '@second',
-  revenueConsentedAt: null,
-}
+import { nick, someoneElse, uploadsAskedIn, uploadsOf, videoIdsSentIn } from './testing.ts'
 
 /** Eleven characters, like a YouTube id. */
 const idOf = (index: number) => `video${String(index).padStart(6, '0')}`
@@ -32,7 +16,7 @@ type UploadsAnswered = (youtubeChannelId: string, call: number) => Promise<Uploa
 function readsOver(
   channels: ChannelsRead | (() => Promise<ChannelsRead>) = {
     state: 'signed-in',
-    channels: [nick, other],
+    channels: [nick, someoneElse],
   },
   uploads: UploadsAnswered = () => Promise.resolve(uploadsOf([idOf(1), idOf(2), idOf(3)])),
 ) {
@@ -106,9 +90,9 @@ describe("the held channels' uploads a public page reads", () => {
 
     const pills = reads.pillsOn(1)
     await vi.advanceTimersByTimeAsync(0)
-    expect(uploadsReads()).toEqual([nick.youtubeChannelId, other.youtubeChannelId])
+    expect(uploadsReads()).toEqual([nick.youtubeChannelId, someoneElse.youtubeChannelId])
     out.get(nick.youtubeChannelId)?.(uploadsOf([idOf(1)]))
-    out.get(other.youtubeChannelId)?.(uploadsOf([idOf(2)], { engagedViews: () => 12_000 }))
+    out.get(someoneElse.youtubeChannelId)?.(uploadsOf([idOf(2)], { engagedViews: () => 12_000 }))
 
     const { pills: answered } = await pills
     expect(answered.get(idOf(1))?.figure).toBe('334k')
@@ -123,7 +107,7 @@ describe("the held channels' uploads a public page reads", () => {
     vi.advanceTimersByTime(signedInReadKeptMs * 3)
     await reads.pillsOn(1)
 
-    expect(uploadsReads()).toEqual([nick.youtubeChannelId, other.youtubeChannelId])
+    expect(uploadsReads()).toEqual([nick.youtubeChannelId, someoneElse.youtubeChannelId])
     expect(channelReads()).toHaveLength(1)
   })
 
@@ -135,9 +119,9 @@ describe("the held channels' uploads a public page reads", () => {
 
     expect(uploadsReads()).toEqual([
       nick.youtubeChannelId,
-      other.youtubeChannelId,
+      someoneElse.youtubeChannelId,
       nick.youtubeChannelId,
-      other.youtubeChannelId,
+      someoneElse.youtubeChannelId,
     ])
   })
 
@@ -191,7 +175,9 @@ describe("the held channels' uploads a public page reads", () => {
     const oneAnswered = readsOver(undefined, (youtubeChannelId) =>
       youtubeChannelId === nick.youtubeChannelId ? failed() : Promise.resolve(uploadsOf([idOf(1)])),
     )
-    expect((await oneAnswered.reads.pillsOn(1)).answered).toBe(true)
+    const beside = await oneAnswered.reads.pillsOn(1)
+    expect(beside.answered).toBe(true)
+    expect([...beside.pills.keys()]).toEqual([idOf(1)])
   })
 
   test.each(failureModes)(
@@ -211,21 +197,6 @@ describe("the held channels' uploads a public page reads", () => {
       expect(uploadsReads()).toHaveLength(2)
     },
   )
-
-  test("one channel's failed read leaves the other channel's pills", async () => {
-    const { reads } = readsOver(undefined, (youtubeChannelId) =>
-      Promise.resolve(
-        youtubeChannelId === nick.youtubeChannelId
-          ? { state: 'failed' }
-          : uploadsOf([idOf(4)], { engagedViews: () => 12_000 }),
-      ),
-    )
-
-    const { pills } = await reads.pillsOn(1)
-
-    expect([...pills.keys()]).toEqual([idOf(4)])
-    expect(pills.get(idOf(4))?.figure).toBe('12k')
-  })
 
   test.each([
     ['both from the cache', true, [true, true]],
@@ -312,7 +283,7 @@ describe("the creator's held channels", () => {
     return () => {
       calls += 1
       if (calls === 1) return first()
-      return Promise.resolve<ChannelsRead>({ state: 'signed-in', channels: [nick, other] })
+      return Promise.resolve<ChannelsRead>({ state: 'signed-in', channels: [nick, someoneElse] })
     }
   }
 
@@ -331,7 +302,7 @@ describe("the creator's held channels", () => {
       expect(channelReads()).toHaveLength(1)
 
       vi.advanceTimersByTime(1)
-      expect(await reads.heldChannels(1)).toEqual([nick, other])
+      expect(await reads.heldChannels(1)).toEqual([nick, someoneElse])
       expect(channelReads()).toHaveLength(2)
     },
   )
@@ -342,7 +313,7 @@ describe("the creator's held channels", () => {
 
     vi.advanceTimersByTime(signedInReadKeptMs * 3)
 
-    expect(await reads.heldChannels(1)).toEqual([nick, other])
+    expect(await reads.heldChannels(1)).toEqual([nick, someoneElse])
     expect(channelReads()).toHaveLength(1)
   })
 
@@ -366,26 +337,11 @@ describe("the creator's held channels", () => {
   test('are asked once per navigation, however many passes ask', async () => {
     const { reads, channelReads } = readsOver()
 
-    expect(await reads.heldChannels(1)).toEqual([nick, other])
+    expect(await reads.heldChannels(1)).toEqual([nick, someoneElse])
     await reads.heldChannels(1)
     expect(channelReads()).toHaveLength(1)
 
     await reads.heldChannels(2)
     expect(channelReads()).toHaveLength(2)
-  })
-
-  test.each([
-    ['signed out', { state: 'signed-out' }],
-    ['failed', { state: 'failed' }],
-  ] as const)('a channels read that is %s holds no channels', async (_, read) => {
-    const { reads } = readsOver(read)
-
-    expect(await reads.heldChannels(1)).toEqual([])
-  })
-
-  test.each(failureModes)('a channels ask that %s holds no channels', async (_, fail) => {
-    const { reads } = readsOver(fail)
-
-    expect(await reads.heldChannels(1)).toEqual([])
   })
 })

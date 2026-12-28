@@ -3,16 +3,16 @@
 // checks those by hand.
 import { listedChannel } from '@creator-analytics/api-types/testing'
 import { describe, expect, test, vi } from 'vitest'
-import type { AskBackground, BackgroundRequest } from './messages.ts'
+import type { AskBackground } from './messages.ts'
 import {
   heldSignInClick,
   type PopupRead,
   type PopupView,
   popupViewOf,
   readForPopup,
-  signInClickToSend,
 } from './popup.ts'
 import type { ChannelsRead } from './product-api.ts'
+import { popupStorage, recordingAsk } from './testing.ts'
 
 const origin = 'https://stillstats.example'
 
@@ -70,21 +70,6 @@ describe("the popup's read", () => {
     })
   })
 
-  test('a read that throws is shown as failed', async () => {
-    const read = await readForPopup({
-      hostAccess: async () => true,
-      readChannels: async () => {
-        throw new Error('the background script did not answer')
-      },
-    })
-
-    expect(popupViewOf({ read, origin, youtubeAccess: false })).toEqual({
-      kind: 'failed',
-      link: openStillstats,
-      youtubeToggle: youtubeToggleOff,
-    })
-  })
-
   // Chrome's sendMessage throws before it returns a promise once the extension is updated under an
   // open popup, and a permissions call can do the same.
   const signedInRead = async () => ({ state: 'signed-in' as const, channels: [] })
@@ -102,6 +87,13 @@ describe("the popup's read", () => {
         throw new Error('Extension context invalidated.')
       },
       signedInRead,
+    ],
+    [
+      'the channels read rejects',
+      async () => true,
+      async () => {
+        throw new Error('the background script did not answer')
+      },
     ],
     [
       'the channels read throws before it returns a promise',
@@ -176,16 +168,6 @@ describe("the popup's states", () => {
   })
 })
 
-test('a failed read shows only the web app link, and no feedback link, since it says nothing about the sign-in', () => {
-  const view = popupViewOf({ read: { state: 'failed' }, origin, youtubeAccess: false })
-
-  expect(view).toEqual({
-    kind: 'failed',
-    link: openStillstats,
-    youtubeToggle: youtubeToggleOff,
-  })
-})
-
 describe('the YouTube access toggle', () => {
   const toggleIn = (view: PopupView) => ('youtubeToggle' in view ? view.youtubeToggle : undefined)
 
@@ -220,48 +202,6 @@ describe('the YouTube access toggle', () => {
   })
 })
 
-describe('a sign-in click is sent once the creator is signed in', () => {
-  test('a pending click is sent on a signed-in read', () => {
-    expect(signInClickToSend({ pending: true, read: { state: 'signed-in', channels: [] } })).toBe(
-      true,
-    )
-  })
-
-  test('a pending click waits while the creator is still signed out', () => {
-    expect(signInClickToSend({ pending: true, read: { state: 'signed-out' } })).toBe(false)
-  })
-
-  test('a pending click waits while host access is withheld', () => {
-    expect(signInClickToSend({ pending: true, read: { state: 'host-access-missing' } })).toBe(false)
-  })
-
-  test('a signed-in read with no pending click sends nothing', () => {
-    expect(signInClickToSend({ pending: false, read: { state: 'signed-in', channels: [] } })).toBe(
-      false,
-    )
-  })
-})
-
-/** The popup's localStorage, which outlives a popup open. */
-function popupStorage() {
-  const items = new Map<string, string>()
-  return {
-    getItem: (key: string) => items.get(key) ?? null,
-    setItem: (key: string, value: string) => void items.set(key, value),
-    removeItem: (key: string) => void items.delete(key),
-  }
-}
-
-/** An ask that records each request and answers every usage event settled. */
-function recordingAsk() {
-  const asked: BackgroundRequest[] = []
-  const ask = (async (request: BackgroundRequest) => {
-    asked.push(request)
-    return true
-  }) as AskBackground
-  return { asked, ask }
-}
-
 const signedIn = { state: 'signed-in' as const, channels: [] }
 
 describe("the popup's held sign-in click", () => {
@@ -276,6 +216,19 @@ describe("the popup's held sign-in click", () => {
     expect(asked).toEqual([
       { type: 'usage-event', event: { name: 'extension_popup_sign_in_clicked' } },
     ])
+  })
+
+  test('a held click waits while the creator is signed out or withholds host access', async () => {
+    const { asked, ask } = recordingAsk()
+    const click = heldSignInClick({ storage: popupStorage(), ask })
+    click.hold()
+
+    await click.sendOn({ state: 'signed-out' })
+    await click.sendOn({ state: 'host-access-missing' })
+    expect(asked).toEqual([])
+
+    await click.sendOn(signedIn)
+    expect(asked).toHaveLength(1)
   })
 
   // The background answers not sent when the relay refuses the event or answers 401, it never

@@ -57,11 +57,8 @@ export function shortsVideoOf(url: string): string | undefined {
  */
 export function channelOfLink(href: string): LinkedChannel | undefined {
   const url = youtubeUrlOf(href)
-  return url && channelOfPath(url.pathname)
-}
-
-function channelOfPath(pathname: string): LinkedChannel | undefined {
-  const handle = handlePath.exec(pathname)?.[1]
+  if (!url) return undefined
+  const handle = handlePath.exec(url.pathname)?.[1]
   if (handle !== undefined) {
     try {
       return { handle: decodeURIComponent(handle) }
@@ -69,7 +66,7 @@ function channelOfPath(pathname: string): LinkedChannel | undefined {
       return undefined
     }
   }
-  const youtubeChannelId = channelPath.exec(pathname)?.[1]
+  const youtubeChannelId = channelPath.exec(url.pathname)?.[1]
   return youtubeChannelId ? { youtubeChannelId } : undefined
 }
 
@@ -90,17 +87,9 @@ export function heldChannelOf(
   return channels.find(({ handle }) => handle !== null && handleKey(handle) === key)
 }
 
-/**
- * The channel of a channel page on its Videos, Live or Home tab, or undefined on any other tab
- * (Shorts, Playlists, Posts) and off channel pages.
- */
-export function channelTabOf(url: string): LinkedChannel | undefined {
-  const { pathname } = new URL(url)
-  return channelTabPath.test(pathname) ? channelOfPath(pathname) : undefined
-}
+/** Whether a page is a channel's Videos, Live or Home tab, and no other tab (Shorts, Playlists, Posts). */
+export const isChannelTab = (url: string): boolean => channelTabPath.test(new URL(url).pathname)
 
-/** The channel of a channel page on its Shorts tab, or undefined on any other page. */
-export function shortsTabOf(url: string): LinkedChannel | undefined {
-  const page = youtubeUrlOf(url)
-  return page && shortsTabPath.test(page.pathname) ? channelOfPath(page.pathname) : undefined
-}
+/** Whether a page is a channel's Shorts tab. */
+export const isShortsTab = (url: string): boolean =>
+  shortsTabPath.test(youtubeUrlOf(url)?.pathname ?? '')

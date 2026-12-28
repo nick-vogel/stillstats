@@ -11,6 +11,7 @@
 // test.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { type AddHostAccessRequest, watchWithheldHostAccess } from './host-access-request.ts'
+import { failureModes, nextTask as settle } from './testing.ts'
 
 /**
  * Starts the watch against a fake Chrome, with the events a test can fire. `requested` records the
@@ -80,26 +81,6 @@ beforeEach(() => {
 afterEach(() => {
   process.off('unhandledRejection', recordUnhandled)
 })
-
-const settle = () => new Promise((resolve) => setTimeout(resolve))
-
-// 'rejects' is how a failed `permissions.contains` or `tabs.query` reaches the watch. 'throws
-// before it returns a promise' pins the synchronous throw creator-analytics#205 guards in the
-// popup, without claiming Chrome's background throws that way.
-const failureModes: [string, () => Promise<never>][] = [
-  [
-    'rejects',
-    async () => {
-      throw new Error('Extension context invalidated.')
-    },
-  ],
-  [
-    'throws before it returns a promise',
-    () => {
-      throw new Error('Extension context invalidated.')
-    },
-  ],
-]
 
 /** Runs `first` on the first call, each of `after` on the calls after, and the last one from then on. */
 function inTurn<T>(first: () => Promise<T>, ...after: (() => Promise<T>)[]): () => Promise<T> {
@@ -191,24 +172,30 @@ describe("the toolbar's host access request", () => {
   })
 
   describe.each(failureModes)(
-    'a failed query that %s asks for nothing and leaves no unhandled rejection',
+    'a failed query that %s asks for nothing, leaves no unhandled rejection, and stops no later ask',
     (_, fail) => {
       test('on start, when the host access query fails', async () => {
-        const chrome = watching({ hostAccess: fail, openTabs: [7, 8] })
+        const chrome = watching({ hostAccess: inTurn(fail, async () => false), openTabs: [7, 8] })
         await settle()
 
         expect(unhandled).toEqual([])
         expect(chrome.requested).toEqual([])
         await expect(chrome.started).resolves.toBeUndefined()
+
+        await chrome.loaded(9)
+        expect(chrome.requested).toEqual([9])
       })
 
       test('on start, when the open tabs query fails', async () => {
-        const chrome = watching({ openTabIds: fail })
+        const chrome = watching({ openTabIds: inTurn(fail, async () => [7, 8]) })
         await settle()
 
         expect(unhandled).toEqual([])
         expect(chrome.requested).toEqual([])
         await expect(chrome.started).resolves.toBeUndefined()
+
+        await chrome.withhold()
+        expect(chrome.requested).toEqual([7, 8])
       })
 
       test('on a tab load, when the host access query fails', async () => {
@@ -247,78 +234,30 @@ describe("the toolbar's host access request", () => {
     },
   )
 
-  describe.each(failureModes)(
-    'after a query that %s, a later tab load and a removed permission still ask',
-    (_, fail) => {
-      /** Loads tab 9, then withholds access with tabs 7 and 8 open, once the failure has passed. */
-      const stillAsks = async (chrome: ReturnType<typeof watching>) => {
-        await chrome.loaded(9)
-        await chrome.withhold()
-
-        expect(unhandled).toEqual([])
-        expect(chrome.requested).toEqual([9, 7, 8])
-      }
-
-      test('when the host access query failed on start', async () => {
-        const chrome = watching({ hostAccess: inTurn(fail, async () => false), openTabs: [7, 8] })
-        await chrome.started
-
-        await stillAsks(chrome)
+  test.each(failureModes)(
+    'after a tab load and two removed permissions whose queries %s, a later tab load and removed permission still ask',
+    async (_, fail) => {
+      // No tab is open on start, so the first host access query is the one the tab load makes.
+      const chrome = watching({
+        hostAccess: inTurn(fail, fail, async () => false),
+        openTabIds: inTurn(
+          async () => [],
+          fail,
+          async () => [7, 8],
+        ),
       })
+      await chrome.started
+      chrome.fireLoaded(9)
+      chrome.fireWithheld()
+      chrome.fireWithheld()
+      await settle()
+      expect(chrome.requested).toEqual([])
 
-      test('when the open tabs query failed on start', async () => {
-        const chrome = watching({ openTabIds: inTurn(fail, async () => [7, 8]) })
-        await chrome.started
+      await chrome.loaded(9)
+      await chrome.withhold()
 
-        await stillAsks(chrome)
-      })
-
-      /**
-       * No tab is open on start, so the first host access query, which fails, is the one the event
-       * makes.
-       */
-      const failingOnFirstEvent = () =>
-        watching({
-          hostAccess: inTurn(fail, async () => false),
-          openTabIds: inTurn(
-            async () => [],
-            async () => [7, 8],
-          ),
-        })
-
-      test('when the host access query failed on a tab load', async () => {
-        const chrome = failingOnFirstEvent()
-        await chrome.started
-        chrome.fireLoaded(9)
-        await settle()
-
-        await stillAsks(chrome)
-      })
-
-      test('when the host access query failed on a removed permission', async () => {
-        const chrome = failingOnFirstEvent()
-        await chrome.started
-        chrome.fireWithheld()
-        await settle()
-
-        await stillAsks(chrome)
-      })
-
-      test('when the open tabs query failed on a removed permission', async () => {
-        const chrome = watching({
-          access: true,
-          openTabIds: inTurn(
-            async () => [7, 8],
-            fail,
-            async () => [7, 8],
-          ),
-        })
-        await chrome.started
-        chrome.fireWithheld()
-        await settle()
-
-        await stillAsks(chrome)
-      })
+      expect(unhandled).toEqual([])
+      expect(chrome.requested).toEqual([9, 7, 8])
     },
   )
 })
