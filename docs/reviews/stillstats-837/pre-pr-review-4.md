@@ -80,8 +80,8 @@ Use the existing rollback check to exclude workers that cannot read split refund
 
 ## Remediation — 2026-12-28
 
-| Finding    | Commit | Proof | Comments added | Verify verdict |
-| ---------- | ------ | ----- | -------------- | -------------- |
+| Finding    | Commit                                                                                             | Proof                                                                                                                                                                                                                                                                                       | Comments added                 | Verify verdict                          |
+| ---------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ | --------------------------------------- |
 | 1 (MEDIUM) | `6814bc55` an older worker can pay the whole unused amount again after a manual refund is canceled | `rollback-check --version 2026.12.26.1` on a copy of the notes with a sample next note: exit 1 naming that note with `removes: true`, exit 0 with `false`. With the sample release itself as the target: exit 0. No code path changed, so there is no new test, and one test has a new name | 0, the tag's comment corrected | fixed, to verify again on the real note |
 
 The two probes in `repro/` still show the older worker's double refund, since they bypass the rollback check. The full suite passed on this commit: 8,339 tests, 2 expected failures.
