@@ -28,6 +28,10 @@
 - Use the production flags at navigation time for ordinary phone scenarios, as the chart stack does. Keep explicit off cases as separate comparisons.
 - Scope the locale to the numeric check, following the date picker and phone list precedents. Keep both cell assertions.
 - Exercise keyboard activation in the existing button step. Check the OpenPanel build contract on the existing site build, as the web build does.
+- Remediation: a phone step of the walk runs in `withFlags(productionFlags, ...)`, as the chart stack
+  does, and a case that keeps the flags off says so in its error text.
+- Remediation: on Live, the cards under the charts may move by one shared distance, the upload marker
+  row's, which creator-analytics#509 accepted for the numbers table.
 
 ## Confirmed Issues
 
@@ -188,3 +192,33 @@ Two new DevTools tests. The old connection timed out with a pending command afte
 ## Verdict
 
 **Not ready to open a PR.** Findings 1 through 4 are MEDIUM and block #799. Finding 5 is LOW and can follow separately. Zero CRITICAL or HIGH findings.
+
+## Remediation — 2026-12-27
+
+Worked from the fix brief's four MEDIUM findings. Finding 5 (LOW) is deferred.
+
+| Finding    | Commit                                                                     | Proof                                                                                                                          | Comments added                                                              | Verify verdict              |
+| ---------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- | --------------------------- |
+| 1 (MEDIUM) | `c11a06e1` several phone checks drew the desktop list and controls         | red→green: `node docs/reviews/stillstats-799/repro/phone.mjs`                                                                  | 3 new helper or constant notes, the rest moved or corrected with their code | proved by execution         |
+| 2 (MEDIUM) | `fa777e95` correct impressions and CTR in another locale failed the walk   | red→green: `node docs/reviews/stillstats-799/repro/reach.mjs`; a blank CTR and a blank count on the phone rows each still fail | 1                                                                           | proved by execution         |
+| 3 (MEDIUM) | `b838ea71` a keyboard press on Save as PDF could break with the walk green | red→green: `node docs/reviews/stillstats-799/repro/walk-check.mjs`, `[0,0,1,0]` to `[0,0,1,1]`                                 | 1 corrected                                                                 | proved by execution         |
+| 4 (MEDIUM) | `596bc503` the site build could carry an environment's OpenPanel client ID | mutation now fails in both `build-id.mjs` runs; the unmodified site passes 50 tests with no database                           | 1                                                                           | proved by execution         |
+| 5 (LOW)    | not worked                                                                 |                                                                                                                                |                                                                             | deferred: outside this pass |
+
+No verify agents ran: all four are MEDIUM and each proof ran red, then green.
+
+The probes changed with the walk. `withFlags` and `productionFlags` moved up beside `goTo`, so
+`reach.mjs` and `walk-check.mjs` no longer cut them from their old place. `phone.mjs` names its own
+reload apart from the last Revenue only visit, which it had been recorded against.
+
+After the last fix, `pnpm test:browser` passed, `pnpm test` passed 8,548 tests in 357 files with 2
+expected failures, and `pnpm test:tooling`, `pnpm lint`, `pnpm typecheck` and
+`pnpm check:private` passed, on Node v26.3.0, outside the declared Node 24 range.
+
+### Open: other phone steps with the flags off
+
+A full walk that recorded each page read under 640px found 76 steps that read the bar or the table
+of the flag-off layout at least once. The count is an upper bound on the steps to convert: it holds
+steps that keep the flags off on purpose, steps that turn on one flag alone, and steps that read the
+page once before their own load. The brief does not list them, so they are as they were. Examples:
+the layout dialog, "Get more views", the date picker, the grouping and the toggletip steps at 375px.
