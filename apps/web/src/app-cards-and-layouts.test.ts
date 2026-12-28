@@ -816,6 +816,28 @@ describe('saved layouts (stillstats#131)', () => {
     expect([field.value, field.selectionStart]).toEqual([full, 25])
   })
 
+  test.each([
+    ['30 characters dropped after 30', 'a'.repeat(30), 30, `${'a'.repeat(30)}${'b'.repeat(20)}`],
+    ['60 characters dropped into an empty field', '', 60, 'b'.repeat(50)],
+  ])('%s are cut to the room the name leaves', async (_, name, dropped, held) => {
+    installFakeApi(everythingSaved)
+    const { container } = await render()
+    await startEditMode(container)
+    await click(buttonNamed(editBarIn(container), saveAsNewLayoutText))
+    const field = nameFieldIn(nameDialog())
+    await typeInto(field, name)
+
+    // Chrome puts dropped text in past React's own setter, and selects it.
+    const nativeValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')
+    await act(async () => {
+      nativeValue?.set?.call(field, name + 'b'.repeat(dropped))
+      field.setSelectionRange(name.length, name.length + dropped)
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+
+    expect(field.value).toBe(held)
+  })
+
   test('a saved layout applied from the dialog asks first, naming it, then saves a copy as the current layout and sends layout_applied with saved; an edit and "Done" change the current layout alone, until "Save layout"', async () => {
     const api = installFakeApi(everythingSaved)
     api.savedLayouts = [weekly]

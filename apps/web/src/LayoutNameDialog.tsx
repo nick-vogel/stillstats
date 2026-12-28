@@ -24,15 +24,15 @@ const refusalMessages = { taken: layoutNameTakenMessage, full: layoutLimitMessag
 
 /**
  * Holds the field to the name limit, counted as the API counts it, an emoji as one: `maxLength`
- * counts most emoji as two. What was just typed or pasted, which ends at the caret, is cut, as a
- * browser cuts it, and the text after it stays.
+ * counts most emoji as two. What was just typed, pasted or dropped is cut, as a browser cuts it, and
+ * the text after it stays. The new text ends where the selection does: Chrome selects dropped text.
  */
 function holdToNameLimit(field: HTMLInputElement): void {
   if (feedbackLengthOf(field.value) <= savedLayoutNameLimit) return
-  const caret = field.selectionStart ?? field.value.length
-  const after = field.value.slice(caret)
+  const end = field.selectionEnd ?? field.value.length
+  const after = field.value.slice(end)
   const room = Math.max(0, savedLayoutNameLimit - feedbackLengthOf(after))
-  const before = [...field.value.slice(0, caret)].slice(0, room).join('')
+  const before = [...field.value.slice(0, end)].slice(0, room).join('')
   field.value = before + after
   field.setSelectionRange(before.length, before.length)
 }
