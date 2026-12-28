@@ -165,6 +165,7 @@ export function videoAnalyticsPage(options: SurfaceOptions): Surface {
   return {
     name: 'analytics',
     isOn: isVideoAnalytics,
+    watchesText: true,
     found: (document, url) => keyMetricsIn(document, url) !== undefined,
     async place({ document, url, navigation, current }) {
       const found = keyMetricsIn(document, url)

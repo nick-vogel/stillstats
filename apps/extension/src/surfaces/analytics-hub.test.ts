@@ -180,6 +180,18 @@ describe('the creator picks another period on the new analytics page, whose URL 
     expect(linkedWindow()).toBe('last7')
   })
 
+  test("Studio only rewriting the More button's words, for a second period picked from its menu, reads that period", async () => {
+    loadStudioPage('video-analytics-hub-90-days')
+    await showPage(answered)
+    const words = document.querySelector('chip-bar-view-model [role="combobox"] .ytChipShapeText')
+    if (!(words?.firstChild instanceof Text)) throw new Error('the save has no words on More')
+    words.firstChild.data = 'First 24 hours'
+    await vi.advanceTimersByTimeAsync(1_000)
+
+    expect(windowsAsked()).toEqual(['last90', 'lifetime'])
+    expect(textIn(figureHost())).toBe('engaged views 1,234 Lifetime')
+  })
+
   test("an answer for the period the creator just left is never drawn under the new one's number", async () => {
     loadStudioPage('video-analytics-hub-28-days')
     const answers: ((read: VideosRead) => void)[] = []
