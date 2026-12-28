@@ -97,13 +97,22 @@ describe('seam 1: the signed-in user’s preferences', () => {
 
   test('PUT of one value saves it and leaves the other saved values', async ({ web }) => {
     const browser = await signIn(await startApi(web), creator)
-    await save(browser, { chartMode: 'aggregate', pageSize: 25 })
+    const first = {
+      chartMode: 'aggregate',
+      pageSize: 25,
+      viewsColumn: true,
+      watchTimeColumn: false,
+    } as const
+    expect(await save(browser, first)).toEqual({
+      status: 200,
+      body: { ...answerDefaults, ...first },
+    })
 
     const saved = await save(browser, { pageSize: 50 })
 
     expect(saved).toEqual({
       status: 200,
-      body: { ...answerDefaults, chartMode: 'aggregate', pageSize: 50 },
+      body: { ...answerDefaults, ...first, pageSize: 50 },
     })
     expect(await read(browser)).toEqual(saved)
   })
