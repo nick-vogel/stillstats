@@ -165,10 +165,10 @@ function scrubException(exception: Exception): Exception {
   }
 }
 
-function scrubUrl(url: string): string {
+/** The address with no query or fragment, or the whole text when it is no address, masked. */
+function maskUrl(url: string, mask: (text: string) => string): string {
   const parsed = URL.parse(url)
-  if (!parsed) return maskSecrets(url)
-  return maskSecrets(`${parsed.origin}${parsed.pathname}`)
+  return mask(parsed ? `${parsed.origin}${parsed.pathname}` : url)
 }
 
 /**
@@ -211,7 +211,7 @@ export function scrubEvent(event: ErrorEvent): ErrorEvent {
   if (request !== undefined) {
     scrubbed.request = {
       ...(request.method === undefined ? {} : { method: request.method }),
-      ...(request.url === undefined ? {} : { url: scrubUrl(request.url) }),
+      ...(request.url === undefined ? {} : { url: maskUrl(request.url, maskSecrets) }),
     }
   }
   return scrubbed
@@ -324,11 +324,6 @@ function picked<T extends object>(from: T, keys: readonly string[]): T {
   return Object.fromEntries(keys.filter((key) => key in from).map((key) => [key, values[key]])) as T
 }
 
-function scrubTraceUrl(url: string): string {
-  const parsed = URL.parse(url)
-  return maskTraceText(parsed ? `${parsed.origin}${parsed.pathname}` : url)
-}
-
 /**
  * The trace scrubbing hook, run on every transaction before it leaves the process (ADR 0023). A
  * trace may carry its name, the route's pattern, its timings, its status, the window, the filter
@@ -344,7 +339,7 @@ export function scrubTransaction(event: TransactionEvent): TransactionEvent {
   if (request !== undefined) {
     scrubbed.request = {
       ...(request.method === undefined ? {} : { method: request.method }),
-      ...(request.url === undefined ? {} : { url: scrubTraceUrl(request.url) }),
+      ...(request.url === undefined ? {} : { url: maskUrl(request.url, maskTraceText) }),
     }
   }
   if (tags !== undefined) scrubbed.tags = scrubTraceData(tags)

@@ -215,7 +215,6 @@ describe('queues', () => {
       retryLimit: 11,
       retryDelay: 3600,
     })
-    expect((queue?.retryLimit ?? 0) * (queue?.retryDelay ?? 0)).toBeLessThan(12 * 60 * 60)
   })
 
   // The account cancellation's alarm at 12 hours reports one still pending, in the same way.
@@ -228,7 +227,6 @@ describe('queues', () => {
       retryLimit: 11,
       retryDelay: 3600,
     })
-    expect((queue?.retryLimit ?? 0) * (queue?.retryDelay ?? 0)).toBeLessThan(12 * 60 * 60)
   })
 
   test('the migrate step spaces the retries of an active user count queue it created before', async () => {

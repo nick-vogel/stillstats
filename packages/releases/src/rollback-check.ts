@@ -1,7 +1,7 @@
 import { packageContentRoot, type Release, readReleaseContent } from './read-release-content.ts'
 import { compareVersions, isAppVersion } from './version.ts'
 
-export interface RollbackCheck {
+interface RollbackCheck {
   version: string
 }
 

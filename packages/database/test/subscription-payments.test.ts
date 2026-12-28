@@ -4,6 +4,7 @@ import { describe, expect } from 'vitest'
 import { userSubscriptionPayments } from '../src/schema.ts'
 import type { Scoped, ScopeKind } from '../src/scopes.ts'
 import { test } from './harness.ts'
+import { refusalOf } from './scope-answers.ts'
 import { seedChannel, seedUser } from './seed.ts'
 
 /** Records the invoice of the user's subscription, or of the legacy channel's owner's. */
@@ -14,18 +15,6 @@ function record(invoice: string, userId: string | null, legacyChannelId: string 
         sql`select record_user_subscription_payment(${invoice}, ${userId}, ${legacyChannelId}::uuid) as recorded`,
       )
       .then(({ rows }) => rows[0]?.recorded)
-}
-
-/** The error a statement fails with, run in a savepoint so a refusal leaves the scope usable. */
-function refusalOf(scope: Scoped<ScopeKind>, statement: (scope: Scoped<ScopeKind>) => unknown) {
-  return scope.sql
-    .transaction(async (attempt) => {
-      await statement({ ...scope, sql: attempt })
-    })
-    .then(
-      () => undefined,
-      (error: unknown) => error,
-    )
 }
 
 function readPayments(scope: Scoped<ScopeKind>) {

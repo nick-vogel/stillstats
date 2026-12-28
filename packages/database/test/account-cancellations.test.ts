@@ -7,6 +7,7 @@ import type { Scoped, ScopeKind } from '../src/scopes.ts'
 import { test } from './harness.ts'
 import { type MigrationDatabase, migrationDatabase, noJobs } from './migration-database.ts'
 import { recordUserSubscription } from './pro.ts'
+import { refusalOf } from './scope-answers.ts'
 import { seedChannel } from './seed.ts'
 
 const pendedAt = new Date('2026-12-27T12:00:00.000Z')
@@ -18,18 +19,6 @@ function pend(subscription: string, cancellation = randomUUID()) {
         sql`select pend_account_cancellation(${cancellation}::uuid, ${subscription}, ${pendedAt.toISOString()}::timestamptz) as pended`,
       )
       .then(({ rows }) => rows[0]?.pended)
-}
-
-/** The error a statement fails with, run in a savepoint so a refusal leaves the scope usable. */
-function refusalOf(scope: Scoped<ScopeKind>, statement: (scope: Scoped<ScopeKind>) => unknown) {
-  return scope.sql
-    .transaction(async (attempt) => {
-      await statement({ ...scope, sql: attempt })
-    })
-    .then(
-      () => undefined,
-      (error: unknown) => error,
-    )
 }
 
 const readPended = (scope: Scoped<ScopeKind>) => scope.sql.select().from(accountCancellations)

@@ -1,18 +1,18 @@
 // Limits: these tests read the committed fixture notes and notes written to a temporary folder,
 // never the package's own notes/, so they hold the rules and not the version Nick commits. That the
 // API and the worker read their deployment at start is held by their own spawned-process tests.
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { deploymentOf } from '../src/index.ts'
+import { temporaryFolder } from './temporary-folder.ts'
 import { fixtureContentRoot } from './testing.ts'
 
 const commit = '0123456789abcdef0123456789abcdef01234567'
 
 /** A content root holding each note at `notes/<version>.md`. */
 async function contentRootWith(notes: Record<string, string>): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), 'deployment-'))
+  const root = await temporaryFolder('deployment-')
   await mkdir(join(root, 'notes'))
   for (const [version, text] of Object.entries(notes)) {
     await writeFile(join(root, 'notes', `${version}.md`), text)

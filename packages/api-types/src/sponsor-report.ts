@@ -27,8 +27,6 @@ export type SponsorFigure = (typeof sponsorFigures)[number]
  */
 export const sponsorHistoryFigures = ['impressions', 'ctr'] as const
 
-export type SponsorHistoryFigure = (typeof sponsorHistoryFigures)[number]
-
 /** Every figure a sponsor report can show, in report order: the nine, then impressions and CTR. */
 export const sponsorReportFigures = [...sponsorFigures, ...sponsorHistoryFigures] as const
 
@@ -131,7 +129,7 @@ export interface SponsorWindow {
   days: SponsorWindowDays
   /**
    * Google's own totals over the window's days, only the chosen figures. Average view duration is
-   * in seconds, average view percentage from 0 to 100, as Google reports them.
+   * in seconds, average view percentage a percent, which can pass 100.
    */
   numbers: Partial<Record<SponsorFigure, number>> & {
     /** From the stored history: the video's impressions over the window's days. */

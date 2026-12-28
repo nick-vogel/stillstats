@@ -1,14 +1,13 @@
-import { randomUUID } from 'node:crypto'
 import { asc, eq } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
 // The history purge, which runs in the channel scope. The retention engine depends on this
 // package, so the test reaches it by path.
 import { purgeEndedHistory } from '../../retention-engine/src/history-purge.ts'
-import { channels, freePeriods, memberships, proEnds } from '../src/schema.ts'
+import { freePeriods, proEnds } from '../src/schema.ts'
 import type { Scoped, ScopeKind, WebDatabase, WorkerDatabase } from '../src/scopes.ts'
 import { type TestClock, test } from './harness.ts'
 import { pickChannel, recordUserSubscription, unpickChannel } from './pro.ts'
-import { seedUser } from './seed.ts'
+import { ownedChannel, seedUser } from './seed.ts'
 
 // stillstats#17: free_periods keeps each time a channel was Free after being Pro, written by the
 // record_free_period trigger on pro_ends (migration 0049) in whichever scope changes the channel's
@@ -19,19 +18,6 @@ const dayMs = 24 * 60 * 60 * 1000
 const start = new Date('2026-11-01T12:00:00.000Z')
 const dayAt = (n: number) => new Date(start.getTime() + n * dayMs)
 const purgeAfterOf = (endedAt: Date) => new Date(endedAt.getTime() + 30 * dayMs)
-
-/** A channel the user owns, connected at the clock's time. */
-async function ownedChannel(web: WebDatabase, worker: WorkerDatabase, userId: string) {
-  await seedUser(web, userId)
-  const channelId = randomUUID()
-  await worker.forChannel(channelId, async (scope) => {
-    await scope.sql.insert(channels).values({ id: channelId, youtubeChannelId: `UC${channelId}` })
-    await scope.sql
-      .insert(memberships)
-      .values({ channelId, userId, role: 'owner', createdAt: scope.now })
-  })
-  return channelId
-}
 
 /** The user subscribes to one block, at the clock's time, and its fill picks their channels. */
 function subscribe(web: WebDatabase, userId: string, subscription = `sub_${userId}`) {

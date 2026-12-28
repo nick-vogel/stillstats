@@ -47,6 +47,39 @@ export function daysFrom(from: string, day: string): number {
   return Math.round((Date.parse(day) - Date.parse(from)) / dayMs)
 }
 
+/** A day's year, month (1 to 12) and day of the month. */
+export function partsOf(day: string): [number, number, number] {
+  const [year = 0, month = 1, date = 1] = day.split('-').map(Number)
+  return [year, month, date]
+}
+
+/** How many days a month of a year has, the month 1 to 12. */
+export function daysInMonth(year: number, month: number): number {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate()
+}
+
+/** A YYYY-MM-DD day from its parts. */
+export function dayOf(year: number, month: number, date: number): string {
+  return [
+    String(year).padStart(4, '0'),
+    String(month).padStart(2, '0'),
+    String(date).padStart(2, '0'),
+  ].join('-')
+}
+
+/**
+ * The day `months` calendar months before `day`, on the same day of the month, or the month's last
+ * day when it has fewer days: 28 February for 29 February a year back, 30 November for 31 December
+ * a month back.
+ */
+export function monthsBefore(day: string, months: number): string {
+  const [year, month, date] = partsOf(day)
+  const total = year * 12 + (month - 1) - months
+  const targetYear = Math.floor(total / 12)
+  const targetMonth = (((total % 12) + 12) % 12) + 1
+  return dayOf(targetYear, targetMonth, Math.min(date, daysInMonth(targetYear, targetMonth)))
+}
+
 /**
  * The days a calendar window of `days` days covers, as the API resolves them and the web app fills
  * a custom range's fields with: `lastDay` and the `days - 1` days before it, starting no earlier
@@ -64,17 +97,7 @@ export function lastDaysOf(days: number, lastDay: string, creationDay: string | 
  * when Google gives one.
  */
 function lastMonthsOf(months: number, lastDay: string, creationDay: string | null): CustomRange {
-  const [year = 0, month = 1, day = 1] = lastDay.split('-').map(Number)
-  const totalMonths = year * 12 + (month - 1) - months
-  const targetYear = Math.floor(totalMonths / 12)
-  const targetMonth = (((totalMonths % 12) + 12) % 12) + 1
-  const daysInMonth = new Date(Date.UTC(targetYear, targetMonth, 0)).getUTCDate()
-  const anchor = [
-    String(targetYear).padStart(4, '0'),
-    String(targetMonth).padStart(2, '0'),
-    String(Math.min(day, daysInMonth)).padStart(2, '0'),
-  ].join('-')
-  const start = addDays(anchor, 1)
+  const start = addDays(monthsBefore(lastDay, months), 1)
   return { from: creationDay && creationDay > start ? creationDay : start, to: lastDay }
 }
 
