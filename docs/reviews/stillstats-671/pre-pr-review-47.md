@@ -145,3 +145,24 @@ if (start && !shortfall) return start
 ## Verdict
 
 Four MEDIUM deployment findings block merge. Zero CRITICAL, HIGH or LOW. Require current worker verification on both paths, including legacy rollback, ordered startup history and a bounded poll. The preserved failures are local; actual runtime integration still needs a release and rollback walk.
+
+## Remediation — 2026-12-27
+
+All four findings came from one choice: the check read that a worker had started, not that it runs. The worker now names its version on its database connections, and the check reads Postgres's list of open connections. The `worker_start` table and migration 0065 are gone. The recommended fix for finding 1 reads the running images from Dokploy, which needs a Dokploy token in GitHub, and that was ruled out for this change. The connections show the same thing, which worker runs now, with the access the release already has.
+
+| Finding | Commit   | Proof                                                                                                                                                                                                 | Comments added       | Verify verdict                                |
+| ------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- | --------------------------------------------- |
+| 1       | ee799c95 | Red first: 16 of 23 tests failed on stubs. By hand, real worker processes: the check refused the old worker left alone after the new one was killed, and passed 30 seconds after the old one stopped. | 8, each a constraint | Proved by execution                           |
+| 2       | 5ccc0305 | The choosing step over eight cases, and the check with the worker `main` has today: it passes alone and fails beside a newer one.                                                                     | 6                    | Proved by execution, short of a real rollback |
+| 3       | ee799c95 | The write is gone, and no row is left to turn back.                                                                                                                                                   | 0                    | Closed by removal                             |
+| 4       | ee799c95 | `takes no answer that comes after the wait is over` fails when the deadline is not asked.                                                                                                             | 0                    | Proved by execution                           |
+
+Each rule of the query and the loop was broken on purpose, six in all, and a test failed for each.
+
+### Approach decisions
+
+- A worker is told by its connections, never by a row it writes: a row outlives its worker.
+- One connection has to stay for 30 seconds, by its process ID, so a worker that starts and dies again does not pass.
+- A login of the worker's role that names no version counts as an older worker, so the check can refuse a good release and never passes a bad one for it.
+- A rollback that nothing can check ends in an error after it is done, never in a warning.
+- The proofs under `repro/` for findings 1 and 3 import the removed table and no longer run. They stay as the record of the attack.
