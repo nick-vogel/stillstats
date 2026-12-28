@@ -8,6 +8,7 @@ import {
   windowsAfterPublish,
 } from '@creator-analytics/api-types'
 import { ctrTextOf } from './history.ts'
+import { trafficSourceNameOf } from './traffic-sources.ts'
 
 // The sentence and its format words are approved word for word on 2026-10-19 in
 // creator-analytics#243. Change them only with Nick.
@@ -41,8 +42,9 @@ export function newestAverageTextOf(answer: VideoListAnswer, locale?: string): s
 
 /**
  * The sentence under the engaged views one on the average impressions and click-through rate of
- * the newest public uploads whose whole window the history holds, or null when the answer carries
- * no such average of 2 or more uploads, or reads a window other than one after publish.
+ * the newest public uploads whose whole window the history holds, naming the
+ * traffic source when it counts one alone, or null when the answer carries no such average of 2 or
+ * more uploads, or reads a window other than one after publish.
  */
 export function newestHistoryAverageTextOf(
   answer: VideoListAnswer,
@@ -51,12 +53,14 @@ export function newestHistoryAverageTextOf(
   const { newestHistoryAverage } = answer
   const window = windowsAfterPublish.find((afterPublish) => afterPublish === answer.window)
   if (!newestHistoryAverage || newestHistoryAverage.count < 2 || !window) return null
-  const { format, count, impressions, ctr } = newestHistoryAverage
+  const { format, count, impressions, ctr, trafficSource } = newestHistoryAverage
   const average = Math.round(impressions).toLocaleString(locale)
   // Drafted for creator-analytics#785, approved by Nick word for word on 2026-11-19. The format words and
   // the days are the approved sentence's.
+  // The source's words are approved by Nick word for word on 2026-12-28 (stillstats#836).
+  const source = trafficSource ? ` from ${trafficSourceNameOf(trafficSource)}` : ''
   const rate = ctr === null ? '' : ` at a ${ctrTextOf(ctr, locale)} click-through rate`
-  return `Your ${count} newest public ${formatWords[format]} averaged ${average} impressions${rate} ${daysTextOf(window)}.`
+  return `Your ${count} newest public ${formatWords[format]} averaged ${average} impressions${source}${rate} ${daysTextOf(window)}.`
 }
 
 /**

@@ -346,11 +346,13 @@ function SummaryFiguresView({
       }}
     </SummaryGrid>
   )
-  // The purge note is the summary's last child, after the grid, in the signed-in screen's grid.
+  // The purge note, or the note on a history still on its way, is the summary's last child, after
+  // the grid, in the signed-in screen's grid. No channel has both.
   return (
     <>
       {grid}
       {purgeNote}
+      {view.historyPendingNote && <p className="note">{view.historyPendingNote}</p>}
     </>
   )
 }

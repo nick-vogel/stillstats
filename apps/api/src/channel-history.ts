@@ -66,15 +66,16 @@ async function reachOver(
  * totals and channel CTR, its first and newest day, an ended channel's purge date, and the days
  * with their numbers laid on each day it holds. `countsVideo` says which videos the summary's
  * format counts. Undefined, with the days as given, for a free channel, an ended one past its purge
- * date, or one whose history holds no day yet.
+ * date, or one whose history holds no day yet, which is `pending` on a paid channel alone: an ended
+ * one gets no more reports.
  */
 export async function withHistoryOf<Day extends ChannelDay>(
   tx: Scoped<'user'>,
   channelId: string,
   daily: Day[],
   countsVideo: (videoId: string) => boolean,
-): Promise<{ history: ChannelHistory | undefined; daily: Day[] }> {
-  const none = { history: undefined, daily }
+): Promise<{ history: ChannelHistory | undefined; pending: boolean; daily: Day[] }> {
+  const none = { history: undefined, pending: false, daily }
   const entitlement = await entitlementOf(tx, channelId)
   if (!historyReadable(entitlement)) return none
   const [held] = await tx.sql
@@ -83,7 +84,7 @@ export async function withHistoryOf<Day extends ChannelDay>(
     .where(eq(reachHistoryDays.channelId, channelId))
   const heldFirstDay = held?.firstDay
   const newestDay = held?.newestDay
-  if (!heldFirstDay || !newestDay) return none
+  if (!heldFirstDay || !newestDay) return { ...none, pending: entitlement.tier === 'paid' }
   const { purgeDate } = entitlement
   const ends = {
     firstDay: heldFirstDay,
@@ -93,12 +94,13 @@ export async function withHistoryOf<Day extends ChannelDay>(
   const firstDay = daily[0]?.day
   const lastDay = daily.at(-1)?.day
   if (firstDay === undefined || lastDay === undefined) {
-    return { history: { impressions: 0, ctr: null, ...ends }, daily }
+    return { history: { impressions: 0, ctr: null, ...ends }, pending: false, daily }
   }
 
   const { byDay, total } = await reachOver(tx, channelId, firstDay, lastDay, countsVideo)
   return {
     history: { impressions: total.impressions, ctr: ctrOf(total), ...ends },
+    pending: false,
     daily: daily.map((day) => {
       const reach = byDay.get(day.day)
       return reach ? { ...day, impressions: reach.impressions, ctr: ctrOf(reach) } : day

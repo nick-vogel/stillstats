@@ -555,6 +555,7 @@ export async function summariseChannel(
         : {}),
       uploads: uploads.uploads,
       ...(history.history ? { history: history.history } : {}),
+      ...(history.pending ? { historyPending: true as const } : {}),
       ...(subscriberTotal === null ? {} : { subscriberTotal }),
       lastProcessedDay: processedThrough,
       creationDay,
