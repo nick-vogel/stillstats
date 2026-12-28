@@ -259,11 +259,15 @@ function subscriptionObjectOf(
  * The JSON body of `subscription_schedule.released`, which Stripe sends for a release made through
  * the API and in its dashboard alike.
  */
-export function scheduleReleasedEvent(schedule: string): string {
+export function scheduleReleasedEvent(
+  schedule: string,
+  metadata: Record<string, string> = { stillstats_block_removal: 'true' },
+): string {
   return eventOf('subscription_schedule.released', {
     id: schedule,
     object: 'subscription_schedule',
     status: 'released',
+    metadata,
   })
 }
 

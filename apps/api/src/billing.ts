@@ -220,7 +220,7 @@ const portalMetadataKey = 'stillstats_portal'
  * The metadata that marks a subscription schedule as a block removal of Stillstats', so the API
  * releases only its own once the cut has landed (stillstats#23).
  */
-const removalMetadataKey = 'stillstats_block_removal'
+export const removalMetadataKey = 'stillstats_block_removal'
 
 /** What one block less means, as `Billing.previewRemoval` reads it from Stripe. */
 export interface RemovalPreview {
@@ -356,15 +356,21 @@ export function createBilling({
   let failedAt: number | null = null
   let portalConfiguration: Promise<string> | null = null
 
+  /** The subscription as Stripe holds it, with its one item, which it always carries. */
+  async function itemOf(subscriptionId: string) {
+    const subscription = await stripe.subscriptions.retrieve(subscriptionId)
+    const [item] = subscription.items.data
+    if (!item) throw new Error(`Stripe's subscription ${subscriptionId} carries no item`)
+    return { subscription, item, quantity: item.quantity ?? 1 }
+  }
+
   /**
    * The subscription's one item as Stripe holds it: its ID, its quantity, its own price and plan,
    * and the end of its paid period, on the item since API version 2025-03-31.basil
    * (docs.stripe.com/api/subscription_items/object, read 2026-11-27).
    */
   async function blockOf(subscriptionId: string) {
-    const subscription = await stripe.subscriptions.retrieve(subscriptionId)
-    const [item] = subscription.items.data
-    if (!item) throw new Error(`Stripe's subscription ${subscriptionId} carries no item`)
+    const { subscription, item, quantity } = await itemOf(subscriptionId)
     const { price } = item
     if (price.unit_amount === null) {
       throw new Error(`The price of subscription ${subscriptionId} has no unit_amount`)
@@ -378,7 +384,7 @@ export function createBilling({
     const { schedule } = subscription
     return {
       itemId: item.id,
-      quantity: item.quantity ?? 1,
+      quantity,
       plan,
       priceId: price.id,
       price: { amount: price.unit_amount, currency: price.currency },
@@ -480,7 +486,7 @@ export function createBilling({
     }
     const released = schedule.released_subscription
     const cutTo = last.items[0]?.quantity ?? 1
-    return released === null || (await blockOf(released)).quantity <= cutTo
+    return released === null || (await itemOf(released)).quantity <= cutTo
   }
 
   async function isRemovalReleased(scheduleId: string): Promise<boolean> {

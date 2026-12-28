@@ -909,6 +909,42 @@ describe("seam 1: a removal whose schedule was released in Stripe's dashboard (s
     ])
   })
 
+  test("stays after the cut at a price that bills neither monthly nor yearly, and the release's event answers 200", async ({
+    web,
+    clock,
+  }) => {
+    const { api, browser, userId, stripe, schedule } = await pendingRemoval(web, clock)
+    stripe.enterNextPhase(schedule)
+    stripe.setNow(new Date(periodEnd.getTime() + 60 * 60 * 1000))
+    await releaseAtStripe(stripe, schedule)
+    stripe.addPrice({ id: 'price_test_removal_weekly', unitAmount: 200, interval: 'week' })
+    seedStripeSubscription(stripe, {
+      userId,
+      price: 'price_test_removal_weekly',
+      periodEnd: nextPeriodEnd,
+      quantity: 1,
+    })
+
+    expect((await deliverStripeEvent(api, scheduleReleasedEvent(schedule))).status).toBe(200)
+
+    expect((await entitlementsOf(browser)).removal).toMatchObject({ blocks: 1 })
+  })
+
+  test("another product's released schedule on the same Stripe account answers 200, and Stripe is asked nothing", async ({
+    web,
+    clock,
+  }) => {
+    const { api, browser, stripe } = await pendingRemoval(web, clock)
+    const asked = stripe.requests.length
+
+    // One the fake Stripe server holds nothing of, as a restricted key may not read it.
+    const event = scheduleReleasedEvent('sub_sched_test_another_product', { product: 'other' })
+    expect((await deliverStripeEvent(api, event)).status).toBe(200)
+
+    expect(stripe.requests.slice(asked)).toEqual([])
+    expect((await entitlementsOf(browser)).removal).not.toBeNull()
+  })
+
   test('a "Keep the block" that Stripe\'s event overtakes leaves alone a removal made since', async ({
     web,
     clock,

@@ -2,7 +2,7 @@ import { billingPlans } from '@creator-analytics/api-types'
 import { isInternalId } from '@creator-analytics/database'
 import { purgeDateOf, type SubscriptionFields } from '@creator-analytics/entitlements'
 import Stripe from 'stripe'
-import { channelMetadataKey, planOfPrice, userMetadataKey } from './billing.ts'
+import { channelMetadataKey, planOfPrice, removalMetadataKey, userMetadataKey } from './billing.ts'
 
 export type ReadStripeEvent = { ok: true; event: Stripe.Event } | { ok: false }
 
@@ -346,12 +346,15 @@ export function subscriptionPaymentOf(event: Stripe.Event): SubscriptionPayment 
 }
 
 /**
- * The ID of the subscription schedule a verified event says was released, or null for any other
- * event. A release "will stop scheduling of its phases, but leave any existing subscription in
+ * The ID of the block removal's schedule a verified event says was released, or null for any other
+ * event, one of another product's schedule on the same Stripe account included, by the marker
+ * `removeBlock` sets on its own. A release "will stop scheduling of its phases, but leave any existing subscription in
  * place" (docs.stripe.com/api/subscription_schedules/release, read 2026-11-27).
  */
 export function releasedScheduleOf(event: Stripe.Event): string | null {
-  return event.type === 'subscription_schedule.released' ? event.data.object.id : null
+  if (event.type !== 'subscription_schedule.released') return null
+  const { id, metadata } = event.data.object
+  return metadata?.[removalMetadataKey] === 'true' ? id : null
 }
 
 /**
