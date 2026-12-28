@@ -382,7 +382,7 @@ export function billingRoute(
     // schedule just made, so none is left that Settings neither shows nor can undo, whose cut would then drop
     // the newest picks rather than the chosen ones. The record's failure is the one thrown.
     const abandon = () => billing.abandonRemoval({ scheduleId: scheduled.schedule }, reportLeft)
-    let answer: EntitlementsAnswer | { refusal: 'not_subscribed' | 'block_ended' }
+    let answer: EntitlementsAnswer | { refusal: 'not_subscribed' | 'no_removal' | 'block_ended' }
     try {
       answer = await database.asUser(userId, async (tx) => {
         const recorded = await scheduleBlockRemoval(tx, {
@@ -390,7 +390,8 @@ export function billingRoute(
           blocks: requested.blocks,
           leaving: requested.leaving,
         })
-        if (!recorded) return { refusal: 'not_subscribed' }
+        if (recorded === 'not_subscribed') return { refusal: recorded }
+        if (recorded === 'released') return { refusal: 'no_removal' }
         const recordedAnswer = await entitlementsAnswerOf(tx, billing)
         if (recordedAnswer.blocks > requested.blocks) return recordedAnswer
         // The cut's event was recorded first, so none is left to clear this removal.
@@ -402,12 +403,13 @@ export function billingRoute(
       throw error
     }
     if ('refusal' in answer) {
-      await abandon()
+      if (answer.refusal !== 'no_removal') await abandon()
       return refuse(c, answer.refusal)
     }
-    // Released in Stripe's dashboard before the record above, its event found nothing to clear. The
-    // removal is recorded by now, so a check that fails is reported and undoes nothing: the
-    // subscription's next event, its renewal at the latest, checks again.
+    // The record refuses a schedule whose release Stripe has told of. Asked once more for one whose
+    // release only the subscription's update told of, which names no schedule. The removal is
+    // recorded by now, so a check that fails is reported and undoes nothing: the release's own event
+    // or the subscription's next one checks again.
     const released = await clearIfReleased(scheduled.schedule, billing, database).catch(
       (error: unknown) => {
         reporter.report({

@@ -9,6 +9,7 @@
 -- still pending after the write, and whether another event of the same second disagrees on the
 -- cancellation, for the webhook to ask Stripe about.
 ALTER TABLE "user_subscriptions" ADD COLUMN "cancels_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "user_subscriptions" ADD COLUMN "released_schedule_id" text;--> statement-breakpoint
 DROP FUNCTION record_user_subscription(text, uuid, text, text, text, text, timestamptz, integer, timestamptz, timestamptz);--> statement-breakpoint
 CREATE FUNCTION record_user_subscription(
   subscriber text,
@@ -417,36 +418,93 @@ REVOKE ALL ON FUNCTION settle_cancellation(text, timestamptz, timestamptz) FROM 
 GRANT EXECUTE ON FUNCTION settle_cancellation(text, timestamptz, timestamptz) TO app_web;--> statement-breakpoint
 -- The webhook clears a block removal whose schedule was released outside Stillstats, in the
 -- anonymous scope only, as cancel_block_removal does for its owner, with the same locks. It names
--- the schedule, so a removal made since is left alone.
-CREATE FUNCTION clear_released_removal(schedule text, OUT cleared boolean)
+-- the schedule, so a removal made since is left alone. A release told before the owner's request
+-- has recorded the removal finds none, so the subscription it released keeps the schedule, and
+-- schedule_block_removal, which locks the same row, then records nothing for it.
+CREATE FUNCTION clear_released_removal(
+  schedule text,
+  released_subscription text,
+  OUT cleared boolean
+)
 LANGUAGE plpgsql
 VOLATILE
 SECURITY DEFINER
 SET search_path = pg_catalog, public
 AS $$
 DECLARE
-  user_key text;
+  stored user_subscriptions%ROWTYPE;
 BEGIN
   IF nullif(current_setting('app.scope', true), '') IS DISTINCT FROM 'anonymous' THEN
     RAISE EXCEPTION 'clear_released_removal runs only in the anonymous scope';
   END IF;
 
-  SELECT user_id INTO user_key FROM user_subscriptions
-    WHERE removal_schedule_id = schedule FOR UPDATE;
-  cleared := FOUND;
+  SELECT * INTO stored FROM user_subscriptions
+    WHERE removal_schedule_id = schedule OR stripe_subscription_id = released_subscription
+    FOR UPDATE;
+  cleared := coalesce(stored.removal_schedule_id = schedule, false);
   IF NOT cleared THEN
+    UPDATE user_subscriptions SET released_schedule_id = schedule WHERE user_id = stored.user_id;
     RETURN;
   END IF;
-  PERFORM 1 FROM pro_grants WHERE user_id = user_key ORDER BY id FOR UPDATE;
-  PERFORM 1 FROM pro_picks WHERE user_id = user_key ORDER BY channel_id FOR UPDATE;
+  PERFORM 1 FROM pro_grants WHERE user_id = stored.user_id ORDER BY id FOR UPDATE;
+  PERFORM 1 FROM pro_picks WHERE user_id = stored.user_id ORDER BY channel_id FOR UPDATE;
   UPDATE user_subscriptions SET removal_schedule_id = NULL, removal_quantity = NULL
-    WHERE user_id = user_key;
+    WHERE user_id = stored.user_id;
   UPDATE pro_picks SET leaves_with_removal = false
-    WHERE user_id = user_key AND leaves_with_removal;
+    WHERE user_id = stored.user_id AND leaves_with_removal;
 END
 $$;--> statement-breakpoint
-REVOKE ALL ON FUNCTION clear_released_removal(text) FROM PUBLIC;--> statement-breakpoint
-GRANT EXECUTE ON FUNCTION clear_released_removal(text) TO app_web;--> statement-breakpoint
+REVOKE ALL ON FUNCTION clear_released_removal(text, text) FROM PUBLIC;--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION clear_released_removal(text, text) TO app_web;--> statement-breakpoint
+-- As in 0045, and it answers 'released', and records nothing, for a schedule the webhook has already
+-- been told was released. An API image from before this migration, or after a rollback, takes that
+-- as it takes 'not_subscribed'.
+DROP FUNCTION schedule_block_removal(text, integer, uuid[]);--> statement-breakpoint
+CREATE FUNCTION schedule_block_removal(
+  schedule text,
+  next_quantity integer,
+  leaving uuid[],
+  OUT outcome text
+)
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $$
+DECLARE
+  paid_statuses constant text[] := array['active', 'past_due'];
+  user_key constant text := nullif(current_setting('app.user_id', true), '');
+  stored user_subscriptions%ROWTYPE;
+BEGIN
+  IF nullif(current_setting('app.scope', true), '') IS DISTINCT FROM 'user' OR user_key IS NULL THEN
+    RAISE EXCEPTION 'schedule_block_removal runs only in the user scope';
+  END IF;
+
+  SELECT * INTO stored FROM user_subscriptions WHERE user_id = user_key FOR UPDATE;
+  PERFORM 1 FROM pro_grants WHERE user_id = user_key ORDER BY id FOR UPDATE;
+  PERFORM 1 FROM pro_picks WHERE user_id = user_key ORDER BY channel_id FOR UPDATE;
+  IF stored.user_id IS NULL OR NOT (stored.status = ANY (paid_statuses)) THEN
+    outcome := 'not_subscribed';
+    RETURN;
+  END IF;
+  IF stored.released_schedule_id = schedule THEN
+    outcome := 'released';
+    RETURN;
+  END IF;
+
+  UPDATE user_subscriptions SET removal_schedule_id = schedule, removal_quantity = next_quantity
+    WHERE user_id = user_key;
+  UPDATE pro_picks p SET leaves_with_removal = p.channel_id = ANY (leaving)
+    AND EXISTS (
+      SELECT 1 FROM memberships o
+      WHERE o.channel_id = p.channel_id AND o.user_id = p.user_id AND o.role = 'owner'
+    )
+    WHERE p.user_id = user_key;
+  outcome := 'scheduled';
+END
+$$;--> statement-breakpoint
+REVOKE ALL ON FUNCTION schedule_block_removal(text, integer, uuid[]) FROM PUBLIC;--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION schedule_block_removal(text, integer, uuid[]) TO app_web;--> statement-breakpoint
 -- "Keep the block" now names the schedule it released, as the webhook can clear that one first and
 -- the owner can then make another removal, which stays. An API image from before this migration, or
 -- after a rollback, names none, which clears whichever is pending, as before.
@@ -493,7 +551,8 @@ GRANT EXECUTE ON FUNCTION cancel_block_removal(text) TO app_web;--> statement-br
 -- alone.
 GRANT CREATE ON SCHEMA public TO app_billing, app_pro_pick;--> statement-breakpoint
 ALTER FUNCTION record_user_subscription(text, uuid, text, text, text, text, timestamptz, integer, timestamptz, timestamptz, boolean, timestamptz) OWNER TO app_billing;--> statement-breakpoint
-ALTER FUNCTION clear_released_removal(text) OWNER TO app_billing;--> statement-breakpoint
+ALTER FUNCTION clear_released_removal(text, text) OWNER TO app_billing;--> statement-breakpoint
 ALTER FUNCTION settle_cancellation(text, timestamptz, timestamptz) OWNER TO app_billing;--> statement-breakpoint
+ALTER FUNCTION schedule_block_removal(text, integer, uuid[]) OWNER TO app_pro_pick;--> statement-breakpoint
 ALTER FUNCTION cancel_block_removal(text) OWNER TO app_pro_pick;--> statement-breakpoint
 REVOKE CREATE ON SCHEMA public FROM app_billing, app_pro_pick;

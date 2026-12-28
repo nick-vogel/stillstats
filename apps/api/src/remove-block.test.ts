@@ -909,11 +909,15 @@ describe("seam 1: a removal whose schedule was released in Stripe's dashboard (s
     ])
   })
 
-  /** An owner confirming a removal that is released at Stripe before it is recorded. */
+  /**
+   * An owner confirming a removal that is released at Stripe, and told of by the events `sent`
+   * names, before it is recorded; `after` runs once they landed.
+   */
   async function releasedBeforeRecord(
     web: WebDatabase,
     clock: TestClock,
-    afterEvents: (stripe: FakeStripe) => void = () => {},
+    sent: ('release' | 'update')[],
+    after: (stripe: FakeStripe) => void = () => {},
   ) {
     const { database, beforeRecordAfter } = interposedDatabase(web)
     const api = await startApi(database, { billing: testBilling })
@@ -922,35 +926,55 @@ describe("seam 1: a removal whose schedule was released in Stripe's dashboard (s
     beforeRecordAfter(stripe, 'update', async () => {
       const schedule = scheduleOf(stripe)
       await releaseAtStripe(stripe, schedule)
-      for (const event of [scheduleReleasedEvent(schedule), unscheduled(userId)]) {
+      for (const each of sent) {
+        const event = each === 'release' ? scheduleReleasedEvent(schedule) : unscheduled(userId)
         expect((await deliverStripeEvent(api, event)).status).toBe(200)
       }
-      afterEvents(stripe)
+      after(stripe)
     })
     const response = await confirm(browser, { blocks: 1, leaving: [owned[0], owned[2]] })
     return { api, ...subscribed, response }
   }
 
-  test('is cleared at once when both events landed before its record, and the confirm is refused with no_removal', async ({
-    web,
-    clock,
-  }) => {
-    const { browser, owned, response } = await releasedBeforeRecord(web, clock)
+  test.for([
+    { told: 'by its release, with Stripe unavailable since', sent: ['release'], fails: true },
+    {
+      told: 'by both events, with Stripe unavailable since',
+      sent: ['release', 'update'],
+      fails: true,
+    },
+    { told: "by the subscription's update alone", sent: ['update'], fails: false },
+  ] as const)(
+    'is never left pending when Stripe told of it before its record, $told, and the confirm is refused with no_removal',
+    async ({ sent, fails }, { web, clock }) => {
+      const { api, browser, owned, stripe, response } = await releasedBeforeRecord(
+        web,
+        clock,
+        [...sent],
+        (failing) => {
+          if (fails) failing.failSchedules(500)
+        },
+      )
 
-    expect(response.status).toBe(409)
-    expect(await response.json()).toEqual({ refusal: 'no_removal' } satisfies RefusalAnswer)
-    const answer = await entitlementsOf(browser)
-    expect(answer).toMatchObject(cleared)
-    expect(owned.map((id) => channelOf(answer, id).leavesAt)).toEqual(owned.map(() => null))
-  })
+      expect(response.status).toBe(409)
+      expect(await response.json()).toEqual({ refusal: 'no_removal' } satisfies RefusalAnswer)
+      const answer = await entitlementsOf(browser)
+      expect(answer).toMatchObject(cleared)
+      expect(owned.map((id) => channelOf(answer, id).leavesAt)).toEqual(owned.map(() => null))
+      expect(reportsOf(api)).toEqual([])
+      stripe.failSchedules(null)
+      expect((await browser.fetch('/api/me/block-preview')).status).toBe(200)
+    },
+  )
 
-  test("is reported when Stripe cannot say after its record, stays, and the subscription's next event clears it", async ({
+  test("is reported when no release was told and Stripe cannot say after its record, stays, and the subscription's next event clears it", async ({
     web,
     clock,
   }) => {
     const { api, browser, userId, stripe, response } = await releasedBeforeRecord(
       web,
       clock,
+      ['update'],
       (failing) => failing.failSchedules(500),
     )
 

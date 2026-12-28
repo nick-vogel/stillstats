@@ -234,10 +234,14 @@ function removalOf(web: WebDatabase, userId: string) {
   })
 }
 
-const clear = (schedule: string) => (scope: Scoped<'anonymous'>) =>
-  scope.sql
-    .execute<{ cleared: boolean }>(sql`select cleared from clear_released_removal(${schedule})`)
-    .then(({ rows }) => rows[0]?.cleared)
+const clear =
+  (schedule: string, released: string | null = null) =>
+  (scope: Scoped<'anonymous'>) =>
+    scope.sql
+      .execute<{ cleared: boolean }>(
+        sql`select cleared from clear_released_removal(${schedule}, ${released})`,
+      )
+      .then(({ rows }) => rows[0]?.cleared)
 
 describe('clear_released_removal, a removal whose schedule was released (stillstats#57)', () => {
   test("clears the removal of that schedule and its mark, and leaves another user's", async ({
@@ -270,6 +274,28 @@ describe('clear_released_removal, a removal whose schedule was released (stillst
     ).rejects.toMatchObject({
       cause: { message: 'clear_released_removal runs only in the anonymous scope' },
     })
+  })
+
+  test("a release told before the removal is recorded refuses that record alone, and leaves another user's", async ({
+    web,
+    worker,
+  }) => {
+    const picks = new Map<string, string>()
+    for (const userId of [ownerId, otherId]) {
+      picks.set(userId, await pickedChannel(web, worker, userId))
+    }
+    const schedule = (userId: string, id: string) =>
+      web.asUser(userId, (scope) =>
+        scheduleRemoval(scope, { schedule: id, blocks: 1, leaving: [picks.get(userId) ?? ''] }),
+      )
+
+    expect(await web.asAnonymous(clear('sched_early', `sub_${ownerId}`))).toBe(false)
+
+    expect(await schedule(ownerId, 'sched_early')).toBe('released')
+    expect(await removalOf(web, ownerId)).toEqual({ schedule: null, quantity: null, leaves: false })
+    expect(await schedule(ownerId, 'sched_next')).toBe('scheduled')
+    expect(await removalOf(web, ownerId)).toMatchObject({ schedule: 'sched_next', leaves: true })
+    expect(await schedule(otherId, 'sched_early')).toBe('scheduled')
   })
 
   test('each recorded event answers the schedule still pending, until a cut clears it', async ({

@@ -184,11 +184,10 @@ export interface Billing {
    */
   releaseFinishedRemoval(scheduleId: string): Promise<boolean>
   /**
-   * Whether a pending removal's schedule was released with its blocks whole, so its cut never
-   * comes: false for one still scheduled, and for one released after Stripe made the cut, whose own
-   * event records it.
+   * A removal whose schedule was released with its blocks whole, so its cut never comes: null for
+   * one still scheduled, and for one released after Stripe made the cut, whose own event records it.
    */
-  isRemovalReleased(scheduleId: string): Promise<boolean>
+  releasedRemovalOf(scheduleId: string): Promise<ReleasedRemoval | null>
   /**
    * The amount and currency of the two prices Checkout sells, read from Stripe once for the
    * process and kept. Calls that arrive together share one read. It never rejects: a read that
@@ -223,6 +222,12 @@ const portalMetadataKey = 'stillstats_portal'
  * releases only its own once the cut has landed (stillstats#23).
  */
 export const removalMetadataKey = 'stillstats_block_removal'
+
+/** A released removal's schedule, and the subscription Stripe says it was released from. */
+export interface ReleasedRemoval {
+  schedule: string
+  subscription: string | null
+}
 
 /** What one block less means, as `Billing.previewRemoval` reads it from Stripe. */
 export interface RemovalPreview {
@@ -491,9 +496,10 @@ export function createBilling({
     return released === null || (await itemOf(released)).quantity <= cutTo
   }
 
-  async function isRemovalReleased(scheduleId: string): Promise<boolean> {
+  async function releasedRemovalOf(scheduleId: string): Promise<ReleasedRemoval | null> {
     const schedule = await stripe.subscriptionSchedules.retrieve(scheduleId)
-    return schedule.status === 'released' && !(await wasReleasedAfterCut(schedule))
+    if (schedule.status !== 'released' || (await wasReleasedAfterCut(schedule))) return null
+    return { schedule: scheduleId, subscription: schedule.released_subscription }
   }
 
   // A removal's schedule stays `active` through its last phase, so a release would still succeed
@@ -1025,7 +1031,7 @@ export function createBilling({
       )
     },
     releaseFinishedRemoval,
-    isRemovalReleased,
+    releasedRemovalOf,
     readSubscription: (subscriptionId) => stripe.subscriptions.retrieve(subscriptionId),
     async isSubscriptionLive(subscriptionId) {
       // docs.stripe.com/api/subscriptions/retrieve, read 2026-12-27: GET /v1/subscriptions/:id

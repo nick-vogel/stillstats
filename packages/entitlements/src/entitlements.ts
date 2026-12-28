@@ -369,23 +369,27 @@ export async function blockRemovalOf(tx: Scoped<'user'>): Promise<BlockRemoval |
   }
 }
 
+/** What recording a block removal answers. */
+export type ScheduledRemoval = 'scheduled' | 'not_subscribed' | 'released'
+
 /**
  * Records the block removal Stripe has scheduled, through the schedule_block_removal function
- * (migration 0045): its schedule, the blocks after the cut, and the channels that leave then,
- * marked on their picks. Stripe's change cannot roll back with the transaction, so it never
+ * (migrations 0045 and 0065): its schedule, the blocks after the cut, and the channels that leave
+ * then, marked on their picks. Stripe's change cannot roll back with the transaction, so it never
  * refuses a channel: one no longer the user's counting pick is skipped, and the cut's rank rule
- * covers it. False for a user with no paid subscription, which records nothing.
+ * covers it. It records nothing, and answers so, for a user with no paid subscription and for a
+ * schedule the webhook already knows was released.
  */
 export async function scheduleBlockRemoval(
   tx: Scoped<'user'>,
   { schedule, blocks, leaving }: { schedule: string; blocks: number; leaving: string[] },
-): Promise<boolean> {
-  const result = await tx.sql.execute<{ outcome: 'scheduled' | 'not_subscribed' }>(
+): Promise<ScheduledRemoval> {
+  const result = await tx.sql.execute<{ outcome: ScheduledRemoval }>(
     sql`select outcome from schedule_block_removal(${schedule}, ${blocks}::integer, ${`{${leaving.join(',')}}`}::uuid[])`,
   )
   const [answer] = result.rows
   if (!answer?.outcome) throw new Error('schedule_block_removal answered no outcome')
-  return answer.outcome === 'scheduled'
+  return answer.outcome
 }
 
 /**
@@ -683,13 +687,17 @@ export async function settleCancellation(
 
 /**
  * Clears the block removal of a schedule released outside Stillstats, whoever holds it, through the
- * clear_released_removal function (migration 0065). One already cleared, or replaced, is left.
+ * clear_released_removal function (migration 0065). One already cleared, or replaced, is left. With
+ * none stored, the subscription it was released from keeps the schedule, so that a record of it
+ * still on its way answers `released`.
  */
 export async function clearReleasedRemoval(
   tx: Scoped<'anonymous'>,
-  schedule: string,
+  { schedule, subscription }: { schedule: string; subscription: string | null },
 ): Promise<void> {
-  await tx.sql.execute(sql`select cleared from clear_released_removal(${schedule})`)
+  await tx.sql.execute(
+    sql`select cleared from clear_released_removal(${schedule}, ${subscription})`,
+  )
 }
 
 /**

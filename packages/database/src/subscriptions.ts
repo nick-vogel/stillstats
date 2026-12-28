@@ -89,7 +89,8 @@ function proPickPolicy(table: string, command: 'select' | 'update' | 'all', cond
  * through schedule_block_removal and cancel_block_removal (migrations 0045 and 0065), as `app_pro_pick` in
  * the user scope, and record_user_subscription clears it on any change of quantity or an end. The
  * webhook clears one whose schedule was released outside Stillstats through
- * clear_released_removal (migration 0065), as `app_billing` in the anonymous scope.
+ * clear_released_removal (migration 0065), as `app_billing` in the anonymous scope, and keeps the
+ * schedule in `releasedScheduleId` when the release comes before the removal's own record.
  */
 export const userSubscriptions = pgTable(
   'user_subscriptions',
@@ -120,6 +121,11 @@ export const userSubscriptions = pgTable(
      * it has ended, and until an event says so (stillstats#57).
      */
     cancelsAt: timestamp('cancels_at', { withTimezone: true }),
+    /**
+     * The last schedule Stripe said was released while no removal of it was stored, so a removal
+     * still on its way to being recorded is not; null for none (stillstats#57).
+     */
+    releasedScheduleId: text('released_schedule_id'),
   },
   (t) => [
     planCheck('user_subscriptions_plan', t.plan),
