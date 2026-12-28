@@ -17,10 +17,14 @@
 // fixture read from shadcn's docs for one version (shadcn-default-theme.ts), so a default that is no
 // colour and that shadcn adds later is caught only once the fixture has it.
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
+import { createServer as createHttpServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from '@creator-analytics/database/testing'
+import { readReleaseContent } from '@creator-analytics/releases'
+import { siteShell } from '@creator-analytics/site/shell'
 import {
   colourSchemesIn,
   coloursIn,
@@ -42,7 +46,7 @@ import {
   withoutImports,
 } from '@creator-analytics/visual-system/testing'
 import { Window } from 'happy-dom'
-import { build, createServer } from 'vite'
+import { build, createServer, resolveConfig, type ViteDevServer } from 'vite'
 import {
   afterAll,
   beforeAll,
@@ -194,7 +198,6 @@ describe('the web app in the visual system', () => {
       expect(Object.values(light)).not.toContain(undefined)
       expect(printThemeBlockIn(css)).toEqual({ 'color-scheme': 'light', ...light })
       for (const selector of [
-        '.app-header:not([hidden])',
         '.sidebar',
         '.whats-new-banner',
         '[data-slot=toast-viewport]',
@@ -626,26 +629,73 @@ describe('the markdown parser', () => {
 })
 
 describe('the dev server', () => {
-  testWithoutDatabase(
-    "sends the release pages' paths to the API, which serves the site, as it does the legal pages (creator-analytics#577)",
-    async () => {
-      const server = await createServer({ root: webDirectory, logLevel: 'silent' })
-      onTestFinished(() => server.close())
-      const { proxy = {} } = server.config.server
+  let server: ViteDevServer
 
-      expect(proxy['/releases']).toBe('http://localhost:3000')
-      expect(proxy['/releases']).toBe(proxy['/privacy'])
-    },
-  )
-
-  testWithoutDatabase('every font the stylesheet names answers as a font', async () => {
-    const server = await createServer({
+  beforeAll(async () => {
+    server = await createServer({
       root: webDirectory,
       logLevel: 'silent',
       server: { port: 0, host: '127.0.0.1' },
     })
-    onTestFinished(() => server.close())
     await server.listen()
+  })
+
+  afterAll(() => server?.close())
+
+  testWithoutDatabase(
+    "sends every site page the signed-out header and footer link to, the sidebar's tool among them, to the API, which serves the site's pages",
+    async () => {
+      const asked: (string | undefined)[] = []
+      const api = createHttpServer((request, response) => {
+        asked.push(request.url)
+        response.end('API')
+      })
+      await new Promise<void>((listening) => api.listen(0, '127.0.0.1', listening))
+      onTestFinished(() => void api.close())
+      const { port } = api.address() as AddressInfo
+      const { proxy = {} } = (await resolveConfig({ root: webDirectory }, 'serve')).server
+      expect(new Set(Object.values(proxy))).toEqual(new Set(['http://localhost:3000']))
+
+      // The dev server with its own proxied paths, each sent to the stand-in API.
+      const server = await createServer({
+        root: webDirectory,
+        logLevel: 'silent',
+        server: {
+          port: 0,
+          host: '127.0.0.1',
+          proxy: Object.fromEntries(
+            Object.keys(proxy).map((path) => [path, `http://127.0.0.1:${port}`]),
+          ),
+        },
+      })
+      onTestFinished(() => server.close())
+      await server.listen()
+      const [origin = ''] = server.resolvedUrls?.local ?? []
+
+      // The signed-out screen's header and footer, whose tool the sidebar links to too. `/` is the
+      // site's homepage, which Vite answers with the way to the app.
+      const { header, footer } = siteShell(readReleaseContent(webContentRoot).releases)
+      const pages = [
+        ...new Set(
+          [...`${header}${footer}`.matchAll(/ href="(\/[^"]+)"/g)].map(([, path = '']) => path),
+        ),
+      ]
+      expect(pages.toSorted()).toEqual([
+        '/principles',
+        '/privacy',
+        '/releases/',
+        '/terms',
+        '/tools/thumbnail-preview',
+      ])
+      const answers = await Promise.all(
+        pages.map(async (path) => [path, await (await fetch(new URL(path, origin))).text()]),
+      )
+      expect(answers).toEqual(pages.map((path) => [path, 'API']))
+      expect(asked.toSorted()).toEqual(pages.toSorted())
+    },
+  )
+
+  testWithoutDatabase('every font the stylesheet names answers as a font', async () => {
     const [origin = ''] = server.resolvedUrls?.local ?? []
     const fonts = fontUrlsIn(await (await fetch(new URL('/app/src/app.css?direct', origin))).text())
 

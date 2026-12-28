@@ -25,7 +25,13 @@ import { daysOf } from './summary-charts-fixture.ts'
 import { viewsCardOf } from './views-chart.ts'
 
 /** The engaged views chart's places for `days` against `earlier`, as the cursor names and reads them. */
-function placesOf(days: ChannelDay[], earlier: ChannelDay[], match: EarlierMatch, mode: ChartMode) {
+function placesOf(
+  days: ChannelDay[],
+  earlier: ChannelDay[],
+  match: EarlierMatch,
+  mode: ChartMode,
+  name = '2024',
+) {
   const periods = periodsOf(days, 'day')
   const earlierPeriods = earlierPeriodsOf(earlier, days, 'day', match)
   const slots = pairedSlotsOf(periods, earlierPeriods, match)
@@ -39,7 +45,7 @@ function placesOf(days: ChannelDay[], earlier: ChannelDay[], match: EarlierMatch
   )
   if (!own || !before) throw new Error('No charts')
   return pairedPointsOf(slots, periods, own.points, earlierPeriods, before.points).map((point) => {
-    const card = pairedHoverOf(point, viewsCardOf, '2024', match, false)
+    const card = pairedHoverOf(point, viewsCardOf, name, match, false)
     return { title: card.title, reading: announcementAfter(silence, card).text }
   })
 }
@@ -73,6 +79,27 @@ describe('2025 against 2024 pairs by matching date (stillstats#534)', () => {
       '2024 7,770, No matching day in 2025',
       'Engaged views 1,830, Views 120, 2024 7,930',
       'Engaged views 66,795, Views 730, 2024 103,395',
+    ])
+  })
+})
+
+describe('the last 24 months pair by matching date (stillstats#534)', () => {
+  test('the last 24 months through 29 February 2024: 29 February 2020 leads on the earlier line alone, and 29 February 2024 ends on the chosen line alone', () => {
+    // 1 March 2022 to 29 February 2024 against 29 February 2020 to 28 February 2022, 731 days each.
+    const places = placesOf(
+      daysOf('2022-03-01', 731, (index) => ({ engagedViews: 1 + index })),
+      daysOf('2020-02-29', 731, (index) => ({ engagedViews: 100 + index })),
+      { by: 'months', months: 24 },
+      'daily',
+      'Previous 24 months',
+    )
+
+    expect([places.length, places[0], places[1], places.at(-2), places.at(-1)]).toEqual([
+      732,
+      { title: 'Feb 29, 2020', reading: 'Previous 24 months 100, No matching day in 2022' },
+      { title: 'Mar 1, 2022', reading: 'Engaged views 1, Views 2, Previous 24 months 101' },
+      { title: 'Feb 28, 2024', reading: 'Engaged views 730, Views 2, Previous 24 months 830' },
+      { title: 'Feb 29, 2024', reading: 'Engaged views 731, Views 2, No matching day in 2022' },
     ])
   })
 })

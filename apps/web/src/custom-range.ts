@@ -26,12 +26,6 @@ export const customRangeText = {
   endBeforeStart: 'The end day is before the start day.',
 }
 
-// The applied custom range's short text is approved by Nick on 2026-11-12
-// (creator-analytics#643, #687): the two ends joined by "to". Change it only with Nick.
-export const compactRangeText = {
-  join: ' to ',
-}
-
 // The Calendar's own names for its month buttons and its caption's dropdowns (creator-analytics#690),
 // in place of react-day-picker's English defaults. Flagged for Nick's approval at code complete.
 export const calendarText = {
@@ -126,9 +120,9 @@ export function compactRangeTextOf(
   const options: Intl.DateTimeFormatOptions = withYear
     ? { day: 'numeric', month: 'short', year: 'numeric' }
     : { day: 'numeric', month: 'short' }
-  return [dayTextOf(from, options, locale), dayTextOf(to, options, locale)].join(
-    compactRangeText.join,
-  )
+  // Approved by Nick on 2026-11-12 (creator-analytics#643, #687): the two ends joined by "to".
+  // Change it only with Nick.
+  return `${dayTextOf(from, options, locale)} to ${dayTextOf(to, options, locale)}`
 }
 
 /**

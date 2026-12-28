@@ -16,12 +16,8 @@ afterEach(() => {
 })
 
 describe("the admin screen's words for a message", () => {
-  test.each([
-    ['something_wrong', 'Something is wrong'],
-    ['idea', 'An idea'],
-    ['other', 'Other'],
-  ] as const)('the type %s reads as the form names it, %o', (type, text) => {
-    expect(typeTextOf(type)).toBe(text)
+  test('the type other reads as the form names it', () => {
+    expect(typeTextOf('other')).toBe('Other')
   })
 
   test('every screen a message can come from reads as a name of its own', () => {

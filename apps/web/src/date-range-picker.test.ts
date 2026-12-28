@@ -8,6 +8,7 @@
 import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
+import { pickerModelOf, recentDatesOf } from './date-range-picker.ts'
 import {
   click,
   pickerApi,
@@ -22,6 +23,9 @@ import {
   setViewport,
 } from './fake-api.ts'
 import { revenueOnlySaved } from './layout-seeds.ts'
+import { everyMetric } from './metric-set.ts'
+import { metricSetOf } from './preferences.ts'
+import { defaultRoute } from './route.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
@@ -231,13 +235,17 @@ describe('the date range picker (stillstats#498)', () => {
     rendered.unmount()
     rendered = null
 
-    pickerApi({ lastProcessedDay: '2026-12-12', creationDay: '2019-02-28' }, revenueOnlySaved)
-    rendered = await renderApp('videos/video-1?window=last28')
-    await click(requirePickerField())
-    dialog = requirePickerDialog()
-    expect(dialog.textContent).toContain('Data through 12 December 2026')
-    expect(dialog.textContent).toContain('Lifetime')
-    expect(actionLabelsOf(dialog)).toEqual(['Custom range', 'After publish'])
+    const bounds = { lastProcessedDay: '2026-12-12', creationDay: '2019-02-28' }
+    const revenueOnly = metricSetOf(revenueOnlySaved)
+    const onFirst7 = pickerModelOf({ ...defaultRoute, window: 'first7' }, bounds, revenueOnly)
+    expect(onFirst7.afterPublish.map(({ value }) => value)).toEqual(['first7'])
+    const detail = pickerModelOf(
+      { ...defaultRoute, window: 'last28', video: 'video-1' },
+      bounds,
+      revenueOnly,
+    )
+    expect(detail.recent.map(({ value }) => value)).toContain('lifetime')
+    expect(detail.afterPublish.map(({ value }) => value)).toContain('first7')
   })
 
   test('reopening with First 28 days after publish selected opens After publish with it checked and focused, and picking another applies at once', async () => {
@@ -386,6 +394,36 @@ describe('the date range picker (stillstats#498)', () => {
     expect(vi.mocked(track).mock.calls).toEqual([])
     expect(document.activeElement).toBe(pickerField())
   })
+
+  test.each(['Close date range', 'Back to date ranges'])(
+    '"%s" drops a day picked and not applied, and its error',
+    async (leave) => {
+      readerLocale('en-GB')
+      pickerApi()
+      rendered = await renderApp('?window=custom&from=2026-11-02&to=2026-11-30')
+      await click(requirePickerField())
+      await click(buttonByLabel(requirePickerDialog(), 'Custom range'))
+      const statusText = () =>
+        requirePickerDialog().querySelector('[data-slot="picker-custom-status"]')?.textContent
+      const errorText = () =>
+        requirePickerDialog().querySelector('[role="alert"]')?.textContent ?? ''
+      expect(statusText()).toBe('29 days')
+
+      const day10 = requirePickerDialog().querySelector<HTMLButtonElement>(
+        'button[data-day="2026-11-10"]',
+      )
+      if (!day10) throw new Error('No 2026-11-10 day button')
+      await click(day10)
+      expect(statusText()).toBe('Pick an end day.')
+      await click(buttonByLabel(requirePickerDialog(), 'Apply'))
+      expect(errorText()).toBeTruthy()
+      await click(buttonByLabel(requirePickerDialog(), leave))
+      if (!pickerDialog()) await click(requirePickerField())
+      await click(buttonByLabel(requirePickerDialog(), 'Custom range'))
+
+      expect({ status: statusText(), error: errorText() }).toEqual({ status: '29 days', error: '' })
+    },
+  )
 
   test('pressing the field a second time closes the desktop panel without reopening it', async () => {
     readerLocale('en-GB')
@@ -588,34 +626,26 @@ describe('the date range picker (stillstats#498)', () => {
     ).toBe('From 3 May 2026')
   })
 
-  test('a channel awaiting its first processed day shows no date previews', async () => {
-    readerLocale('en-GB')
-    pickerApi({ lastProcessedDay: '2026-12-12', creationDay: '2026-12-15' })
-    rendered = await renderApp('?window=last28')
-    await click(requirePickerField())
-    const dialog = requirePickerDialog()
-    expect(dialog.querySelector('[data-slot="picker-row-dates"]')).toBeNull()
+  test('a channel awaiting its first processed day shows no date previews', () => {
+    const bounds = { lastProcessedDay: '2026-12-12', creationDay: '2026-12-15' }
+    const { recent } = pickerModelOf(defaultRoute, bounds, everyMetric, 'en-GB')
+    expect(recent.map(({ value, dates }) => [value, dates])).toEqual(
+      ['last7', 'last28', 'last90', 'last12months', 'last24months', 'lifetime'].map((value) => [
+        value,
+        null,
+      ]),
+    )
   })
 
-  test('rolling previews that cross a calendar year include the year on both ends', async () => {
-    readerLocale('en-GB')
-    pickerApi({ lastProcessedDay: '2026-01-10', creationDay: '2019-02-28' })
-    rendered = await renderApp('?window=last28')
-    await click(requirePickerField())
-    const dialog = requirePickerDialog()
-
-    const rows = [
-      ...dialog.querySelectorAll<HTMLButtonElement>('[data-slot="picker-recent"] button'),
-    ].slice(0, 3)
-    expect(
-      rows.map((row) => ({
-        label: row.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim(),
-        dates: row.querySelector('[data-slot="picker-row-dates"]')?.textContent?.trim(),
-      })),
-    ).toEqual([
-      { label: 'Last 7 days', dates: '4 to 10 Jan' },
-      { label: 'Last 28 days', dates: '14 Dec 2025 to 10 Jan 2026' },
-      { label: 'Last 90 days', dates: '13 Oct 2025 to 10 Jan 2026' },
+  test('rolling previews that cross a calendar year include the year on both ends', () => {
+    const bounds = { lastProcessedDay: '2026-01-10', creationDay: '2019-02-28' }
+    const previews = (['last7', 'last28', 'last90'] as const).map(
+      (window) => recentDatesOf(window, bounds, 'en-GB')?.visible,
+    )
+    expect(previews).toEqual([
+      '4 to 10 Jan',
+      '14 Dec 2025 to 10 Jan 2026',
+      '13 Oct 2025 to 10 Jan 2026',
     ])
   })
 })

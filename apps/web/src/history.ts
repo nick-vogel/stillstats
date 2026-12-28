@@ -32,6 +32,11 @@ export const endedText = {
   openSettings: 'Open Settings',
 }
 
+// Approved by Nick word for word on 2026-12-28 (stillstats#835).
+/** The note on a Pro channel whose history holds no day yet. */
+export const historyPendingText =
+  'Your impressions and click-through rate history is on its way. YouTube can take up to 48 hours to prepare the first report.'
+
 /**
  * The note on an ended channel's history: that the channel is no longer on Pro, and the day the
  * history is deleted on. Null for a history with no purge date, a paid channel's.

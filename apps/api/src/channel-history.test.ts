@@ -138,7 +138,7 @@ describe('seam 1: the channel summary of a paid channel carries its impressions 
     ])
   })
 
-  test("a free channel's summary carries no history and no day's history numbers, whatever is stored", async ({
+  test("a free channel's summary carries no day's history numbers, whatever is stored", async ({
     web,
     worker,
     clock,
@@ -151,8 +151,39 @@ describe('seam 1: the channel summary of a paid channel carries its impressions 
     const summary = await readSummary(browser, channelId, {})
 
     expect(summary.status).toBe(200)
-    expect(summary.body.history).toBeUndefined()
     expect(summary.body.daily.filter((day) => 'impressions' in day || 'ctr' in day)).toEqual([])
+  })
+})
+
+describe('seam 1: a Pro channel whose history holds no day yet (stillstats#835)', () => {
+  test('its summary says the history is pending until a day is stored, which a free channel and an ended one with no day never say', async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api)
+    const free = await readSummary(browser, channelId, {})
+    await subscribeOwner(web, worker, channelId)
+    const waiting = await readSummary(browser, channelId, {})
+    await subscribeOwner(web, worker, channelId, {
+      status: 'canceled',
+      purgeAfter: new Date('2026-11-06T01:00:00Z'),
+    })
+    const ended = await readSummary(browser, channelId, {})
+    await subscribeOwner(web, worker, channelId)
+    await storeHistory(worker, channelId)
+    const stored = await readSummary(browser, channelId, {})
+
+    expect([free, waiting, ended, stored].map(({ body }) => body.historyPending)).toEqual([
+      undefined,
+      true,
+      undefined,
+      undefined,
+    ])
+    expect(waiting.body.history).toBeUndefined()
+    expect(stored.body.history?.firstDay).toBe('2026-10-02')
   })
 })
 

@@ -23,26 +23,20 @@ import {
 import { decorative } from '@tanstack/charts/mark/decorative'
 import { scaleLinear } from '@tanstack/charts/scales/linear'
 import { tooltip } from '@tanstack/charts/tooltip'
-import type { LaunchChart, LaunchSelection } from './launch-chart.ts'
+import type { LaunchChart, LaunchPoint, LaunchSelection } from './launch-chart.ts'
 import { yDomainOf } from './metric-plot.ts'
-
-/** A day of a line as the library draws it: 1 on the publish day, and its number. */
-export interface LaunchRow {
-  day: number
-  engagedViews: number
-}
 
 /** One video's line as the library draws it. */
 export interface LaunchSeries {
   videoId: string
   /** The line's mark id. */
   id: string
-  rows: LaunchRow[]
+  rows: LaunchPoint[]
   /** Its color position's colour (`launchPositionsOf`). */
   stroke: string
   strokeWidth: number
   /** A partial line's last processed day, where its dot sits, or null for a complete line. */
-  end: LaunchRow | null
+  end: LaunchPoint | null
 }
 
 /** The width of a line, and of the accented one, which does not depend on colour alone. */
@@ -55,7 +49,7 @@ const accentedWidth = 2.5
  */
 export function launchSeriesOf(chart: LaunchChart, accented: number): LaunchSeries[] {
   const series = chart.lines.map((line, index): LaunchSeries => {
-    const rows = line.points.map(({ day, engagedViews }) => ({ day, engagedViews }))
+    const rows = line.points
     return {
       videoId: line.videoId,
       id: `launch-line-${line.videoId}`,
@@ -75,9 +69,9 @@ export function launchSeriesOf(chart: LaunchChart, accented: number): LaunchSeri
  * beside it. The library's own `'nearest'` weighs a line's x range first, which drops a partial
  * line once the pointer passes its end. A tie goes to the line painted last, the accented one.
  */
-const launchPointerFocus: ChartFocusStrategy<LaunchRow, number, number> = {
+const launchPointerFocus: ChartFocusStrategy<LaunchPoint, number, number> = {
   resolve(points, { x, y, maxDistance }) {
-    let nearest: ChartPoint<LaunchRow, number, number> | undefined
+    let nearest: ChartPoint<LaunchPoint, number, number> | undefined
     let distance = Math.max(0, maxDistance) ** 2
     for (const point of points) {
       const away = (point.x - x) ** 2 + (point.y - y) ** 2

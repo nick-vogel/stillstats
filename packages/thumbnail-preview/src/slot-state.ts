@@ -295,10 +295,13 @@ export const filledSlots = (state: ToolState): SlotId[] =>
   SLOT_IDS.filter((id) => state.slots[id].image !== null)
 
 /**
- * The first slot with no image and no decode in flight, or `null`. A pending slot is not empty: a
- * second paste into it would supersede the first image before the creator saw it.
+ * The slots with no image and no decode in flight, in A, B, C order. A pending slot is not empty: a
+ * second file into it would supersede the first image before the creator saw it.
  */
-export const firstEmptySlot = (state: ToolState): SlotId | null =>
-  SLOT_IDS.find(
+export const emptySlots = (state: ToolState): SlotId[] =>
+  SLOT_IDS.filter(
     (id) => state.slots[id].image === null && state.slots[id].pendingGeneration === null,
-  ) ?? null
+  )
+
+/** The first of `emptySlots`, or `null`. */
+export const firstEmptySlot = (state: ToolState): SlotId | null => emptySlots(state)[0] ?? null

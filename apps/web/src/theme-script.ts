@@ -4,8 +4,4 @@
 // The policy's script-src 'self' carries no nonce, so it is a file, never inline.
 import { applyTheme, pageStorage, storedTheme } from './theme.ts'
 
-try {
-  applyTheme(storedTheme(pageStorage), document.documentElement, pageStorage)
-} catch {
-  // No theme: the page draws System until the preferences read lands.
-}
+applyTheme(storedTheme(pageStorage), document.documentElement, pageStorage)

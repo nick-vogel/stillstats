@@ -895,13 +895,14 @@ describe('the token vault', () => {
   // the vault's bound on a Google call can end the disconnect in time.
   test('a revoke Google holds open past the bound is reported unanswered, and the connection is still revoked', {
     timeout: googleCallTimeoutMs / 2,
-  }, async ({ web, worker, google, keyOne, reporter, findJobs }) => {
-    const vault = vaultFor(google, parseTokenKeys(`1:${keyOne}`), reporter, 500)
+  }, async ({ web, worker, google, keyOne, reporter, findJobs, vault }) => {
+    // The short bound is for the held revocation alone: the consent's token call keeps the default.
+    const bounded = vaultFor(google, parseTokenKeys(`1:${keyOne}`), reporter, 50)
     const channelId = await connectedChannel(web, vault, 'vault-user-a')
     google.holdRevocation()
 
     const disconnected = await web.asUser('vault-user-a', (tx) =>
-      vault.disconnect(tx, channelId, 'in_app_revocation'),
+      bounded.disconnect(tx, channelId, 'in_app_revocation'),
     )
 
     expect(disconnected).toEqual({ revokedAtGoogle: false })
@@ -1282,14 +1283,22 @@ describe('withScopedAuthority: short DB scopes and coalesced refresh', () => {
         async (auth) => auth.bearer(),
       )
       await refreshInFlight
+      let followerRead!: () => void
+      const followerHasRead = new Promise<void>((resolve) => {
+        followerRead = resolve
+      })
       const followerPromise = vault.withScopedAuthority(
-        (work) => web.asUser('vault-user-b', work),
+        async (work) => {
+          const result = await web.asUser('vault-user-b', work)
+          followerRead()
+          return result
+        },
         channelId,
         ['youtube.readonly'],
         async (auth) => auth.bearer(),
       )
-      // Give follower a turn to read its own Transaction 1 and join refreshInFlight.
-      await new Promise((resolve) => setTimeout(resolve, 25))
+      // The follower joins the refresh in flight as soon as its first scope answers.
+      await followerHasRead
       // Remove leader's membership before the invalid_grant response resolves.
       await worker.forChannel(channelId, (tx) =>
         tx.sql

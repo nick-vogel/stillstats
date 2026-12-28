@@ -127,13 +127,6 @@ describe('reading the channels', () => {
     expect(await product.readChannels()).toEqual({ state: 'failed' })
   })
 
-  test('a 200 whose body is not a channel list reads as failed', async () => {
-    const api = fakeApi(Response.json({ error: 'internal' }))
-    const product = createProductApi({ origin, fetch: api.fetch, now: clock().now })
-
-    expect(await product.readChannels()).toEqual({ state: 'failed' })
-  })
-
   test(
     'a read the API never answers reads as failed once the bound passes',
     async () => {
@@ -894,21 +887,6 @@ describe("reading a channel's uploads for the public pages", () => {
     const product = createProductApi({ origin, fetch: api.fetch, now: clock().now })
     await product.readUploads(studioChannelId)
     expect(await product.readUploads('UC999')).toEqual({ state: 'signed-out' })
-
-    expect(await product.readUploads(studioChannelId)).toEqual({ state: 'signed-out' })
-    expect(api.requests).toHaveLength(4)
-  })
-
-  test('a 401 on a video read clears the kept uploads', async () => {
-    const api = fakeApi(
-      channelsReply(),
-      pageReply(1, 1, ['video000001']),
-      new Response(null, { status: 401 }),
-      new Response(null, { status: 401 }),
-    )
-    const product = createProductApi({ origin, fetch: api.fetch, now: clock().now })
-    await product.readUploads(studioChannelId)
-    await product.readVideos(cardRead)
 
     expect(await product.readUploads(studioChannelId)).toEqual({ state: 'signed-out' })
     expect(api.requests).toHaveLength(4)

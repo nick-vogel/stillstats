@@ -4,8 +4,8 @@ import { settingsName } from './settings-name.ts'
 
 // "Settings" is the account row's top line and the name of the collapsed row and of the header's
 // avatar, and "Settings, " and the email is the open row's name, approved by Nick on 2026-11-09 in
-// creator-analytics#571; they replace "Account menu" from creator-analytics#66 and #531. Sign out is
-// approved word for word in creator-analytics#66. Change them only with Nick.
+// creator-analytics#571. Sign out is approved word for word in creator-analytics#66. Change them
+// only with Nick.
 export const settingsItem = settingsName
 export const signOutItem = 'Sign out'
 
@@ -24,9 +24,8 @@ const newTabSuffix = '(opens in a new tab)'
 export type FreeTool = 'mid-roll-manager' | 'thumbnail-preview'
 
 /**
- * Nick's own free tools, linked from the avatar menu for every signed-in user. Thumbnail Preview
- * moved to the sidebar's "Thumbnail preview" item (creator-analytics#799); the type still names it,
- * since that item's event does.
+ * Nick's own free tools, linked from the avatar menu for every signed-in user. `FreeTool` still
+ * names Thumbnail Preview, since the event of the sidebar's item does (creator-analytics#799).
  */
 export const freeTools: readonly { tool: FreeTool; name: string; href: string }[] = [
   {
@@ -52,9 +51,9 @@ export function toolLinkClickedEvent(tool: FreeTool, source: ToolLinkSource): Pr
 }
 
 /**
- * The menu's last line: the version, linked to its release page, the same on staging and
- * production. None with no version in the build. Nick dropped the staging commit from it in
- * creator-analytics#628. Change it only with Nick.
+ * The menu's last line: the version, linked to its release page, the same on staging and production
+ * and with no commit (creator-analytics#628). None with no version in the build. Change it only
+ * with Nick.
  */
 export function versionLineOf(
   settings: ClientSettingsAnswer | null,

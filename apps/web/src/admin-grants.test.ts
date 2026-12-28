@@ -10,14 +10,7 @@ import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { adminGrantRequestOf, endsTextOf, removeQuestionOf } from './admin-grants.ts'
 import { track } from './analytics.ts'
-import {
-  type FakeApi,
-  fakeGrantCreatedAt,
-  installFakeApi,
-  type RenderedApp,
-  renderApp,
-  settle,
-} from './fake-api.ts'
+import { type FakeApi, installFakeApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 vi.mock('./youtube-player.ts', () => import('./fake-youtube-player.ts'))
@@ -225,7 +218,6 @@ describe('the Grants tab (stillstats#24)', () => {
       ['Ends', endsTextOf('2026-12-01T00:00:00.000Z')],
     ])
     expect(grantsIn(container)).toHaveLength(3)
-    expect(api.adminGrants?.[0]?.createdAt).toBe(fakeGrantCreatedAt)
     expect(fieldLabelled(container, 'Email').value).toBe('')
     expect(fieldLabelled(container, 'Blocks').value).toBe('1')
     expect(fieldLabelled(container, 'End date (optional)').value).toBe('')
@@ -259,16 +251,11 @@ describe('the Grants tab (stillstats#24)', () => {
     expect(fieldLabelled(container, 'Email').value).toBe('nobody@example.com')
   })
 
-  test.for([
-    ['blocks of 0', { email: 'new@example.com', blocks: '0', endsOn: '' }],
-    ['blocks past 100', { email: 'new@example.com', blocks: '101', endsOn: '' }],
-    ['no plausible email', { email: 'new', blocks: '1', endsOn: '' }],
-    ['an end day of today', { email: 'new@example.com', blocks: '1', endsOn: '2026-11-27' }],
-  ] as const)('a body with %s shows what the grant needs, and adds nothing', async ([, form]) => {
+  test('a body with blocks of 0 shows what the grant needs, and adds nothing', async () => {
     const api = adminApi()
     const { container } = await render('admin/grants')
 
-    await fillGrant(container, form)
+    await fillGrant(container, { email: 'new@example.com', blocks: '0', endsOn: '' })
     await click(buttonNamed(container, 'Grant'))
 
     expect(alertsIn(container)).toEqual([

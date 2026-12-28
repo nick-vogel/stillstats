@@ -102,7 +102,6 @@ export function YearMetrics({
           sheet={sheet}
           title={yearReportText.metricsToInclude}
           closeName={yearReportText.closeMetrics}
-          doneText={yearReportText.done}
           slot="year-metrics-sheet"
         >
           {checklist}

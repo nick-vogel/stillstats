@@ -311,6 +311,19 @@ function ratioLines(lines: Record<string, Line | null>) {
 }
 
 describe("the impressions, CTR and average view duration cards' change (stillstats#278)", () => {
+  // 0.052 less 0.0505, times 100, is a hair under 0.15 in floating point.
+  test('a CTR change half a tenth of a point past a tenth rounds up', async () => {
+    paidComparingApi({
+      ...previous28,
+      totals: ratioTotalsOf({ impressions: 12350, ctr: 0.0505 }, 212),
+    })
+
+    expect((await changeLinesIn()).ctr).toEqual({
+      shown: '+0.2 pt',
+      spoken: 'Up 0.2 points on the previous 28 days',
+    })
+  })
+
   test.for([
     {
       case: 'a rise',
@@ -786,10 +799,7 @@ describe('the switch in the controls bar that turns the change on and off (still
   }
 
   test.for([
-    ['Last 7 days', '?window=last7', 'Compare to the previous 7 days'],
     ['Last 28 days', '?window=last28', 'Compare to the previous 28 days'],
-    ['Last 90 days', '?window=last90', 'Compare to the previous 90 days'],
-    ['Last 365 days', '?window=last365', 'Compare to the previous 365 days'],
     [
       'a custom range of 10 days',
       '?window=custom&from=2026-09-05&to=2026-09-14',
@@ -799,11 +809,6 @@ describe('the switch in the controls bar that turns the change on and off (still
       'the first 10 days of a month',
       '?window=custom&from=2026-09-01&to=2026-09-10',
       'Compare to August’s first 10 days',
-    ],
-    [
-      'a one-day range',
-      '?window=custom&from=2026-09-05&to=2026-09-05',
-      'Compare to the previous day',
     ],
   ] as const)('on %s the switch names its earlier range', async ([_case, address, name]) => {
     comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })

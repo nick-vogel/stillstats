@@ -69,10 +69,11 @@ describe('where the upload markers sit', () => {
     expect(markers.map(({ day }) => day)).toEqual(['2026-09-29', '2026-10-03'])
   })
 
-  test('a window of one day draws its marker at the middle, where the plots draw its point', () => {
-    const markers = uploadMarkersOf([upload('a', '2026-10-04')], pointsOf('2026-10-04'))
+  test('a window of one day draws its marker and its line at the middle, where the plots draw its point', () => {
+    const uploads = [upload('a', '2026-10-04')]
 
-    expect(markers).toMatchObject([{ place: 0.5 }])
+    expect(uploadMarkersOf(uploads, pointsOf('2026-10-04'))).toMatchObject([{ place: 0.5 }])
+    expect(uploadDayPlacesOf(uploads, pointsOf('2026-10-04'))).toEqual([0.5])
   })
 
   test('an upload on a day the days do not hold has no marker', () => {
@@ -302,23 +303,18 @@ describe("the upload days' lines on every plot (creator-analytics#763)", () => {
     )
   })
 
-  test('uploads on neighbouring days, which a narrow track joins into one tile, each draw their own line, oldest first', () => {
+  test('uploads on neighbouring days, which a narrow track joins into one tile, each draw their own line, oldest first, and one on a day the days do not hold draws none', () => {
     expect(
       uploadDayPlacesOf(
-        [upload('c', '2026-10-04'), upload('b', '2026-09-29'), upload('a', '2026-09-28')],
+        [
+          upload('d', '2026-10-05'),
+          upload('c', '2026-10-04'),
+          upload('b', '2026-09-29'),
+          upload('a', '2026-09-28'),
+        ],
         week,
       ),
     ).toEqual([0, 1 / 6, 1])
-  })
-
-  test('an upload on a day the days do not hold draws no line', () => {
-    expect(uploadDayPlacesOf([upload('a', '2026-10-05'), upload('b', '2026-09-28')], week)).toEqual(
-      [0],
-    )
-  })
-
-  test('a window of one day draws its line at the middle, where the plots draw its point', () => {
-    expect(uploadDayPlacesOf([upload('a', '2026-10-01')], pointsOf('2026-10-01'))).toEqual([0.5])
   })
 })
 
@@ -383,11 +379,6 @@ function heldTrack(width: number) {
 }
 
 describe("holding the marker track's width", () => {
-  test("writes the track's width at once", () => {
-    const { writes } = heldTrack(320)
-    expect(writes).toEqual([320])
-  })
-
   test('writes the new width when the track resizes, so the row joins or splits its markers again', () => {
     const { track, writes, observers, resize } = heldTrack(320)
     expect(observers.flatMap(({ targets }) => targets)).toEqual([track])

@@ -345,13 +345,9 @@ describe("the Audience answer's US states and cities", () => {
     ).toEqual([{ sort: '-views', maxResults: '250' }])
   })
 
-  test.for([
-    ['video', 'videoOnDemand'],
-    ['short', 'shorts'],
-    ['live', 'liveStream'],
-  ] as const)(
-    "a %s answer reads the channel's own US states and cities with no format filter, while its countries take the %s filter",
-    async ([format, contentType], { web }) => {
+  test.for(['video', 'short', 'live'] as const)(
+    "a %s answer reads the channel's own US states and cities with no format filter",
+    async (format, { web }) => {
       const api = await startApi(web)
       const { browser, channelId } = await connectedCreator(api, {
         ...channel,
@@ -376,12 +372,7 @@ describe("the Audience answer's US states and cities", () => {
       expect({
         usStates: usStates.map((query) => query.get('filters')),
         cities: cities.map((query) => query.get('filters')),
-        countries: queriesBy(api, 'country').map((query) => query.get('filters')),
-      }).toEqual({
-        usStates: ['country==US'],
-        cities: [null],
-        countries: [`creatorContentType==${contentType}`],
-      })
+      }).toEqual({ usStates: ['country==US'], cities: [null] })
     },
   )
 

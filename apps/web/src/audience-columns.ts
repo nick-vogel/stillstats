@@ -4,7 +4,7 @@
  */
 
 /** A column's width and the gap between two columns and two cards, in rem. */
-export const audienceColumnRem = 18
+const audienceColumnRem = 18
 export const audienceGapRem = 1
 
 /**

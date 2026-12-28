@@ -30,6 +30,16 @@ describe('the landing of the web app', () => {
     })
   })
 
+  test.each(['__proto__', 'constructor', 'toString'])(
+    'a refusal code named %s, as a member every object has, reads as any unknown code',
+    (code) => {
+      expect(readLanding(`?connect_error=${code}`)).toEqual({
+        message: `Connecting failed: ${code}`,
+        event: { name: 'channel_connect_refused', refusal: 'unknown' },
+      })
+    },
+  )
+
   test('a landing after a revenue consent records revenue_consent_given and shows no message', () => {
     expect(readLanding('?revenue_consented=1')).toEqual({
       message: null,

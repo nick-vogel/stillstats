@@ -39,7 +39,6 @@ import { lineClicks } from './line-clicks.ts'
 import { giveUpAfterMs, passEveryMs, reportThrough, watchPage } from './page-watcher.ts'
 import { loadStudioPage, studioPageUrl } from './saved-pages.ts'
 import {
-  advanceWhileRunning,
   answerWith,
   clicks,
   clicksIn,
@@ -527,6 +526,94 @@ describe('reads', () => {
     expect(eventsAsked()).toEqual([shownOn('content_list', { fromCache: false })])
   })
 
+  // The refusal here is the test's own. When Google's daily quota refuses half a real page, and that
+  // the figures then come back, shows only in Studio with the extension signed in.
+  test('a page of 51 rows whose one request is refused asks again on the first change past 30 seconds, and then shows every figure', async () => {
+    addRows(21)
+    let refusing = true
+    await showList((ids) =>
+      refusing && ids.includes(otherId(0))
+        ? { state: 'refused', refusal: 'quota_reserved' }
+        : answerForRows(ids),
+    )
+    refusing = false
+
+    await vi.advanceTimersByTimeAsync(signedInReadKeptMs - giveUpAfterMs - 2_000)
+    studioChanges()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(readsAsked()).toHaveLength(2)
+
+    await vi.advanceTimersByTimeAsync(5_000)
+    studioChanges()
+    await vi.advanceTimersByTimeAsync(1_000)
+
+    expect(readsAsked()).toHaveLength(4)
+    studioRows().forEach((row, index) => {
+      expect(textOf(cellHostsOf(row)[0])).toContain(shownFigureFor(index))
+    })
+    expect(eventsAsked()).toEqual([shownOn('content_list', { fromCache: false })])
+  })
+
+  test.each<[string, VideosRead]>([
+    ['fail', { state: 'failed' }],
+    ['are refused', { state: 'refused', refusal: 'quota_reserved' }],
+    ['find the creator signed out', { state: 'signed-out' }],
+  ])(
+    'a page of 51 rows asked again, whose two requests now %s, keeps its figures and asks again 30 seconds later',
+    async (_, unanswered) => {
+      addRows(21)
+      let answers = (ids: string[]) => (ids.includes(otherId(0)) ? answerForRows(ids) : unanswered)
+      await showList((ids) => answers(ids))
+      const figures = () => studioRows().map((row) => textOf(cellHostsOf(row)[0]))
+      const line = textOf(titleLineHost())
+      const before = figures()
+      answers = () => unanswered
+
+      await vi.advanceTimersByTimeAsync(signedInReadKeptMs)
+      studioChanges()
+      await vi.advanceTimersByTimeAsync(1_000)
+
+      expect(readsAsked()).toHaveLength(4)
+      expect(figures()).toEqual(before)
+      expect(textOf(titleLineHost())).toBe(line)
+
+      answers = answerForRows
+      studioChanges()
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(readsAsked()).toHaveLength(4)
+      await vi.advanceTimersByTimeAsync(signedInReadKeptMs)
+      studioChanges()
+      await vi.advanceTimersByTimeAsync(1_000)
+
+      expect(readsAsked()).toHaveLength(6)
+      figures().forEach((figure, index) => {
+        expect(figure).toContain(shownFigureFor(index))
+      })
+      expect(eventsAsked()).toEqual([shownOn('content_list', { fromCache: false })])
+    },
+  )
+
+  test('a page of 51 rows asked again, where only the request refused before answers, shows every figure', async () => {
+    addRows(21)
+    let retrying = false
+    await showList((ids) =>
+      ids.includes(otherId(0)) === retrying
+        ? answerForRows(ids)
+        : { state: 'refused', refusal: 'quota_reserved' },
+    )
+    retrying = true
+
+    await vi.advanceTimersByTimeAsync(signedInReadKeptMs)
+    studioChanges()
+    await vi.advanceTimersByTimeAsync(1_000)
+
+    expect(readsAsked()).toHaveLength(4)
+    studioRows().forEach((row, index) => {
+      expect(textOf(cellHostsOf(row)[0])).toContain(shownFigureFor(index))
+    })
+    expect(eventsAsked()).toEqual([shownOn('content_list', { fromCache: false })])
+  })
+
   test('a row the API does not answer shows nothing, and every other row still shows its figure', async () => {
     const unanswered = rowId(studioRows()[3] as Element)
     await showList((ids) => answerForRows(ids.filter((id) => id !== unanswered)))
@@ -757,18 +844,13 @@ describe('reads', () => {
     expect(readsAsked()).toHaveLength(2)
   })
 
-  // On WXT's poll path (no Navigation API), which reports the URL once a second. The test lets an
-  // hour and ten minutes pass on that poll: some 4,300 timers, each followed by a turn of the event
-  // loop, and a pass over the saved page each minute. That is real work, about 0.6 s of CPU alone,
-  // which a loaded full run stretched past vitest's 5 s default, so its timeout is its own.
+  // On WXT's poll path (no Navigation API), which reports the URL once a second.
   test.for([
     ['0.6 s, between two of its polls, so WXT never reports it', 600],
     ['1.4 s, across one of its polls', 1_400],
   ] as const)(
-    'a list visit of %s, then a return to the same videos 10 minutes later, reads the rows again and shows the new figures for the hour the creator stays',
-    { timeout: 30_000 },
-    async ([, visitMs], { signal }) => {
-      const advance = advanceWhileRunning(signal)
+    'a list visit of %s, then a return to the same videos 10 minutes later, reads the rows again and keeps the new figures for the hour the creator stays',
+    async ([, visitMs]) => {
       const dashboard = `https://studio.youtube.com/channel/${channelId}/dashboard`
       history.replaceState(null, '', dashboard)
       asked = []
@@ -786,28 +868,36 @@ describe('reads', () => {
         report: reportThrough(ask),
       })
       stop = wxt.stop
-      await advance(6_100)
+      await vi.advanceTimersByTimeAsync(6_100)
 
       wxt.moveTo(fixtureUrl)
       studioChanges()
-      await advance(visitMs)
+      await vi.advanceTimersByTimeAsync(visitMs)
       wxt.moveTo(dashboard)
       studioChanges()
-      await advance(10 * 60_000)
+      await vi.advanceTimersByTimeAsync(10 * 60_000)
       expect(readsAsked()).toHaveLength(1)
 
       // Studio draws the list afresh, on the same videos.
       loadStudioPage('content-list')
       wxt.moveTo(fixtureUrl)
-      for (let minute = 0; minute < 60; minute += 1) {
-        studioChanges()
-        await advance(60_000)
+      const showsTheSecondRead = () => {
+        expect(readsAsked()).toHaveLength(2)
+        studioRows().forEach((row, index) => {
+          expect(textOf(cellHostsOf(row)[0])).toContain(shownFigureFor(index, 20))
+        })
       }
+      for (let minute = 0; minute < 5; minute += 1) {
+        studioChanges()
+        await vi.advanceTimersByTimeAsync(60_000)
+      }
+      showsTheSecondRead()
 
-      expect(readsAsked()).toHaveLength(2)
-      studioRows().forEach((row, index) => {
-        expect(textOf(cellHostsOf(row)[0])).toContain(shownFigureFor(index, 20))
-      })
+      // The rest of the hour in one step: only the age of the answer matters, not each poll.
+      vi.setSystemTime(Date.now() + 55 * 60_000)
+      studioChanges()
+      await vi.advanceTimersByTimeAsync(60_000)
+      showsTheSecondRead()
     },
   )
 

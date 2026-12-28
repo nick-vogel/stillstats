@@ -12,7 +12,7 @@ import {
   savedLayoutNameLimit,
 } from '@creator-analytics/api-types'
 import { type Scoped, savedLayouts, setting } from '@creator-analytics/database'
-import { and, asc, count, eq, ne, sql } from 'drizzle-orm'
+import { asc, count, eq, or, sql } from 'drizzle-orm'
 
 // The name as it is saved, or undefined when it is no string or is empty or too long once cleaned.
 function nameOf(value: unknown): string | undefined {
@@ -124,14 +124,16 @@ export async function updateSavedLayout(
   id: string,
   values: SavedLayoutUpdate,
 ): Promise<SavedLayoutUpdated> {
-  // An UPDATE has no ON CONFLICT, so the name is checked first; a rename that races another to the
-  // same name still breaks the unique index, which `isLayoutNameTaken` reads.
+  // An UPDATE has no ON CONFLICT, so the name is checked first, beside the layout itself, since a
+  // name in use says nothing of a layout they do not hold; a rename that races another to the same
+  // name still breaks the unique index, which `isLayoutNameTaken` reads.
   if (values.name !== undefined) {
-    const [taken] = await tx.sql
-      .select({ id: savedLayouts.id })
+    const held = await tx.sql
+      .select({ renamed: sql<boolean>`${savedLayouts.id} = ${id}` })
       .from(savedLayouts)
-      .where(and(ne(savedLayouts.id, id), sql`lower(${savedLayouts.name}) = lower(${values.name})`))
-    if (taken) return 'name_taken'
+      .where(or(eq(savedLayouts.id, id), sql`lower(${savedLayouts.name}) = lower(${values.name})`))
+    if (!held.some(({ renamed }) => renamed)) return 'not_found'
+    if (held.length > 1) return 'name_taken'
   }
   const [row] = await tx.sql
     .update(savedLayouts)

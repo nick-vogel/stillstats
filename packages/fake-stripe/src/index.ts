@@ -83,6 +83,8 @@ export interface FakeStripe {
    * `POST /v1/refunds` calls.
    */
   addRefund(refund: FakeRefund): string
+  /** Moves a refund it holds to another status, such as one a person canceled in the Dashboard. */
+  setRefundStatus(id: string, status: FakeRefundStatus): void
   /**
    * The amount, in the currency's smallest unit, of the proration line a preview of the
    * subscription's next invoice answers for the change it previews, and of the proration an
@@ -1546,6 +1548,11 @@ export async function startFakeStripe(): Promise<FakeStripe> {
         status,
       })
       return id
+    },
+    setRefundStatus(id, status) {
+      const refund = heldRefunds.find((held) => held.id === id)
+      if (!refund) throw new Error(`The fake Stripe server holds no refund ${id}`)
+      refund.status = status
     },
     setProration(subscriptionId, amount) {
       prorations.set(subscriptionId, amount)

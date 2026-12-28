@@ -36,7 +36,6 @@ export interface VideoPlayer {
   cue(videoId: string, startSeconds: number, frameTitle: string): void
   seekTo(seconds: number): void
   currentTime(): number
-  state(): PlayerState
   destroy(): void
 }
 
@@ -87,9 +86,7 @@ const widgetScriptId = 'www-widgetapi-script'
  */
 function loadIframeApi(): Promise<YouTubeNamespace> {
   iframeApi ??= new Promise((resolve, reject) => {
-    const previous = window.onYouTubeIframeAPIReady
     window.onYouTubeIframeAPIReady = () => {
-      previous?.()
       if (window.YT) resolve(window.YT)
     }
     const script = document.createElement('script')
@@ -98,7 +95,7 @@ function loadIframeApi(): Promise<YouTubeNamespace> {
       script.remove()
       document.getElementById(widgetScriptId)?.remove()
       window.YT = undefined
-      window.onYouTubeIframeAPIReady = previous
+      window.onYouTubeIframeAPIReady = undefined
       reject(new Error("YouTube's player script did not load"))
     }
     script.addEventListener('error', fail)
@@ -141,6 +138,9 @@ export function createVideoPlayer(
   frame.allow = 'encrypted-media; picture-in-picture; fullscreen'
   element.append(frame)
 
+  // YouTube's player from the moment it exists, which `destroy` needs, and `player` once it is
+  // ready, before which it answers no other call.
+  let created: YouTubePlayer | undefined
   let player: YouTubePlayer | undefined
   let destroyed = false
   // A cue before the player is ready points the frame at the next video, so a script that never
@@ -156,11 +156,12 @@ export function createVideoPlayer(
 
   const create = (YT: YouTubeNamespace) => {
     if (destroyed) return
-    const created = new YT.Player(frame, {
+    created = new YT.Player(frame, {
       events: {
         onReady: () => {
+          if (destroyed) return
           player = created
-          if (pendingCue) player.cueVideoById(pendingCue)
+          if (pendingCue) player?.cueVideoById(pendingCue)
           pendingCue = undefined
           events.onReady?.()
         },
@@ -202,12 +203,10 @@ export function createVideoPlayer(
     currentTime() {
       return player?.getCurrentTime() ?? 0
     },
-    state() {
-      return (player?.getPlayerState() ?? -1) as PlayerState
-    },
     destroy() {
       destroyed = true
-      player?.destroy()
+      created?.destroy()
+      created = undefined
       player = undefined
       frame.remove()
     },

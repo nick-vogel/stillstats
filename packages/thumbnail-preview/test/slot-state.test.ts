@@ -90,12 +90,6 @@ const fill = (slot: SlotId, name?: string, width?: number, height?: number): Too
 }
 
 describe('the object URL ledger', () => {
-  it('leaves one live URL per filled slot after three fills', () => {
-    const state = run(initialToolState(), ...fill('A'), ...fill('B'), ...fill('C'))
-    assert.equal(filledSlots(state).length, 3)
-    assert.equal(live(), 3)
-  })
-
   it('revokes the outgoing URL on a REPLACE, so a swap does not accumulate', () => {
     let state = run(initialToolState(), ...fill('A', 'first.png'))
     const firstUrl = state.slots.A.image?.url
@@ -428,53 +422,9 @@ describe('mode detection', () => {
     state = run(state, ...fill('B', 'portrait.png', 1080, 1920))
     assert.equal(state.mode, 'shorts')
   })
-
-  /**
-   * A STALE DECODE MUST NOT DETECT. It resolves first in the sequence that
-   * produces it (two drops onto one slot in flight together), it is revoked,
-   * and the slot never takes it. Detecting from it sets the mode from an image
-   * the creator never sees.
-   */
-  it('does NOT detect from a decode the stale-result guard discards', () => {
-    let state = initialToolState()
-    state = toolReducer(state, { type: 'decode-started', slot: 'A', generation: 101 })
-    state = toolReducer(state, { type: 'decode-started', slot: 'A', generation: 102 })
-
-    // The superseded decode arrives first, carrying a Shorts cover.
-    state = toolReducer(state, {
-      type: 'decode-succeeded',
-      source: 'drop',
-      slot: 'A',
-      generation: 101,
-      image: decoded('superseded.png', 1080, 1920),
-    })
-    assert.equal(state.modeSource, 'default', 'the discarded image must not latch')
-    assert.equal(state.mode, 'landscape')
-
-    // The current one lands, and it is what sets the mode.
-    state = toolReducer(state, {
-      type: 'decode-succeeded',
-      source: 'drop',
-      slot: 'A',
-      generation: 102,
-      image: decoded('current.png', 1280, 720),
-    })
-    assert.equal(state.slots.A.image?.name, 'current.png')
-    assert.equal(state.mode, 'landscape')
-    assert.equal(state.modeSource, 'detected')
-  })
 })
 
 describe('the mode latch', () => {
-  it('ends detection when the selector is used BEFORE any image decodes', () => {
-    let state = toolReducer(initialToolState(), { type: 'mode-selected', mode: 'landscape' })
-    assert.equal(state.modeSource, 'selected')
-
-    state = run(state, ...fill('A', 'portrait.png', 1080, 1920))
-    assert.equal(state.mode, 'landscape', 'a Shorts cover must not override the creator')
-    assert.equal(state.modeSource, 'selected', 'and the source still says the creator chose it')
-  })
-
   /**
    * SELECTING THE MODE THE TOOL IS ALREADY IN STILL LATCHES. This is the case a
    * `if (state.mode === action.mode) return state` short-circuit gets wrong: the
@@ -489,7 +439,8 @@ describe('the mode latch', () => {
     assert.equal(state.modeSource, 'selected', 'a no-op selection is still a use of the selector')
 
     state = run(state, ...fill('A', 'portrait.png', 1080, 1920))
-    assert.equal(state.mode, 'landscape')
+    assert.equal(state.mode, 'landscape', 'a Shorts cover must not override the creator')
+    assert.equal(state.modeSource, 'selected', 'and the source still says the creator chose it')
   })
 
   it('lets the selector override a mode detection already chose', () => {

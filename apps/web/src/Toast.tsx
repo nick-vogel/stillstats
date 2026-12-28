@@ -24,17 +24,17 @@ const toastId = 'notice'
  * the route changes or a consent screen opens. Base UI holds the wait, which a pointer on the toast
  * or a keyboard focus in it holds. Only the creator's own close, the close button or the wait,
  * reaches `onClose`: a close the app makes leaves the notice, which a closing consent screen shows
- * again. An old toast's close never reaches a newer notice, as when its wait ends after a new
- * notice renders and before the effect closes the old toast (creator-analytics#387). Nor does an old
- * toast's exit remove a newer notice, though every notice shares the one id: Base UI reads the
- * toast an exit ends for through a latest ref, and a notice shown again during the exit cancels
- * that exit's end (creator-analytics#389). Renders inside the `Toaster`, and draws nothing itself.
+ * again. An old toast's exit removes no newer notice, though every notice
+ * shares the one id: Base UI reads the toast an exit ends for through a latest ref, and a notice
+ * shown again during the exit cancels that exit's end (creator-analytics#389). Renders inside the
+ * `Toaster`, and draws nothing itself.
  */
 export function ToastShown({ notice }: { notice: ToastNotice | null }) {
   const { add, close } = useToastManager()
   // The latest notice, so a new render of the app neither shows the toast again nor closes a stale
   // one. A render moves it to a new notice before the effect closes the old toast, so a toast's
-  // close checks the key it was shown for before it reaches the notice's `onClose`.
+  // close checks the key it was shown for before it reaches the notice's `onClose`
+  // (creator-analytics#387).
   const latest = useRef(notice)
   latest.current = notice
   const closingFromTheApp = useRef(false)

@@ -60,7 +60,6 @@ export default defineConfig({
                 !/(MetricCharts|LaunchChart|CursorPlot|metric-plot|launch-plot|plot-definition|retention-plot|CustomRangeCalendar|AudienceRetention|UploadMarkers|ChartModes|ChartSlider|ChartToggles|OptionsSheetButton|OptionsSheet|chart-options|NumbersTable|VideoDetail|Audience|RetentionComparison|Settings|SponsorReport|Upgrade|Feedback|AdminFeedback|AdminGrants|WhatsNew|YearReport|YearImageButton|YearImagePanel|year-report|year-image|year-image-block|year-image-draw|year-image-layout|year-image-text)\./.test(
                   id,
                 ),
-              minShareCount: 2,
               priority: 5,
             },
           ],
@@ -68,14 +67,15 @@ export default defineConfig({
       },
     },
   },
-  // The API also serves the built site's pages, which the web app links to: the legal pages, and
-  // the release pages "What's new" links each highlight to.
+  // The API also serves the built site's pages, which the web app links to.
   server: {
     proxy: {
       '/api': 'http://localhost:3000',
+      '/principles': 'http://localhost:3000',
       '/privacy': 'http://localhost:3000',
       '/terms': 'http://localhost:3000',
       '/releases': 'http://localhost:3000',
+      '/tools': 'http://localhost:3000',
     },
   },
 })

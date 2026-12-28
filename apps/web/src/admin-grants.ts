@@ -19,14 +19,14 @@ export const endDateLabel = 'End date (optional)'
 export const grantText = 'Grant'
 export const allBlocksLabel = 'All blocks'
 export const endsLabel = 'Ends'
-export const noEndText = 'No end'
+const noEndText = 'No end'
 export const removeText = 'Remove'
 export const noGrantsText = 'No grants.'
 export const listFailedText = 'The grants did not load. Try again.'
-export const unknownEmailText = 'No user has that email.'
-export const invalidGrantText = `Check the grant: an email, a whole number of blocks from 1 to ${adminGrantMaxBlocks}, and an end date after today, or none.`
-export const grantFailedText = 'The grant did not save. Try again.'
-export const removeFailedText = 'The grant was not removed. Try again.'
+const unknownEmailText = 'No user has that email.'
+const invalidGrantText = `Check the grant: an email, a whole number of blocks from 1 to ${adminGrantMaxBlocks}, and an end date after today, or none.`
+const grantFailedText = 'The grant did not save. Try again.'
+const removeFailedText = 'The grant was not removed. Try again.'
 
 /** What the user a grant goes to holds: every granted block of theirs beside their paid ones. */
 export function allBlocksTextOf({ grantedBlocks, paidBlocks }: AdminGrant): string {

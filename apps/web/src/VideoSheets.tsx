@@ -6,13 +6,6 @@ import type { VideoChoices } from './PhoneVideoControls.tsx'
 import { allTrafficSources, trafficSourceLabel, trafficSourceOptions } from './traffic-sources.ts'
 import { columnsGroupLabel, minImpressionsChangeOf, minImpressionsLabel } from './video-list.ts'
 
-function minimumChange(text: string) {
-  const change = minImpressionsChangeOf(text)
-  return change?.minImpressions !== undefined && !Number.isSafeInteger(change.minImpressions)
-    ? null
-    : change
-}
-
 // Drafts for Nick's word-for-word approval on stillstats#574.
 function Filters({ route, history, visibilitySwitch, changeControl }: VideoChoices) {
   const id = useId()
@@ -22,14 +15,15 @@ function Filters({ route, history, visibilitySwitch, changeControl }: VideoChoic
   const minimum = route.minImpressions
   const applied = minimum === undefined ? '' : String(minimum)
   // The field's text as last typed, committed or applied, which its error follows. The field keeps
-  // its own value, and a newly applied minimum replaces both.
+  // its own value, and a newly applied minimum replaces both. A field that leaves and comes back
+  // holds the applied minimum again.
   const [text, setText] = useState(applied)
-  const [lastApplied, setLastApplied] = useState(applied)
-  if (lastApplied !== applied) {
-    setLastApplied(applied)
+  const [last, setLast] = useState({ applied, history })
+  if (last.applied !== applied || last.history !== history) {
+    setLast({ applied, history })
     setText(applied)
   }
-  const invalid = minimumChange(text) === null
+  const invalid = minImpressionsChangeOf(text) === null
   useLayoutEffect(() => {
     if (field.current) field.current.value = applied
   }, [applied])
@@ -69,7 +63,7 @@ function Filters({ route, history, visibilitySwitch, changeControl }: VideoChoic
     const input = field.current
     if (!input) return
     setText(input.value)
-    const change = minimumChange(input.value)
+    const change = minImpressionsChangeOf(input.value)
     if (!change) {
       input.focus()
       return
@@ -156,7 +150,6 @@ export default function VideoSheets({
         sheet={filters}
         title={filtersLabel}
         closeName="Close filters"
-        doneText="Done"
         slot="video-filters-sheet"
       >
         <Filters {...choices} />
@@ -165,7 +158,6 @@ export default function VideoSheets({
         sheet={columns}
         title={columnsGroupLabel}
         closeName="Close columns"
-        doneText="Done"
         slot="video-columns-sheet"
       >
         {choices.columns}

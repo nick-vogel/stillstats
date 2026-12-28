@@ -7,11 +7,8 @@ import {
 import type { Option } from './ListSelect.tsx'
 import type { ProductEvent } from './landing.ts'
 import { loadingText } from './loading.ts'
-import { settingsName } from './settings-name.ts'
 
-// The heading is approved word for word by Nick on 2026-11-09 in creator-analytics#571, the rest
-// in creator-analytics#66. Change them only with Nick.
-export const settingsHeading = settingsName
+// Approved word for word in creator-analytics#66. Change them only with Nick.
 export const channelsHeading = 'Your channels'
 export const accountHeading = 'Account'
 export const noChannelText = 'No channel is connected.'
