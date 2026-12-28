@@ -280,11 +280,16 @@ async function gatewayAnswering(
 ) {
   let pages = 0
   const front = createServer(async (request, response) => {
-    const url = new URL(request.url ?? '/', api.google.youtubeRootUrl)
+    const url = new URL(request.url ?? '/', 'http://127.0.0.1')
     response.setHeader('content-type', 'application/json')
     if (!url.pathname.endsWith('/playlistItems')) {
       const { authorization = '' } = request.headers
-      const answer = await fetch(url, { headers: { authorization } })
+      // The read's other two calls, named here so that no request picks where this one goes.
+      const resource = url.pathname.endsWith('/channels') ? 'channels' : 'videos'
+      const answer = await fetch(
+        `${api.google.youtubeRootUrl}youtube/v3/${resource}?${url.searchParams}`,
+        { headers: { authorization } },
+      )
       response.writeHead(answer.status).end(await answer.text())
       return
     }
