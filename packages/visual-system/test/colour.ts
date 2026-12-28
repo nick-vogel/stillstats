@@ -140,7 +140,15 @@ export function coloursIn(css: string): Colour[] {
   for (const [, attribute = '', , value = ''] of css.matchAll(svgColourAttributePattern)) {
     rejectColourKeyword(attribute, value)
   }
-  return readColours(css.replace(/\/\*[\s\S]*?\*\//g, ' '))
+  return readColours(withoutComments(css))
+}
+
+function withoutComments(css: string): string {
+  const [before = '', ...opened] = css.split('/*')
+  const after = opened.map((text) =>
+    text.includes('*/') ? text.slice(text.indexOf('*/') + 2) : '',
+  )
+  return [before, ...after].join(' ')
 }
 
 /**
