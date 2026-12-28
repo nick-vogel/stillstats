@@ -1,5 +1,5 @@
 {
-  "id": "486e5e14-5cc8-46e7-bacd-7d4c9f0271a8",
+  "id": "c9033167-87bd-422f-a503-04c068d978cf",
   "prevId": "787c95eb-b453-4a85-ba6d-67420f252358",
   "version": "7",
   "dialect": "postgresql",
@@ -1087,7 +1087,7 @@
         },
         "feedback_messages_screen": {
           "name": "feedback_messages_screen",
-          "value": "\"feedback_messages\".\"screen\" in ('video_list', 'video_detail', 'audience', 'settings', 'whats_new', 'extension', 'retention', 'upgrade', 'year_report')"
+          "value": "\"feedback_messages\".\"screen\" in ('video_list', 'video_detail', 'audience', 'settings', 'whats_new', 'extension')"
         }
       },
       "isRLSEnabled": false
@@ -3709,6 +3709,18 @@
         "removal_quantity": {
           "name": "removal_quantity",
           "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cancels_at": {
+          "name": "cancels_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "released_schedule_id": {
+          "name": "released_schedule_id",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         }

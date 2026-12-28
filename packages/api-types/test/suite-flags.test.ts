@@ -24,6 +24,7 @@ describe("the suite's flags", () => {
       release_phone_controls: false,
       release_phone_retention: false,
       release_more_page_pills: false,
+      release_subscription_ending: false,
     })
   })
 

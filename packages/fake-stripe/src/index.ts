@@ -219,7 +219,7 @@ export interface FakePrice {
    */
   unitAmount: number | null
   /** `month` unless given. */
-  interval?: 'month' | 'year'
+  interval?: 'week' | 'month' | 'year'
 }
 
 interface HeldPrice extends Required<FakePrice> {

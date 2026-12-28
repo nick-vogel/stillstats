@@ -11,7 +11,13 @@ import { useEffect, useMemo, useRef } from 'react'
 import { signOutItem } from './account-menu.ts'
 import { track } from './analytics.ts'
 import { BlockRemoval } from './BlockRemoval.tsx'
-import { losesProTextOf, pendingRemovalTextOf, portalWaitsText } from './block-removal.ts'
+import {
+  keepBlockText,
+  losesProTextOf,
+  pendingRemovalTextOf,
+  portalWaitsText,
+  removeBlockText,
+} from './block-removal.ts'
 import { channelTitleOf } from './channel-picker.ts'
 import { ListSelect } from './ListSelect.tsx'
 import { LoadingStatus, Placeholder } from './Placeholder.tsx'
@@ -23,6 +29,7 @@ import {
   proPurgeTextOf,
   proSlotsTextOf,
   slotsFullText,
+  subscriptionEndsTextOf,
   unpickChannelText,
 } from './pro-section.ts'
 import { QuietButton } from './QuietButton.tsx'
@@ -50,11 +57,9 @@ import {
 } from './settings.ts'
 import {
   addBlockText,
-  keepBlockText,
   lastBlockText,
   manageSubscriptionText,
   type ProSection,
-  removeBlockText,
   subscribeTexts,
   totalBlocksOf,
 } from './subscribe.ts'
@@ -91,6 +96,7 @@ export function Settings({
   supportLink,
   supportThanks,
   pro,
+  cancelsAt,
   theme,
   onDisconnect,
   onGiveRevenueConsent,
@@ -120,6 +126,12 @@ export function Settings({
   supportThanks: boolean
   /** The user's Pro, or null for no Pro section (`proSectionOf`). */
   pro: ProSection | null
+  /**
+   * The day the user's subscription ends, ISO 8601, while it is set to cancel; false with the
+   * `release_subscription_ending` flag off. With a day, the section says it, and neither offers to
+   * remove a block, which the API refuses then, nor tells how to cancel.
+   */
+  cancelsAt: string | null | false | undefined
   /** The theme the page draws, which App applies. */
   theme: Theme
   onDisconnect: (channelId: string) => void
@@ -172,6 +184,7 @@ export function Settings({
   // Named in the browser's language.
   const currencyOptions = useMemo(() => currencyOptionsOf(), [])
   const totalBlocks = pro ? totalBlocksOf(pro) : 0
+  const canRemoveBlock = pro?.canRemoveBlock && !cancelsAt
   const titleOf = (channelId: string) => {
     const channel = channels?.find(({ id }) => id === channelId)
     return channel ? channelTitleOf(channel) : channelId
@@ -275,6 +288,7 @@ export function Settings({
             // biome-ignore lint/suspicious/noArrayIndexKey: a grant carries no ID here, and the list changes only as a whole, with a new answer.
             <p key={place}>{grantedBlocksTextOf(grant.blocks, grant.endsAt)}</p>
           ))}
+          {cancelsAt && <p>{subscriptionEndsTextOf(cancelsAt, pro.grants)}</p>}
           {pro.removal && (
             <>
               <p>{pendingRemovalTextOf(pro.removal, totalBlocks)}</p>
@@ -285,7 +299,7 @@ export function Settings({
               </div>
             </>
           )}
-          {(pro.canSubscribe || pro.canManage || pro.canAddBlock || pro.canRemoveBlock) && (
+          {(pro.canSubscribe || pro.canManage || pro.canAddBlock || canRemoveBlock) && (
             <div className="app-actions">
               {pro.canSubscribe &&
                 billingPlans.map((plan) => (
@@ -309,7 +323,7 @@ export function Settings({
                   {addBlockText}
                 </button>
               )}
-              {pro.canRemoveBlock && removal === null && (
+              {canRemoveBlock && removal === null && (
                 <QuietButton onClick={onRemoveBlock}>{removeBlockText}</QuietButton>
               )}
               {pro.canManage && (
@@ -319,9 +333,9 @@ export function Settings({
               )}
             </div>
           )}
-          {pro.lastBlock && <p>{lastBlockText}</p>}
+          {pro.lastBlock && !cancelsAt && <p>{lastBlockText}</p>}
           {pro.removal && <p>{portalWaitsText}</p>}
-          {removal && pro.canRemoveBlock && (
+          {removal && canRemoveBlock && (
             <BlockRemoval
               preview={removal}
               totalBlocks={totalBlocks}

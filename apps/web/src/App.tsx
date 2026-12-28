@@ -1808,6 +1808,10 @@ export function App({
                           supportLink={support?.link ?? null}
                           supportThanks={supportThanks}
                           pro={proSectionOf(entitlements)}
+                          cancelsAt={
+                            flagOf(clientSettings, 'release_subscription_ending') &&
+                            entitlements?.cancelsAt
+                          }
                           theme={theme}
                           onDisconnect={(channelId) =>
                             start(() => disconnect(channelId), disconnectAlertOf(channelId))
