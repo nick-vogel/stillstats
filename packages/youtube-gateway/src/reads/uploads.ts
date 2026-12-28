@@ -112,30 +112,50 @@ class EndlessPlaylistError extends Error {
  * received are about as many as the playlist's `totalResults`. Any other repeated token, or 5 pages
  * in a row with no new upload, throws, so a short list never shows as the whole channel.
  *
- * `totalResults` counts items, so a video answered twice counts twice. A page with no new upload
- * counts no row, since it can be an earlier page over again. When `totalResults` changes between
- * pages, the largest counts. With none on any page, no repeated token ends the list. It sets no
- * limit on pages: one far below the playlist's real size would fail a channel that reads whole.
+ * `totalResults` counts items, so a video at two positions counts twice, while a row answered again
+ * counts once: its position tells the two apart. Where Google leaves a video's position out, only
+ * its rows on the first page that has it count, since a later one can be the same row over again.
+ * A page with no new upload counts no row. When `totalResults` changes between pages, the largest
+ * counts. With none on any page, no repeated token ends the list. It sets no limit on pages: one
+ * far below the playlist's real size would fail a channel that reads whole.
  */
 function playlistWalk(): (page: youtube_v3.Schema$PlaylistItemListResponse) => string | undefined {
   const asked = new Set<string>()
-  const seen = new Set<string>()
-  let rows = 0
+  const positionsCounted = new Set<number>()
+  const rowsOf = new Map<string, { atPositions: number; withoutPositions: number }>()
   let pagesWithNothingNew = 0
   let total: number | undefined
   return ({ items, nextPageToken, pageInfo }) => {
-    const seenBefore = seen.size
-    for (const { contentDetails } of items ?? []) {
-      if (contentDetails?.videoId) seen.add(contentDetails.videoId)
+    const positionsOf = new Map<string, (number | null | undefined)[]>()
+    for (const { contentDetails, snippet } of items ?? []) {
+      const videoId = contentDetails?.videoId
+      if (!videoId) continue
+      positionsOf.set(videoId, [...(positionsOf.get(videoId) ?? []), snippet?.position])
     }
-    const somethingNew = seen.size > seenBefore
-    rows += somethingNew ? (items?.length ?? 0) : 0
+    const somethingNew = [...positionsOf.keys()].some((videoId) => !rowsOf.has(videoId))
+    for (const [videoId, positions] of somethingNew ? positionsOf : []) {
+      const lacksOne = positions.some((position) => typeof position !== 'number')
+      const counted = rowsOf.get(videoId) ?? {
+        atPositions: 0,
+        withoutPositions: lacksOne ? positions.length : 0,
+      }
+      for (const position of positions) {
+        if (typeof position !== 'number' || positionsCounted.has(position)) continue
+        positionsCounted.add(position)
+        counted.atPositions += 1
+      }
+      rowsOf.set(videoId, counted)
+    }
     pagesWithNothingNew = somethingNew ? 0 : pagesWithNothingNew + 1
     const answeredTotal = pageInfo?.totalResults
     if (typeof answeredTotal === 'number') total = Math.max(total ?? 0, answeredTotal)
 
     if (!nextPageToken) return undefined
     if (asked.has(nextPageToken)) {
+      let rows = 0
+      for (const { atPositions, withoutPositions } of rowsOf.values()) {
+        rows += Math.max(atPositions, withoutPositions)
+      }
       // No row at all is short of any total but 0, however small the channel.
       const whole =
         total !== undefined && rows >= total - rowsMissingAtMost && (rows > 0 || total === 0)

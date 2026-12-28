@@ -295,7 +295,10 @@ async function gatewayAnswering(
     }
     pages += 1
     const { uploads, next, total } = pageOf(url.searchParams.get('pageToken'))
-    const items = uploads.map((n) => ({ contentDetails: { videoId: `kept-${n}` } }))
+    const items = uploads.map((n) => ({
+      snippet: { position: n },
+      contentDetails: { videoId: `kept-${n}` },
+    }))
     const nextPageToken = pages < 40 ? next : undefined
     response.end(JSON.stringify({ items, nextPageToken, pageInfo: { totalResults: total } }))
   }).listen(0, '127.0.0.1')
@@ -323,6 +326,23 @@ function wholeThenLoop(token: string | null) {
   const to = Math.min(152, from + 50)
   return { uploads: numbers(from, to), next: to < 152 ? String(to) : 'end', total: 152 }
 }
+
+/** These pages in order, the last one naming its own token. */
+const thenLoop =
+  (total: number, ...pages: number[][]) =>
+  (token: string | null) => {
+    const page = Number(token ?? 0)
+    const next = String(Math.min(page + 1, pages.length - 1))
+    return { uploads: pages[page] ?? [], next, total }
+  }
+
+const shortLists = [
+  {
+    name: 'pages that overlap, then an empty page repeating its token',
+    pageOf: thenLoop(152, numbers(0, 50), numbers(10, 60), numbers(20, 70), []),
+    pages: 4,
+  },
+]
 
 describe('the uploads read when Google repeats a page token', () => {
   const dataUnits = async (web: WebDatabase) => {
@@ -389,4 +409,46 @@ describe('the uploads read when Google repeats a page token', () => {
     expect(rows.filter(({ key }) => key.startsWith('uploads'))).toEqual([])
     expect(logs.filter((line) => line.includes('endlessUploadsPlaylist'))).toHaveLength(1)
   })
+
+  test.for(shortLists)(
+    'a short list is not cached on a miss, and the next read asks Google again: $name',
+    async ({ pageOf, pages }, { web, clock }) => {
+      clock.set(noonToday)
+      const api = await startApi(web)
+      const { channelId, runScope } = await connectedCreator(web, api, [])
+      const { gateway, pagesAsked } = await gatewayAnswering(api, pageOf)
+      const read = () => gateway.readScoped(runScope, channelId, 'uploads', {})
+
+      const missed = await read()
+      const retried = await read()
+
+      expect([missed, retried]).toEqual([
+        { ok: false, refusal: 'google_failed' },
+        { ok: false, refusal: 'google_failed' },
+      ])
+      expect(pagesAsked()).toBe(2 * pages)
+    },
+  )
+
+  test.for(shortLists)(
+    'a short list never replaces the kept one on a refresh, and the next read tries again: $name',
+    async ({ pageOf, pages }, { web, clock }) => {
+      clock.set(noonToday)
+      const api = await startApi(web)
+      const { channelId, runScope } = await connectedCreator(web, api, [])
+      const whole = await gatewayAnswering(api, wholeThenLoop)
+      const short = await gatewayAnswering(api, pageOf)
+      await whole.gateway.readScoped(runScope, channelId, 'uploads', {})
+
+      clock.advance(7 * hourMs)
+      const stale = await short.gateway.readScoped(runScope, channelId, 'uploads', {})
+      await short.gateway.refreshesSettled()
+      const kept = await short.gateway.readScoped(runScope, channelId, 'uploads', {})
+      await short.gateway.refreshesSettled()
+
+      const all = numbers(0, 152).map((n) => `kept-${n}`)
+      expect([videoIdsOf(stale), videoIdsOf(kept)]).toEqual([all, all])
+      expect(short.pagesAsked()).toBe(2 * pages)
+    },
+  )
 })

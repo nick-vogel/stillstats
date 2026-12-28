@@ -9,7 +9,10 @@ import type { GoogleCalls } from '../read-definition.ts'
 import { uploads } from './uploads.ts'
 
 interface Page {
+  /** Each row's video ID. An empty one is a row Google answered no video ID for. */
   ids: string[]
+  /** The first row's `snippet.position`, each later row one further. Unset, Google answered none. */
+  from?: number
   next?: string
   /** `pageInfo.totalResults`. Unset, Google answered none. */
   total?: number
@@ -30,7 +33,7 @@ const wholeList =
   (token) => {
     const from = Number(token ?? 0)
     const to = Math.min(total, from + 50)
-    return { ids: ids(from, to), total, ...(to < total ? { next: String(to) } : {}) }
+    return { ids: ids(from, to), from, total, ...(to < total ? { next: String(to) } : {}) }
   }
 
 /** As `wholeList` of what it answers, then an empty page that names itself for ever. */
@@ -38,8 +41,8 @@ const thenAnEmptyLoop =
   (answered: number, total: number | undefined): Playlist =>
   (token) => {
     if (token === 'end') return { ids: [], next: 'end', ...(total === undefined ? {} : { total }) }
-    const { ids: page, next = 'end' } = wholeList(answered)(token, 0)
-    return { ids: page, next, ...(total === undefined ? {} : { total }) }
+    const { ids: page, from = 0, next = 'end' } = wholeList(answered)(token, 0)
+    return { ids: page, from, next, ...(total === undefined ? {} : { total }) }
   }
 
 /** The pages in order, each naming a new token, and the last page again for every later one. */
@@ -62,12 +65,15 @@ async function read(playlist: Playlist) {
     },
     playlistItems: {
       list: async ({ pageToken }: { pageToken?: string }) => {
-        const { ids: page, next, total } = playlist(pageToken, pages)
+        const { ids: page, from, next, total } = playlist(pageToken, pages)
         pages += 1
         return {
           data: {
             items: page.map((videoId, i) => ({
-              snippet: { title: `page ${pages}, item ${i}` },
+              snippet: {
+                title: `page ${pages}, item ${i}`,
+                ...(from === undefined ? {} : { position: from + i }),
+              },
               contentDetails: { videoId },
             })),
             nextPageToken: next,
@@ -133,17 +139,64 @@ describe('the uploads read ends when Google repeats a page token', () => {
     expect(await outcomeOf(thenAnEmptyLoop(answered, total))).toMatchObject({ listed })
   })
 
-  test('a video the playlist answers twice counts as two rows of totalResults, and its first item is listed', async () => {
-    const page = [...ids(0, 45), ...ids(0, 5)]
-    const twice = pagesInOrder(
-      { ids: page, total: 60 },
-      { ids: ids(45, 55), total: 60, next: 'end' },
-      { ids: [], total: 60, next: 'end' },
-    )
-    const { listed } = await read(twice)
+  // 62 is the most that 60 rows can be a whole list of, so each of these counts every row or fails.
+  test.each([
+    ['with positions', { from: 0 }, { from: 50 }],
+    ['with none', {}, {}],
+  ])(
+    'a video one page answers twice counts as two rows of totalResults, %s, and its first item is listed',
+    async (_, first, second) => {
+      const twice = pagesInOrder(
+        { ids: [...ids(0, 45), ...ids(0, 5)], ...first, total: 62 },
+        { ids: ids(45, 55), ...second, total: 62, next: 'end' },
+        { ids: [], total: 62, next: 'end' },
+      )
+      const { listed } = await read(twice)
 
-    expect(videoIdsOf(listed)).toEqual(ids(0, 55))
-    expect(listed[0]).toMatchObject({ title: 'page 1, item 0' })
+      expect(videoIdsOf(listed)).toEqual(ids(0, 55))
+      expect(listed[0]).toMatchObject({ title: 'page 1, item 0' })
+    },
+  )
+
+  test.each([
+    ['at a new position is one more row', { from: 0 }, { from: 50 }, 57],
+    ['with no position could be the same row, and is no more', {}, {}, 'failed'],
+  ])('a video answered again on a later page %s', async (_, first, second, listed) => {
+    const twice = pagesInOrder(
+      { ids: ids(0, 50), ...first, total: 62 },
+      { ids: [...ids(0, 3), ...ids(50, 57)], ...second, total: 62, next: 'end' },
+      { ids: [], total: 62, next: 'end' },
+    )
+
+    expect(await outcomeOf(twice)).toMatchObject({ listed })
+  })
+
+  // Rows 0 to 59 in two pages that share 40, so counting a shared row twice makes 100 of the 63.
+  test.each([
+    ['on both pages', { from: 0 }, { from: 10 }],
+    ['on neither page', {}, {}],
+    ['on the first page only', { from: 0 }, {}],
+    ['on the second page only', {}, { from: 10 }],
+  ])(
+    'rows answered again beside new ones count once, with positions %s',
+    async (_, first, second) => {
+      const overlapping = pagesInOrder(
+        { ids: ids(0, 50), ...first, total: 63 },
+        { ids: ids(10, 60), ...second, total: 63, next: 'end' },
+        { ids: [], total: 63, next: 'end' },
+      )
+
+      expect(await outcomeOf(overlapping)).toMatchObject({ listed: 'failed', pages: 3 })
+    },
+  )
+
+  test('a row with no video ID is no row of a whole list', async () => {
+    const unnamed = pagesInOrder(
+      { ids: [...ids(0, 47), '', '', ''], from: 0, total: 50, next: 'end' },
+      { ids: [], total: 50, next: 'end' },
+    )
+
+    expect(await outcomeOf(unnamed)).toMatchObject({ listed: 'failed' })
   })
 
   test('a token that repeats on a page with items fails the read, at the page that names it', async () => {
