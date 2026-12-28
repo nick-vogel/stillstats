@@ -72,3 +72,20 @@ Use the existing rollback check to exclude workers that cannot read split refund
 ## Verdict
 
 0 CRITICAL, 0 HIGH, 1 MEDIUM, 0 LOW. Finding 1 blocks merge.
+
+## Approach decisions
+
+- The rollback is closed by the release, not by the writer. The first app release that ships this sets `removes: true`, so the rollback workflow refuses every worker that cannot read a split refund. The same release already needs the flag for the routes #810 removed, so no rollback is lost that was still possible. This replaces review 3's second and third decisions, which said a rollback stays possible and that an older worker cannot pay twice.
+- Both tags stay. They keep a retry by the new worker right, and restoring the old tag on every part would reopen review 3 finding 2.
+
+## Remediation — 2026-12-28
+
+| Finding    | Commit | Proof | Comments added | Verify verdict |
+| ---------- | ------ | ----- | -------------- | -------------- |
+| 1 (MEDIUM) | `6814bc55` an older worker can pay the whole unused amount again after a manual refund is canceled | `rollback-check --version 2026.12.26.1` on a copy of the notes with a sample next note: exit 1 naming that note with `removes: true`, exit 0 with `false`. With the sample release itself as the target: exit 0. No code path changed, so there is no new test, and one test has a new name | 0, the tag's comment corrected | fixed, to verify again on the real note |
+
+The two probes in `repro/` still show the older worker's double refund, since they bypass the rollback check. The full suite passed on this commit: 8,339 tests, 2 expected failures.
+
+### Known regressions, deferred
+
+None.
