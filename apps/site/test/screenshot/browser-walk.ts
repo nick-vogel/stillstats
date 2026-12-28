@@ -8648,22 +8648,33 @@ try {
       }),
   )
 
-  // stillstats#680: at 1280px and on a phone, a real press on "Save as PDF" opens the print dialog
-  // once. Headless Chrome shows no dialog, so the step counts the page's calls to `window.print`.
-  await walk('state: Save as PDF opens the print dialog by mouse (stillstats#680)', () =>
-    withFlags({ release_phone_controls: true }, async () => {
-      for (const width of [1280, 390]) {
-        await yearWindow(width)
-        await goTo({ path: '/app/year-report', page: false })
-        await evaluate('window.prints = 0; window.print = () => { window.prints += 1 }')
-        const { x, y } = await centreOf(await control('button', 'Save as PDF'))
-        await pressAt(x, y)
-        const prints = await evaluate('window.prints')
-        if (prints !== 1) {
-          throw new Error(`At ${width}px a press left ${String(prints)} prints, not 1`)
+  // stillstats#680: at 1280px and on a phone, a real press on "Save as PDF", then Enter and Space on
+  // it with focus, each open the print dialog once. Headless Chrome shows no dialog, so the step
+  // counts the page's calls to `window.print`.
+  await walk(
+    'state: Save as PDF opens the print dialog by mouse and keyboard (stillstats#680)',
+    () =>
+      withFlags({ release_phone_controls: true }, async () => {
+        for (const width of [1280, 390]) {
+          await yearWindow(width)
+          await goTo({ path: '/app/year-report', page: false })
+          await evaluate('window.prints = 0; window.print = () => { window.prints += 1 }')
+          const printed = async (times: number, how: string) => {
+            const prints = await evaluate('window.prints')
+            if (prints !== times) {
+              throw new Error(`At ${width}px ${how} left ${String(prints)} prints, not ${times}`)
+            }
+          }
+          const button = await control('button', 'Save as PDF')
+          await pressCentre(button)
+          await printed(1, 'a press')
+          await on(button, 'function () { this.focus() }')
+          await pressKey('Enter', 13, { text: '\r' })
+          await printed(2, 'Enter')
+          await pressKey(' ', 32, { code: 'Space', text: ' ' })
+          await printed(3, 'Space')
         }
-      }
-    }),
+      }),
   )
 
   // stillstats#680: the page of a channel that takes the most room, with five years, a long name and a
