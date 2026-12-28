@@ -49,14 +49,17 @@ jobs:
       # Postgres starts beside the setup steps, and the step that needs it waits for it. A service
       # container holds the job's first step until its health check passes, 15s at the median. The
       # settings are the ones packages/database/test/global-setup.ts gives its own container: the
-      # data lives as long as the job, so nothing is lost by not flushing it.
+      # data lives as long as the job, so nothing is lost by not flushing it. Docker publishes the
+      # same image on Amazon's public registry, which answers when Docker Hub refuses the runner.
       - &start_postgres
         name: Start Postgres
         run: |
           (
-            for _ in 1 2 3; do docker pull --quiet postgres:18-alpine && break; sleep 2; done
+            hub=postgres:18-alpine
+            mirror=public.ecr.aws/docker/library/postgres:18-alpine
+            for image in $hub $mirror $hub $mirror; do docker pull --quiet "$image" && break; sleep 2; done
             docker run --detach --name postgres --publish 5432:5432 \
-              --env POSTGRES_PASSWORD=postgres postgres:18-alpine \
+              --env POSTGRES_PASSWORD=postgres "$image" \
               -c fsync=off -c synchronous_commit=off -c full_page_writes=off
           ) > "$RUNNER_TEMP/postgres.log" 2>&1 < /dev/null &
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
