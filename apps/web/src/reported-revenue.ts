@@ -6,10 +6,15 @@ import { type Card, revenueCardOf } from './cards.ts'
 // null, as a window or a format with none does not say the next has none.
 const landedMessages = new Map<string, Card | null>()
 
-/** Remembers the revenue card a summary of `channelId` landed with: its sentence, or a number. */
+/**
+ * Remembers the revenue card a summary of `channelId` landed with: its sentence, or a number. Not
+ * its **Change** line, which follows the change switch as it is when the place shows, not as it was
+ * when the card landed (stillstats#817).
+ */
 export function rememberRevenueOf(channelId: string, card: Card): void {
-  if (landedMessages.get(channelId) !== null)
-    landedMessages.set(channelId, card.message ? card : null)
+  if (landedMessages.get(channelId) === null) return
+  const { change: _change, ...sentence } = card
+  landedMessages.set(channelId, card.message ? sentence : null)
 }
 
 /**

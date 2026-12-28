@@ -9,7 +9,7 @@
 
 import type { ChannelSummaryEarlier, EarlierTotals } from '@creator-analytics/api-types'
 import { act } from 'react'
-import { afterEach, beforeAll, describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test } from 'vitest'
 import {
   choosePickerWindow,
   type FakeApi,
@@ -122,18 +122,6 @@ export function linesOnView(): Record<string, Line | null> {
 
 export function describeRuns(first: 'window' | 'switch', compareSaved: boolean): void {
   describe('the summary read over every short run of window, switch, save and read events (stillstats#279)', () => {
-    // The page remembers whether a channel's revenue card ever landed with a number
-    // (`reported-revenue.ts`), and the runs' own days carry no revenue. One summary with revenue lands
-    // first, as it did when the tests of card-change.test.ts ran before these in one file. Without it
-    // the placeholder keeps the empty change line of the card it remembers after the switch goes off.
-    beforeAll(async () => {
-      comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
-      const app = await render('?window=last28')
-      app.unmount()
-      rendered = null
-      localStorage.clear()
-    })
-
     // Each run renders the summary at Last 28 days with every later summary read and preference
     // save held, plays its events in order, then lands whatever is still held, oldest first. The
     // invariants are checked after every event: the races CodeRabbit found on PR #339 were each a
@@ -250,9 +238,21 @@ export function describeRuns(first: 'window' | 'switch', compareSaved: boolean):
       }
 
       function checkLines(step: string): void {
+        const shown = Object.values(linesOnView()).filter((line) => line !== null)
+        if (placeholders()) {
+          // The place of the revenue card's sentence holds an empty line while the switch shows on,
+          // and none while it shows off, whichever way it was when the card landed (stillstats#817).
+          const switchOn = container.querySelector<HTMLInputElement>(
+            '.controls-bar input[role="switch"]',
+          )?.checked
+          expect(
+            shown.filter((line) => !switchOn || line.shown !== ''),
+            `${where(step)}: a change line in the placeholder`,
+          ).toEqual([])
+          return
+        }
         if (offLandedAt === null || answeredSinceOff) return
         // After an off lands, no change shows until a read sent after it has landed.
-        const shown = Object.values(linesOnView()).filter((line) => line !== null)
         expect(shown, `${where(step)}: a change line from before the off`).toEqual([])
       }
 
