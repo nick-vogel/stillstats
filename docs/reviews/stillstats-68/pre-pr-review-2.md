@@ -33,11 +33,11 @@ The product diff covers README.md, `apps/api/src/{billing.ts,routes/billing.ts,a
 
 **Overall:** The preview now refuses the unrecorded schedule that the confirm refuses. Settings can still overwrite a newer channel choice and give incorrect instructions about cancellation, keeping a Block, contacting support or subscribing again. All five are payment or entitlement display errors with real user paths. No test showed a wrong charge or a reverted server write.
 
-## Confirmed Issues
-
 The web changes below trace to `47b98f11` (stillstats#45 stillstats#64 stillstats#68 stillstats#71 redraw Settings when a block change is refused, and say what fits what the user holds now). Each proof runs from the repository root. The source comparison uses `git show` at the merge-base and `git log --reverse -S` through HEAD.
 
-### 1. A late refusal refresh puts an unpicked channel back on screen as Pro (MEDIUM)
+## Confirmed Issues
+
+### 1. A late refusal refresh puts an unpicked channel back on screen as Pro — MEDIUM
 
 - **Location:** `apps/web/src/App.tsx:1057-1059`
 - **Attribution:** Introduced on preview. Base App.tsx:1067-1070 and 1096-1099 returned after the alert. The search for `refuseBlockChange` found the web commit above. The same unpick stayed visible on base.
@@ -63,7 +63,7 @@ showError(refusalMessageOf(answer, 'Pro', textsOf(held)))
 - **Do not touch:** The schedule decision or the successful Keep path (A6-A9, A12).
 - **Proof:** `repro/late.test.ts:43` via `pnpm exec vitest run --config docs/reviews/stillstats-68/repro/late.config.mts --root . -t 'a late refresh'`.
 
-### 2. A failed read tells a Pro grant holder that cancellation stops Pro (MEDIUM)
+### 2. A failed read tells a Pro grant holder that cancellation stops Pro — MEDIUM
 
 - **Location:** `apps/web/src/block-refusals.ts:84`
 - **Attribution:** Pre-existing, exposed. Base subscribe.ts:109-114 used the no-grant line at preview too. Base App.tsx:1116-1119 let a failed confirm refresh replace that line with a read error. The search for `lastBlockTextOf(held?.grants ?? [])` found the web commit. Both cases now leave the incorrect cancellation advice visible.
@@ -87,7 +87,7 @@ last_block: lastBlockTextOf(held?.grants ?? []),
 - **Do not touch:** Paid capacity, grant calculation and the confirmed last-Block rule (A11).
 - **Proof:** `repro/late.test.ts:63` via `pnpm exec vitest run --config docs/reviews/stillstats-68/repro/late.config.mts --root . -t 'a failed refresh of the last paid block'`.
 
-### 3. An unrecorded schedule sends the creator to a missing Keep control (MEDIUM)
+### 3. An unrecorded schedule sends the creator to a missing Keep control — MEDIUM
 
 - **Location:** `apps/web/src/block-refusals.ts:78,85`
 - **Attribution:** Introduced on add. Base billing.ts:821-823 went straight to pricing, and base App.tsx:1067-1070 had no Keep advice. Searches for `!isEnded(schedule) && !isFinishedRemoval(schedule)` and `openChangeAddText` locate the new refusal in `6c99cdb3` (stillstats#68 refuse the price of a block while a removal is pending, one only Stripe knows of included) and its handling in the web commit.
@@ -111,7 +111,7 @@ removal_pending: held === null || held.removal ? keepBeforeAddText : openChangeA
 - **Do not touch:** The API preview guard or schedule release policy (A6-A9).
 - **Proof:** `repro/late.test.ts:77` via `pnpm exec vitest run --config docs/reviews/stillstats-68/repro/late.config.mts --root . -t 'an unrecorded schedule with'`.
 
-### 4. Keeping a Block in another tab triggers a false support request (MEDIUM)
+### 4. Keeping a Block in another tab triggers a false support request — MEDIUM
 
 - **Location:** `apps/web/src/block-refusals.ts:34-37,78,85`
 - **Attribution:** Introduced. Base App.tsx:1067-1070 passed the refusal to the generic lookup in refusals.ts:25. The search for `openChangeAddText` found the web commit. Base did not assert an open Stripe change.
@@ -135,7 +135,7 @@ removal_pending: held === null || held.removal ? keepBeforeAddText : openChangeA
 - **Do not touch:** Local entitlement reads or the API schedule predicates (A6-A9, A11).
 - **Proof:** `repro/late.test.ts:87` via `pnpm exec vitest run --config docs/reviews/stillstats-68/repro/late.config.mts --root . -t 'a removal already kept'`.
 
-### 5. An unpaid subscriber is told the Subscription ended and to buy again (MEDIUM)
+### 5. An unpaid subscriber is told the Subscription ended and to buy again — MEDIUM
 
 - **Location:** `apps/web/src/block-refusals.ts:70-71`
 - **Attribution:** Introduced. Base App.tsx:1067-1070 and refusals.ts:25 fell back to a generic error. The search for `held === null || held.canSubscribe` found the web commit.
