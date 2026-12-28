@@ -1,6 +1,6 @@
 import type { VideoListAnswer, VideoRow, VideoSort } from '@creator-analytics/api-types'
 import { ChevronDownIcon } from 'lucide-react'
-import { type KeyboardEvent, type RefObject, useId, useLayoutEffect, useRef, useState } from 'react'
+import { type KeyboardEvent, type RefObject, useId, useLayoutEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { LaunchSwatch } from './LaunchSwatch.tsx'
 import { ListSelect } from './ListSelect.tsx'
@@ -50,7 +50,6 @@ function PhoneVideoRow({
 }) {
   const [expanded, setExpanded] = useState(false)
   const detailsId = useId()
-  const disclosureRef = useRef<HTMLButtonElement>(null)
   const partial = partialLabelOf(video)
   const marker = privacyMarkerOf(video.privacy)
   const videoRoute = routeToVideo(route, video.id)
@@ -61,7 +60,6 @@ function PhoneVideoRow({
     if (event.key !== 'Escape' || event.defaultPrevented || !expanded) return
     event.preventDefault()
     setExpanded(false)
-    disclosureRef.current?.focus()
   }
 
   return (
@@ -107,7 +105,6 @@ function PhoneVideoRow({
             </div>
             {hasRemaining && (
               <button
-                ref={disclosureRef}
                 type="button"
                 className="video-list-phone-disclosure"
                 aria-expanded={expanded}
@@ -123,7 +120,7 @@ function PhoneVideoRow({
         )}
       </div>
       {expanded && hasRemaining && (
-        <dl id={detailsId} className="video-list-phone-details" onKeyDown={collapseOnEscape}>
+        <dl id={detailsId} className="video-list-phone-details">
           {view.remaining.map((figure) => (
             <div key={figure.label} className="video-list-phone-figure">
               <dt>{figure.label}</dt>

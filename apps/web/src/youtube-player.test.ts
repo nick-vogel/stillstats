@@ -187,7 +187,7 @@ describe('the YouTube player boundary', () => {
     ])
   })
 
-  test("reads YouTube's current time and state", async () => {
+  test("reads YouTube's current time", async () => {
     const { createVideoPlayer } = await playerModule()
 
     const player = createVideoPlayer(
@@ -197,7 +197,7 @@ describe('the YouTube player boundary', () => {
     await apiLoaded()
     players[0]?.events.onReady()
 
-    expect([player.currentTime(), player.state()]).toEqual([42.5, 2])
+    expect(player.currentTime()).toBe(42.5)
   })
 
   /**

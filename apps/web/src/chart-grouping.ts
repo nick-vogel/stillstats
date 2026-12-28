@@ -94,15 +94,6 @@ function yearOf(day: string | undefined): string | undefined {
   return day?.slice(0, 4)
 }
 
-function yearNumberOf(day: string): number {
-  return Number(day.slice(0, 4))
-}
-
-/** A day's month, 0 for January. */
-function monthNumberOf(day: string): number {
-  return Number(day.slice(5, 7)) - 1
-}
-
 /** The first day of the month `months` months after the month of `day`. */
 function monthStartOf(day: string, months = 0): string {
   const date = dateOf(day)
@@ -149,13 +140,13 @@ const periodRules: Record<
   month: {
     startOf: (day) => monthStartOf(day),
     lengthOf: (start) => daysFrom(start, monthStartOf(start, 1)),
-    numberOf: (day) => yearNumberOf(day) * 12 + monthNumberOf(day),
+    numberOf: (day) => dateOf(day).getUTCFullYear() * 12 + dateOf(day).getUTCMonth(),
     nameOf: (start, locale) => dayTextOf(start, { month: 'short', year: 'numeric' }, locale),
   },
   quarter: {
     startOf: (day) => monthStartOf(day, -(dateOf(day).getUTCMonth() % 3)),
     lengthOf: (start) => daysFrom(start, monthStartOf(start, 3)),
-    numberOf: (day) => yearNumberOf(day) * 4 + Math.floor(monthNumberOf(day) / 3),
+    numberOf: (day) => dateOf(day).getUTCFullYear() * 4 + Math.floor(dateOf(day).getUTCMonth() / 3),
     nameOf: (start, locale) =>
       chartGroupingText.quarterOf(
         Math.floor(dateOf(start).getUTCMonth() / 3) + 1,

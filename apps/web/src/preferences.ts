@@ -32,7 +32,7 @@ export function settingOf<T>(address: T | undefined, saved: T | undefined, fallb
 }
 
 /** The value of each preference wired so far, when neither the address nor a saved one names it. */
-export const preferenceDefaults: Required<
+const preferenceDefaults: Required<
   Pick<
     Preferences,
     | 'chartMode'
@@ -215,14 +215,6 @@ export function screenSwitchesOf(saved: Preferences): ScreenSwitches {
 }
 
 /**
- * The view the `studio_link_opened` event reports, for that event alone (stillstats#125). It is
- * analytics, never what a screen shows: a screen reads `metricSetOf` and `screenSwitchesOf`.
- */
-export function studioLinkViewOf(saved: Preferences): ViewPreference {
-  return viewPreferenceOf(saved)
-}
-
-/**
  * The theme the page shows: the one on screen in the saved preferences, then System once the
  * server's value is known (its read landed, or a reset cleared it), else the browser's copy, which
  * the head script drew before the first paint and an unknown server value leaves as it is.
@@ -285,7 +277,7 @@ export function failedSaveAfterFailureOf(failed: FailedSave | null, next: Failed
   return failed ? { ...next, lost: { ...failed.lost, ...next.lost } } : next
 }
 
-export interface SaveTracker {
+interface SaveTracker {
   /** Takes a save as it starts, and answers its number. */
   started(change: Preferences): number
   /**

@@ -1,7 +1,7 @@
 import type { VideoWindow } from '@creator-analytics/api-types'
 import { track } from './analytics.ts'
 import type { ProductEvent } from './landing.ts'
-import type { Route } from './route.ts'
+import { isListOrVideo, type Route } from './route.ts'
 
 /**
  * A screen with a speed budget (creator-analytics#1037), named by its route template, never its
@@ -30,19 +30,9 @@ export type ScreenChange =
 
 /** The budget screen a route shows, or null for a screen with no budget, the sponsor report included. */
 export function budgetScreenOf(route: Route): BudgetScreen | null {
-  if (
-    route.settings ||
-    route.yearReport ||
-    route.whatsNew ||
-    route.upgrade ||
-    route.feedback ||
-    route.adminFeedback ||
-    route.adminGrants
-  ) {
-    return null
-  }
   if (route.audience) return '/app/audience'
   if (route.retention) return '/app/retention'
+  if (!isListOrVideo(route)) return null
   if (route.video) return route.sponsorReport ? null : '/app/videos/:id'
   return '/app/'
 }

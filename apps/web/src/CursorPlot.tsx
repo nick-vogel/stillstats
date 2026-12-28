@@ -12,16 +12,10 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react'
-import { useChartSlider, useSliderGroup } from './ChartSlider.tsx'
+import { fillPlot, focusOnPress, useChartSlider, useSliderGroup } from './ChartSlider.tsx'
 import { cursorStateAt, fromPointer, selectionOf } from './chart-cursor.ts'
 import { chartLabelOf, type HoverCard, keyStepOf } from './chart-slider.ts'
 import type { PlayerSeekInput } from './video-player.ts'
-
-/**
- * The plot height the library reads from its container: its CSS box, 10rem, or 6rem for a stacked
- * chart below engaged views (app.css).
- */
-const fillPlot = { height: '100%' }
 
 /**
  * A hover card's lines under its title: a line with an empty value shows its label alone. Keys
@@ -171,15 +165,6 @@ export function CursorPlot<Point>({
   })
 
   /**
-   * A press focuses the slider, never the library's svg inside it: its tab index of -1 takes focus
-   * from a press, and Chrome drops the aria-hidden of a focused element's ancestors for good.
-   */
-  function onMouseDown(event: MouseEvent<HTMLDivElement>) {
-    event.preventDefault()
-    event.currentTarget.focus({ preventScroll: true })
-  }
-
-  /**
    * Stops a finger's moves and the cancel that ends its pan in the capture phase, on the way down
    * to the library's container, which would move the card along the finger and then clear it. The
    * plot is the container's ancestor, so the library never sees them; a mouse's and a pen's pass.
@@ -264,7 +249,7 @@ export function CursorPlot<Point>({
         ref={keepTouchFromLibrary}
         className="chart-plot cursor-plot"
         {...slider.plotProps}
-        onMouseDown={onMouseDown}
+        onMouseDown={focusOnPress}
         onPointerDown={onPointerDown}
         onClick={onClick}
         // Named again beside the click: Enter and Space there do what the click does.

@@ -5,7 +5,7 @@ export const LazyCustomRangeCalendar = lazy(() =>
 )
 
 /** The Calendar's day that takes focus in it, the one its arrow keys start from, or null. */
-export function focusTargetDayIn(popup: HTMLElement | null): HTMLButtonElement | null {
+function focusTargetDayIn(popup: HTMLElement | null): HTMLButtonElement | null {
   return popup?.querySelector<HTMLButtonElement>('[role="grid"] button[tabindex="0"]') ?? null
 }
 

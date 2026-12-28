@@ -36,7 +36,6 @@ export interface VideoPlayer {
   cue(videoId: string, startSeconds: number, frameTitle: string): void
   seekTo(seconds: number): void
   currentTime(): number
-  state(): PlayerState
   destroy(): void
 }
 
@@ -87,9 +86,7 @@ const widgetScriptId = 'www-widgetapi-script'
  */
 function loadIframeApi(): Promise<YouTubeNamespace> {
   iframeApi ??= new Promise((resolve, reject) => {
-    const previous = window.onYouTubeIframeAPIReady
     window.onYouTubeIframeAPIReady = () => {
-      previous?.()
       if (window.YT) resolve(window.YT)
     }
     const script = document.createElement('script')
@@ -98,7 +95,7 @@ function loadIframeApi(): Promise<YouTubeNamespace> {
       script.remove()
       document.getElementById(widgetScriptId)?.remove()
       window.YT = undefined
-      window.onYouTubeIframeAPIReady = previous
+      window.onYouTubeIframeAPIReady = undefined
       reject(new Error("YouTube's player script did not load"))
     }
     script.addEventListener('error', fail)
@@ -201,9 +198,6 @@ export function createVideoPlayer(
     },
     currentTime() {
       return player?.getCurrentTime() ?? 0
-    },
-    state() {
-      return (player?.getPlayerState() ?? -1) as PlayerState
     },
     destroy() {
       destroyed = true

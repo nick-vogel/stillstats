@@ -8,7 +8,7 @@ import {
 } from './chart-grouping.ts'
 import { metricChartsText } from './metric-charts.ts'
 import { chartGroupingOf, chartModeOf, usePreferences } from './preferences.ts'
-import { type Navigate, type Route, routeWithChartGrouping, routeWithChartMode } from './route.ts'
+import type { Navigate, Route } from './route.ts'
 import { SegmentedControl } from './SegmentedControl.tsx'
 import { chartModeChangedEvent } from './views-chart.ts'
 
@@ -24,7 +24,7 @@ export function useChartMode(route: Route, navigate: Navigate) {
   function changeMode(next: ChartMode) {
     if (next === mode) return
     save({ chartMode: next })
-    navigate(routeWithChartMode(route, next))
+    navigate({ ...route, chart: next })
     track(chartModeChangedEvent(next))
   }
 
@@ -83,7 +83,7 @@ export function useChartGrouping(
   function changeGrouping(next: ChartGrouping) {
     if (next === grouping) return
     save({ chartGrouping: next })
-    navigate(routeWithChartGrouping(route, next))
+    navigate({ ...route, chartGrouping: next })
     track(chartGroupingChangedEvent(next))
   }
 

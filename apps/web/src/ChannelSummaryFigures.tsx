@@ -30,7 +30,7 @@ import { useChartToggles } from './chart-choice.ts'
 import { daysCarryHistory, endedText } from './history.ts'
 import { EmptyGrid, LayoutChoice } from './LayoutChoice.tsx'
 import { loadingText } from './loading.ts'
-import { chartOrderOf, chartsExpectedOf, chartsHeldOf } from './metric-charts.ts'
+import { chartOrderOf, chartsExpectedOf, chartsShownOf } from './metric-charts.ts'
 import type { MetricSet } from './metric-set.ts'
 import { averageColumnsOf, tableExpectedIn } from './numbers-table.ts'
 import {
@@ -40,17 +40,16 @@ import {
   Placeholder,
 } from './Placeholder.tsx'
 import { PublishDayTop } from './PublishDayTop.tsx'
-import { usePhoneWidth } from './phone-width.ts'
 import {
   chartChoiceOf,
   compareToEarlierRangeOf,
   layoutOf,
   metricSetOf,
   rpmAdsAndPremiumOnlyOf,
-  studioLinkViewOf,
   subscribersCardIn,
   usePreferences,
   useViewInSavedCurrency,
+  viewPreferenceOf,
   visibilityOf,
 } from './preferences.ts'
 import { RouteLink } from './RouteLink.tsx'
@@ -66,6 +65,7 @@ import {
 } from './summary-grid.ts'
 import type { ListMark, SummaryPlaceList } from './video-list.ts'
 import { daysCarryRevenue } from './views-chart.ts'
+import { useWideViewport } from './wide-viewport.ts'
 
 let LoadedMetricCharts: typeof import('./MetricCharts.tsx').MetricCharts | null = null
 const loadMetricCharts = () =>
@@ -91,17 +91,13 @@ function useChartOfMount<Props extends object>(
 }
 
 let LoadedLaunchChart: typeof import('./LaunchChart.tsx').LaunchChart | null = null
-const loadLaunchChart = () =>
+/** Exported for the synchronous server-markup tests, which load the lazy launch chart first. */
+export const loadLaunchChart = () =>
   import('./LaunchChart.tsx').then((m) => {
     LoadedLaunchChart = m.LaunchChart
     return { default: m.LaunchChart }
   })
 const LazyLaunchChart = lazy(loadLaunchChart)
-
-/** Preloads the lazy launch chart module (used by synchronous server-markup tests). */
-export async function preloadLaunchChart(): Promise<void> {
-  await loadLaunchChart()
-}
 
 /**
  * The summary's answer, or the API's refusal, which the view is built from at render, and the
@@ -168,36 +164,14 @@ export interface SummaryStart {
 }
 
 /**
- * The summary's grid of the current layout's cards (`summaryGridOf`, stillstats#127), in its order
- * and at its widths: the cards of the saved metric set (`metricSetOf`), "Get more views", the
- * charts and the numbers table. The processed note is the controls bar's (stillstats#385), so none
- * sits under the charts. Each card's note, the note on the currency when revenue shows, the note on
- * the revenue tied to no format when there is any and the note on a paid channel's stored history,
- * is in its toggletip (`cardNoteOf`, stillstats#255), the line on other sources is in a revenue
- * heading's (`otherSourcesNoteOf`, stillstats#383), and an ended channel's note on its purge date,
- * with the link to Settings for its owner, follows the grid, so the screen's gap
- * puts it 1.5rem under the grid's last card. Each metric card and the Subscribers card is as tall
- * as the lines its type can show, a row as its tallest card (stillstats#257). At every screen size,
- * the cards toggle the charts that show while the layout holds the charts card (`useChartToggles`,
- * stillstats#290), the views card among them, whose views chart draws
- * beside the engaged views chart's views line (`summaryCharts`, stillstats#293, stillstats#481),
- * and the subscribers
- * gained card and the Subscribers card, whose net subscribers chart draws while the layout holds it
- * (stillstats#294), and the average view duration card (stillstats#295). The charts stack, and
- * the charts card's heading lists their toggles, in the order of the layout's cards
- * (`chartOrderOf`, stillstats#394), edit mode's draft included, so a card moved there moves its
- * chart at once, and the numbers table's value columns follow the same order (stillstats#397).
- * In edit mode the cards are no toggles, so a click on one focuses it for
- * moving and resizing and nothing saves until "Done", while the charts card's heading keeps its
- * toggles (stillstats#411).
- * The charts and the numbers table group their days by the grouping in force (stillstats#249), the
- * average view duration chart among them (stillstats#391), and the charts draw the earlier range's
- * line under their own while the cards show their change (stillstats#281), in Running total mode the
- * RPM and CTR charts keep each point's own rate (stillstats#382), and "Show numbers as" shows only
- * beside a chart it changes (stillstats#391).
- * Below 40rem, outside edit mode, the grid takes the phone's chart-first order
- * (`chartFirstOrderOf`, stillstats#571) over the charts shown, so a press on a card under "Add a
- * chart" moves the card up beside its chart, and a second press moves it back.
+ * The summary's grid of the current layout's cards (`summaryGridOf`, stillstats#127), at every
+ * screen size: each metric card as tall as the lines its type can show, a row as its tallest card
+ * (stillstats#257), and an ended channel's note on its purge date after the grid. In edit mode the
+ * cards are no toggles, so a click on one focuses it for moving and resizing and nothing saves
+ * until "Done", while the charts card's heading keeps its toggles (stillstats#411). Below 40rem,
+ * outside edit mode, the grid takes the phone's chart-first order (`chartFirstOrderOf`,
+ * stillstats#571) over the charts shown, so a press on a card under "Add a chart" moves the card up
+ * beside its chart, and a second press moves it back.
  */
 function SummaryFiguresView({
   view,
@@ -216,7 +190,7 @@ function SummaryFiguresView({
   compare: boolean
 }) {
   const { saved } = usePreferences()
-  const phone = usePhoneWidth()
+  const phone = !useWideViewport()
   const { cards } = layoutOf(saved)
   const chartsCard = cards.some(({ type }) => type === 'charts')
   // The charts and their toggles follow the layout's cards (stillstats#394).
@@ -246,7 +220,6 @@ function SummaryFiguresView({
       shown,
       uploads: view.uploads,
       part,
-      grouped: true,
       // The views chart (stillstats#293), and the subscriber charts (stillstats#294).
       summaryCharts: true,
       subscribersCard,
@@ -358,30 +331,13 @@ function SummaryFiguresView({
 }
 
 /**
- * The summary's place while its read is in flight: the grid of the current layout's places
- * (`summaryPlacesOf`), at the landed grid's places, so the page holds still when the cards land
- * (creator-analytics#509): a card's place for a metric card, the short card's for "Get more views",
- * and the charts' and the numbers table's each for its own. The history cards hold theirs too, as
- * they land with or without a stored history (stillstats#133). It holds the landed grid's section
- * gaps (stillstats#256), and each card's place is its type's height, as the landed
- * card is (stillstats#257), with the **Change** line's place where the landed cards hold it
- * (`compare`, stillstats#277). The charts' place holds the charts the saved choice shows
- * (stillstats#290), the revenue and RPM charts only with no `revenueMessage`, the sentence the page
- * expects the revenue card to land with in place of a number, whose card then holds the sentence's
- * own place (stillstats#309), the impressions and CTR charts only with `historyExpected`, as they land on no
- * free channel (stillstats#364) and in no window the stored history does not reach (stillstats#623),
- * and the net subscribers chart only with the Subscribers card in the layout,
- * in the order of the layout's cards, as they land (`chartOrderOf`, stillstats#394).
- * It holds the places of the grouping it expects to be in force (stillstats#357), and the
- * toolbar's with its "Group by" control. The numbers table's place holds the rows of that
- * grouping over the window that `bounds`, the channel's days from its last answer, start and end, when there is one (stillstats#336). The
- * charts' place holds no place for the processed note, the controls bar's (stillstats#385), and the
- * numbers table's none for the line on other sources, which a revenue heading holds instead
- * (stillstats#383).
- * Below 40rem it holds the phone's chart-first order (stillstats#571) over the charts it holds the
- * places of (`chartsHeldOf`), with "Add a chart"'s place while a card under it has a chart it
- * expects to draw (`chartsExpectedOf`), so the cards land where their places were whenever the
- * charts it expects are the ones that draw.
+ * The summary's place while its read is in flight: the current layout's places at the landed grid's
+ * (`summaryPlacesOf`), so the page holds still when the cards land (creator-analytics#509). The
+ * history cards hold theirs too, as they land with or without a stored history (stillstats#133).
+ * The revenue charts hold places only with no `revenueMessage`, the sentence the page expects the
+ * revenue card to land with in place of a number (stillstats#309), and the impressions and CTR
+ * charts only with `historyExpected`: they land on no free channel (stillstats#364) and in no
+ * window the stored history does not reach (stillstats#623).
  */
 function ChannelSummaryPlaceholder({
   route,
@@ -398,7 +354,7 @@ function ChannelSummaryPlaceholder({
   bounds: RangeBounds | null
 }) {
   const { saved } = usePreferences()
-  const phone = usePhoneWidth()
+  const phone = !useWideViewport()
   const subscribersCard = subscribersCardIn(saved)
   // The charts' and their toggles' places follow the layout's cards, as they land (stillstats#394).
   const chartOrder = chartOrderOf(layoutOf(saved).cards)
@@ -416,18 +372,7 @@ function ChannelSummaryPlaceholder({
     numbersTable: tableExpectedIn(metrics, revenueExpected, historyExpected),
   })
   const chartFirst = phone
-    ? chartFirstOrderOf(
-        places,
-        chartsHeldOf(
-          chartChoiceOf(route, saved),
-          metrics,
-          revenueExpected,
-          chartOrder,
-          subscribersCard,
-          historyExpected,
-        ),
-        expected,
-      )
+    ? chartFirstOrderOf(places, chartsShownOf(chartChoiceOf(route, saved), expected), expected)
     : null
   return (
     <div className="placeholders" aria-busy="true">
@@ -474,15 +419,10 @@ function ChannelSummaryPlaceholder({
 
 /**
  * The summary's place in a window after publish, drawn from the video list's answer, never a
- * summary: under "Publish day" the top by publish day engaged views, and under the other windows
- * the launch chart of the list's page. While the list is read, their placeholder; for a refused or
- * empty list, nothing, as the list says so itself. An answer of another channel or window than the
- * one on view is one the list is about to replace, so it holds the placeholder too. It hands the
- * launch chart the list's marked row (`markedVideoId`), which made the mark (`markedBy`), and
- * `onMark`, so the chart and its legend, the list, name one video. Without engaged views in the
- * metric set (`metrics`), as in Revenue only, it holds nothing, since both show engaged views
- * (`summaryPlaceOf`, stillstats#102). The processed note is the controls bar's (stillstats#385), so
- * neither it nor its placeholder holds the note.
+ * summary: under "Publish day" the top by publish day engaged views, else the launch chart of the
+ * list's page. For a refused or empty list, nothing, as the list says so itself. An answer of
+ * another channel or window than the one on view is one the list is about to replace, so it holds
+ * the placeholder.
  */
 function AfterPublishPlace({
   channel,
@@ -534,23 +474,15 @@ function AfterPublishPlace({
 }
 
 /**
- * YouTube's own totals for the channel over the route's window and format as cards, each with its
- * notes in its toggletip, and its charts; the purge note ends the summary (stillstats#255), and the
- * processed note is the controls bar's (stillstats#385). In a window after publish it asks the API
- * for nothing, and in its place shows the launch chart or, under "Publish day", the top by publish
- * day engaged views, both from the video list's answer (`list`). The list's row marked (`markedVideoId`) accents its
- * line, and a line selected on the chart marks its row (`onMark`); the chart shows its own
- * selection only while the mark is the chart's (`markedBy`). It reads again when the saved currency
- * changes, and only once every save made so far has settled, so revenue never comes back in the
- * currency before the change. With no channel yet, while the channels are read, it holds the
- * summary's place and reads nothing. In edit mode (`edit`, stillstats#129) the grid's cards are
- * focusable, each with its remove control; the placeholder and a refusal carry no edit controls.
- * Where the summary shows, App's `start` (stillstats#132) puts "Choose a layout" in its whole place
- * on a first run, while the summary is still read behind it, so a pick draws its cards at once; and
- * when the layout on view, edit mode's draft included, holds no cards, the empty grid's "Add card"
- * and "Choose default layout" above the grid, kept mounted while the summary is read, so focus in
- * them is not lost when it lands. Without `start`, as outside App, neither shows. While the layout is
- * not known (`layoutKnown`), its place is an empty space a window tall, in every window: a guessed
+ * The channel summary over the route's window and format, or in a window after publish, where it
+ * asks the API for nothing, the video list's answer (`AfterPublishPlace`). It reads again when the
+ * saved currency changes, and only once every save made so far has settled, so revenue never comes
+ * back in the currency before the change.
+ *
+ * On a first run "Choose a layout" takes the whole place, while the summary is still read behind
+ * it, so a pick draws its cards at once (stillstats#132). The empty grid's controls stay mounted
+ * while the summary is read, so focus in them is not lost when it lands. While the layout is not
+ * known (`layoutKnown`), its place is an empty space a window tall, in every window: a guessed
  * layout's places would be taken away again for a creator with another layout, or with none, whose
  * summary is the first-run choice (stillstats#107, stillstats#183).
  */
@@ -655,7 +587,7 @@ export function ChannelSummaryFigures({
   const adsAndPremiumOnly = rpmAdsAndPremiumOnlyOf(saved)
   const metrics = metricSetOf(saved)
   // The view the "Get more views" event reports, for that event alone (`studio_link_opened`).
-  const studioLinkView = studioLinkViewOf(saved)
+  const studioLinkView = viewPreferenceOf(saved)
   const readKey =
     summary && channelId !== null
       ? `${channelId}?${summaryQueryOf(summary)}&currency=${currencyOf(saved)}`

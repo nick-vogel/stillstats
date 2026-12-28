@@ -21,7 +21,7 @@ import { track } from './analytics.ts'
 import { latestOnly, readAnswer } from './api.ts'
 import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
 import { boundsOf } from './custom-range.ts'
-import { browserOf, holdHeadingUnderBar, landOnList } from './heading-hold.ts'
+import { holdHeadingUnderBar, landOnList } from './heading-hold.ts'
 import { historyNewestNoteOf } from './history.ts'
 import { LaunchSwatch } from './LaunchSwatch.tsx'
 import { ListSelect } from './ListSelect.tsx'
@@ -30,7 +30,6 @@ import { loadingText } from './loading.ts'
 import { everyMetric, historyShownIn } from './metric-set.ts'
 import { newestAverageTextOf, newestHistoryAverageTextOf } from './newest-average.ts'
 import { LoadingStatus, Placeholder } from './Placeholder.tsx'
-import { usePhoneWidth } from './phone-width.ts'
 import {
   type ColumnSwitches,
   columnPreferenceOf,
@@ -110,8 +109,7 @@ import {
   videoListViewOf,
   visibilitySwitchLabel,
 } from './video-list.ts'
-
-function noHover() {}
+import { useWideViewport } from './wide-viewport.ts'
 
 const PhoneVideoControls = lazy(() => import('./PhoneVideoControls.tsx'))
 
@@ -446,33 +444,24 @@ export function Pager({
 }
 
 /**
- * The uploads of a channel, a page at a time, over a window, in a sort, of a format and a
- * visibility. The window and the format are the controls bar's; the page size and the visibility
- * are the list's own, each the address's, then the saved preference, then the default. The column
- * headings sort. The Revenue column, its switch and its sort are there only on a channel with
- * revenue consent. A sort from the address by a watch hours or revenue column that is switched off,
- * revenue without consent included, is replaced by newest first. The list shows the columns whose
- * metric is in the metric set (stillstats#125); in Revenue only the video, its publish date and its
- * revenue (with its sources while they show), with no column switch, traffic source or minimum
- * impressions. It reads a sort by a column the set hides as newest first, and the address without
- * those filters when they are hidden (`listRouteForMetricSet`). The list
+ * The uploads of a channel, a page at a time, over the controls bar's window and format. The list
  * reads again when the saved currency changes, and only once every save made so far has settled, so
- * revenue never comes back in the currency before the change. Its controls show from the first
- * render and stay usable while a page is read, and its rows hold their place meanwhile. With no
- * channel yet, while the channels or the preferences are read, it holds the rows' place and reads
- * nothing. Its heading rows stay under the `controlsBar` as the page scrolls past the list. A pager
- * link brings the table's top under the `controlsBar` and gives the table focus, whose caption,
- * which only a screen reader reads, names the page. When the read a pager link or a sort heading
- * started is refused, focus moves to the refusal message that replaces the table, unless the creator
- * has since moved it elsewhere.
+ * revenue never comes back in the currency before the change. Its controls stay usable while a page
+ * is read, and its rows hold their place meanwhile. With no channel yet, while the channels or the
+ * preferences are read, it holds the rows' place and reads nothing.
+ *
+ * A pager link brings the table's top under the `controlsBar` and gives the table focus, whose
+ * caption, which only a screen reader reads, names the page. When the read a pager link or a sort
+ * heading started is refused, focus moves to the refusal message that replaces the table, unless
+ * the creator has since moved it elsewhere.
  */
 export function VideoList({
   channel,
   route: addressRoute,
   navigate,
   onShown,
-  markedVideoId = null,
-  onRowHover = noHover,
+  markedVideoId,
+  onRowHover,
   onBounds,
   controlsBar,
   paid,
@@ -485,18 +474,18 @@ export function VideoList({
   route: Route
   navigate: Navigate
   /** Told what the list shows, which the summary's place draws in a window after publish. */
-  onShown?: (list: SummaryPlaceList) => void
+  onShown: (list: SummaryPlaceList) => void
   /** The video whose line the launch chart selected, whose row is marked, or null. */
-  markedVideoId?: string | null
+  markedVideoId: string | null
   /** Called with a row's video when a pointer enters it, and null when it leaves. */
-  onRowHover?: (videoId: string | null) => void
+  onRowHover: (videoId: string | null) => void
   /**
    * Told the days a custom range can cover each time a list answer lands, which the controls bar's
    * fields take as their earliest and latest days.
    */
-  onBounds?: (bounds: RangeBounds) => void
-  /** The controls bar the heading rows sit under as the page scrolls; with none, they scroll away. */
-  controlsBar?: RefObject<HTMLElement | null>
+  onBounds: (bounds: RangeBounds) => void
+  /** The controls bar the heading rows sit under as the page scrolls. */
+  controlsBar: RefObject<HTMLElement | null>
   /**
    * Whether the entitlements answer says the channel is paid (`channelPaidOf`), which holds the
    * place of the history's filters before the channel's first answer lands.
@@ -561,7 +550,7 @@ export function VideoList({
           return
         }
         if (next.kind === 'list') {
-          onBounds?.(boundsOf(next.answer))
+          onBounds(boundsOf(next.answer))
           // The video screen's placeholder holds the since publish rows of a video opened from
           // here: a row on the page, or a video in the publish day top that may not be on it. The
           // page's rows go last, so a row wins, though both come from this one answer. A row
@@ -647,7 +636,7 @@ export function VideoList({
 
   // After each change of what the list shows, never on a render that changes nothing of it.
   useEffect(() => {
-    onShown?.(
+    onShown(
       placeAnswer && placeChannelId !== null
         ? { kind: 'list', channelId: placeChannelId, answer: placeAnswer }
         : { kind: placeReading ? 'reading' : 'none' },
@@ -676,7 +665,7 @@ export function VideoList({
     }
   })
 
-  const phone = usePhoneWidth()
+  const phone = !useWideViewport()
   const history = historyFiltersShownOf(shown.answer, channelId, paid, route, metrics)
   const visibilitySwitch = (
     <Switch
@@ -814,10 +803,10 @@ export function VideoListRows({
   navigate: Navigate
   changeControl: (control: ListControl) => void
   /** Called when the phone Sort by native select changes the sort. */
-  onPhoneSort?: (sort: VideoSort) => void
+  onPhoneSort: (sort: VideoSort) => void
   markedVideoId: string | null
   onRowHover: (videoId: string | null) => void
-  controlsBar: RefObject<HTMLElement | null> | undefined
+  controlsBar: RefObject<HTMLElement | null>
   /**
    * Told when a pager link, a sort heading in the table, or the phone Sort by select starts a read,
    * so focus moves to a refusal alert if the read fails.
@@ -825,7 +814,7 @@ export function VideoListRows({
   onListRead: () => void
 }) {
   // Below 40rem the list reads as expandable rows with a "Sort by" control (stillstats#573).
-  const phoneRows = usePhoneWidth()
+  const phoneRows = !useWideViewport()
   const table = useRef<HTMLTableElement>(null)
   const phoneList = useRef<HTMLUListElement>(null)
   const sortSelect = useRef<HTMLSelectElement>(null)
@@ -888,9 +877,9 @@ export function VideoListRows({
   const tableShown = body.kind !== 'empty' && body.kind !== 'placeholder-empty'
   // Holds the heading rows under the bar while the table is on screen, and lets go once it leaves.
   useEffect(() => {
-    const bar = controlsBar?.current
+    const bar = controlsBar.current
     if (phoneRows || !tableShown || !table.current || !bar) return
-    return holdHeadingUnderBar(table.current, bar, browserOf(window))
+    return holdHeadingUnderBar(table.current, bar, window)
   }, [controlsBar, tableShown, phoneRows])
   // The metric set leaves out the sentences and notes on the numbers it hides, and, without engaged
   // views, the launch swatch, as there is no launch chart for the swatch to name a line of.
@@ -976,13 +965,7 @@ export function VideoListRows({
                   route={route}
                   context={{ switches, columnConditions, adsAndPremiumOnly, headingNotes }}
                   navigate={navigate}
-                  onSort={(sort) => {
-                    if (onPhoneSort) onPhoneSort(sort)
-                    else {
-                      onListRead()
-                      changeControl({ sort })
-                    }
-                  }}
+                  onSort={onPhoneSort}
                   markedVideoId={markedVideoId}
                   onRowHover={onRowHover}
                   launchPositions={launchPositions}

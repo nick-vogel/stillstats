@@ -134,14 +134,3 @@ export function holdHeadingUnderBar(
     frame = null
   }
 }
-
-/** The page's own browser, for the hold. */
-export function browserOf(window: Window & typeof globalThis): HoldBrowser {
-  return {
-    requestAnimationFrame: (callback) => window.requestAnimationFrame(callback),
-    cancelAnimationFrame: (handle) => window.cancelAnimationFrame(handle),
-    addEventListener: (type, listener, options) => window.addEventListener(type, listener, options),
-    removeEventListener: (type, listener) => window.removeEventListener(type, listener),
-    ResizeObserver: window.ResizeObserver,
-  }
-}

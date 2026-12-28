@@ -387,6 +387,36 @@ describe('the date range picker (stillstats#498)', () => {
     expect(document.activeElement).toBe(pickerField())
   })
 
+  test.each(['Close date range', 'Back to date ranges'])(
+    '"%s" drops a day picked and not applied, and its error',
+    async (leave) => {
+      readerLocale('en-GB')
+      pickerApi()
+      rendered = await renderApp('?window=custom&from=2026-11-02&to=2026-11-30')
+      await click(requirePickerField())
+      await click(buttonByLabel(requirePickerDialog(), 'Custom range'))
+      const statusText = () =>
+        requirePickerDialog().querySelector('[data-slot="picker-custom-status"]')?.textContent
+      const errorText = () =>
+        requirePickerDialog().querySelector('[role="alert"]')?.textContent ?? ''
+      expect(statusText()).toBe('29 days')
+
+      const day10 = requirePickerDialog().querySelector<HTMLButtonElement>(
+        'button[data-day="2026-11-10"]',
+      )
+      if (!day10) throw new Error('No 2026-11-10 day button')
+      await click(day10)
+      expect(statusText()).toBe('Pick an end day.')
+      await click(buttonByLabel(requirePickerDialog(), 'Apply'))
+      expect(errorText()).toBeTruthy()
+      await click(buttonByLabel(requirePickerDialog(), leave))
+      if (!pickerDialog()) await click(requirePickerField())
+      await click(buttonByLabel(requirePickerDialog(), 'Custom range'))
+
+      expect({ status: statusText(), error: errorText() }).toEqual({ status: '29 days', error: '' })
+    },
+  )
+
   test('pressing the field a second time closes the desktop panel without reopening it', async () => {
     readerLocale('en-GB')
     const api = pickerApi()
