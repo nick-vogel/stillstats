@@ -10,7 +10,7 @@ import { act, createElement, use, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { ChannelSummaryFigures } from './ChannelSummaryFigures.tsx'
-import { CanUpgradeContext } from './can-upgrade.ts'
+import { CanReturnToProContext } from './can-upgrade.ts'
 import { PreferencesContext } from './preferences.ts'
 import { defaultRoute, type Navigate, type Route } from './route.ts'
 import type { SummaryPlaceList } from './video-list.ts'
@@ -67,7 +67,7 @@ function summaryRendererOf(host: HTMLElement, list: SummaryPlaceList) {
         CSPProvider,
         { disableStyleElements: true },
         createElement(
-          CanUpgradeContext.Provider,
+          CanReturnToProContext.Provider,
           { value: false },
           createElement(
             PreferencesContext.Provider,
