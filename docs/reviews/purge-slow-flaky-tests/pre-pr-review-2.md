@@ -29,7 +29,7 @@
 
 **Overall:** Three trims lose observable behaviour that the base tests caught, contrary to criterion 4. These are gaps in the tests. The product faults were injected only in memory. The colour reader also misses a literal on a synthetic stylesheet, affecting the guard named in criterion 2.
 
-## Confirmed Issues
+## How to reproduce issues 1 to 3
 
 The repro for 1 to 3 uses the real suites. Its three changes affect disjoint code paths. `WHOLE_SUITE=1 pnpm exec vitest run --config docs/reviews/purge-slow-flaky-tests/repro/coverage.config.mjs --root .` also checks for coverage in other files. From the repository root, run both commands. Each finding names the assertion that must turn red in the second run after repair. The intended signal is an assertion failure on the planted mistake. A setup failure proves nothing. The ordinary unmodified suite must stay green.
 
@@ -40,7 +40,9 @@ pnpm exec vitest run --config docs/reviews/purge-slow-flaky-tests/repro/coverage
 
 For attribution, the three cuts first appear in `bcf487a2` (Purge the tests that earn nothing, and fix the ones that could not fail). Each entry below gives the base source and the string checked with `git log -S` over the reviewed range.
 
-### 1. The preferences test accepts two switches wired backwards (MEDIUM)
+## Confirmed Issues
+
+### 1. The preferences test accepts two switches wired backwards — MEDIUM
 
 - **Location:** `apps/api/src/preferences.test.ts:326-334,353-366`
 - **Attribution:** Introduced. `git show b35c322f:apps/api/src/preferences.test.ts` lines 352-359 saved one value per request. The new grouping appears with `-S'puts.find'`.
@@ -70,7 +72,7 @@ Keep the batches. In the existing partial-update test, save Views on and Watch t
 - **Do not touch:** The production mapping or the separate upgrade date check in dismissal 10.
 - **Proof:** Run the two commands above. The base failure is “every value the shared types allow is saved and read back”. The new unequal-pair assertion must catch the same swap.
 
-### 2. The picker tests accept dates from before the channel existed (MEDIUM)
+### 2. The picker tests accept dates from before the channel existed — MEDIUM
 
 - **Location:** `apps/web/src/date-range-picker.test.ts:575-583`
 - **Attribution:** Introduced. The base file at lines 578-602 opened the picker for both bounds. `-S'recentDatesOf('` finds the switch to direct helper calls.
@@ -99,7 +101,7 @@ Exercise `pickerModelOf` with the two existing bounds and the English UK locale.
 - **Do not touch:** Calendar arithmetic or the card sequence reduction in dismissal 9.
 - **Proof:** Run the two commands above. Both “a young channel clips Recent previews to its creation day” and “a channel awaiting its first processed day shows no date previews” must reject the missing bound.
 
-### 3. A repeat read halfway through a Studio visit goes unnoticed (MEDIUM)
+### 3. A repeat read halfway through a Studio visit goes unnoticed — MEDIUM
 
 - **Location:** `apps/extension/src/surfaces/content-list.test.ts:759-805`
 - **Attribution:** Introduced. The base file at lines 802-809 advanced 60 minutes and checked two reads. `-S'minute < 60'` finds the reduction to five.
@@ -130,7 +132,7 @@ Keep the short poll sequence. Once the second answer is visible, move the fake w
 - **Do not touch:** The real caching policy, prompt retry time or the separate public-page read coverage in dismissal 11.
 - **Proof:** Run the two commands above. Both “a list visit” cases must reject a third read.
 
-### 4. A quoted comment opener hides the next colour (LOW)
+### 4. A quoted comment opener hides the next colour — LOW
 
 - **Location:** `packages/visual-system/test/colour.ts:143-152`
 - **Attribution:** Introduced. The base reader at line 142 reads the full text and returned the later hex literal. `git log -S'withoutComments(css)' b35c322f..HEAD -- packages/visual-system/test/colour.ts` points to `c7fab85c` (Stop the quota tests at the first refusal, and balance the shards on the new times).
