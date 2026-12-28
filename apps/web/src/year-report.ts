@@ -12,6 +12,7 @@ import {
   yearReportMetrics,
   yearsOf,
 } from '@creator-analytics/api-types'
+import { averageViewedTextOf } from './average-viewed.ts'
 import {
   averageViewDurationChangeOf,
   averageViewedChangeOf,
@@ -23,13 +24,7 @@ import {
   watchHoursChangeOf,
 } from './card-change.ts'
 import type { ToggletipNote } from './card-notes.ts'
-import {
-  averageViewedTextOf,
-  type Card,
-  cardLabels,
-  noRevenueCardOf,
-  type RpmOptions,
-} from './cards.ts'
+import { type Card, cardLabels, noRevenueCardOf, type RpmOptions } from './cards.ts'
 import type { ProductEvent } from './landing.ts'
 import { longDateOf } from './processing.ts'
 import { refusalMessageOf } from './refusals.ts'

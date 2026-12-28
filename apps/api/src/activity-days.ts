@@ -12,7 +12,8 @@ export function recordActivityDay(database: WebDatabase) {
   return createMiddleware<SignedIn>(async (c, next) => {
     const userId = c.get('user').id
     // Run the idempotent upsert concurrently with the route handler so it stays off the critical
-    // path while still committing before the response finishes (even on refusals or errors).
+    // path while still committing before the response finishes (even on refusals or errors, and on a
+    // rejection that passes the error handler by).
     // Attach the rejection handler immediately so a DB error while `next()` is pending can never
     // become an unhandled rejection.
     const recorded = database
@@ -26,8 +27,12 @@ export function recordActivityDay(database: WebDatabase) {
         () => ({ ok: true as const }),
         (error: unknown) => ({ ok: false as const, error }),
       )
-    await next()
-    const outcome = await recorded
+    let outcome: Awaited<typeof recorded>
+    try {
+      await next()
+    } finally {
+      outcome = await recorded
+    }
     if (!outcome.ok) throw outcome.error
   })
 }

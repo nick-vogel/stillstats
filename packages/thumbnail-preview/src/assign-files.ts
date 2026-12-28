@@ -10,7 +10,7 @@
  */
 
 import { acceptImage, type CandidateFile } from './accept-image.ts'
-import { SLOT_IDS, type SlotId, type ToolState } from './slot-state.ts'
+import { emptySlots, type SlotId, type ToolState } from './slot-state.ts'
 
 export type Rejection = {
   name: string
@@ -34,7 +34,7 @@ export type AssignmentPlan<T extends CandidateFile = CandidateFile> = {
  * files take the empty slots in order, less the target, so it is never repeated.
  */
 const slotOrder = (state: ToolState, target: SlotId | null): SlotId[] => {
-  const empty = SLOT_IDS.filter((id) => state.slots[id].image === null && id !== target)
+  const empty = emptySlots(state).filter((id) => id !== target)
   return target ? [target, ...empty] : empty
 }
 

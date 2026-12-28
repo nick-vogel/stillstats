@@ -309,6 +309,9 @@ describe("the address's traffic source and minimum impressions", () => {
     '?minImpressions=2.5',
     '?minImpressions=abc',
     '?minImpressions=',
+    // One past the largest whole number a double holds exactly: the address would name another.
+    '?minImpressions=9007199254740992',
+    '?page=9007199254740992',
   ])('%s reads as no filter, and is left out of the address', (search) => {
     expect(listRouteOf(search)).toStrictEqual(defaultRoute)
     expect(searchOf(listRouteOf(search))).toBe('')

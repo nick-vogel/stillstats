@@ -2,8 +2,8 @@
 // Limits: these tests render App in happy-dom against a fake API (`fake-api.ts`). happy-dom lays
 // nothing out and evaluates no stylesheet rules, so side-by-side title/figure geometry, stretched
 // link hit testing, real Chrome focusout timing on 40rem resize, overflow checks at 375px and
-// 320px in light and dark mode, disclosure expansion layout, and unchanged desktop/flag-off table
-// boxes are checked in the headless Chrome walk (`pnpm test:browser`), and VoiceOver on iOS is
+// 320px in light and dark mode, disclosure expansion layout, and the switch back to a table at
+// 720px are checked in the headless Chrome walk (`pnpm test:browser`), and VoiceOver on iOS is
 // Nick's check, along with real phone keyboards and safe areas.
 
 import { act } from 'react'
@@ -842,6 +842,30 @@ describe('phone video sheets (stillstats#574)', () => {
     await click(required(document, '.video-filters button'))
     expect(reads()).toHaveLength(before + 2)
     expect(reads().at(-1)?.query.has('minImpressions')).toBe(false)
+  })
+
+  test('an invalid minimum leaves no error on the empty field that comes back after the history controls left', async () => {
+    setViewport({ width: 375, height: 812 })
+    const api = phoneApi({ paid: false })
+    rendered = await renderApp('?trafficSource=YT_SEARCH')
+    await waitForPhoneList(videoListSection())
+    const dialog = await openSheet('Filters')
+    const minimumIn = () => dialog.querySelector<HTMLInputElement>('input[inputmode="numeric"]')
+    await act(async () => {
+      const field = required<HTMLInputElement>(dialog, 'input[inputmode="numeric"]')
+      field.value = '0'
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(minimumIn()?.getAttribute('aria-invalid')).toBe('true')
+
+    await chooseSelect(required<HTMLSelectElement>(dialog, 'select'), 'all')
+    expect(minimumIn()).toBeNull()
+    api.listHistory = { firstDay: '2026-09-01', newestDay: '2026-10-04' }
+    await click(required<HTMLInputElement>(dialog, 'input[role="switch"]'))
+
+    expect(minimumIn()?.value).toBe('')
+    expect(minimumIn()?.hasAttribute('aria-invalid')).toBe(false)
+    expect(dialog.querySelector('[role="alert"]')).toBeNull()
   })
 
   test('Enter keeps focus in the minimum change field, on a refused draft and on one that changes the list, which clears the error', async () => {

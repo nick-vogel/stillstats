@@ -631,7 +631,7 @@ describe('the markdown parser', () => {
 
 describe('the dev server', () => {
   testWithoutDatabase(
-    "sends every site page the app links to on its own origin to the API, which serves the site's pages",
+    "sends every site page the signed-out header and footer link to, the sidebar's tool among them, to the API, which serves the site's pages",
     async () => {
       const asked: (string | undefined)[] = []
       const api = createHttpServer((request, response) => {

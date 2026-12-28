@@ -2,8 +2,9 @@
 // Limits: these tests render App in happy-dom against a fake API (`fake-api.ts`), whose answers
 // carry the bounds each test sets. happy-dom lays nothing out and evaluates no stylesheet rules, so
 // shared-row geometry at 375px and 360px, long-date wrapping, tapping the Change switch name,
-// scroll-away behaviour, hit testing of popups and sheets, and unchanged desktop/flag-off boxes
-// are checked in the headless Chrome walk, and VoiceOver on iOS is Nick's check.
+// scroll-away behaviour, hit testing of popups and sheets, and the desktop Format segments and the
+// bar's place after a scroll are checked in the headless Chrome walk, and VoiceOver on iOS is
+// Nick's check.
 
 import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'

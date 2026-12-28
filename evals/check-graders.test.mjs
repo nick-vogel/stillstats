@@ -168,7 +168,7 @@ describe('pnpm evals:check', () => {
     expect(result.output).toContain('the greeting was wrong')
   })
 
-  // Only macOS writes to a pipe asynchronously, so only there does an early exit lose the rest.
+  // Node writes to a pipe asynchronously on macOS and Linux, so an early exit loses the rest.
   it("shows the last line of a last task's long output", async () => {
     await scratch()
     await write(

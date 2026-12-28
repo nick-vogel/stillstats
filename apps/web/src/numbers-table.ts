@@ -12,7 +12,7 @@ import {
   videoWindowDays,
   type WindowChoice,
 } from '@creator-analytics/api-types'
-import { averageViewedTextOf } from './cards.ts'
+import { averageViewedTextOf } from './average-viewed.ts'
 import { mostPeriodsOf, type Period, periodCountOf, periodNameOf } from './chart-grouping.ts'
 import { prefillOf, rangeDaysOf } from './custom-range.ts'
 import { ctrTextOf, daysCarryHistory } from './history.ts'

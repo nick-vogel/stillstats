@@ -1,7 +1,9 @@
 // Limits: Google is the fake Google server, so these tests cannot prove the consent screen or when
 // Google sends a security event. The database harness's `test` runs every scope on one connection,
 // one at a time, so it cannot end a connection while a consent is storing its grant. These tests
-// commit, on connections of their own, in a database of their own.
+// commit, on connections of their own, in a database of their own. Nick giving revenue consent for
+// their own channel on the deployed product covers the consent screen, and then removing the
+// product's access in their Google account settings covers the security event.
 import {
   connectionIdentifiers,
   connections,

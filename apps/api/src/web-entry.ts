@@ -42,8 +42,8 @@ function metaJson(name: string, value: unknown): string {
 const unconditionalSorts = new Set(['-publishedAt', 'publishedAt'])
 
 function positiveIntOf(value: string | null): number | undefined {
-  if (!value || !/^[1-9]\d*$/.test(value)) return undefined
-  return Number(value)
+  const number = value && /^[1-9]\d*$/.test(value) ? Number(value) : undefined
+  return Number.isSafeInteger(number) ? number : undefined
 }
 
 function pageSizeOfParam(value: string | null): PageSize | undefined {

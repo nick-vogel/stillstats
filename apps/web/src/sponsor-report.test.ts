@@ -149,6 +149,9 @@ describe("a sponsor report's figures, as the page writes them", () => {
     ['averageViewDuration', 184, '3:04'],
     ['averageViewDuration', 3723, '1:02:03'],
     ['averageViewPercentage', 42.5, '42.5%'],
+    // Divided by 100, each is a hair under its half in floating point.
+    ['averageViewPercentage', 5.05, '5.1%'],
+    ['averageViewPercentage', 9.95, '10%'],
     ['likes', 1234, '1,234'],
     ['comments', 12, '12'],
     ['shares', 5, '5'],

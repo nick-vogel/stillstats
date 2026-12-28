@@ -117,7 +117,7 @@ const LazyPhoneVideoList = lazy(() =>
   import('./PhoneVideoList.tsx').then((module) => ({ default: module.PhoneVideoList })),
 )
 
-// Rendered at every width, and hidden by CSS above the narrow breakpoint.
+// In the table at every width, and shown by CSS at exactly 40rem alone.
 const narrowOnlyClass = 'video-list-narrow-only'
 
 // One for the page load, the nearest the app has to a session, so the event goes once whatever
@@ -323,7 +323,7 @@ export function VideoListRow({
         ))
       ) : (
         <>
-          {/* With no metric column on a wide screen, the text sits under the views a narrow screen
+          {/* With no metric column on a wide screen, the text sits under the views exactly 40rem
               shows (stillstats#157). */}
           <td
             className={`video-list-not-processed ${metrics.colSpan ? '' : narrowOnlyClass}`}
