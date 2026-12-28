@@ -75,18 +75,12 @@ export interface SidebarLink {
 }
 
 /**
- * The sidebar's links, each keeping the address's query: "Videos" to the channel screen, current
- * there and on a video's page, "Audience" to the Audience screen, "Retention" to the retention
- * comparison and "What's new" to its screen, each current there. None is current on Settings, which the account menu opens, on the upgrade
- * screen, which the footer's "Upgrade" item opens, on the feedback form, which the footer's item
- * opens (`feedbackLinkOf`), or on the admin feedback screen, which nothing links to
- * (creator-analytics#583). The "Thumbnail preview" item (`toolLinkOf`) and then the "Get more
- * views" item (`getMoreViewsLinkOf`) follow them in the same list. Audience and Retention each show
- * only with its switch on (`switches`, stillstats#125; both off in Revenue only, stillstats#101),
- * though both screens still open from their addresses. With null switches, while the layout is not
- * known, each holds its place with no text, so the nav never offers a link the layout then takes away
- * and the links under them keep their places in Everything (stillstats#107). "Year report" follows
- * Retention in every layout (stillstats#677).
+ * The sidebar's links, each current on its own screen, and "Videos" on a video's page too: none on
+ * Settings, the upgrade screen, the feedback form or the admin screens. Audience and Retention each
+ * show only with its switch on (`switches`, stillstats#125), though both screens still open from
+ * their addresses. With null switches, while the layout is not known, each holds its place with no
+ * text, so the nav never offers a link the layout then takes away and the links under them keep
+ * their places (stillstats#107). "Year report" shows in every layout (stillstats#677).
  */
 export function sidebarLinksOf(route: Route, switches: ScreenSwitches | null): SidebarLink[] {
   const videos: SidebarLink = {

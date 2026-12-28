@@ -25,13 +25,8 @@ import { isCalendarWindow } from './route.ts'
 import { dayTextOf } from './utc-format.ts'
 import { watchHoursTextOf } from './watch-hours.ts'
 
-// Every text here is approved by Nick word for word on 2026-12-07, in stillstats#248 and
-// stillstats#278, and the short forms "Too new" and "Unavailable" and the whole percent from 100% up
-// on 2026-12-09, in stillstats#277, "No figure for the previous 28 days" on 2026-12-09, in
-// stillstats#278, the short form "No history" on 2026-12-10, in stillstats#278, and no change, a
-// zero in the card's own unit, for a difference too small to show on 2026-12-10, in stillstats#336.
-// The names of a matching earlier period (`earlierWordsOf`) were approved by Nick word for word on
-// 2026-12-16, in stillstats#533. Change it only with Nick.
+// Every text here is approved by Nick word for word, in stillstats#248, #277, #278, #336 and #533.
+// Change it only with Nick.
 
 /** A true minus sign, never the hyphen-minus. */
 const minus = '−'
@@ -233,12 +228,9 @@ function changeCharactersAt(columns: number): number {
  * with no percent keeps its text: "Too new", "Unavailable", "No history", the CTR and average view
  * duration changes and the lone en dash, which fit the narrowest card. The stylesheet cuts short on
  * one line a percent too long even alone, from 1,000,000% up on a card 3 columns wide. Without
- * `columns`, outside the summary's grid, the whole text. Each change is set against its width, not
- * the sample channel's widest change: that one, Last 365 days' "+16,173.4 (+129.1%)", 19
- * characters, fits no card under 5 columns, so a rule fixed by it would drop the number from every
- * card of the Everything layout, 4 columns wide, on every window. Nick accepted this on 2026-12-09
- * (stillstats#277), with a phone's 4-column card showing the percent alone where the whole change
- * would fit, as its room is its narrowest, 40rem's.
+ * `columns`, outside the summary's grid, the whole text. Nick accepted on 2026-12-09 that a phone's
+ * 4-column card shows the percent alone where the whole change would fit, as its room is its
+ * narrowest, 40rem's.
  */
 export function changeTextAt({ text, percent }: ChangeLine, columns?: number): string {
   if (columns === undefined || percent === undefined) return text

@@ -126,72 +126,19 @@ export function FiguresPlaceholder({ count, smaller }: { count: number; smaller?
 }
 
 /**
- * The charts' place, as `MetricCharts` lays out its section, at every screen size (stillstats#290):
- * a place for each chart the saved choice shows (`chartsShownOf`), the first at 10rem and each after
- * it at 6rem (app.css), each with its heading and axis, then the running total note and the numbers
- * table, whose place is the same in both modes since the table stays daily. The engaged views chart
- * lands with its views line and legend on the channel summary and a video's detail screen alike
- * (stillstats#481), so its place holds the legend's on both. It holds no place for the note on how
- * current the numbers are, the controls bar's (stillstats#385). It holds the revenue sources
- * button's place where the page expects the channel to report revenue (`revenueExpected`) with
- * revenue in the metric set, whether or not a choice of the sources is saved (stillstats#310); the
- * note on other sources is in a revenue heading's toggletip (stillstats#383), so no line under the
- * table holds a place. On a channel with revenue consent whose answers report none, the page moves
- * up the button's height when its first numbers land, the cost creator-analytics#509 accepted for a
- * still page on a channel with revenue; after them it holds none of these places. The mode and the
- * choice are the ones `MetricCharts` takes from the route and the saved preference. With a `part`,
- * as `MetricCharts` takes it on the channel summary's grid (stillstats#127), it holds that part's
- * places alone: `charts`, up to the running total note; `table`, the revenue sources button and the
- * table.
- * With a chart place, whatever chart it holds and whatever the metric set, Revenue only included
- * (stillstats#334), it holds the upload marker rows' places too, under every grouping
- * (stillstats#280). The row sits under the last chart's axis and a stack repeats it under the first
- * chart's axis. Before the answer the placeholder cannot know whether the window holds an upload.
- * A window with none moves up by the rows when the numbers land, the cost creator-analytics#509
- * accepted for the revenue sources button too.
- * Without `revenueExpected`, as on a channel with no revenue consent, it holds no revenue or RPM
- * chart's place, as none lands, and without `historyExpected`, as on a free channel (stillstats#364) or in
- * a window the page knows the stored history does not reach (stillstats#623), no impressions or CTR
- * chart's; a channel with consent but no revenue, or a paid one whose
- * history holds no day of the window, moves up by the places of those charts when the numbers land,
- * since only the answer tells. Only the screen's own `charts` hold a place, every chart by default; a video's detail
- * screen passes its `detailCharts` (stillstats#292). The toggles' and the charts' places follow
- * `charts`' order, the screen's cards', as they land (stillstats#394): the channel summary passes
- * its layout's (`chartOrderOf`). The net subscribers chart holds a place only
- * with `subscribersCard`, the layout holding the Subscribers card (stillstats#294); its note that it
- * counts every format is in its heading's toggletip (stillstats#482), so it holds no line's place.
- * Without `uploadMarkers`, as on the detail, which draws no upload marker, it holds neither marker
- * row.
- * With a chart the page expects to draw (`chartsExpectedOf`), it first holds the place of the
- * charts card's heading toggles, one per expected chart (stillstats#291); for the saved empty set,
- * the toggles' and the empty state's line's alone, with the "Group by" control's where more than
- * Day is expected, as the modes hide over no chart.
- * A part holds no place where nothing can draw for the layout and the revenue expected, as
- * the landed charts then render nothing (stillstats#333): the charts part none where no chart is
- * expected, and the table part none where no numbers table column beside the day is
- * (`tableExpectedIn`). Where neither part holds a place it renders nothing, so its cell in the
- * summary grid is empty and drops out as the landed one does, as in Revenue only on a channel
- * without revenue consent.
- * With `grouped`, the channel summary's (stillstats#357), it works out the groupings the
- * charts are expected to offer over the window's day count (`windowDaysOf`,
- * `groupingsExpectedOf`), cut by `bounds` when an answer has told them, and the grouping in
- * force among them from the address and the saved
- * preference, as the landed charts card does. Where more than Day is expected, it holds the landed
- * toolbar's place, the modes and the "Group by" control in their own classes with each name hidden,
- * in place of the mode buttons'. Without `grouped`, as on the video detail, it holds Day's places,
- * and the mode buttons' place only where the modes land.
- * It holds the modes' place, and the running total note's in that mode, only where "Show numbers
- * as" lands (stillstats#391): where a chart held draws differently in Running total mode
- * (`chartModesShownOf`). Without the modes and with Day alone expected, it holds no toolbar place
- * at all. The note's place is under the last chart held that draws a running total, above any chart
- * after it that keeps its own line, as the note lands (`lastTotalledOf`, stillstats#368).
- * With `grouped`, the numbers table's place is as many
- * rows tall as the grouping in force is expected to give the window (`numbersTableRowsOf`,
- * stillstats#336), over the window `bounds` start and end when an answer has told them, as the
- * landed table holds a row per period. Before an answer, the window's day count is the expected
- * one, so a channel younger than its window, or a Lifetime shorter than a grouping's threshold,
- * lands under fewer groupings than held: its toolbar lands shorter, the cost the table's place
- * under Day accepts for a young channel too.
+ * The charts' and the numbers table's places, which must match what `MetricCharts` lands: the same
+ * charts in the same order, mode, grouping, toolbar and toggles, taken from the route, the saved
+ * preferences and the props, and nothing where the landed charts render nothing (stillstats#333),
+ * so its cell in the summary grid drops out as the landed one does. The table stays daily, so its
+ * place is the same in both modes.
+ *
+ * Where only the answer tells, it holds the place and the page moves up when the numbers land, the
+ * cost creator-analytics#509 accepted for a still page on the other channels: the revenue charts
+ * and the sources button on a channel with consent that reports no revenue, the upload marker rows
+ * in a window with no upload, and the impressions and CTR charts on a paid channel whose history
+ * holds no day of the window. A channel younger than its window, or a Lifetime shorter than a
+ * grouping's threshold, lands under fewer groupings and rows than held, until `bounds` tells its
+ * days (stillstats#336).
  */
 export function MetricChartsPlaceholder({
   route,
@@ -361,19 +308,12 @@ export function LoadingStatus({ text }: { text: string | null }) {
 }
 
 /**
- * The summary's place in a window after publish while the video list is read: under "Publish day",
- * the top's heading and as many bars as the same read of `channel` last answered on this page load,
- * else the most the top holds, 10 (creator-analytics#510), or with none answered the empty text's
- * place; under the other windows, the launch chart's mode buttons,
- * heading, plot and axis, then the note on its first 10 rows when the page is expected to hold more,
- * and the running total sentence in that mode, the mode `LaunchChart` takes from the route and the
- * saved preference. The rows the list last answered for the same read of `channel`, the read the
- * list sends (creator-analytics#376), predict the note before the answer, and with no such answer
- * the page size, as the list takes it from the route and the saved preference
- * (creator-analytics#325). So only a page the list has not answered on this page load, of 10 rows
- * or fewer at a larger page size, holds the note's place, which never fills
- * (creator-analytics#314). Neither holds a place for the note on how current the numbers are, the
- * controls bar's (stillstats#385).
+ * The summary's place in a window after publish while the video list is read. The rows the list
+ * last answered for the same read of `channel` tell the bars under "Publish day", and the note on
+ * the first 10 rows under the launch chart; with no such answer, the most the top holds and the
+ * page size (creator-analytics#325, creator-analytics#510). So only a page the list has not
+ * answered on this page load, of 10 rows or fewer at a larger page size, holds the note's place,
+ * which never fills (creator-analytics#314).
  */
 export function AfterPublishPlaceholder({
   route,

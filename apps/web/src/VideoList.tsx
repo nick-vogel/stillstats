@@ -444,25 +444,16 @@ export function Pager({
 }
 
 /**
- * The uploads of a channel, a page at a time, over a window, in a sort, of a format and a
- * visibility. The window and the format are the controls bar's; the page size and the visibility
- * are the list's own, each the address's, then the saved preference, then the default. The column
- * headings sort. The Revenue column, its switch and its sort are there only on a channel with
- * revenue consent. A sort from the address by a watch hours or revenue column that is switched off,
- * revenue without consent included, is replaced by newest first. The list shows the columns whose
- * metric is in the metric set (stillstats#125); in Revenue only the video, its publish date and its
- * revenue (with its sources while they show), with no column switch, traffic source or minimum
- * impressions. It reads a sort by a column the set hides as newest first, and the address without
- * those filters when they are hidden (`listRouteForMetricSet`). The list
+ * The uploads of a channel, a page at a time, over the controls bar's window and format. The list
  * reads again when the saved currency changes, and only once every save made so far has settled, so
- * revenue never comes back in the currency before the change. Its controls show from the first
- * render and stay usable while a page is read, and its rows hold their place meanwhile. With no
- * channel yet, while the channels or the preferences are read, it holds the rows' place and reads
- * nothing. Its heading rows stay under the `controlsBar` as the page scrolls past the list. A pager
- * link brings the table's top under the `controlsBar` and gives the table focus, whose caption,
- * which only a screen reader reads, names the page. When the read a pager link or a sort heading
- * started is refused, focus moves to the refusal message that replaces the table, unless the creator
- * has since moved it elsewhere.
+ * revenue never comes back in the currency before the change. Its controls stay usable while a page
+ * is read, and its rows hold their place meanwhile. With no channel yet, while the channels or the
+ * preferences are read, it holds the rows' place and reads nothing.
+ *
+ * A pager link brings the table's top under the `controlsBar` and gives the table focus, whose
+ * caption, which only a screen reader reads, names the page. When the read a pager link or a sort
+ * heading started is refused, focus moves to the refusal message that replaces the table, unless
+ * the creator has since moved it elsewhere.
  */
 export function VideoList({
   channel,

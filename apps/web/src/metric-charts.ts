@@ -250,12 +250,11 @@ export interface MetricLines {
 }
 
 /**
- * The summary's days with each day's net subscribers, gained less lost, which the net subscribers
- * chart draws (stillstats#294): with every format, the day's own; with a format chosen, the whole
- * channel's on the same day (`everyFormatSubscribers`), never the format's own, since YouTube ties
- * almost no unsubscribes to a format, and zero on a day those days lack. The days stay as they are,
- * so the chart does not draw, when they carry no subscribers, as in an answer from before them, or
- * with a format chosen and no whole channel's days, as when their read was refused.
+ * The summary's days with each day's net subscribers, gained less lost (stillstats#294): with a
+ * format chosen, the whole channel's on the same day (`everyFormatSubscribers`), never the format's
+ * own, since YouTube ties almost no unsubscribes to a format, and zero on a day those days lack.
+ * Days with no subscribers, or with a format chosen and no whole channel's days, stay as they are,
+ * so no net subscribers chart draws.
  */
 export function withNetSubscribersOf(
   days: ChannelDay[],
@@ -645,19 +644,11 @@ const summaryOnlyCharts: readonly ChartCard[] = [
 
 /**
  * The charts the days draw in the metric set (`metrics`, stillstats#124), which are the cards that
- * toggle, each only when its metric is in the set: none with no
- * day, the revenue and RPM charts only when the days carry revenue, and the impressions and CTR
- * charts only when they carry the stored history. The engaged views chart's views line rides with
- * engaged views, and RPM needs revenue and engaged views both (`rpmShownIn`). Revenue only's set
- * draws the revenue chart alone when the days carry revenue, and none without it (stillstats#102);
- * every metric by default. The views chart, after RPM, draws only with `summaryCharts`, the channel
- * summary's stack, and with the views in the set (stillstats#293): a video's detail screen keeps
- * the views line on the engaged views chart instead. So do the subscribers gained chart, after the views chart, and the net subscribers
- * chart, last, which needs the Subscribers card in the layout (`subscribersCard`) and the days'
- * net subscribers (stillstats#294). So does the average view duration chart, after the subscribers
- * gained chart, which needs every day's own figure (stillstats#295) and draws under every grouping
- * (stillstats#391). So does the Average viewed chart, after the average view duration chart, which
- * needs every day's own figure (stillstats#635).
+ * toggle: the revenue and RPM charts only when the days carry revenue, the impressions and CTR
+ * charts only when they carry the stored history. The charts of `summaryOnlyCharts` draw only with
+ * `summaryCharts`, the channel summary's stack: a video's detail screen keeps the views line on the
+ * engaged views chart instead (stillstats#293). The net subscribers chart needs the Subscribers
+ * card in the layout too (`subscribersCard`, stillstats#294).
  */
 export function chartsDrawnOf(
   days: ChartDay[],
@@ -697,12 +688,10 @@ export const cardCharts: Record<CardType, readonly ChartCard[]> = {
 }
 
 /**
- * The channel summary's charts in the order of its layout's cards
- * (stillstats#394): each chart at its card's place, the first card of its type when the layout
- * holds two, then every chart whose card the layout does not hold, in the fixed chart order. Such a
- * chart never draws on the summary, but the list holds all of them, so it still reads as the
- * summary's charts (`MetricChartsPlaceholder` tells them from a video's detail screen's by the views
- * chart). What is stored stays in the fixed chart order: this is the order the charts show in.
+ * The channel summary's charts in the order of its layout's cards (stillstats#394), then every
+ * chart whose card the layout does not hold, in the fixed chart order. Such a chart never draws on
+ * the summary, but the list holds all of them, so it still reads as the summary's charts. What is
+ * stored stays in the fixed chart order: this is the order the charts show in.
  */
 export function chartOrderOf(cards: readonly LayoutCard[]): ChartCard[] {
   const placed = [...new Set(cards.flatMap(({ type }) => cardCharts[type]))]
@@ -710,13 +699,10 @@ export function chartOrderOf(cards: readonly LayoutCard[]): ChartCard[] {
 }
 
 /**
- * The charts that show (stillstats#290): the chosen charts that
- * draw (`drawn`), in `drawn`'s order, the order of the screen's cards (stillstats#394), whatever the
- * press order. The empty set, every chart turned off, is a choice of its own and shows none, the
- * charts card's empty state (stillstats#291). When none of a choice that is not empty draws (a
- * choice of charts this channel or screen cannot draw), or with no choice, the layout's default:
- * the first chart it draws in its cards' order, engaged views in Everything, revenue in Revenue
- * only and in any layout that starts with the revenue card, or none when nothing draws.
+ * The charts that show (stillstats#290): the chosen charts that draw, in `drawn`'s order, the order
+ * of the screen's cards (stillstats#394). The empty set, every chart turned off, is a choice of its
+ * own and shows none (stillstats#291). With no choice, or when none of the choice draws on this
+ * channel or screen, the first chart drawn, the layout's default.
  */
 export function chartsShownOf(
   choice: readonly ChartCard[] | undefined,
@@ -730,10 +716,8 @@ export function chartsShownOf(
 }
 
 /**
- * The screen's fallback (stillstats#351): the default
- * `chartsShownOf` shows in place of a choice that is not empty and of which nothing draws, the
- * first chart drawn in the screen's cards' order (stillstats#394). None with no choice, whose
- * default stays a live toggle, for the empty set, when a chosen chart draws, or when nothing draws.
+ * The screen's fallback (stillstats#351): the default `chartsShownOf` shows in place of a choice of
+ * which nothing draws. None with no choice, whose default stays a live toggle.
  */
 export function chartFallbackOf(
   choice: readonly ChartCard[] | undefined,
@@ -744,15 +728,12 @@ export function chartFallbackOf(
 }
 
 /**
- * The chart choice a press on `card` saves (stillstats#290): the
- * saved choice with `card` added, or taken out when it shows, in the fixed chart order whatever
- * order the screen shows the charts in (stillstats#394). With nothing saved, the charts shown, the
- * default, stand in for the choice. A press turns only its own chart on or off: the channel summary and a video's detail screen share the choice, so a
- * chart one screen cannot draw stays chosen for the other, and the default shown in place of a
- * choice this screen cannot draw is not saved beside it (stillstats#342). A press on that default,
- * the screen's fallback (`chartFallbackOf`), no longer reaches here: `useChartToggles` drops it
- * (stillstats#351). The result is the empty set only when the press takes out the last chosen chart
- * (stillstats#291).
+ * The chart choice a press on `card` saves (stillstats#290), in the fixed chart order whatever
+ * order the screen shows the charts in. With nothing saved, the charts shown stand in for the
+ * choice. The channel summary and a video's detail screen share the choice, so a chart one screen
+ * cannot draw stays chosen for the other, and the default shown in place of a choice this screen
+ * cannot draw is not saved beside it (stillstats#342). So the empty set is saved only when the
+ * press takes out the last chosen chart (stillstats#291).
  */
 export function chartChoiceToggledOf(
   card: ChartCard,
@@ -771,19 +752,12 @@ export function chartToggledEvent(metric: ChartCard, on: boolean): ProductEvent 
 }
 
 /**
- * The charts the page expects to draw before the answer lands, in
- * the order of the screen's `charts`, its cards' order (stillstats#394), whose toggles the
- * placeholder's row holds the places of (stillstats#291): the charts whose metric is in the metric
- * set, the revenue and RPM charts only on a channel with revenue consent (`revenueConsented`), as no
- * answer without it carries revenue, and the impressions and CTR charts only where the page expects
- * the stored history (`historyExpected`), as on no free channel (stillstats#364). Those two are what
- * the placeholder can know; the answer decides whether the four charts draw, so with both they hold
- * their places whatever lands, as the cards' placeholder holds the revenue and history cards' places
- * (stillstats#133). Only the
- * screen's own `charts` count, every chart by default, and a video's detail screen's `detailCharts`
- * there (stillstats#292). With none, the placeholder holds no charts place at all, as no chart
- * lands (stillstats#333). The net subscribers chart counts with the Subscribers card in the layout
- * (`subscribersCard`, stillstats#294), whatever the answer.
+ * The charts the page expects to draw before the answer lands, whose places the placeholder holds
+ * (stillstats#291): the revenue and RPM charts only with revenue consent, as no answer without it
+ * carries revenue, and the impressions and CTR charts only where the page expects the stored
+ * history (stillstats#364). The answer decides whether those four draw, so with both they hold
+ * their places whatever lands. With none expected, the placeholder holds no charts place at all
+ * (stillstats#333).
  */
 export function chartsExpectedOf(
   metrics: MetricSet,

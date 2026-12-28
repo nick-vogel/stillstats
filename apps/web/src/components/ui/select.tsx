@@ -2,18 +2,10 @@ import { Select as SelectPrimitive } from '@base-ui/react/select'
 import { CheckIcon, ChevronDownIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
-// shadcn's Select (base-nova, on Base UI), restyled as the account menu's panel (ADR 0014 rule 2),
-// for the sidebar's channel picker (creator-analytics#531). The popup and its items carry their
-// whole look here, on the theme's token colours: a bordered grid on the page's background, at
-// z-index 2 as the account menu's is, its items at the start, the visual system's `:focus-visible`
-// ring, not a fill, on the item that holds focus, and an underline in the accent on a hover. The
-// hover is `[&:hover]:`, not `hover:`, which Tailwind wraps in `@media (hover: hover)`. The radii
-// are arbitrary values because the theme drops Tailwind's. The trigger's row is app.css's, as the
-// sidebar's rows are, so it takes only the caller's class. Taken out: shadcn's input border,
-// popover and accent fills, shadow, ring, the `data-open`, `data-closed` and `data-side` fade,
-// zoom and slide classes, and every transition and animation. Only the parts the picker uses are
-// kept: the value, group, label, separator and scroll arrow parts are not, and a later use copies
-// them again, restyled.
+// shadcn's Select as the account menu's panel (ADR 0014 rule 2), for the sidebar's channel picker
+// (creator-analytics#531). The hover is `[&:hover]:`, not `hover:`, which Tailwind wraps in `@media
+// (hover: hover)`. The radii are arbitrary values because the theme drops Tailwind's. The trigger's
+// row is app.css's, as the sidebar's rows are, so it takes only the caller's class.
 const Select = SelectPrimitive.Root
 
 function SelectTrigger({ children, ...props }: SelectPrimitive.Trigger.Props) {

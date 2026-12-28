@@ -50,27 +50,18 @@ type YearReportView = { read: string; channelId: string } & (
 const defaultCardCount = 3
 
 /**
- * The **Year report** (stillstats#677): one year of the channel, picked in the Year select, as a card
- * for each metric the channel chose (stillstats#679) with its total, its **Change** from the year
- * before and a bar for each of up to five years. The heading, the line under it and the select
- * follow the pick at once, from the channel's bounds, and the cards all land together, once the
- * report and the choice are both read. The answer holds every metric's totals, so a change of
- * metrics reads nothing. The RPM card and the picture's RPM follow the RPM switch on Settings, the
- * reader's own (stillstats#698). A refused selected year, or a refused read of the choice, shows why
- * in place of the cards, with the select kept to leave it by. The address keeps the year. It hands
- * the answer's bounds to `onBounds`, as the channel's other screens do.
+ * The **Year report** (stillstats#677): one year of the channel, as a card for each metric the
+ * channel chose (stillstats#679). The cards all land together, once the report and the choice are
+ * both read. The answer holds every metric's totals, so a change of metrics reads nothing. The RPM
+ * card and the picture's RPM follow the RPM switch on Settings, the reader's own (stillstats#698).
+ * A refused year, or a refused read of the choice, shows why in place of the cards, with the select
+ * kept to leave it by. It hands the answer's bounds to `onBounds`, as the channel's other screens
+ * do.
  *
- * The actions beside the heading start with the **Year image**'s, "Share image" (stillstats#688).
- * "Save as PDF" after it opens the browser's print dialog (stillstats#680). That
- * one shows with the cards alone, as there is nothing to print before them, and holds its place while
- * they are read.
- * The print stylesheet (app.css) hides the shell, the controls bar and every button, and shows the
- * lines of `year-print-only`: the channel's name, the last day of the year's data and where the
- * metrics come from.
- *
- * It sends `year_report_opened` once a visit, `year_report_year_changed` for each pick,
- * `year_report_metric_toggled` for each tick and untick, and `year_report_saved` for each press of
- * "Save as PDF".
+ * "Save as PDF" (stillstats#680) shows with the cards alone, as there is nothing to print before
+ * them, and holds its place while they are read. The print stylesheet (app.css) hides the shell,
+ * the controls bar and every button, and shows the lines of `year-print-only`: the channel's name,
+ * the last day of the year's data and where the metrics come from.
  */
 export function YearReport({
   name,

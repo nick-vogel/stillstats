@@ -2,23 +2,17 @@ import { Toast as ToastPrimitive } from '@base-ui/react/toast'
 import { CheckIcon, XIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
-// shadcn's Toast, restyled as the app's one toast: its classes are that toast's whole look, which
-// app.css no longer holds, on the theme's token colours (ADR 0014 rule 2), with shadcn's shadow,
-// ring, popover, dark, motion, swipe transform and stacking classes gone, as only one toast ever
-// shows. The viewport is fixed at the bottom of the screen, so the toast shows wherever the
-// creator scrolled. Its classes centre it in the window; beside the sidebar's column, app.css's
-// rule centres it in the screen to the sidebar's right instead (creator-analytics#508). It sits at
-// z-index 3: above the controls bar (z-index 1 in app.css) and the account menu's popup (z-index
-// 2, in popup-layer.ts) (Nick, browser walk, 2026-10-11). The bottom space keeps it clear of a phone's home bar. The box is the notice box's look, its tint
-// over the page's background so the page under it does not show through. The radii are important
+// shadcn's Toast as the app's one toast, on the theme's token colours (ADR 0014 rule 2). The
+// viewport's classes centre it in the window; beside the sidebar's column, app.css centres it in
+// the screen to the sidebar's right instead (creator-analytics#508). It sits at z-index 3: above
+// the controls bar (1 in app.css) and the popups (2 in popup-layer.ts) (Nick, browser walk,
+// 2026-10-11). The bottom space keeps it clear of a phone's home bar. The radii are important
 // because the visual system's `:focus-visible` rule sits outside Tailwind's layers and would
 // otherwise round the focused toast, or its ×, to 0.25rem. The backgrounds are the shorthand: the
 // minifier writes `background-color: transparent` as the colour literal #0000, which the rule 3
-// test refuses. The hover is `[&:hover]:`, not `hover:`, which Tailwind wraps in
-// `@media (hover: hover)`, as the rule it replaces was not. The portal sits on the document's
-// body, outside `.app`, so the description sets its own margin. Only the parts the app's toast
-// uses are kept: the title, the action and shadcn's other icons carried its motion and colours,
-// and a later use copies them again.
+// test refuses. The hover is `[&:hover]:`, not `hover:`, which Tailwind wraps in `@media (hover:
+// hover)`. The portal sits on the document's body, outside `.app`, so the description sets its own
+// margin.
 function ToastViewport({ className, ...props }: ToastPrimitive.Viewport.Props) {
   return (
     <ToastPrimitive.Viewport

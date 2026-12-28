@@ -79,33 +79,15 @@ function useLaunchSelection(linesKey: string) {
 
 /**
  * The launch chart: each of the first 10 videos of the list's page with a processed day, wherever
- * they sit, as one line of its engaged views from its publish day, daily or as a running total
- * under the shared "Show numbers as" toggle, with the note on the first 10 rows under it when the
- * page holds more than 10 rows, and the running total sentence in that mode; the processed note is
- * the controls bar's (stillstats#385). TanStack Charts draws the
- * plot (`launchPlotDefinitionOf`): each line, and a partial line's end dot, in its color
- * position's colour token; the accented one (`launchAccentOf`) draws heavier and on top, so it
- * does not depend on colour alone; the line at the selected day; and the tooltip that holds the
- * card. The selection is the app's, and it drives the chart's own cursor
- * (`launchCursorStateOf`), so the cursor shows only what the app selected. The pointer is the
- * app's too: a mouse or a pen selects the nearest line and day, which the library resolves
- * (`launchSelectionOf`), and clears it on leaving; a tap places it, and it stays when the finger
- * lifts. With focus, left and right step the day, up and down the video, and Escape clears it.
- * The card lists every drawn line at the selected day (`launchDayCardOf`), while the plot's value
- * text and a polite live region, after each step, read the selected video only: its title, then its
- * day and number (`launchReadingOf`). A selection on the chart marks the video's list row through
- * `onMark`, and the row the list marks (`markedVideoId`) accents its line with no card. The chart
- * shows its own selection only while the mark is the chart's (`markedBy`), so a list row hover
- * replaces it, and the pointer leaving the row clears a mark the row made, never one the chart
- * made: the accented line and the marked row always name one video. The plot is a slider
- * (`useChartSlider`), a group of one. The live region empties whenever the chart's selection ends,
- * a row hover included, and whenever a pointer selects, as a pointer step announces nothing; the
- * next key step announces again. No accented line or marked row outlives the card. The library's
- * chart sits under `aria-hidden`, so its svg's second name and its tooltip's own live region stay
- * off the accessibility tree, and a press on the plot focuses the slider, never the svg. When no
- * row on the page has a processed day (`launchChartEmpty`), the heading and the empty sentence
- * take the place of the plot, its axis, the toggle, the running total sentence, the live region
- * and the note on the first 10 rows.
+ * they sit, as one line of its engaged views from its publish day. The pointer and the selection
+ * are the app's, not the library's, which only resolves the nearest point and draws: the selection
+ * drives the chart's own cursor, so the cursor shows only what the app selected.
+ *
+ * The chart shows its own selection only while the mark is the chart's (`markedBy`), so a list row
+ * hover replaces it, and the pointer leaving the row clears a mark the row made, never one the
+ * chart made: the accented line and the marked row always name one video. The library's chart sits
+ * under `aria-hidden`, so its svg's second name and its tooltip's own live region stay off the
+ * accessibility tree.
  */
 export function LaunchChart({
   videos,

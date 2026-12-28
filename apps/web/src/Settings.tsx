@@ -67,23 +67,11 @@ import {
 } from './support.ts'
 
 /**
- * The creator's channels, each by its name on YouTube, with disconnect and revenue consent, and
- * under each one the user owns whether it is Pro or Free while there is a Pro section, and while
- * the user holds a block its purge date while it has one, that it stays Free while every slot is
- * in use, and its pick or unpick control; the Pro
- * section, with the slots in use once the user holds a block, paid or granted, and under them a line
- * for each grant, a subscribe action for each plan
- * while they may subscribe, "Add a block" while they may add one, "Remove a block" while they may
- * remove one, which opens its chooser in place (`BlockRemoval`), and the Customer Portal's while
- * they may manage, with the line on cancelling there beside it for the last block; while a block
- * removal is pending, its line, "Keep the block" and the note on the Portal, and under each
- * channel that leaves with it the day it loses Pro (stillstats#23); the Support section
- * when the support answer has a link; and account: the currency revenue shows in, the theme, the
- * RPM switch, connect, reset of the preferences, sign-out and delete. The view's switch moved to the
- * layout dialog (stillstats#128). While the channels are read, their place holds a placeholder,
- * until the read fails. A change of currency saves the preference and sends `currency_changed`; a
- * change of the RPM switch saves its preference and sends `rpm_sources_toggled`, with no toast. A change of theme saves it with no toast and no event (Nick, 2026-11-12): App draws it
- * at once. App holds what each action does, with its confirmation and the toast it raises.
+ * The creator's channels, the Pro and Support sections, and the account. App holds what each action
+ * does, with its confirmation and the toast it raises. A change of currency saves the preference
+ * and sends `currency_changed`; a change of the RPM switch saves its preference and sends
+ * `rpm_sources_toggled`, with no toast. A change of theme saves it with no toast and no event
+ * (Nick, 2026-11-12): App draws it at once.
  */
 export function Settings({
   channels,

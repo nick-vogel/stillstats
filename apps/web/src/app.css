@@ -1948,14 +1948,10 @@
 /* A grid item of the signed-in screen (or of a video's screen), so it sticks the length of the
    page. Above the numbers table's sticky heading row and the popups opened from the page (z-index
    0, components/ui/popup-layer.ts), and below the account menu's popup (z-index 2, in the same
-   module). An inset panel inside the screen's column, on the page's background: padding on every
-   side, so the controls stand clear of its edges, and a line all round with the cards' 0.75rem
-   radius, since a bottom line alone on rounded corners reads as cut off. It no longer runs into
-   the gutter, on either side or beside the sidebar (creator-analytics issue 350). The bar's own
-   box stays square, so its fill hides what scrolls under its corners once it sticks: a rounded
-   box paints nothing outside its curve, and the page showed through there. The rounded line is
-   the ::before below, and the padding's extra 1px is the width the line would take as the box's
-   own border, so the controls sit where they did (creator-analytics issue 461). */
+   module). The bar's own box stays square, so its fill hides what scrolls under its corners once it
+   sticks: a rounded box paints nothing outside its curve. The rounded line is the ::before below,
+   and the padding's extra 1px is the width the line would take as the box's own border
+   (creator-analytics issue 461). */
 .controls-bar {
   position: sticky;
   top: 0;
@@ -2706,9 +2702,7 @@
   font-size: 0.9375rem;
 }
 
-/* From 60rem wide, the player takes a column beside
-   the pair, so the video and both plots are in view together; below it, the player sits above
-   the pair (creator-analytics issue 648). The player's column is half the body less half the gap,
+/* From 60rem wide, the player takes a column beside the pair, half the body less half the gap and
    never wider than the player's own 40rem cap, and the charts take the rest: equal columns alone
    left a wide gap beside the capped player on a 2560px window (creator-analytics issue 685). */
 @media (min-width: 60rem) {
@@ -2718,15 +2712,12 @@
   }
 }
 
-/* From 60rem wide, the player sticks in its column as the page scrolls, so it stays
-   in view beside the relative retention plot whose click moves it (creator-analytics issue 685).
-   It sticks 1rem under the controls bar, which sticks at the top over everything below it, so the
-   bar is never drawn over the player: the video screen writes the bar's height, which wraps on a
-   narrow window (bar-height.ts). Until it has, the property is unset, top falls back to
-   auto and the player does not stick. Only from 45rem tall, so the player never sticks with its
-   foot below the window: a video's box is at most 22.5rem tall (40rem at 16:9) and a Short's at
-   most 60% of the window's height, which leaves at least 17rem above it for the bar and the 1rem.
-   The bar measured 94px, under 6rem, in Chrome at 960px, 1280px and 2560px wide. */
+/* From 60rem wide, the player sticks in its column, in view beside the plot whose click moves it
+   (creator-analytics issue 685), 1rem under the controls bar, whose height the video screen writes
+   (bar-height.ts). Until it has, the property is unset, top falls back to auto and the player does
+   not stick. Only from 45rem tall, so the player never sticks with its foot below the window: a
+   video's box is at most 22.5rem tall (40rem at 16:9) and a Short's at most 60% of the window's
+   height, which leaves at least 17rem above it for the bar, under 6rem, and the 1rem. */
 @media (min-width: 60rem) and (min-height: 45rem) {
   .retention-body > .video-player {
     position: sticky;
@@ -2820,20 +2811,13 @@
   container: video-breakdown / inline-size;
 }
 
-/* The Audience screen's eight sections, each in a Card (components/ui/card.tsx), packed by height
-   into one container per column (audience-columns.ts, Audience.tsx). The count is the breakdowns'
-   18rem column rule above, as many 18rem columns as fit with 1rem between them and at least one,
-   and each flex column takes an equal share, so a column is as wide as the CSS columns of
-   creator-analytics issue 689 made it and every audience-card breakpoint holds. Bordered cards
-   need less room between them than the breakdowns' borderless columns, so 1rem between the columns
-   and the cards, the channel summary cards' gap. In one column the cards keep the DOM order. In two
-   or more the tallest card goes first, each into the column shortest at that moment, the leftmost
-   on a tie, and each column keeps the DOM order, so a short card no longer sits alone in a mostly
-   blank column (creator-analytics issue 711, at a 1512px window on staging). Each column is a
-   container of its own, so the reading and focus order runs down the first column, then the next,
-   and no card is absolutely positioned. The placeholder packs to the same columns only while each
-   place is as tall as its card (creator-analytics issue 510), since a taller or shorter place can
-   move a card to another column. */
+/* The Audience screen's eight sections, each in a Card, packed by height into one container per
+   column (audience-columns.ts, Audience.tsx): as many 18rem columns as fit with 1rem between them,
+   at least one. Each flex column takes an equal share, so every audience-card breakpoint holds
+   (creator-analytics issue 689). Each column is a container of its own, so the reading and focus
+   order runs down the first column, then the next (creator-analytics issue 711). The placeholder
+   packs to the same columns only while each place is as tall as its card, since a taller or shorter
+   place can move a card to another column (creator-analytics issue 510). */
 .audience-grid {
   display: flex;
   gap: 1rem;
@@ -3587,14 +3571,11 @@
   font-size: 0.9375rem;
 }
 
-/* A bar's name keeps to one line, cut short with an ellipsis, in every bar list: a publish day
-   title, as the launch chart card's titles are and as the list under the summary holds the full
-   titles, and a country, US state, city, traffic source or any other name, which a screen reader
-   still hears whole and hovering it shows whole (its `title`, stillstats issue 748). Its place shows before any name is known and holds one line, so a name that
-   wrapped would make its row taller than its place and move what is under the bars: "South Georgia
-   & South Sandwich Islands" took two lines in an Audience card at 320px to 1440px
-   (creator-analytics issues 469 and 511). The name's column above may be narrower than the name,
-   or a grid item's automatic minimum width keeps it at the name's. */
+/* A bar's name keeps to one line, cut short with an ellipsis, in every bar list; a screen reader
+   still hears it whole and hovering it shows it whole (its `title`, stillstats issue 748). Its
+   place shows before any name is known and holds one line, so a name that wrapped would move what
+   is under the bars (creator-analytics issues 469 and 511). The name's column above may be narrower
+   than the name, or a grid item's automatic minimum width keeps it at the name's. */
 .bars-name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3728,10 +3709,8 @@
   padding-inline: 0.375rem;
 }
 
-/* The table shares its width among its columns, and the browser gave a day's date too little of it
-   beside the average columns, the revenue sources or on a narrow screen, so the date took two lines
-   and its row grew past the placeholder's one line. Every table's date keeps to one line, as a
-   period's name does (stillstats issues 653 and 661). */
+/* A date keeps to one line, as a period's name does: the browser gave it too little of the table's
+   width, and its row grew past the placeholder's one line (stillstats issues 653 and 661). */
 .numbers-table tbody th {
   white-space: nowrap;
 }
@@ -3772,12 +3751,9 @@
   white-space: nowrap;
 }
 
-/* Under a grouping each row keeps one line, its period's name and "4 of 7 days" whole, so the
-   table is as tall as its place (numbersTableRowsOf) at every width and scrolls sideways on a
-   narrow screen, as the since publish table does (stillstats issue 336). Chrome gave every week's
-   row on the last 28 days a second line at 375px on 2026-12-10, a table of five weeks 97px taller
-   than its place. Under Day the date keeps to one line too, by the rule above, and only the cells
-   after it may wrap. */
+/* Under a grouping each row keeps one line, so the table is as tall as its place
+   (numbersTableRowsOf) at every width and scrolls sideways on a narrow screen (stillstats issue
+   336). Under Day only the cells after the date may wrap. */
 .numbers-table-periods tbody td {
   white-space: nowrap;
 }
@@ -3965,22 +3941,17 @@
   }
 }
 
-/* Every placeholder below that holds the lines a text wraps to holds them in the box the text
-   wraps in, a size container, so its lines follow that box's width and not the window's: the
-   same beside the open 14rem sidebar, the collapsed 3rem one and none. The steps are each
-   container's width, measured on 2026-11-06 in headless Chrome with Switzer and the built
-   stylesheet, with no scrollbar taking width, at every window width from 320px to 2560px in 1px
-   steps and at 3000px, beside the open sidebar and the collapsed one
-   (docs/reviews/creator-analytics-268/repro/collapsed-sidebar-placeholders.sh, which prints each
-   step and the roundest breakpoint between the widths measured either side of it, taken down or
-   to the nearest 64th of a px, the grain Chrome compares a container's width at,
-   creator-analytics issue 477). A classic scrollbar, as on Windows, narrows a container and the
-   text in it alike, so a place still holds its text's lines there.
+/* Every placeholder below that holds the lines a text wraps to holds them in the box the text wraps
+   in, a size container, so its lines follow that box's width and not the window's: the same beside
+   the open 14rem sidebar, the collapsed 3rem one and none. The steps are each container's width,
+   measured in headless Chrome with the licensed fonts and the built stylesheet, at every window
+   width from 320px to 2560px, by
+   docs/reviews/creator-analytics-268/repro/collapsed-sidebar-placeholders.sh, which prints each
+   step (creator-analytics issue 477): run it again after a font or a text changes.
 
-   The head's title, lines of the h1's 1.5rem at line height 1.05. It holds the lines half of sixteen typical titles of 48 to 58
-   characters fit in, five of the channel's own and eleven in their style, which the repro script
-   holds. In the head's text column, beside the 10rem thumbnail or stacked under it: 3 lines below
-   298px (18.625rem), 2 from it and 1 from 541.12px (33.82rem). */
+   The head's title, lines of the h1's 1.5rem at line height 1.05: the lines half of sixteen typical
+   titles of 48 to 58 characters, which the repro script holds, fit in. In the head's text column: 3
+   lines below 298px (18.625rem), 2 from it and 1 from 541.12px (33.82rem). */
 .video-detail-head .placeholder-heading {
   --lines: 3;
   height: calc(var(--lines) * 1.5rem * 1.05);
@@ -4135,15 +4106,10 @@
 }
 
 /* The Audience screen's headings' places: lines of the section heading's 1.125rem text at the h2's
-   line height 1.05, in the content box of its card, as the notes' places above. Measured in
-   headless Chrome on 2026-11-06 with Cabinet Grotesk and the built sheet, no scrollbar, by
-   docs/reviews/creator-analytics-268/repro/collapsed-sidebar-placeholders.sh, at every window
-   width from 320px to 2560px and at 3000px, beside the open sidebar and the collapsed one, a card's
-   content box from 238px to 549.56px. The countries, US states, cities, age, devices headings take
-   1 line at every width. The gender heading takes 2 below 265.776px (16.611rem) and 1 from it. The
-   operating systems heading takes 2 below 265.312px (16.582rem) and 1 from it. The subscriber
-   split's heading takes 2 below 373px (23.3125rem) and 1 from it (creator-analytics issues 326, 350
-   and 463). */
+   line height 1.05, in the content box of its card, measured by the script above. Every heading
+   takes 1 line at every width but three: gender's takes 2 below 265.776px (16.611rem), the
+   operating systems' 2 below 265.312px (16.582rem) and the subscriber split's 2 below 373px
+   (23.3125rem) (creator-analytics issues 326, 350 and 463). */
 .placeholder-countries-heading,
 .placeholder-us-states-heading,
 .placeholder-cities-heading,
@@ -4189,15 +4155,10 @@
 }
 
 /* The subscriber split's heading's place on a video's page: lines of the section heading's 1.125rem
-   text at the h2's line height 1.05, in its breakdowns column, the grid's track at least 18rem
-   (creator-analytics issue 512). Measured in headless Chrome on 2026-11-08 with Cabinet Grotesk and
-   the built sheet, no scrollbar, by
-   docs/reviews/creator-analytics-268/repro/collapsed-sidebar-placeholders.sh, at every window
-   width from 320px to 2560px and at 3000px, beside the open sidebar and the collapsed one, a column
-   from 280px to 1192px. The heading takes 2 lines below 372.91px and 1 from it, and in an Audience
-   card it still took 2 at 372.67px, so the step is 23.3rem (372.8px), which holds both. Traffic
-   sources' heading beside it, and every other section heading on the page, takes 1 line at every
-   width, so their places stay `.placeholder-heading`. */
+   text at the h2's line height 1.05, in its breakdowns column (creator-analytics issue 512),
+   measured by the script above. It takes 2 lines below 372.91px and 1 from it, and in an Audience
+   card it still took 2 at 372.67px, so the step is 23.3rem (372.8px), which holds both. Every other
+   section heading on the page takes 1 line at every width. */
 .placeholder-video-subscribers-heading {
   --lines: 2;
   width: min(12rem, 100%);
@@ -4603,10 +4564,8 @@
   display: contents;
 }
 
-/* The sidebar and the screen beside it. Below the tablet width they stack, the sidebar's links in a
-   row under the header with no menu button; from it the sidebar is a column at the window's left
-   edge (sidebar-column.ts, creator-analytics issue 476). The screen lays out its children with the
-   1.5rem gap .app gives the rest of the page. */
+/* The sidebar's column at the window's left edge (sidebar-column.ts) and the screen beside it. The
+   screen lays out its children with the 1.5rem gap .app gives the rest of the page. */
 .signed-in-shell,
 .signed-in-screen {
   display: grid;

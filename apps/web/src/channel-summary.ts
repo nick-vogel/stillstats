@@ -214,28 +214,9 @@ function sourcesOf({
 export type SummaryOptions = CardOptions & { view?: ViewPreference; compare?: boolean }
 
 /**
- * What the summary shows for the API's answer: YouTube's own totals for the channel as cards,
- * engaged views with views under them and how many times engaged views the views are, watch hours,
- * estimated revenue with its RPM, or why there is none, then views, subscribers gained and average
- * view duration (stillstats#133), and Average viewed when the answer carries it (stillstats#634);
- * "Get more views" under the cards, whatever the revenue card shows (stillstats#100,
- * stillstats#123); the note on the revenue tied to no format and the note on the
- * currency; the days the charts draw, the totals their numbers table ends on, revenue and its
- * currency included when it answered and YouTube reports some over the span the revenue card
- * reads, the last processed day the note under the charts names, and the window's uploads, which
- * the upload markers show. Then the impressions and CTR cards: a paid channel's from its stored
- * history, with their partial label when the range starts before the history start, the note on
- * the history, and the history's totals for the numbers table, and an ended channel's note on its
- * purge date too; with no stored history, as on a free channel, or none of the range's days, each
- * says so in place of a number, with no note on the history (stillstats#133). Or a refusal's text
- * and no figure. Every amount of revenue shows in the answer's currency. The RPM follows the RPM
- * switch (`options`), off by default, and "Get more views" sends the user's view (`options.view`),
- * Everything by default. Each card shows only when its metric is in the metric set
- * (`options.metrics`, every metric by default, stillstats#124), in the same order, and the note on
- * the history only with impressions or CTR in it; the revenue card's RPM line needs engaged views
- * too. So in Revenue only the cards are the revenue card alone, with no RPM line, and no note on
- * the history; the notes on the currency, the no-format revenue and the purge date, the days, the
- * totals and the uploads are as in Everything (stillstats#102).
+ * What the summary shows for the API's answer (`SummaryView`). The metric set (`metrics`,
+ * stillstats#124) decides which cards it holds, in one fixed order the layout then places, and the
+ * RPM line needs engaged views in the set too.
  */
 export function summaryViewOf(
   body: ChannelSummaryAnswer | RefusalAnswer | ErrorAnswer,
