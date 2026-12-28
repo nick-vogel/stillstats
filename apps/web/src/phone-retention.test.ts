@@ -6,7 +6,7 @@
 // these tests read the order of the picks and the candidate list in the document, not where Chrome
 // draws them, and none sees a tap land on the Remove or "Go to" button. The browser walk
 // (`pnpm test:browser`) measures both at 375 and 320 pixels in Chrome, and Nick checks VoiceOver on
-// iOS on staging before the flag's flip (stillstats#568).
+// iOS on staging (stillstats#568).
 
 import type { StoredRetentionCurve, VideoRow } from '@creator-analytics/api-types'
 import { act } from 'react'
@@ -36,16 +36,6 @@ let rendered: RenderedApp | null = null
 async function render(address: string): Promise<RenderedApp> {
   rendered = await renderApp(address)
   return rendered
-}
-
-/** The fake API with `release_phone_retention` set, whatever the suite's flags say. */
-function apiWithFlag(on: boolean): FakeApi {
-  const api = installFakeApi()
-  api.clientSettings = {
-    ...api.clientSettings,
-    flags: { ...api.clientSettings.flags, release_phone_retention: on },
-  }
-  return api
 }
 
 async function click(element: Element | null | undefined): Promise<void> {
@@ -83,8 +73,8 @@ function storedCurveOf(video: VideoRow): StoredRetentionCurve {
 }
 
 /** `count` videos in the list, each with a stored curve, titled "Video 1" onwards. */
-function comparedApi(on: boolean, count = 3): FakeApi {
-  const api = apiWithFlag(on)
+function comparedApi(count = 3): FakeApi {
+  const api = installFakeApi()
   api.videos = Array.from({ length: count }, (_, index) => ({
     ...fakeVideo,
     id: `video-${index + 1}`,
@@ -148,10 +138,10 @@ function comparedEvents() {
     .filter(({ name }) => name === 'retention_curves_compared')
 }
 
-describe('Retention below 40rem with release_phone_retention on (stillstats#576)', () => {
+describe('Retention below 40rem (stillstats#576)', () => {
   test('the curve, then the picks with their read dates and Remove buttons, come before the candidates', async () => {
     setViewport({ width: 375, height: 812 })
-    comparedApi(true)
+    comparedApi()
     const { container } = await render('retention?window=lifetime&curves=video-2,video-1')
 
     expect(legendIn(container)).toEqual([
@@ -176,7 +166,7 @@ describe('Retention below 40rem with release_phone_retention on (stillstats#576)
 
   test('a Remove button removes its pick from the address and the picks at once, reads the rest, says the new count, and moves focus to the next pick', async () => {
     setViewport({ width: 375, height: 812 })
-    const api = comparedApi(true)
+    const api = comparedApi()
     const shown = await render('retention?window=lifetime&curves=video-3,video-2,video-1')
     const read = api.hold(`GET /api/channels/${fakeChannel.id}/retention-curves`)
 
@@ -197,7 +187,7 @@ describe('Retention below 40rem with release_phone_retention on (stillstats#576)
 
   test('while the read after a Remove is held, the chart draws only the picks left, and reads only them at a point', async () => {
     setViewport({ width: 375, height: 812 })
-    const api = comparedApi(true)
+    const api = comparedApi()
     const shown = await render('retention?window=lifetime&curves=video-3,video-2,video-1')
     const read = api.hold(`GET /api/channels/${fakeChannel.id}/retention-curves`)
     const chartReading = async () => {
@@ -224,7 +214,7 @@ describe('Retention below 40rem with release_phone_retention on (stillstats#576)
 
   test('while the read after removing the only pick is held, the chart asks for a pick, with no plot left', async () => {
     setViewport({ width: 375, height: 812 })
-    const api = comparedApi(true)
+    const api = comparedApi()
     const shown = await render('retention?window=lifetime&curves=video-1')
     api.hold(`GET /api/channels/${fakeChannel.id}/retention-curves`)
 
@@ -238,7 +228,7 @@ describe('Retention below 40rem with release_phone_retention on (stillstats#576)
 
   test('while the read of a first pick is held, the chart no longer asks for a pick', async () => {
     setViewport({ width: 375, height: 812 })
-    const api = comparedApi(true)
+    const api = comparedApi()
     const shown = await render('retention?window=lifetime')
     api.hold(`GET /api/channels/${fakeChannel.id}/retention-curves`)
 
@@ -253,7 +243,7 @@ describe('Retention below 40rem with release_phone_retention on (stillstats#576)
 
   test('removing the last pick in the list moves focus to the pick before it, and removing the only pick to the candidate list', async () => {
     setViewport({ width: 375, height: 812 })
-    comparedApi(true)
+    comparedApi()
     const shown = await render('retention?window=lifetime&curves=video-1,video-2')
 
     await click(removeButtonOf(shown.container, 'Video 2'))
@@ -268,7 +258,7 @@ describe('Retention below 40rem with release_phone_retention on (stillstats#576)
 
   test('a Remove sends what clearing the pick box sends, and nothing more', async () => {
     setViewport({ width: 375, height: 812 })
-    comparedApi(true)
+    comparedApi()
     const shown = await render('retention?window=lifetime&curves=video-1,video-2,video-3')
 
     await click(removeButtonOf(shown.container, 'Video 3'))
@@ -286,7 +276,7 @@ describe('Retention below 40rem with release_phone_retention on (stillstats#576)
 
   test('the picks survive a format, sort and page change of the candidate list', async () => {
     setViewport({ width: 375, height: 812 })
-    const api = comparedApi(true)
+    const api = comparedApi()
     api.pageCount = 2
     const shown = await render('retention?window=lifetime&curves=video-1,video-2')
     const shorts = [
@@ -313,33 +303,27 @@ describe('Retention below 40rem with release_phone_retention on (stillstats#576)
     expect(pickedCounts(shown.container)).toEqual(['2 of 5 picked'])
   })
 
-  test.for([
-    { width: 375, on: false },
-    { width: 640, on: true },
-  ])(
-    'the picks show at 375 wide with the flag on, and at $width wide with the flag on: $on the legend is as before, with no Remove and no count',
-    async ({ width, on }) => {
-      const address = 'retention?window=lifetime&curves=video-2,video-1'
-      // The phone with the flag on shows the picks, so the case below differs from it by the gate.
-      setViewport({ width: 375, height: 812 })
-      comparedApi(true)
-      const phone = await render(address)
-      expect(removeNames(phone.container)).toEqual(['Remove Video 2', 'Remove Video 1'])
-      phone.unmount()
-      rendered = null
+  test('the picks show at 375 wide, and at 640 wide the legend has no Remove and no count', async () => {
+    const address = 'retention?window=lifetime&curves=video-2,video-1'
+    // The phone shows the picks, so the wide screen below differs from it by its width alone.
+    setViewport({ width: 375, height: 812 })
+    comparedApi()
+    const phone = await render(address)
+    expect(removeNames(phone.container)).toEqual(['Remove Video 2', 'Remove Video 1'])
+    phone.unmount()
+    rendered = null
 
-      setViewport({ width, height: 812 })
-      comparedApi(on)
-      const { container } = await render(address)
+    setViewport({ width: 640, height: 812 })
+    comparedApi()
+    const { container } = await render(address)
 
-      expect(legendIn(container)).toEqual([
-        expect.stringMatching(/^Video 2 Read Nov 18, 2026$/),
-        expect.stringMatching(/^Video 1 Read Nov 18, 2026$/),
-      ])
-      expect(removeNames(container)).toEqual([])
-      expect(pickedCounts(container)).toEqual([])
-    },
-  )
+    expect(legendIn(container)).toEqual([
+      expect.stringMatching(/^Video 2 Read Nov 18, 2026$/),
+      expect.stringMatching(/^Video 1 Read Nov 18, 2026$/),
+    ])
+    expect(removeNames(container)).toEqual([])
+    expect(pickedCounts(container)).toEqual([])
+  })
 
   // happy-dom's media query list tells its listeners of a change on the window's resize event,
   // and misses the first change to not matching, so the walk starts narrow.
@@ -351,7 +335,7 @@ describe('Retention below 40rem with release_phone_retention on (stillstats#576)
       })
     }
     setViewport({ width: 375, height: 812 })
-    comparedApi(true)
+    comparedApi()
     const shown = await render('retention?window=lifetime&curves=video-2,video-1')
     expect(removeNames(shown.container)).toEqual(['Remove Video 2', 'Remove Video 1'])
 
@@ -372,11 +356,8 @@ const moveCurve = [
 ]
 
 /** A video's screen over `moveCurve`, its player ready when it has one. */
-async function videoScreen(
-  on: boolean,
-  playability: { embeddable?: boolean; madeForKids?: boolean } = {},
-) {
-  const api = apiWithFlag(on)
+async function videoScreen(playability: { embeddable?: boolean; madeForKids?: boolean } = {}) {
+  const api = installFakeApi()
   api.videos = [fakeVideo]
   api.retention = moveCurve
   api.playability = { [fakeVideo.id]: playability }
@@ -436,11 +417,11 @@ function seekedEvents() {
     .filter(({ name }) => name === 'video_player_seeked')
 }
 
-describe("one video's retention chart below 40rem with release_phone_retention on (stillstats#576)", () => {
+describe("one video's retention chart below 40rem (stillstats#576)", () => {
   beforeEach(() => setViewport({ width: 375, height: 812 }))
 
   test('a point shows its value beside "Go to" and the time, which moves the player there, as a pick on the plot does', async () => {
-    const { container, player } = await videoScreen(true)
+    const { container, player } = await videoScreen()
     expect(pointRow(container)?.textContent).toBe('')
 
     await keyOn(watchingPlot(container), 'ArrowRight')
@@ -460,7 +441,7 @@ describe("one video's retention chart below 40rem with release_phone_retention o
   })
 
   test('a point picked on the relative plot shows the same value and action', async () => {
-    const { container } = await videoScreen(true)
+    const { container } = await videoScreen()
 
     await keyOn(relativePlot(container), 'End')
 
@@ -468,7 +449,7 @@ describe("one video's retention chart below 40rem with release_phone_retention o
   })
 
   test('a press of "Go to" by a finger sends touch, and by a mouse sends pointer', async () => {
-    const { container } = await videoScreen(true)
+    const { container } = await videoScreen()
     await keyOn(watchingPlot(container), 'End')
     const button = goTo(container)
     if (!button) throw new Error('No Go to button')
@@ -490,7 +471,7 @@ describe("one video's retention chart below 40rem with release_phone_retention o
   })
 
   test('focus moving from the plot to "Go to" keeps the point, and focus leaving "Go to" hides it', async () => {
-    const { container } = await videoScreen(true)
+    const { container } = await videoScreen()
     const plot = watchingPlot(container)
     await keyOn(plot, 'End')
     const button = goTo(container)
@@ -511,7 +492,7 @@ describe("one video's retention chart below 40rem with release_phone_retention o
   })
 
   test('a video made for kids moves the player from "Go to" and sends no event', async () => {
-    const { container, player } = await videoScreen(true, { madeForKids: true })
+    const { container, player } = await videoScreen({ madeForKids: true })
     await keyOn(watchingPlot(container), 'End')
     await click(goTo(container))
 
@@ -519,7 +500,7 @@ describe("one video's retention chart below 40rem with release_phone_retention o
   })
 
   test('a video that cannot play shows the value with no "Go to" and asks nothing of the player', async () => {
-    const { container, player } = await videoScreen(true, { embeddable: false })
+    const { container, player } = await videoScreen({ embeddable: false })
     await keyOn(watchingPlot(container), 'End')
 
     expect(player).toBeUndefined()
@@ -529,32 +510,26 @@ describe("one video's retention chart below 40rem with release_phone_retention o
     expect(goTo(container)).toBeNull()
   })
 
-  test.for([
-    { width: 375, on: false },
-    { width: 640, on: true },
-  ])(
-    'the point row shows at 375 wide with the flag on, and at $width wide with the flag on: $on none shows',
-    async ({ width, on }) => {
-      // The phone with the flag on shows the row, so the case below differs from it by the gate.
-      const phone = await videoScreen(true)
-      await keyOn(watchingPlot(phone.container), 'End')
-      expect(goTo(phone.container)?.textContent).toBe('Go to 1:22')
-      rendered?.unmount()
-      rendered = null
+  test('the point row shows at 375 wide, and at 640 wide none shows', async () => {
+    // The phone shows the row, so the wide screen below differs from it by its width alone.
+    const phone = await videoScreen()
+    await keyOn(watchingPlot(phone.container), 'End')
+    expect(goTo(phone.container)?.textContent).toBe('Go to 1:22')
+    rendered?.unmount()
+    rendered = null
 
-      setViewport({ width, height: 812 })
-      const { container } = await videoScreen(on)
-      await keyOn(watchingPlot(container), 'End')
+    setViewport({ width: 640, height: 812 })
+    const { container } = await videoScreen()
+    await keyOn(watchingPlot(container), 'End')
 
-      expect(pointRow(container)).toBeNull()
-    },
-  )
+    expect(pointRow(container)).toBeNull()
+  })
 
   // WebKit focuses no button on a press, so the press would move focus off the plot to nothing,
   // whose blur hides the point and takes "Go to" away before its click. The press keeps its
   // default from the browser and focuses "Go to" itself, as a press on a plot focuses the plot.
   test('a press on "Go to" focuses it itself and keeps the point, so its click lands', async () => {
-    const { container, player } = await videoScreen(true)
+    const { container, player } = await videoScreen()
     await keyOn(watchingPlot(container), 'End')
     const button = goTo(container)
     if (!button) throw new Error('No Go to button')
@@ -579,7 +554,7 @@ describe("one video's retention chart below 40rem with release_phone_retention o
   }
 
   test('"Go to" says where the player is, a move of the point empties it, and a return to the point says nothing until "Go to" again', async () => {
-    const { container } = await videoScreen(true)
+    const { container } = await videoScreen()
     const plot = watchingPlot(container)
     await keyOn(plot, 'End')
     await act(async () => goTo(container)?.click())
@@ -593,7 +568,7 @@ describe("one video's retention chart below 40rem with release_phone_retention o
   })
 
   test('a second "Go to" at the same point writes a new node, so it is said again', async () => {
-    const { container } = await videoScreen(true)
+    const { container } = await videoScreen()
     await keyOn(watchingPlot(container), 'End')
     await act(async () => goTo(container)?.click())
     const first = spokenInRow(container)

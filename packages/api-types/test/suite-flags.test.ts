@@ -21,7 +21,6 @@ describe("the suite's flags", () => {
 
   test('with STILLSTATS_SUITE_FLAGS unset, hold the real registry at its defaults', () => {
     expect(suiteFlags(undefined)).toEqual({
-      release_phone_retention: false,
       release_more_page_pills: false,
       release_subscription_ending: false,
     })

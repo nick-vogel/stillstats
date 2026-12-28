@@ -24,7 +24,6 @@
 // /Applications, and adds no dependency: it speaks the Chrome DevTools Protocol over Node's own
 // WebSocket. It runs locally before each pull request, never in CI and never in `pnpm test`: the
 // file is not a `.test.ts`, so vitest never collects it. Its report and verdict are walk-report.ts.
-import { readFileSync } from 'node:fs'
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -505,16 +504,12 @@ try {
     else await ready()
   }
 
-  /** The flags as production has them, which Retention's phone layout needs on. */
-  const productionFlags = JSON.parse(
-    readFileSync(new URL('../../../api/flags/production.json', import.meta.url), 'utf8'),
-  ) as Record<string, boolean>
-
   /**
    * Runs `act` with `flags` on, which the stub serves for those steps alone (`setFlags`), so every
    * other step walks the page with them off. The web app reads the flags at load, so `act` navigates
    * after they are set; after `act` they go off, any held read is let go, the page is in light mode
-   * at 1280px again and loads again with them off.
+   * at 1280px again and loads again with them off. No step turns a flag on today: each passes `{}`
+   * and calls this for that reset alone.
    */
   async function withFlags(
     flags: Record<string, boolean>,
@@ -5621,7 +5616,7 @@ try {
   // none left under the table (creator-analytics#1048). The locale is set, as the app formats its
   // numbers in the browser's.
   await walk('state: impressions and CTR in the video list and traffic sources', () =>
-    withFlags(productionFlags, async () => {
+    withFlags({}, async () => {
       await send('Emulation.setLocaleOverride', { locale: 'en-US' })
       try {
         /** Whether a row's Impressions cell reads as a count and its CTR cell as a percentage. */
@@ -7991,7 +7986,7 @@ try {
   for (const mode of walkModes) {
     const modeName = `${mode.colorScheme === 'dark' ? ' in dark mode' : ''}${mode.phone ? ' at a phone width' : ''}`
     await walk(`state: "Get more views" under the summary's cards${modeName}`, () =>
-      withFlags(productionFlags, async () => {
+      withFlags({}, async () => {
         await emulate(mode)
         // The chart is in the address, as on a phone each chart an earlier step left saved moves its
         // card up.
@@ -8006,7 +8001,7 @@ try {
       }),
     )
     await walk(`state: "Get more views" lands in its place${modeName}`, () =>
-      withFlags(productionFlags, async () => {
+      withFlags({}, async () => {
         await emulate(mode)
         heldSummaryReads.length = 0
         await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/channels/*/summary*' }] })
@@ -10226,16 +10221,15 @@ try {
     }),
   )
 
-  // stillstats#576: with `release_phone_retention` on, which the stub serves for these steps alone.
-  // At 375 by 812 and 320 by 568, Retention with two picks draws the curve, then the count and the
-  // picks, each with its title, its read date and its Remove button at least 44 pixels tall inside
-  // the window, and only then the candidate list's heading, with no sideways scroll. At 375 a real
-  // tap on the first pick's Remove takes it out of the address and the picks, draws one curve fewer,
-  // says "1 of 5 picked" and leaves the candidate list's heading where it was. On a video's page at
-  // 375 a real tap on the audience retention plot moves the fake player, and the point's value and
-  // its "Go to" button, at least 44 pixels tall, sit between that plot and the relative retention
-  // plot; a real tap on "Go to" moves the player back there after it moved elsewhere.
-  const phoneRetentionFlags = { release_phone_retention: true }
+  // stillstats#576: at 375 by 812 and 320 by 568, Retention with two picks draws the curve, then
+  // the count and the picks, each with its title, its read date and its Remove button at least 44
+  // pixels tall inside the window, and only then the candidate list's heading, with no sideways
+  // scroll. At 375 a real tap on the first pick's Remove takes it out of the address and the picks,
+  // draws one curve fewer, says "1 of 5 picked" and leaves the candidate list's heading where it
+  // was. On a video's page at 375 a real tap on the audience retention plot moves the fake player,
+  // and the point's value and its "Go to" button, at least 44 pixels tall, sit between that plot
+  // and the relative retention plot; a real tap on "Go to" moves the player back there after it
+  // moved elsewhere.
   const twoPicksPath = `/app/retention?window=lifetime&curves=${[newestLongVideo, newestShort]
     .map(({ id }) => encodeURIComponent(id))
     .join(',')}`
@@ -10306,9 +10300,9 @@ try {
     ['320 by 568', { width: 320, height: 568, deviceScaleFactor: 2 }],
   ] as const) {
     await walk(
-      `state: with release_phone_retention on at ${size}, Retention shows the curve and the picks with their read dates before the candidates`,
+      `state: at ${size}, Retention shows the curve and the picks with their read dates before the candidates`,
       () =>
-        withFlags(phoneRetentionFlags, async () => {
+        withFlags({}, async () => {
           await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
           await goTo({ path: twoPicksPath, page: false })
           await retentionPicksShown(2)
@@ -10352,24 +10346,23 @@ try {
   }
 
   // stillstats#716: every curve titled with 100 characters, the most YouTube takes, at 375 by 812
-  // with `release_phone_retention` on and off, whose legends differ, and at 1280 by 800. From no
-  // pick to five, made one by one in the candidate list, the list's heading keeps its place, each
-  // pick's read date shows inside the window, the page never scrolls sideways, and the legend's
-  // five entries still read their whole title on the accessibility tree.
+  // and at 1280 by 800, whose legends differ. From no pick to five, made one by one in the
+  // candidate list, the list's heading keeps its place, each pick's read date shows inside the
+  // window, the page never scrolls sideways, and the legend's five entries still read their whole
+  // title on the accessibility tree.
   const longTitle =
     'Every Dish I Cooked in One Small Kitchen This Winter, Ranked From Worst to Best, With '.padEnd(
       100,
       'All the Recipes',
     )
-  for (const [where, metrics, flags] of [
-    ['375 by 812 with release_phone_retention on', narrow, phoneRetentionFlags],
-    ['375 by 812 with release_phone_retention off', narrow, {}],
-    ['1280 by 800', viewport, {}],
+  for (const [where, metrics] of [
+    ['375 by 812', narrow],
+    ['1280 by 800', viewport],
   ] as const) {
     await walk(
       `state: at ${where}, five picks with long titles leave Retention's candidate list in its place`,
       () =>
-        withFlags(flags, async () => {
+        withFlags({}, async () => {
           stub.setCurveTitle(longTitle)
           try {
             await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
@@ -10427,9 +10420,9 @@ try {
   const playerTime = `document.querySelector('iframe[title^="Video player: "]')?.dataset.time`
 
   await walk(
-    "state: with release_phone_retention on at 375 by 812, a video's retention point sits with its Go to action, which moves the player",
+    "state: at 375 by 812, a video's retention point sits with its Go to action, which moves the player",
     () =>
-      withFlags(phoneRetentionFlags, async () => {
+      withFlags({}, async () => {
         await send('Emulation.setDeviceMetricsOverride', { ...narrow, mobile: false })
         await goTo({
           path: `/app/videos/${encodeURIComponent(newestLongVideo.id)}`,
@@ -10511,9 +10504,9 @@ try {
     ['320 by 568 with 20px text', { width: 320, height: 568, deviceScaleFactor: 2 }, 20],
   ] as const) {
     await walk(
-      `state: with release_phone_retention on at ${size}, a tap near the top of the relative retention plot moves nothing above it and moves the player`,
+      `state: at ${size}, a tap near the top of the relative retention plot moves nothing above it and moves the player`,
       () =>
-        withFlags(phoneRetentionFlags, async () => {
+        withFlags({}, async () => {
           await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
           await send('Page.setFontSizes', { fontSizes: { standard: standardFont } })
           try {
@@ -10713,7 +10706,7 @@ try {
     await walk(
       `state: the Change toggle takes a press anywhere in its 44px place at ${width}`,
       () =>
-        withFlags(productionFlags, async () => {
+        withFlags({}, async () => {
           await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile })
           const where = `light mode at ${width}`
           const saved = (await preferencesCall('GET')) as object
@@ -11909,7 +11902,7 @@ try {
     }
     for (const [width, metrics] of widths) {
       await walk(`state: the summary's cards are as tall as their type's lines at ${width}`, () =>
-        withFlags(productionFlags, async () => {
+        withFlags({}, async () => {
           const where = `At ${width}`
           await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
           const { landed, problems } = await summaryLanding(where)
@@ -11966,7 +11959,7 @@ try {
     }
 
     await walk("state: the free sample channel's cards are as tall as their type's lines", () =>
-      withFlags(productionFlags, async () => {
+      withFlags({}, async () => {
         try {
           await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
           const paid = await summaryLanding('On the paid sample channel at 1440px')
@@ -12091,14 +12084,13 @@ try {
       )
     }
 
-    // stillstats#634: with the flags as production has them, and Everything applied with
-    // the Average viewed card, set through the preferences API as the layout dialog does, the
-    // summary lands in its placeholder's places on Last 28 days, where the card holds the change
-    // line's place, at 1280px and 375px, in light and dark mode: every card's left edge, top and
-    // height, the Average viewed card's among them, and the charts' top. The card lands with its
-    // figure as a percent, and at 1280px it is as tall as its row's other cards. With Average
-    // viewed as the only chart, the chart's height and the table's top land in place too
-    // (stillstats#635).
+    // stillstats#634: with Everything applied and the Average viewed card, set through the
+    // preferences API as the layout dialog does, the summary lands in its placeholder's places on
+    // Last 28 days, where the card holds the change line's place, at 1280px and 375px, in light and
+    // dark mode: every card's left edge, top and height, the Average viewed card's among them, and
+    // the charts' top. The card lands with its figure as a percent, and at 1280px it is as tall as
+    // its row's other cards. With Average viewed as the only chart, the chart's height and the
+    // table's top land in place too (stillstats#635).
     for (const [width, metrics] of [
       ['1280px', wideAt(1280)],
       ['375px', narrow],
@@ -12107,7 +12099,7 @@ try {
         await walk(
           `state: the Average viewed card lands in its placeholder's place at ${width}${scheme === 'dark' ? ' in dark mode' : ''} (stillstats#634)`,
           () =>
-            withFlags(productionFlags, async () => {
+            withFlags({}, async () => {
               const where = `With the Average viewed card at ${width}${scheme === 'dark' ? ' in dark mode' : ''}`
               await send('Emulation.setEmulatedMedia', {
                 features: [{ name: 'prefers-color-scheme', value: scheme }],
@@ -12155,20 +12147,18 @@ try {
       }
     }
 
-    // stillstats#636 and stillstats#591: with the flags as production has them, and
-    // Everything applied with the Average viewed card, the numbers table lands in its
-    // placeholder's place, its top and its height, with the charts card's top and
-    // height, on Last 28 days at 1280px and 375px: with both average columns shown, in light and
-    // dark mode, and in light mode with either alone and with neither. The landed table shows
-    // each shown chart's column and no other, at 1280px fits its box with no sideways scroll, and
-    // at 375px scrolls sideways inside its box while the page does not; with neither column its
-    // cells keep 0.75rem of padding either side. At 1280px, in light and dark mode, the table fits
-    // its box by week on Last 28 days, by month on Last 90 days, by quarter on Last 365 days, and
-    // by week and by month on Lifetime, whose periods' names carry their year, with both average
-    // columns and with either alone, and on Last 7 days with both it does not scroll up and
-    // down, and in light mode with the revenue sources shown too. At 1280px no body
-    // row is taller than the one-line total row, since the placeholder counts one line a row
-    // (stillstats#653).
+    // stillstats#636 and stillstats#591: with Everything applied and the Average viewed card, the
+    // numbers table lands in its placeholder's place, its top and its height, with the charts
+    // card's top and height, on Last 28 days at 1280px and 375px: with both average columns shown,
+    // in light and dark mode, and in light mode with either alone and with neither. The landed
+    // table shows each shown chart's column and no other, at 1280px fits its box with no sideways
+    // scroll, and at 375px scrolls sideways inside its box while the page does not; with neither
+    // column its cells keep 0.75rem of padding either side. At 1280px, in light and dark mode, the
+    // table fits its box by week on Last 28 days, by month on Last 90 days, by quarter on Last 365
+    // days, and by week and by month on Lifetime, whose periods' names carry their year, with both
+    // average columns and with either alone, and on Last 7 days with both it does not scroll up and
+    // down, and in light mode with the revenue sources shown too. At 1280px no body row is taller
+    // than the one-line total row, since the placeholder counts one line a row (stillstats#653).
     for (const [width, metrics] of [
       ['1280px', wideAt(1280)],
       ['375px', narrow],
@@ -12177,7 +12167,7 @@ try {
         await walk(
           `state: the numbers table's average columns land in its placeholder's place at ${width}${scheme === 'dark' ? ' in dark mode' : ''} (stillstats#636)`,
           () =>
-            withFlags(productionFlags, async () => {
+            withFlags({}, async () => {
               const where = `With the average columns at ${width}${scheme === 'dark' ? ' in dark mode' : ''}`
               await send('Emulation.setEmulatedMedia', {
                 features: [{ name: 'prefers-color-scheme', value: scheme }],
@@ -12393,16 +12383,14 @@ try {
           }
         }
         try {
-          await withFlags(productionFlags, async () => {
-            await paddingChecked(
-              'channel numbers table without an average column',
-              '/app/?window=last28&card=engagedViews',
-            )
-            await paddingChecked(
-              "video's numbers table",
-              `/app/videos/${encodeURIComponent(newestVideo.id)}`,
-            )
-          })
+          await paddingChecked(
+            'channel numbers table without an average column',
+            '/app/?window=last28&card=engagedViews',
+          )
+          await paddingChecked(
+            "video's numbers table",
+            `/app/videos/${encodeURIComponent(newestVideo.id)}`,
+          )
           if (problems.length > 0) throw new Error(problems.join('; '))
         } finally {
           await preferencesCall('PUT', { revenueSources: revenueSources ?? false })
@@ -12487,7 +12475,7 @@ try {
       await walk(
         `state: the summary lands in its placeholder's places with the change line at ${width}`,
         () =>
-          withFlags(productionFlags, async () => {
+          withFlags({}, async () => {
             await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
             const landing = await summaryLanding(`On Lifetime at ${width}`, {
               path: '/app/?window=lifetime',
@@ -12549,7 +12537,7 @@ try {
       await walk(
         `state: the change switch makes each comparing card shorter and gives its height back before the read lands at ${width}`,
         () =>
-          withFlags(productionFlags, async () => {
+          withFlags({}, async () => {
             await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
             const where = `At ${width}`
             const changeSwitch = `document.querySelector('.controls-bar input[role="switch"]')`
@@ -12648,7 +12636,7 @@ try {
     }
 
     await walk("state: the change line is one line at each comparing card's narrowest width", () =>
-      withFlags(productionFlags, async () => {
+      withFlags({}, async () => {
         const comparing = rowSharers.filter((type) => type !== 'subscribers')
         /**
          * How each landed change line breaks its one line, one problem each: taller than one line,
@@ -12956,7 +12944,7 @@ try {
     // one left edge and one width.
     for (const [width, metrics] of widths) {
       await walk(`state: the cards toggle a stack of charts at ${width}`, () =>
-        withFlags(productionFlags, () =>
+        withFlags({}, () =>
           withNoChartChoice(async () => {
             const where = `At ${width}`
             await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
@@ -13093,7 +13081,7 @@ try {
     // and whose placeholder holds the toggle row and the empty line's places.
     for (const [width, metrics] of widths) {
       await walk(`state: the charts land in their placeholder's places at ${width}`, () =>
-        withFlags(productionFlags, () =>
+        withFlags({}, () =>
           withNoChartChoice(async () => {
             await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
             const problems: string[] = []
@@ -13169,7 +13157,7 @@ try {
     })()
     for (const [width, metrics] of widths) {
       await walk(`state: the charts follow the layout's card order at ${width}`, () =>
-        withFlags(productionFlags, () =>
+        withFlags({}, () =>
           withNoChartChoice(async () => {
             const where = `In a reordered layout, at ${width},`
             await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
@@ -13227,7 +13215,7 @@ try {
       await walk(
         `state: the net subscribers chart's every-format note holds no place as the numbers land at ${width}`,
         () =>
-          withFlags(productionFlags, () =>
+          withFlags({}, () =>
             withNoChartChoice(async () => {
               await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
               const problems: string[] = []
@@ -13255,7 +13243,7 @@ try {
       await walk(
         `state: the charts hold the places of the grouping in force as the numbers land at ${width}`,
         () =>
-          withFlags(productionFlags, () =>
+          withFlags({}, () =>
             withNoChartChoice(async () => {
               await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
               const problems: string[] = []
@@ -13312,7 +13300,7 @@ try {
       await walk(
         `state: the rate charts hold their places in Running total as the numbers land at ${width}`,
         () =>
-          withFlags(productionFlags, () =>
+          withFlags({}, () =>
             withNoChartChoice(async () => {
               await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
               const problems: string[] = []
@@ -13437,7 +13425,7 @@ try {
       await walk(
         `state: the numbers table holds the grouped rows' place as the numbers land at ${width}`,
         () =>
-          withFlags(productionFlags, () =>
+          withFlags({}, () =>
             withNoChartChoice(async () => {
               await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
               const problems: string[] = []
@@ -13526,7 +13514,7 @@ try {
     // in soft ink, has no earlier line of its own (stillstats#481).
     for (const [width, metrics] of widths) {
       await walk(`state: the earlier line is drawn under the chosen one at ${width}`, () =>
-        withFlags(productionFlags, () =>
+        withFlags({}, () =>
           withNoChartChoice(async () => {
             await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
             const problems: string[] = []
@@ -13602,7 +13590,7 @@ try {
       await walk(
         `state: Revenue only holds still as the numbers land, with revenue consent and without, at ${width}`,
         () =>
-          withFlags(productionFlags, () =>
+          withFlags({}, () =>
             withNoChartChoice(async () => {
               await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
               const saved = (await preferencesCall('GET')) as Record<string, unknown>
@@ -13723,7 +13711,7 @@ try {
     const detailPath = `/app/videos/${encodeURIComponent(newestVideo.id)}`
     for (const [width, metrics] of widths) {
       await walk(`state: a video's charts land in their placeholder's places at ${width}`, () =>
-        withFlags(productionFlags, () =>
+        withFlags({}, () =>
           withNoChartChoice(async () => {
             const where = `On a video's detail screen at ${width},`
             await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
@@ -14714,7 +14702,7 @@ try {
   // press also shows the button sits above the label's stretched button.
   for (const [width, metrics] of widths) {
     await walk(`state: a card's toggletip opens and closes at ${width}`, () =>
-      withFlags(productionFlags, async () => {
+      withFlags({}, async () => {
         await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
         await goTo({ path: '/app/', page: false })
         // Each button's name, and whether its toggletip's first paragraph is the note it holds first.
@@ -14837,7 +14825,7 @@ try {
       await walk(
         `state: the heading's toggletip on other sources, the sources ${sources}, opens and closes at ${width}`,
         () =>
-          withFlags(productionFlags, async () => {
+          withFlags({}, async () => {
             const { revenueSources } = (await preferencesCall('GET')) as {
               revenueSources?: boolean
             }
@@ -15261,7 +15249,7 @@ try {
     await walk(
       `state: the net subscribers, Cities and US states headings' toggletips open and close at ${width}`,
       () =>
-        withFlags(productionFlags, async () => {
+        withFlags({}, async () => {
           await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
           let shownPath: string | null = null
           for (const { what, path, section, texts } of sectionNotes) {
@@ -15498,7 +15486,7 @@ try {
     await walk(
       `state: the bar's popup ${metrics === narrow ? 'and the account menu open' : 'opens'} over the page at ${width}`,
       () =>
-        withFlags(productionFlags, async () => {
+        withFlags({}, async () => {
           await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
           await goTo({ path: '/app/', page: false })
           const failures: string[] = []
@@ -15536,7 +15524,7 @@ try {
     ['375px', narrow],
   ] as const) {
     await walk(`state: the bar's processed toggletip opens over the page at ${width}`, () =>
-      withFlags(productionFlags, async () => {
+      withFlags({}, async () => {
         await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
         await goTo({ path: '/app/', page: false })
         const button = await controlOnceShown('button', processedNoteName)
@@ -15754,7 +15742,7 @@ try {
         await walk(
           `state: the processed line shows on a range that reaches the last processed day, held and landed, on ${screen} at ${width}`,
           () =>
-            withFlags(productionFlags, async () => {
+            withFlags({}, async () => {
               const where = `On ${screen} at ${width},`
               await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
               await goTo({ path, page: false })
@@ -15983,7 +15971,7 @@ try {
           await preferencesBackTo(saved)
         }
       }
-      await walk(`state: the summary's gaps at ${width}`, () => withFlags(productionFlags, check))
+      await walk(`state: the summary's gaps at ${width}`, () => withFlags({}, check))
     }
   }
 
@@ -16690,7 +16678,7 @@ try {
       throw new Error(`In Revenue only, the "Columns" sheet holds ${String(switches)} switches`)
     }
   }
-  await withFlags(productionFlags, async () => {
+  await withFlags({}, async () => {
     const saved = (await preferencesCall('GET')) as object
     try {
       await walk('state: Revenue only applied in the layout dialog', async () => {
@@ -16742,8 +16730,7 @@ try {
 
   // creator-analytics#382: every route the first pass visited, again in each other mode, so a style
   // injected only under `prefers-color-scheme: dark` or a narrow `max-width` query raises its
-  // violation under a step that names the mode, with the flags production has on. Last, so no step before it leaves its light 1280px.
-  stub.setFlags(productionFlags)
+  // violation under a step that names the mode. Last, so no step before it leaves its light 1280px.
   try {
     for (const mode of walkModes.slice(1)) {
       await send('Emulation.setEmulatedMedia', {
@@ -16758,7 +16745,6 @@ try {
       }
     }
   } finally {
-    stub.setFlags({})
     await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
     await send('Emulation.setEmulatedMedia', {
       features: [{ name: 'prefers-color-scheme', value: 'light' }],
