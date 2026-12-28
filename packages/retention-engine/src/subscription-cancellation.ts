@@ -37,8 +37,9 @@ export function stripeSecretKeyOf(
 // The metadata key that ties a refund to the cancellation that made it.
 const cancellationMetadataKey = 'stillstats_cancellation_id'
 // In its place on a refund that leaves more of the unused part to return: a worker from before
-// stillstats#837 ends the cancellation at a refund that carries the key above, so after a rollback
-// it would drop the rest, and the alarm with it.
+// stillstats#837 ends the cancellation at a refund that carries the key above, and would drop the
+// rest, and the alarm with it. The key does not make that worker safe, since it can refund twice
+// once a refund by hand is canceled, so no rollback goes back to it (docs/release-notes.md).
 const partMetadataKey = 'stillstats_partial_cancellation_id'
 
 /**

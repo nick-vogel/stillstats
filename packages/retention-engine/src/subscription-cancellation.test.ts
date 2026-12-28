@@ -786,7 +786,7 @@ describe('the Stripe canceller, on an invoice more than one payment paid', () =>
     return paymentIntents.map((paymentIntent) => paymentIntent ?? '')
   }
 
-  test('only the refund that finishes the cancellation carries the tag an older worker reads as done, so a rollback in between keeps the job pending', async ({
+  test('only the refund that finishes the cancellation carries the tag an older worker reads as done', async ({
     stripe,
     canceller,
   }) => {
