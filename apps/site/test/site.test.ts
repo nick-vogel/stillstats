@@ -1,8 +1,9 @@
 // Limits: these tests read the HTML and CSS the build writes, and run no script. They cannot prove
 // that the homepage's and the tool page's sign-in buttons reach Google, that OpenPanel receives the
 // page views and `sign_in_clicked` with its `source`, or the web app's agreement notice, which
-// React renders and no tool here can render. Nick checks all three on the deployed product. No test
-// here evaluates a media query either: `pnpm test:browser` covers the light and dark modes.
+// React renders and no tool here can render. Nick checks all three on the deployed product. No tool
+// here evaluates a media query either, so no test covers the light and dark modes: Nick checks both
+// in a real browser.
 // The dev-server test proves that the font URLs the dev server's stylesheet names answer as fonts,
 // not what the browser draws with them.
 // The structured data tests read the homepage's and the tool page's graphs' shape and values, not

@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 // Limits: these tests run main.ts in happy-dom on the homepage's and the tool page's own markup,
 // with a fake fetch and a fake document.fonts. happy-dom lays nothing out and loads no font, so none shows the link's
-// width, that its label stays on one line, or that nothing moves when /api/me answers: Nick's
-// browser walk checks them. happy-dom has no
+// width, that its label stays on one line, or that nothing moves when /api/me answers: the site
+// tests read those rules from the sheets, and Nick's browser walk checks them. happy-dom has no
 // back-forward cache either: the restore cases dispatch the pageshow a restore fires, so they show
 // what main.ts does with one, not that a browser fires it or keeps the page. The walk covers that:
 // sign in from the homepage, Back twice, and the homepage shows the avatar and the dashboard link.
