@@ -105,12 +105,11 @@ export type YearReadRefusal = Exclude<EarlierRefusal, 'too_new'>
 /**
  * A year's revenue in the creator's saved currency, YouTube's own total with its ad and YouTube
  * Premium parts, or why it has none, the summary's `RevenueRefusal` among the reasons. The parts are
- * what an RPM counts with the RPM switch on (`rpmRevenueOf`), and optional so an answer from before
- * them, as from the previous API image during a deploy, still reads (stillstats#698). A read that
- * failed on Stillstats' own side refuses its whole year (`YearReadRefusal`), never the revenue alone.
+ * what an RPM counts with the RPM switch on (`rpmRevenueOf`). A read that failed on Stillstats' own
+ * side refuses its whole year (`YearReadRefusal`), never the revenue alone.
  */
 export type YearRevenue =
-  | (EarlierRevenue & Partial<RevenueAmounts>)
+  | (EarlierRevenue & RevenueAmounts)
   | { refusal: Exclude<YearReadRefusal, 'read_failed'> }
 
 /**

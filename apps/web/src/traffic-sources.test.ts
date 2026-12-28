@@ -6,6 +6,7 @@ import { describe, expect, test } from 'vitest'
 import {
   allTrafficSources,
   trafficSourceBarsOf,
+  trafficSourceNameOf,
   trafficSourceOptions,
   trafficSourceReachRowsOf,
 } from './traffic-sources.ts'
@@ -95,15 +96,6 @@ describe("the video list's traffic source filter (creator-analytics#944)", () =>
     expect(trafficSourceOptions[0]).toEqual({ value: allTrafficSources, label: 'All sources' })
   })
 
-  test('names each source as the traffic sources view does', () => {
-    const labelOf = (type: string) =>
-      trafficSourceOptions.find(({ value }) => value === type)?.label
-
-    expect(labelOf('YT_SEARCH')).toBe('YouTube search')
-    expect(labelOf('SUBSCRIBER')).toBe('Browse features')
-    expect(labelOf('REPORTING_18')).toBe('Playlist pages')
-  })
-
   test('offers every source the list filters by once, after All sources, by name', () => {
     const sources = trafficSourceOptions.slice(1)
 
@@ -112,6 +104,9 @@ describe("the video list's traffic source filter (creator-analytics#944)", () =>
     )
     expect(sources.map(({ label }) => label)).toEqual(
       sources.map(({ label }) => label).toSorted((a, b) => a.localeCompare(b, 'en')),
+    )
+    expect(sources.map(({ label }) => label)).toEqual(
+      sources.map(({ value }) => trafficSourceNameOf(value)),
     )
     expect(sources.slice(0, 3).map(({ label }) => label)).toEqual([
       'Browse features',

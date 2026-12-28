@@ -11,11 +11,10 @@ import { latestOnly, readAnswer } from './api.ts'
 import { ChartAxis, useAxisWidth } from './ChartAxis.tsx'
 import { CursorPlot, useChartCursor } from './CursorPlot.tsx'
 import { formatFilterOptions, formatLabel } from './controls-bar.ts'
-import { LaunchSwatch } from './LaunchChart.tsx'
+import { LaunchSwatch } from './LaunchSwatch.tsx'
 import { ListSelect } from './ListSelect.tsx'
 import { loadingText } from './loading.ts'
 import { LoadingStatus, Placeholder } from './Placeholder.tsx'
-import { usePhoneWidth } from './phone-width.ts'
 import { pageSizeOf, usePreferences, visibilityOf } from './preferences.ts'
 import { notProcessedText } from './processing.ts'
 import { retentionAxisOf, retentionScaleLabelsOf } from './retention.ts'
@@ -57,6 +56,7 @@ import {
   type VideoListView,
   videoListQueryOf,
 } from './video-list.ts'
+import { useWideViewport } from './wide-viewport.ts'
 
 /** The curves read's view, or the picks the channel still holds when it holds fewer than picked. */
 type CurvesRead = { kind: 'view'; view: ComparisonView } | { kind: 'held'; picks: string[] }
@@ -236,7 +236,7 @@ export function RetentionComparison({
   navigate: Navigate
 }) {
   // Below 40rem, the legend is the picks, each with its Remove button.
-  const picksShown = usePhoneWidth()
+  const picksShown = !useWideViewport()
   const picksList = useRef<HTMLUListElement>(null)
   // The pick whose Remove button takes focus once a removal renders, or the picker's heading when
   // none is left.

@@ -15,8 +15,7 @@ export const hideUpgradeLabel = `${hideSupportText} ${upgradeLinkText}`
  * Where a click on a link to the upgrade screen came from: the sidebar's column, the header's
  * Menu panel below it, or the homepage's Pro card, whose site page sends the same event.
  */
-export const upgradeLinkSources = ['sidebar', 'menu', 'homepage'] as const
-export type UpgradeLinkSource = (typeof upgradeLinkSources)[number]
+export type UpgradeLinkSource = 'sidebar' | 'menu' | 'homepage'
 
 /**
  * The event a click on a link to the upgrade screen sends: where it came from, and no channel,

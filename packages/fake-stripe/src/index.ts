@@ -11,8 +11,8 @@ import type { AddressInfo } from 'node:net'
  * the Customer Portal configurations' list, creation and update; a seeded subscription's reads,
  * its quantity update, the preview of its next invoice, its immediate cancellation, which cancels
  * an attached schedule too, the list of its
- * invoices, an invoice's read and void, a PaymentIntent's read, and refunds of an invoice's
- * payment; a subscription schedule made from it, its update, read and release (stillstats#23); a
+ * invoices, an invoice's read and void, the list of an invoice's payments, a PaymentIntent's read,
+ * and refunds of an invoice's payment; a subscription schedule made from it, its update, read and release (stillstats#23); a
  * seeded price's read; and 400 to any route it does not serve. A request repeated under its
  * idempotency key with the same route and parameters answers the first one's answer (including a
  * 400 or 500), and with another route or different parameters answers 400 `idempotency_error`, as
@@ -68,9 +68,13 @@ export interface FakeStripe {
   /**
    * Seeds a subscription with its latest invoice, which bills its period in one line of the
    * amount paid, and, when that took a payment, its PaymentIntent, whose id it answers, or null
-   * for an invoice that took nothing.
+   * for an invoice that took nothing. `paymentIntents` answers one ID for each of `payments`, null
+   * for one Stripe did not collect.
    */
-  addSubscription(subscription: FakeSubscription): { paymentIntent: string | null }
+  addSubscription(subscription: FakeSubscription): {
+    paymentIntent: string | null
+    paymentIntents: (string | null)[]
+  }
   /** Seeds a price, which `GET /v1/prices/:id` reads back; a price it does not hold answers 404. */
   addPrice(price: FakePrice): void
   /**
@@ -79,6 +83,8 @@ export interface FakeStripe {
    * `POST /v1/refunds` calls.
    */
   addRefund(refund: FakeRefund): string
+  /** Moves a refund it holds to another status, such as one a person canceled in the Dashboard. */
+  setRefundStatus(id: string, status: FakeRefundStatus): void
   /**
    * The amount, in the currency's smallest unit, of the proration line a preview of the
    * subscription's next invoice answers for the change it previews, and of the proration an
@@ -112,8 +118,11 @@ export interface FakeStripe {
   failCheckoutExpiries(status: number | null): void
   /** Every later read of one Checkout Session answers this HTTP status with a Stripe error; null ends it. */
   failCheckoutReads(status: number | null): void
-  /** Every later refund request answers this HTTP status with a Stripe error; null ends it. */
-  failRefunds(status: number | null): void
+  /**
+   * Every later refund request answers this HTTP status with a Stripe error, or only those of one
+   * PaymentIntent when it is given; null ends it.
+   */
+  failRefunds(status: number | null, paymentIntent?: string): void
   /** Every later refund list page after the first answers this HTTP status with a Stripe error; null ends it. */
   failLaterRefundPages(status: number | null): void
   /** Every later subscription update answers this HTTP status with a Stripe error; null ends it. */
@@ -184,6 +193,11 @@ export interface FakeSubscription {
   amountPaid: number
   /** Whether its latest invoice is paid in full, true unless given; an unpaid one is open. */
   invoicePaid?: boolean
+  /**
+   * The payments of its latest invoice, in the order Stripe lists them, for one paid by more than
+   * one: a single payment of `amountPaid` unless given.
+   */
+  payments?: FakeInvoicePayment[]
   /** When Stripe canceled it, for one seeded as already canceled; null unless given. */
   canceledAt?: Date
   /** When it ended, for one seeded as already ended; null unless given. */
@@ -211,6 +225,15 @@ export interface FakeSubscription {
   cancelAtPeriodEnd?: boolean
 }
 
+/** One payment of an invoice (docs.stripe.com/api/invoice-payment/object, read 2026-12-28). */
+export interface FakeInvoicePayment {
+  amount: number
+  /** Stripe's status of it, `paid` unless given. */
+  status?: 'open' | 'paid' | 'canceled'
+  /** Whether Stripe only recorded it (`payment_record`), so no PaymentIntent took it: false unless given. */
+  recordedOnly?: boolean
+}
+
 export interface FakePrice {
   id: string
   /**
@@ -226,6 +249,9 @@ interface HeldPrice extends Required<FakePrice> {
   currency: string
   product: string
 }
+
+/** How many of an invoice's payments its own read holds, Stripe's "first handful" of them. */
+const embeddedPayments = 10
 
 /**
  * Stripe's refund statuses (docs.stripe.com/api/refunds/object, read 2026-12-27). A `failed` or
@@ -316,13 +342,21 @@ interface HeldLine {
   end: number
 }
 
+interface HeldInvoicePayment {
+  id: string
+  /** Null for a payment Stripe only recorded. */
+  paymentIntent: string | null
+  amount: number
+  status: 'open' | 'paid' | 'canceled'
+}
+
 interface HeldInvoice {
   id: string
   subscription: string
   status: 'paid' | 'open' | 'void'
   amountPaid: number
   currency: string
-  paymentIntent: string | null
+  payments: HeldInvoicePayment[]
   lines: HeldLine[]
   created: number
 }
@@ -494,7 +528,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
   const prices = new Map<string, HeldPrice>()
   let expiryFailure: number | null = null
   let checkoutReadFailure: number | null = null
-  let refundFailure: number | null = null
+  let refundFailure: { status: number; paymentIntent: string | undefined } | null = null
   let laterRefundPageFailure: number | null = null
   let updateFailure: number | null = null
   let voidFailure: number | null = null
@@ -752,7 +786,14 @@ export async function startFakeStripe(): Promise<FakeStripe> {
       status: card === 'pays' ? 'paid' : 'open',
       amountPaid: card === 'pays' ? line.amount : 0,
       currency: price?.currency ?? 'usd',
-      paymentIntent,
+      payments: [
+        {
+          id: nextId('inpay'),
+          paymentIntent,
+          amount: line.amount,
+          status: card === 'pays' ? 'paid' : 'open',
+        },
+      ],
       lines: [line],
       created: seconds(now ?? new Date()),
     }
@@ -1002,6 +1043,33 @@ export async function startFakeStripe(): Promise<FakeStripe> {
     json(res, 200, portalConfigurationObject(configuration))
   }
 
+  // docs.stripe.com/api/invoice-payment/object, read 2026-12-28: `amount_paid` is null until the
+  // payment is paid.
+  function invoicePaymentList(
+    invoice: HeldInvoice,
+    from: HeldInvoicePayment[],
+    limit: number,
+  ): object {
+    return {
+      object: 'list',
+      data: from.slice(0, limit).map((payment) => ({
+        id: payment.id,
+        object: 'invoice_payment',
+        invoice: invoice.id,
+        status: payment.status,
+        amount_requested: payment.amount,
+        amount_paid: payment.status === 'paid' ? payment.amount : null,
+        currency: invoice.currency,
+        payment:
+          payment.paymentIntent === null
+            ? { type: 'payment_record', payment_record: `pr_${payment.id}` }
+            : { type: 'payment_intent', payment_intent: payment.paymentIntent },
+      })),
+      has_more: from.length > limit,
+      url: '/v1/invoice_payments',
+    }
+  }
+
   // docs.stripe.com/api/invoices/object, read 2026-11-28: an invoice carries its lines, the URL of
   // its hosted page, and its subscription under `parent.subscription_details`.
   function invoiceObject(invoice: HeldInvoice, withPayments: boolean) {
@@ -1038,20 +1106,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
         url: `/v1/invoices/${invoice.id}/lines`,
       },
       ...(withPayments && {
-        payments: {
-          object: 'list',
-          data: invoice.paymentIntent
-            ? [
-                {
-                  object: 'invoice_payment',
-                  status: invoice.status === 'paid' ? 'paid' : 'open',
-                  amount_paid: invoice.amountPaid,
-                  currency: invoice.currency,
-                  payment: { type: 'payment_intent', payment_intent: invoice.paymentIntent },
-                },
-              ]
-            : [],
-        },
+        payments: invoicePaymentList(invoice, invoice.payments, embeddedPayments),
       }),
     }
   }
@@ -1107,8 +1162,11 @@ export async function startFakeStripe(): Promise<FakeStripe> {
       return stripeError(res, 400, `The invoice ${invoiceId} is ${invoice.status}, not open`)
     }
     invoice.status = 'void'
-    const paymentIntent = invoice.paymentIntent && paymentIntents.get(invoice.paymentIntent)
-    if (paymentIntent) paymentIntent.status = 'canceled'
+    for (const payment of invoice.payments) {
+      payment.status = 'canceled'
+      const paymentIntent = payment.paymentIntent && paymentIntents.get(payment.paymentIntent)
+      if (paymentIntent) paymentIntent.status = 'canceled'
+    }
     for (const subscription of subscriptions.values()) {
       if (subscription.pendingUpdate?.invoice === invoiceId) subscription.pendingUpdate = null
     }
@@ -1133,13 +1191,21 @@ export async function startFakeStripe(): Promise<FakeStripe> {
     json(res, 200, subscriptionObject(subscription))
   }
 
-  function createRefund(body: URLSearchParams, res: ServerResponse) {
-    if (refundFailure !== null) {
-      return stripeError(res, refundFailure, 'The fake Stripe server failed this refund')
+  function paymentOf(paymentIntent: string) {
+    for (const invoice of invoices.values()) {
+      const payment = invoice.payments.find((held) => held.paymentIntent === paymentIntent)
+      if (payment) return { invoice, payment }
     }
+    return undefined
+  }
+
+  function createRefund(body: URLSearchParams, res: ServerResponse) {
     const paymentIntent = body.get('payment_intent') ?? ''
-    const invoice = [...invoices.values()].find((held) => held.paymentIntent === paymentIntent)
-    if (!invoice) return stripeError(res, 404, `No such payment_intent: '${paymentIntent}'`)
+    if (refundFailure && (refundFailure.paymentIntent ?? paymentIntent) === paymentIntent) {
+      return stripeError(res, refundFailure.status, 'The fake Stripe server failed this refund')
+    }
+    const held = paymentOf(paymentIntent)
+    if (!held) return stripeError(res, 404, `No such payment_intent: '${paymentIntent}'`)
     const refunded = heldRefunds
       .filter(
         (refund) =>
@@ -1148,7 +1214,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
           refund.status !== 'canceled',
       )
       .reduce((sum, refund) => sum + refund.amount, 0)
-    const remainder = invoice.amountPaid - refunded
+    const remainder = (held.payment.status === 'paid' ? held.payment.amount : 0) - refunded
     const amount = body.has('amount') ? Number(body.get('amount')) : remainder
     if (amount > remainder) {
       return stripeError(
@@ -1161,7 +1227,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
       id: nextId('re'),
       paymentIntent,
       amount,
-      currency: invoice.currency,
+      currency: held.invoice.currency,
       metadata: metadataOf(body),
       status: 'succeeded',
     }
@@ -1272,6 +1338,18 @@ export async function startFakeStripe(): Promise<FakeStripe> {
         has_more: false,
         url: '/v1/invoices',
       })
+    }
+    if (route === 'GET /v1/invoice_payments') {
+      const invoiceId = url.searchParams.get('invoice') ?? ''
+      const invoice = invoices.get(invoiceId)
+      if (!invoice) return stripeError(res, 404, `No such invoice: '${invoiceId}'`)
+      const startingAfter = url.searchParams.get('starting_after')
+      const cursor = invoice.payments.findIndex((payment) => payment.id === startingAfter)
+      if (startingAfter !== null && cursor === -1) {
+        return stripeError(res, 400, `No such invoice_payment: '${startingAfter}'`)
+      }
+      const limit = Number(url.searchParams.get('limit') ?? 10)
+      return json(res, 200, invoicePaymentList(invoice, invoice.payments.slice(cursor + 1), limit))
     }
     const invoicePath = /^\/v1\/invoices\/([^/]+)(\/void)?$/.exec(url.pathname)
     const invoiceId = invoicePath?.[1]
@@ -1396,21 +1474,29 @@ export async function startFakeStripe(): Promise<FakeStripe> {
       quantity = 1,
       cancelAtPeriodEnd = false,
       phaseSettings = {},
+      payments = amountPaid > 0
+        ? [{ amount: amountPaid, status: invoicePaid ? 'paid' : 'open' }]
+        : [],
     }) {
       const invoiceId = nextId('in')
-      const paymentIntent = amountPaid > 0 ? nextId('pi') : null
-      if (paymentIntent) {
-        paymentIntents.set(paymentIntent, {
-          status: invoicePaid ? 'succeeded' : 'requires_payment_method',
-        })
-      }
+      const heldPayments = payments.map(({ amount, status = 'paid', recordedOnly = false }) => {
+        const paymentIntent = recordedOnly ? null : nextId('pi')
+        if (paymentIntent) {
+          paymentIntents.set(paymentIntent, {
+            status: { paid: 'succeeded', open: 'requires_payment_method', canceled: 'canceled' }[
+              status
+            ],
+          })
+        }
+        return { id: nextId('inpay'), paymentIntent, amount, status }
+      })
       invoices.set(invoiceId, {
         id: invoiceId,
         subscription: id,
         status: invoicePaid ? 'paid' : 'open',
         amountPaid,
         currency: 'usd',
-        paymentIntent,
+        payments: heldPayments,
         lines: [
           {
             amount: amountPaid,
@@ -1440,15 +1526,16 @@ export async function startFakeStripe(): Promise<FakeStripe> {
         schedule: null,
         pendingUpdate: null,
       })
-      return { paymentIntent }
+      const taken = heldPayments.map((payment) => payment.paymentIntent)
+      return { paymentIntent: taken[0] ?? null, paymentIntents: taken }
     },
     addPrice({ id, unitAmount, interval = 'month' }) {
       const product = 'prod_fake_stillstats'
       prices.set(id, { id, unitAmount, currency: 'usd', interval, product })
     },
     addRefund({ paymentIntent, amount, status = 'succeeded', metadata = {} }) {
-      const invoice = [...invoices.values()].find((held) => held.paymentIntent === paymentIntent)
-      if (!invoice) {
+      const held = paymentOf(paymentIntent)
+      if (!held) {
         throw new Error(`The fake Stripe server holds no payment_intent ${paymentIntent}`)
       }
       const id = nextId('re')
@@ -1456,11 +1543,16 @@ export async function startFakeStripe(): Promise<FakeStripe> {
         id,
         paymentIntent,
         amount,
-        currency: invoice.currency,
+        currency: held.invoice.currency,
         metadata,
         status,
       })
       return id
+    },
+    setRefundStatus(id, status) {
+      const refund = heldRefunds.find((held) => held.id === id)
+      if (!refund) throw new Error(`The fake Stripe server holds no refund ${id}`)
+      refund.status = status
     },
     setProration(subscriptionId, amount) {
       prorations.set(subscriptionId, amount)
@@ -1496,8 +1588,8 @@ export async function startFakeStripe(): Promise<FakeStripe> {
     failCheckoutReads(status) {
       checkoutReadFailure = status
     },
-    failRefunds(status) {
-      refundFailure = status
+    failRefunds(status, paymentIntent) {
+      refundFailure = status === null ? null : { status, paymentIntent }
     },
     failLaterRefundPages(status) {
       laterRefundPageFailure = status

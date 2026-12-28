@@ -7,6 +7,7 @@ import {
   rpmRevenueOf,
   type VideoRevenue,
 } from '@creator-analytics/api-types'
+import { averageViewedTextOf } from './average-viewed.ts'
 import type { ChangeLine } from './card-change.ts'
 import type { Figure } from './Figures.tsx'
 import { ctrTextOf, historyText } from './history.ts'
@@ -168,16 +169,6 @@ export function averageViewDurationCardOf(seconds: number, locale?: string): Car
     text: timeLabelOf(seconds, locale),
     chart: 'averageViewDuration',
   }
-}
-
-/**
- * A percent (22.5 for 22.5%) in the locale's percent with up to one decimal place, as the video
- * list writes one, in full past 100%, as "134.2%". It is rounded to a tenth in its own unit, with
- * the binary error of the scaling cleared first, so 40.05 shows as 40.1%.
- */
-export function averageViewedTextOf(percent: number, locale?: string): string {
-  const tenths = Math.round(Number((percent * 10).toFixed(6)))
-  return (tenths / 1000).toLocaleString(locale, { style: 'percent', maximumFractionDigits: 1 })
 }
 
 /**

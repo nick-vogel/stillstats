@@ -9,11 +9,6 @@ export interface ErrorReportingModule {
   captureEarlyError: (error: unknown) => void
 }
 
-interface EarlyErrorTarget {
-  addEventListener: Window['addEventListener']
-  removeEventListener: Window['removeEventListener']
-}
-
 /**
  * Buffers React and non-React (`error` + `unhandledrejection`) startup errors while the Sentry
  * chunk loads off the critical path, then flushes every buffered error once initialized so no
@@ -30,7 +25,7 @@ export function createDeferredErrorReporting({
 }: {
   dsn: string | undefined
   load: () => Promise<ErrorReportingModule>
-  target?: EarlyErrorTarget | undefined
+  target?: Pick<Window, 'addEventListener' | 'removeEventListener'> | undefined
   onLoadError?: (error: unknown) => void
 }): {
   reportReactError: ReactErrorCallback

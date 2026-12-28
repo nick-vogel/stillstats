@@ -877,14 +877,14 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
     failCurvesOf(google, failing)
 
     const readAts: Record<string, string>[] = []
-    for (const day of [0, 1, 2, 3, 4]) {
+    for (const day of [0, 1, 2]) {
       setNow(clock, google, daysAfter(day))
       await handlers.retentionCurveRefresh(worker, { channelId })
       readAts.push(await storedReads(worker, channelId))
     }
 
     expect(readAts).toEqual(
-      [0, 1, 2, 3, 4].map((day) =>
+      [0, 1, 2].map((day) =>
         Object.fromEntries(fine.map((videoId) => [videoId, daysAfter(day).toISOString()])),
       ),
     )

@@ -68,6 +68,7 @@ import {
   countedDaysOf,
   newestHistoryAverageOf,
   readVideoHistory,
+  sourcesOf,
   videoReachOf,
 } from './video-history.ts'
 import {
@@ -418,7 +419,7 @@ function newestAverageOf(
  * A paid or ended channel's history on the list: each row's impressions, CTR and "N of M days"
  * over its counted days (`countedDaysOf`), of the traffic source alone when one is set, the
  * history's two ends, and in a window after publish the newest uploads' average impressions and CTR
- * over every upload's row and every source, as `newestAverage` is.
+ * over every upload's row, as `newestAverage` is, and of the same traffic source.
  * The rows as they are, and no answer field, for a free channel, an ended one past its purge date,
  * or one whose history holds no day.
  */
@@ -440,7 +441,7 @@ function historyPartOf(
           rows.map((video) => ({
             video,
             publishDay: publishDays.get(video.id) ?? null,
-            sources: history.sourcesByVideo.get(video.id) ?? [],
+            sources: sourcesOf(history, video.id, trafficSource),
           })),
           formatFilter,
           span.afterPublish,
@@ -466,6 +467,7 @@ function historyPartOf(
               count: average.count,
               impressions: average.impressions,
               ctr: average.ctr,
+              ...(trafficSource === null ? {} : { trafficSource }),
             },
           }
         : {}),

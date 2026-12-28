@@ -381,7 +381,7 @@ test.each(['chrome', 'firefox'] as const)(
     const page = readFileSync(join(dir, 'first-run.html'), 'utf8')
     const script = moduleScriptIn(page)
 
-    expect(script && readFileSync(join(dir, script), 'utf8')).toContain('Read the privacy policy')
+    expect(script && readFileSync(join(dir, script), 'utf8')).toContain('/privacy')
   },
   60_000,
 )

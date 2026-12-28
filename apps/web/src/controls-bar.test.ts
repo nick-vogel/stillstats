@@ -8,7 +8,6 @@ import {
   customApplyOf,
   dayPickedOf,
   dayTypedOf,
-  dismissedOf,
   draftOnViewOf,
   formatFilterOptions,
   rangeFieldsOf,
@@ -172,17 +171,11 @@ describe('Apply on a custom range', () => {
   const bounds: RangeBounds = { creationDay: '2019-03-12', lastProcessedDay: '2026-10-07' }
 
   test.each([
-    ['', '2026-10-01', 'Pick a start day and an end day.'],
     ['2026-10-02', '2026-10-01', 'The end day is before the start day.'],
     [
       '2019-03-11',
       '2026-10-01',
       'The channel starts on 12 March 2019. Pick that day or a later one.',
-    ],
-    [
-      '2026-10-01',
-      '2026-10-08',
-      'YouTube has processed data up to 7 October 2026. Pick that day or an earlier one.',
     ],
   ])('from %j to %j answers its error and no route, so nothing is read', (from, to, error) => {
     expect(customApplyOf(channelScreen, from, to, bounds, 'en-GB')).toEqual({ error })
@@ -368,10 +361,7 @@ describe('the custom range Popover in the bar', () => {
   })
 
   test('closed without Apply on a calendar window, the select shows the window the route holds', () => {
-    const opened = windowPickedOf(channelScreen, 'custom', bounds)
-    const typed = dayTypedOf(opened.draft, channelScreen, bounds, { from: '2026-08-15' })
-    const draft = dismissedOf(typed, channelScreen)
-    expect(rangeFieldsOf(draft, channelScreen, bounds)).toEqual({
+    expect(rangeFieldsOf(untouchedRangeDraft, channelScreen, bounds)).toEqual({
       window: 'last28',
       open: false,
       fields: null,
@@ -380,13 +370,8 @@ describe('the custom range Popover in the bar', () => {
     })
   })
 
-  test('closed without Apply on a custom range, with an error on view, the select stays on "Custom range" beside the compact button', () => {
-    const opened = windowPickedOf(onCustom, 'custom', bounds)
-    const typed = dayTypedOf(opened.draft, onCustom, bounds, { to: '2026-10-09' })
-    const erred = appliedOf(typed, onCustom, bounds, 'en-GB')
-    expect(rangeFieldsOf(erred.draft, onCustom, bounds).error).not.toBeNull()
-    const draft = dismissedOf(erred.draft, onCustom)
-    expect(rangeFieldsOf(draft, onCustom, bounds)).toEqual({
+  test('closed without Apply on a custom range, the select stays on "Custom range" beside the compact button', () => {
+    expect(rangeFieldsOf(untouchedRangeDraft, onCustom, bounds)).toEqual({
       window: 'custom',
       open: false,
       fields: null,

@@ -592,7 +592,8 @@ describe('seam 1: revenue in the video list', () => {
     const api = await startApi(web)
     const { browser, channelId } = await earningCreator(api, [
       upload(1, '2026-09-01', 12.5),
-      upload(2, '2026-09-02', 3.25),
+      // Fewer engaged views than the older video, so newest first is no other metric's order.
+      upload(2, '2026-09-02', 3.25, { metrics: { ...numbers(2), engagedViews: 5 } }),
     ])
     api.google.setPartnerProgram('UC-video-earner', false)
 
@@ -604,7 +605,7 @@ describe('seam 1: revenue in the video list', () => {
     expect(listed.status).toBe(200)
     expect(listed.body.revenue).toEqual({ refusal: 'not_monetized' })
     expect(listed.body.videos.map(({ id, engagedViews }) => [id, engagedViews])).toEqual([
-      ['video-2', 20],
+      ['video-2', 5],
       ['video-1', 10],
     ])
     expect(listed.body.videos[0]).not.toHaveProperty('estimatedRevenue')

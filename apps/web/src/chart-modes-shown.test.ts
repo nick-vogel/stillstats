@@ -139,9 +139,7 @@ describe('"Show numbers as" on the channel summary (stillstats#391)', () => {
     const container = await render('?window=lifetime&group=week&card=rpm,averageViewDuration')
 
     expect(headingsIn(container)).toEqual(['RPM', 'Average view duration'])
-    expect(container.querySelector('.metric-charts')?.textContent).not.toContain(
-      'The running total adds the daily numbers',
-    )
+    expect(container.querySelector('.metric-charts p.note')).toBeNull()
 
     await pressToggle(container, 'Estimated revenue')
 
@@ -170,14 +168,9 @@ describe('"Show numbers as" on the channel summary (stillstats#391)', () => {
     expect(headingsIn(container)).toEqual(['Watch hours', 'Average view duration by day'])
 
     const inOrder = [...container.querySelectorAll('.metric-chart, .metric-charts p.note')].map(
-      (element) =>
-        element.matches('.note') ? element.textContent : element.querySelector('h2')?.textContent,
+      (element) => (element.matches('.note') ? 'note' : element.querySelector('h2')?.textContent),
     )
-    expect(inOrder).toEqual([
-      'Watch hours',
-      'The running total adds the daily numbers, so its last point can differ from the totals above.',
-      'Average view duration by day',
-    ])
+    expect(inOrder).toEqual(['Watch hours', 'note', 'Average view duration by day'])
   })
 })
 

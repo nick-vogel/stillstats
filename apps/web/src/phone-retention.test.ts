@@ -4,9 +4,9 @@
 // YouTube's player: they observe what the app asks of the player boundary. happy-dom answers
 // matchMedia from the viewport a test sets, and evaluates no stylesheet and lays nothing out, so
 // these tests read the order of the picks and the candidate list in the document, not where Chrome
-// draws them, and none sees a tap land on the Remove or "Go to" button. The browser walk
-// (`pnpm test:browser`) measures both at 375 and 320 pixels in Chrome, and Nick checks VoiceOver on
-// iOS on staging (stillstats#568).
+// draws them, and none sees a tap land on the Remove or "Go to" button. The Chrome walk
+// (`pnpm test:browser`) checks pick layout at 375 and 320 pixels and taps Remove and "Go to" at 375
+// pixels, and Nick checks VoiceOver on iOS on staging (stillstats#568).
 
 import type { StoredRetentionCurve, VideoRow } from '@creator-analytics/api-types'
 import { act } from 'react'

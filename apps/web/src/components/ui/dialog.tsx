@@ -1,21 +1,13 @@
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { cn } from '@/lib/utils'
 
-// shadcn's Dialog for the base-nova style, restyled as the layout dialog's box (stillstats#128): a
-// bordered box on the page's background, on the theme's token colours (ADR 0014 rule 2), centred
-// in the window and no wider than it between its gutters, with shadcn's popover colours, ring,
-// blur, text size, fixed widths and motion classes gone. The radius is an arbitrary value because
-// the theme drops Tailwind's radii. The backdrop is the page's own background at 80% opacity, not
-// shadcn's black, so it dims the page in either theme with no colour of its own. The backdrop and
-// the popup sit at z-index 2, not shadcn's 50: above the sidebar's column and the controls bar
-// (z-index 1 in app.css) and below the toast (z-index 3), so a failed save's notice shows over an
-// open dialog. Only the parts the app uses are kept: the header, the footer, the description and
-// the corner close button were shadcn's own layout and type scale, and a later use copies them
-// again. `DialogSheet` shares the modal backdrop for a bottom sheet on phones (stillstats#498).
-// The CLI's `cn` import named an npm package, not the app's utility, and the Button the close
-// button rendered is the dialog's own to choose. The popup passes `initialFocus` and `finalFocus`
-// through, so the dialog opens on the current choice and gives focus back to the control that
-// opened it.
+// shadcn's Dialog as the layout dialog's box (stillstats#128), on the theme's token colours (ADR
+// 0014 rule 2). The radius is an arbitrary value because the theme drops Tailwind's radii. The
+// backdrop is the page's own background at 80% opacity, so it dims the page in either theme with no
+// colour of its own. The backdrop and the popup sit at z-index 2: above the sidebar's column and
+// the controls bar (1 in app.css) and below the toast (3), so a failed save's notice shows over an
+// open dialog. `DialogSheet` shares the modal backdrop for a bottom sheet on phones
+// (stillstats#498).
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />
 }

@@ -19,8 +19,7 @@ export const hideSupportText = 'Hide'
 export const hideSupportLabel = `${hideSupportText} ${supportHeading}`
 
 /** Where a creator can open Stripe's page for a Tip. */
-export const supportSurfaces = ['sidebar', 'settings'] as const
-export type SupportSurface = (typeof supportSurfaces)[number]
+export type SupportSurface = 'sidebar' | 'settings'
 
 /** The event a click on a support link sends: its surface, and no amount, user or channel. */
 export function supportOpenedEvent(surface: SupportSurface): ProductEvent {

@@ -201,6 +201,7 @@ function summaryOf(
     summaryDaysByFormat,
     summaryUploads,
     summaryHistory,
+    summaryHistoryPending,
     summarySubscriberTotal,
     summaryEarlier,
     summaryEveryFormatSubscribers,
@@ -216,6 +217,7 @@ function summaryOf(
     | 'summaryDaysByFormat'
     | 'summaryUploads'
     | 'summaryHistory'
+    | 'summaryHistoryPending'
     | 'summarySubscriberTotal'
     | 'summaryEarlier'
     | 'summaryEveryFormatSubscribers'
@@ -243,6 +245,7 @@ function summaryOf(
     daily: summaryDaysByFormat?.[format] ?? summaryDays,
     uploads: summaryUploads,
     ...(summaryHistory ? { history: summaryHistory } : {}),
+    ...(summaryHistoryPending ? { historyPending: summaryHistoryPending } : {}),
     ...(summarySubscriberTotal === undefined ? {} : { subscriberTotal: summarySubscriberTotal }),
     ...(format !== 'all' && summaryEveryFormatSubscribers
       ? { everyFormatSubscribers: summaryEveryFormatSubscribers }
@@ -630,6 +633,8 @@ export interface FakeApi {
    * the history fields on the days it holds along with it, as the API answers.
    */
   summaryHistory?: ChannelSummaryAnswer['history']
+  /** Whether the channel summary answers a Pro channel whose history holds no day yet. */
+  summaryHistoryPending?: ChannelSummaryAnswer['historyPending']
   /**
    * The channel's subscriber total, which the channel summary answers in every window: absent
    * unless set, as when Google answers no statistics.
@@ -984,7 +989,7 @@ function adminAnswerOf(api: FakeApi, { method, path, query }: FakeRequest): Answ
 export const fakeGrantToday = '2026-11-27'
 
 /** The time the fake API's grant routes give a new grant. */
-export const fakeGrantCreatedAt = '2026-11-27T12:00:00.000Z'
+const fakeGrantCreatedAt = '2026-11-27T12:00:00.000Z'
 
 const grantRoutePattern = /^\/api\/admin\/grants\/([^/]+)$/
 

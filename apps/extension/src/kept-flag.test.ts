@@ -17,10 +17,11 @@ function browserWith(...answers: (boolean | undefined | (() => Promise<boolean |
     keptFlag({
       keep,
       now: () => at,
-      readFlag: async () => {
+      // Not `async`, so an answer that throws before it returns a promise reaches `keptFlag` as one.
+      readFlag: () => {
         const answer = answers[requests]
         requests += 1
-        return typeof answer === 'function' ? answer() : answer
+        return typeof answer === 'function' ? answer() : Promise.resolve(answer)
       },
     })
   return {

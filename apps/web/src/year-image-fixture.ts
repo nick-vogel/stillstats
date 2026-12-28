@@ -1,5 +1,6 @@
 import {
   type RangeBounds,
+  type RevenueCurrency,
   type YearReportAnswer,
   type YearRevenue,
   type YearTotals,
@@ -8,9 +9,17 @@ import {
 
 // Invented answers for the tests of the **Year image** (stillstats#688).
 
-export function dollars(estimatedRevenue: number): YearRevenue {
-  return { currency: 'USD', estimatedRevenue }
+/** Revenue all from ads. */
+export function revenueIn(currency: RevenueCurrency, estimatedRevenue: number): YearRevenue {
+  return {
+    currency,
+    estimatedRevenue,
+    estimatedAdRevenue: estimatedRevenue,
+    estimatedRedPartnerRevenue: 0,
+  }
 }
+
+export const dollars = (estimatedRevenue: number) => revenueIn('USD', estimatedRevenue)
 
 /** Revenue in dollars with its ad and YouTube Premium parts, the rest from memberships and Supers. */
 export function earned(estimatedRevenue: number, ads: number, premium: number) {

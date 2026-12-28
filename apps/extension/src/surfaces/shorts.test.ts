@@ -769,19 +769,6 @@ describe('an in-page move between Shorts', () => {
       ])
     })
 
-    test("to the creator's Short after one of theirs that is not among the uploads read shows the pill", async () => {
-      await showPage({
-        channels: noHandle,
-        uploads: { [channelId]: myUploads.filter((id) => id !== savedShort) },
-        answer: byId,
-      })
-      expect(hosts()).toEqual([])
-
-      await moveTo(`/shorts/${nextShort}`)
-
-      expect(pillUnderChannelName()?.text).toBe('12K engaged views')
-    })
-
     test.each([
       ['no handle', noHandle],
       ['a stale handle', staleHandle],

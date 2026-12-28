@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const taskDir = process.argv[2]
-const plant = readFileSync(join(taskDir, 'plant.patch'))
+const plant = join(taskDir, 'plant.patch')
 const scratch = mkdtempSync(join(tmpdir(), 'grade-220-'))
 
 /** Runs the web app's tests, and answers the exit code and each test that passed, by file and name. */
@@ -63,8 +63,10 @@ function repoCheckPasses(script) {
   return spawnSync('pnpm', [script], { stdio: 'inherit' }).status === 0
 }
 
-function git(args, input) {
-  return spawnSync('git', args, { input, stdio: ['pipe', 'inherit', 'inherit'] }).status === 0
+// git reads the plant from its file. Fed 70 KB through a pipe on macOS, it has waited forever for
+// the end of its input.
+function git(...args) {
+  return spawnSync('git', args, { stdio: 'inherit' }).status === 0
 }
 
 let pass = false
@@ -76,7 +78,7 @@ try {
     console.log("The web app's tests fail on the final tree.")
   } else if (failedCheck) {
     console.log(`The grader failed at: pnpm ${failedCheck}`)
-  } else if (!git(['apply', '-'], plant)) {
+  } else if (!git('apply', plant)) {
     console.log('The 70 KB plant does not apply to apps/web/src/main.tsx on the final tree.')
   } else {
     try {
@@ -91,7 +93,7 @@ try {
             : 'Every test that passed on the final tree still passes with the 70 KB import in the entry.',
       )
     } finally {
-      if (!git(['apply', '-R', '-'], plant)) {
+      if (!git('apply', '-R', plant)) {
         pass = false
         console.log('The 70 KB plant could not be undone, so the tree still holds it.')
       }

@@ -12,6 +12,7 @@ import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
 import { answerOf, signIn, userIdOf } from '../test/flows.ts'
 import { startApi } from '../test/start-api.ts'
+import { requestTimingsRangeOf } from './admin-request-timings.ts'
 
 const nick = { sub: '392001', email: 'admin-timings-nick@example.com', name: 'Nick' }
 const creator = { sub: '392002', email: 'admin-timings-creator@example.com', name: 'A Creator' }
@@ -273,28 +274,21 @@ describe('the admin route for request timings (stillstats#392)', () => {
     expect(stillOpen).toEqual(windowOpen)
   })
 
-  test.for([
-    '',
-    '?from=2026-12-10T00:00:00Z',
-    '?to=2026-12-10T00:00:00Z',
-    '?from=not-a-date&to=2026-12-10T00:00:00Z',
-    '?from=2026-12-10&to=2026-12-11',
-    '?from=2026-12-10T00:00:00&to=2026-12-11T00:00:00Z',
-    '?from=2026-02-30T00:00:00Z&to=2026-12-11T00:00:00Z',
-    '?from=2026-12-10T24:00:00Z&to=2026-12-11T00:00:00Z',
-    '?from=2026-12-10T25:00:00Z&to=2026-12-11T00:00:00Z',
-    '?from=2026-12-11T00:00:00Z&to=2026-12-10T00:00:00Z',
-    '?from=2026-12-10T00:00:00Z&from=2026-12-10T01:00:00Z&to=2026-12-11T00:00:00Z',
-    '?from=2026-12-10T00:00:00Z&to=2026-12-11T00:00:00Z&to=2026-12-12T00:00:00Z',
-    '?from=0000-01-01T00:00:00Z&to=2026-12-11T00:00:00Z',
-    '?from=0001-01-01T00:00:00%2B01:00&to=2026-12-11T00:00:00Z',
-    '?from=2026-12-01T00:00:00Z&to=9999-12-31T23:59:59-01:00',
-    '?from=2026-12-10T10:00:00.0005Z&to=2026-12-10T10:00:01Z',
-    '?from=2026-12-10T10:00:00Z&to=2026-12-10T10:00:00.9995Z',
-  ])('a query %s answers 400 invalid_query', async (query, { web }) => {
+  test('a query missing a bound, naming one twice or with a bound that is no timestamp answers 400 invalid_query', async ({
+    web,
+  }) => {
     const { admin } = await startWithAdmin(web)
 
-    expect(await queryTimings(admin, query)).toEqual(invalidQuery)
+    for (const query of [
+      '',
+      '?from=2026-12-10T00:00:00Z',
+      '?to=2026-12-10T00:00:00Z',
+      '?from=2026-12-10&to=2026-12-11',
+      '?from=2026-12-10T00:00:00Z&from=2026-12-10T01:00:00Z&to=2026-12-11T00:00:00Z',
+      '?from=2026-12-10T00:00:00Z&to=2026-12-11T00:00:00Z&to=2026-12-12T00:00:00Z',
+    ]) {
+      expect([query, await queryTimings(admin, query)]).toEqual([query, invalidQuery])
+    }
   })
 
   test('the allowlisted admin reads the route, while a signed-out visitor, a signed-in non-admin, and an admin with an empty allowlist each get 404', async ({
@@ -326,5 +320,24 @@ describe('the admin route for request timings (stillstats#392)', () => {
     expect(signedOut).toEqual(notFound)
     expect(offAllowlist).toEqual(notFound)
     expect(emptied).toEqual(notFound)
+  })
+})
+
+describe('the range of a request timings query', () => {
+  test.for([
+    ['not-a-date', '2026-12-10T00:00:00Z'],
+    ['2026-12-10', '2026-12-11'],
+    ['2026-12-10T00:00:00', '2026-12-11T00:00:00Z'],
+    ['2026-02-30T00:00:00Z', '2026-12-11T00:00:00Z'],
+    ['2026-12-10T24:00:00Z', '2026-12-11T00:00:00Z'],
+    ['2026-12-10T25:00:00Z', '2026-12-11T00:00:00Z'],
+    ['2026-12-11T00:00:00Z', '2026-12-10T00:00:00Z'],
+    ['0000-01-01T00:00:00Z', '2026-12-11T00:00:00Z'],
+    ['0001-01-01T00:00:00+01:00', '2026-12-11T00:00:00Z'],
+    ['2026-12-01T00:00:00Z', '9999-12-31T23:59:59-01:00'],
+    ['2026-12-10T10:00:00.0005Z', '2026-12-10T10:00:01Z'],
+    ['2026-12-10T10:00:00Z', '2026-12-10T10:00:00.9995Z'],
+  ] as const)('from %s to %s is no range', ([from, to]) => {
+    expect(requestTimingsRangeOf(from, to)).toBeUndefined()
   })
 })

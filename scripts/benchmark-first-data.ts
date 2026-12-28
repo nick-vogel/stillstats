@@ -8,7 +8,7 @@
  * Environment knobs (all optional):
  *   GOOGLE_LATENCY_MS=40   Per-request artificial latency added in front of fake-google
  *   CLIENT_RTT_MS=40       Chrome DevTools emulated network latency
- *   UPLOAD_COUNT=200       Number of uploads seeded on the benchmark channel
+ *   UPLOAD_COUNT=200       Number of uploads seeded on the benchmark channel, 1 or more
  *   CHROME_PATH=...        Path to Chrome/Chromium binary
  */
 import { randomBytes } from 'node:crypto'
@@ -22,6 +22,13 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { browserSocketUrl, launchChrome } from '../apps/site/test/screenshot/headless-chrome.ts'
+
+const UPLOAD_COUNT = Number(process.env.UPLOAD_COUNT ?? 200)
+// Zero uploads leave no video to read, and a fraction seeds fewer uploads than the report names.
+if (!Number.isSafeInteger(UPLOAD_COUNT) || UPLOAD_COUNT < 1) {
+  console.error(`UPLOAD_COUNT must be a whole number from 1, not "${process.env.UPLOAD_COUNT}"`)
+  process.exit(1)
+}
 
 const repoRoot = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const rootRequire = createRequire(join(repoRoot, 'package.json'))
@@ -48,7 +55,6 @@ const { testAuthSecret } = await import(join(repoRoot, 'apps/api/test/start-api.
 
 const GOOGLE_LATENCY_MS = Number(process.env.GOOGLE_LATENCY_MS ?? 40)
 const CLIENT_RTT_MS = Number(process.env.CLIENT_RTT_MS ?? 40)
-const UPLOAD_COUNT = Number(process.env.UPLOAD_COUNT ?? 200)
 
 function findChrome(): string {
   const candidates = [

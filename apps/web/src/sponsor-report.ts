@@ -13,6 +13,7 @@ import {
   sponsorWindowDays,
   sponsorWindowEndOf,
 } from '@creator-analytics/api-types'
+import { averageViewedTextOf } from './average-viewed.ts'
 import { ctrTextOf, historyText } from './history.ts'
 import type { ProductEvent } from './landing.ts'
 import { failedSaveNotice } from './preferences.ts'
@@ -27,8 +28,8 @@ export const backToVideoText = 'Back to video'
 export const sponsorSourceLine = 'Figures from YouTube, through Stillstats.'
 // Approved in creator-analytics#938.
 export const sponsorChoiceLegend = 'Figures to include'
-export const notStoredText = 'Not stored'
-export const noCtrText = 'None'
+const notStoredText = 'Not stored'
+const noCtrText = 'None'
 
 /** The read of a video's sponsor report, every figure: it sends no `figures` parameter. */
 export function sponsorReportPathOf(channelId: string, video: string): string {
@@ -93,12 +94,12 @@ export function sponsorFigureTextOf(figure: SponsorFigure, value: number, locale
   if (figure === 'estimatedMinutesWatched') return watchHoursTextOf(value, locale)
   if (figure === 'averageViewDuration') return timeLabelOf(value, locale)
   if (figure === 'averageViewPercentage') {
-    return (value / 100).toLocaleString(locale, { style: 'percent', maximumFractionDigits: 1 })
+    return averageViewedTextOf(value, locale)
   }
   return value.toLocaleString(locale)
 }
 
-export function sponsorWindowHeadingOf(days: SponsorWindowDays): string {
+function sponsorWindowHeadingOf(days: SponsorWindowDays): string {
   return `First ${days} days`
 }
 

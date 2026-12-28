@@ -6,17 +6,21 @@ import { checkRunningWorker, readWorkerConnections } from './running-worker-chec
 /**
  * The release and rollback workflows' check that the worker they deployed runs, and no other. It
  * connects as the migration role, waits up to 5 minutes, and exits 1 with the reason on stderr, as
- * an error on the run's page.
+ * an error on the run's page. `--steady-seconds` is for CI's smoke run, whose worker has just
+ * fetched a job: a release and a rollback leave it out and get the check's own 30 seconds.
  */
 const { values } = parseArgs({
   options: {
     version: { type: 'string' },
     'timeout-seconds': { type: 'string', default: '300' },
+    'steady-seconds': { type: 'string' },
   },
 })
 const { version } = values
 const timeoutMs = Number(values['timeout-seconds']) * 1000
-if (!version || Number.isNaN(timeoutMs)) {
+const steadySeconds = values['steady-seconds']
+const steady = steadySeconds === undefined ? {} : { steadyMs: Number(steadySeconds) * 1000 }
+if (!version || Number.isNaN(timeoutMs) || Number.isNaN(steady.steadyMs ?? 0)) {
   console.error('Usage: running-worker-check --version <version>')
   process.exit(1)
 }
@@ -40,6 +44,7 @@ try {
   await checkRunningWorker({
     version,
     timeoutMs,
+    ...steady,
     read: () => readWorkerConnections(pool),
     clock: () => performance.now(),
     pause: (ms) => sleep(ms),

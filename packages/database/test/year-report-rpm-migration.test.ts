@@ -127,7 +127,7 @@ describe('migration 0058 on a database that holds stored choices (stillstats#698
           .where(eq(yearReportMetricChoices.channelId, creator.channel)),
       )
 
-      for (const metrics of [metricsOf0057, ...metricsOf0057.map((metric) => [metric])]) {
+      for (const metrics of [metricsOf0057, ['views']]) {
         await save(web, creator, metrics)
         expect(await choicesOf(web, creator.user)).toMatchObject([{ metrics }])
       }

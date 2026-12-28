@@ -12,6 +12,7 @@ import {
   yearReportMetrics,
   yearsOf,
 } from '@creator-analytics/api-types'
+import { averageViewedTextOf } from './average-viewed.ts'
 import {
   averageViewDurationChangeOf,
   averageViewedChangeOf,
@@ -23,13 +24,7 @@ import {
   watchHoursChangeOf,
 } from './card-change.ts'
 import type { ToggletipNote } from './card-notes.ts'
-import {
-  averageViewedTextOf,
-  type Card,
-  cardLabels,
-  noRevenueCardOf,
-  type RpmOptions,
-} from './cards.ts'
+import { type Card, cardLabels, noRevenueCardOf, type RpmOptions } from './cards.ts'
 import type { ProductEvent } from './landing.ts'
 import { longDateOf } from './processing.ts'
 import { refusalMessageOf } from './refusals.ts'
@@ -56,8 +51,6 @@ export const yearReportText = {
   metricsToInclude: 'Metrics to include',
   /** The spoken name of the close button on the checklist's sheet. */
   closeMetrics: 'Close metrics',
-  /** Under the checklist's sheet, to close it. */
-  done: 'Done',
   /** The spoken name of the Views card's info button, and of the note it opens. */
   aboutViews: 'About these views',
   /** The button that opens the panel of the **Year image**, and the panel's title (stillstats#688). */
@@ -432,19 +425,14 @@ function yearBeforeTotalsOf(answer: YearReportAnswer): ChannelSummaryEarlier {
 
 /**
  * A year's RPM, the app's own (`rpmRevenueOf`, `rpmOf`), from the exact totals: undefined when its
- * revenue was refused, and null with no engaged views. An answer from before the ad and YouTube
- * Premium parts cannot say what the RPM switch leaves, so with the switch on it has none either.
+ * revenue was refused, and null with no engaged views.
  */
 function yearRpmOf(
   { revenue, engagedViews }: YearTotals,
   { adsAndPremiumOnly = false }: RpmOptions,
 ): number | null | undefined {
   if (revenue.refusal) return undefined
-  const { estimatedRevenue, estimatedAdRevenue, estimatedRedPartnerRevenue } = revenue
-  const parted = estimatedAdRevenue !== undefined && estimatedRedPartnerRevenue !== undefined
-  if (!parted) return adsAndPremiumOnly ? undefined : rpmOf(estimatedRevenue, engagedViews)
-  const amounts = { estimatedRevenue, estimatedAdRevenue, estimatedRedPartnerRevenue }
-  return rpmOf(rpmRevenueOf(amounts, adsAndPremiumOnly), engagedViews)
+  return rpmOf(rpmRevenueOf(revenue, adsAndPremiumOnly), engagedViews)
 }
 
 /**

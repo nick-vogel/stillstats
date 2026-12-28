@@ -1,6 +1,7 @@
 import type { ClientSettingsAnswer } from '@creator-analytics/api-types'
 import { scrubbingOptions } from '@creator-analytics/reporter/scrub'
 import * as Sentry from '@sentry/react'
+import type { ReactErrorCallback } from './deferred-error-reporting.ts'
 
 /**
  * Starts the Sentry SDK against GlitchTip, with the environment and the version from the client
@@ -24,10 +25,7 @@ export function startErrorReporting(
 }
 
 /** React's root error callback backed by Sentry, loaded alongside `startErrorReporting`. */
-export function createSentryReactErrorHandler(): (
-  error: unknown,
-  errorInfo: { componentStack?: string | null | undefined },
-) => void {
+export function createSentryReactErrorHandler(): ReactErrorCallback {
   const handler = Sentry.reactErrorHandler()
   return (error, { componentStack }) => handler(error, { componentStack: componentStack ?? null })
 }

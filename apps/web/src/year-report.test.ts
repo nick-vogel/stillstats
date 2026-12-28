@@ -275,7 +275,12 @@ describe("the page's cards (stillstats#677)", () => {
     ({ now, before, text, change, spoken }) => {
       const report = twoYears({ revenue: dollars(now) }, { revenue: dollars(before) })
       const { card } = cardOf(report, 'Estimated revenue')
-      expect([card.text, card.change?.text, card.change?.spoken]).toEqual([text, change, spoken])
+      expect([card.text, card.change?.text, card.change?.percent, card.change?.spoken]).toEqual([
+        text,
+        change,
+        '(–)',
+        spoken,
+      ])
     },
   )
 
@@ -802,52 +807,17 @@ describe('RPM (stillstats#698)', () => {
       expect([card.text, card.change?.text, card.change?.spoken]).toEqual([text, change, spoken])
     },
   )
-
-  test('an answer from before the ad and Premium parts has the RPM they do not change, and never a wrong one', () => {
-    const report = answer(running, 2026, [
-      totals(200_000, 60, dollars(1000)),
-      totals(100_000, 60, dollars(400)),
-    ])
-    expect(rpmCardOf(report).card).toMatchObject({
-      text: '$5.00',
-      change: { text: '+$1.00 (+25.0%)' },
-    })
-    expect(rpmCardOf(report, true)).toMatchObject({
-      card: { label: 'RPM', text: 'Unavailable', message: true },
-      rows: [],
-    })
-  })
 })
 
 describe('the metrics the page starts with (stillstats#679)', () => {
-  test.for([
-    {
-      name: 'a channel with revenue',
-      revenue: dollars(1250),
-      metrics: ['estimatedRevenue', 'engagedViews', 'estimatedMinutesWatched'],
-    },
-    {
-      name: 'a channel with no revenue consent',
-      revenue: { refusal: 'consent_missing' },
-      metrics: ['engagedViews', 'estimatedMinutesWatched'],
-    },
-    {
-      name: 'a channel outside the Partner Program',
-      revenue: { refusal: 'not_monetized' },
-      metrics: ['engagedViews', 'estimatedMinutesWatched'],
-    },
-    {
-      name: 'a channel whose revenue read YouTube failed',
-      revenue: { refusal: 'google_failed' },
-      metrics: ['estimatedRevenue', 'engagedViews', 'estimatedMinutesWatched'],
-    },
-  ] satisfies { name: string; revenue: YearRevenue; metrics: YearReportMetric[] }[])(
-    '$name',
-    ({ revenue, metrics }) => {
-      const report = answer(running, 2026, [totals(5000, 60_000, revenue)])
-      expect(defaultMetricsOf(report)).toEqual(metrics)
-    },
-  )
+  test('a channel whose revenue read YouTube failed', () => {
+    const report = answer(running, 2026, [totals(5000, 60_000, { refusal: 'google_failed' })])
+    expect(defaultMetricsOf(report)).toEqual([
+      'estimatedRevenue',
+      'engagedViews',
+      'estimatedMinutesWatched',
+    ])
+  })
 })
 
 describe('the checklist of metrics (stillstats#679)', () => {

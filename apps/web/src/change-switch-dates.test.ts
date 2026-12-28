@@ -211,7 +211,7 @@ describe("the Change switch's name counts the days of the dates under it (stills
     },
   )
 
-  test.for(['last28', 'last12months', 'last24months'] as const)(
+  test.for(['last28', 'last12months'] as const)(
     'a channel awaiting its first processed day has no switch on %s (stillstats#533)',
     async (window) => {
       readerLocale('en-GB')

@@ -96,13 +96,22 @@ describe('seam 1: the signed-in user’s preferences', () => {
 
   test('PUT of one value saves it and leaves the other saved values', async ({ web }) => {
     const browser = await signIn(await startApi(web), creator)
-    await save(browser, { chartMode: 'aggregate', pageSize: 25 })
+    const first = {
+      chartMode: 'aggregate',
+      pageSize: 25,
+      viewsColumn: true,
+      watchTimeColumn: false,
+    } as const
+    expect(await save(browser, first)).toEqual({
+      status: 200,
+      body: { ...answerDefaults, ...first },
+    })
 
     const saved = await save(browser, { pageSize: 50 })
 
     expect(saved).toEqual({
       status: 200,
-      body: { ...answerDefaults, chartMode: 'aggregate', pageSize: 50 },
+      body: { ...answerDefaults, ...first, pageSize: 50 },
     })
     expect(await read(browser)).toEqual(saved)
   })
@@ -313,8 +322,9 @@ describe('seam 1: the signed-in user’s preferences', () => {
   // Every value the shared types allow, so the database's checks stay in step with those types.
   // The PUT answers with the row Postgres returned from the save, so each answer is the value read
   // back; "PUT of one value saves it and leaves the other saved values" shows a GET answers the same.
-  // It makes about a hundred requests one after another, and a loaded full run has pushed it past
-  // the 5 s default timeout (creator-analytics#299), so it gets more time.
+  // Each PUT carries one value of every preference that still has one to send, so there are as many
+  // requests as the longest list, the currencies. They run one after another, and a loaded full run
+  // has pushed this test past the 5 s default timeout (creator-analytics#299), so it gets more time.
   test('every value the shared types allow is saved and read back', { timeout: 30_000 }, async ({
     web,
   }) => {
@@ -347,13 +357,20 @@ describe('seam 1: the signed-in user’s preferences', () => {
       ...appVersionsInTheBuild.map((whatsNewMarker) => ({ whatsNewMarker })),
     ]
 
-    const answers: unknown[] = []
+    const puts: Preferences[] = []
     for (const value of values) {
-      answers.push(await save(browser, value))
+      const put = puts.find((each) => !Object.keys(value).some((key) => key in each))
+      if (put) Object.assign(put, value)
+      else puts.push({ ...value })
+    }
+
+    const answers: unknown[] = []
+    for (const put of puts) {
+      answers.push(await save(browser, put))
     }
 
     expect(answers).toEqual(
-      values.map((value) => ({ status: 200, body: expect.objectContaining(value) })),
+      puts.map((put) => ({ status: 200, body: expect.objectContaining(put) })),
     )
   })
 

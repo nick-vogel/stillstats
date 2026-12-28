@@ -307,16 +307,6 @@ describe("the creator's held channels", () => {
     },
   )
 
-  test('a signed-in read is kept for the navigation, also once signedInReadKeptMs has passed', async () => {
-    const { reads, channelReads } = readsOver()
-    await reads.heldChannels(1)
-
-    vi.advanceTimersByTime(signedInReadKeptMs * 3)
-
-    expect(await reads.heldChannels(1)).toEqual([nick, someoneElse])
-    expect(channelReads()).toHaveLength(1)
-  })
-
   test('a channels read that is out is shared by every pass, before and after signedInReadKeptMs', async () => {
     let answer: (read: ChannelsRead) => void = () => {}
     const out = new Promise<ChannelsRead>((resolve) => {

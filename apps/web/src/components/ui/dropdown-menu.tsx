@@ -1,27 +1,15 @@
 import { Menu as MenuPrimitive } from '@base-ui/react/menu'
 import { CheckIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { type PopupLayer, usePopupLayer } from './popup-layer.ts'
+import { layers, type PopupLayer } from './popup-layer.ts'
 
-// shadcn's Dropdown Menu, restyled as the account menu's panel: its classes are that panel's whole
-// look, which app.css no longer holds, on the theme's token colours (ADR 0014 rule 2), with
-// shadcn's shadow, ring, popover, highlight, dark and motion classes gone. The popup is a bordered
-// grid on the page's background, its items at the start; the visual system's `:focus-visible`
-// ring, not a fill, marks the item that holds focus. A link item keeps the visual system's link
-// look, and an item is the old Sign out's text button, underlined in the accent on a hover. The
-// hover is `[&:hover]:`, not `hover:`, which Tailwind wraps in `@media (hover: hover)`, as the rule
-// it replaces was not. The radius is an arbitrary value because the theme drops Tailwind's radii.
-// Only the parts the account menu uses are kept: the sub-menu, checkbox and shortcut parts carried
-// shadcn's icons and motion, and a later use copies them again. The radio parts are kept for the
-// menu's Theme group (creator-analytics#692): the group is the item group's grid, and a radio item
-// is an item, its check after its text in the muted ink, with none of shadcn's motion, shadow,
-// dark or highlight classes. The separator, between the
-// account menu's groups (creator-analytics#590), is a 1px rule in the border token across the
-// popup's width, with none of shadcn's margin or colour. An item lays out its icon before its text,
-// the icon 1rem square in the muted ink, as shadcn's items do.
-// The positioner sits in the content's `layer`, not shadcn's z-index 50: over the controls bar for
-// the account menu, under it for "Add card" in the page (popup-layer.ts), and below the toast
-// (z-index 3) in both, which must show over an open menu (Nick, browser walk, 2026-10-11).
+// shadcn's Dropdown Menu as the account menu's panel, on the theme's token colours (ADR 0014 rule
+// 2). The visual system's `:focus-visible` ring, not a fill, marks the item that holds focus. The
+// hover is `[&:hover]:`, not `hover:`, which Tailwind wraps in `@media (hover: hover)`. The radius
+// is an arbitrary value because the theme drops Tailwind's radii. The positioner sits in the
+// content's `layer`: over the controls bar for the account menu, under it for "Add card" in the
+// page (popup-layer.ts), and below the toast (z-index 3) in both, which must show over an open menu
+// (Nick, browser walk, 2026-10-11).
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
   return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />
 }
@@ -32,22 +20,19 @@ function DropdownMenuTrigger({ ...props }: MenuPrimitive.Trigger.Props) {
 
 function DropdownMenuContent({
   align = 'start',
-  alignOffset = 0,
   side = 'bottom',
   sideOffset = 4,
   layer,
   className,
   ...props
 }: MenuPrimitive.Popup.Props &
-  Pick<MenuPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'side' | 'sideOffset'> & {
-    layer: PopupLayer
-  }) {
+  Pick<MenuPrimitive.Positioner.Props, 'align' | 'side' | 'sideOffset'> & { layer: PopupLayer }) {
   return (
     <MenuPrimitive.Portal>
-      <MenuPositioner
-        layer={layer}
+      <MenuPrimitive.Positioner
+        className={cn(layers[layer].className, 'outline-none')}
+        collisionPadding={layers[layer].collisionPadding}
         align={align}
-        alignOffset={alignOffset}
         side={side}
         sideOffset={sideOffset}
       >
@@ -59,24 +44,8 @@ function DropdownMenuContent({
           )}
           {...props}
         />
-      </MenuPositioner>
+      </MenuPrimitive.Positioner>
     </MenuPrimitive.Portal>
-  )
-}
-
-function MenuPositioner({
-  layer,
-  ...props
-}: Omit<MenuPrimitive.Positioner.Props, 'className' | 'collisionPadding'> & {
-  layer: PopupLayer
-}) {
-  const { className, collisionPadding } = usePopupLayer(layer)
-  return (
-    <MenuPrimitive.Positioner
-      className={cn(className, 'outline-none')}
-      collisionPadding={collisionPadding}
-      {...props}
-    />
   )
 }
 
@@ -100,10 +69,8 @@ function DropdownMenuLabel({ className, ...props }: MenuPrimitive.GroupLabel.Pro
   )
 }
 
-// A `cn()` call, not a bare string, so the built CSS test reads its classes.
-const itemIconLayout = cn(
-  'inline-flex items-center gap-2 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground',
-)
+const itemIconLayout =
+  'inline-flex items-center gap-2 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground'
 
 function DropdownMenuItem({ className, ...props }: MenuPrimitive.Item.Props) {
   return (
@@ -154,7 +121,7 @@ function DropdownMenuRadioItem({ className, children, ...props }: MenuPrimitive.
       {/* Hidden from the item's name by Base UI; the item's `aria-checked` says it is chosen. */}
       <MenuPrimitive.RadioItemIndicator
         data-slot="dropdown-menu-radio-item-indicator"
-        className={cn('inline-flex')}
+        className="inline-flex"
       >
         <CheckIcon aria-hidden="true" />
       </MenuPrimitive.RadioItemIndicator>

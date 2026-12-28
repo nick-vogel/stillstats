@@ -7,7 +7,7 @@ import { act, createElement, StrictMode, use } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { ChannelSummaryFigures } from './ChannelSummaryFigures.tsx'
-import { CanUpgradeContext } from './can-upgrade.ts'
+import { CanReturnToProContext } from './can-upgrade.ts'
 import { PreferencesContext } from './preferences.ts'
 import { routeOf } from './route.ts'
 
@@ -88,7 +88,7 @@ describe('lazy chart Suspense boundary', () => {
               CSPProvider,
               { disableStyleElements: true },
               createElement(
-                CanUpgradeContext.Provider,
+                CanReturnToProContext.Provider,
                 { value: false },
                 createElement(
                   PreferencesContext.Provider,

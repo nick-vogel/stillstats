@@ -9,20 +9,24 @@ function subscribeTo(media: string): (onChange: () => void) => () => void {
   }
 }
 
+/** Whether `media` matches, read again on every change that `subscribe` hears. */
+function useMedia(media: string, subscribe: ReturnType<typeof subscribeTo>): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => window.matchMedia(media).matches,
+    // Only the tests' server renderer reads this, as no server renders the app: a desktop window.
+    () => true,
+  )
+}
+
 const subscribeToViewport = subscribeTo(twoMonthsQuery)
 
 /**
  * Whether the screen is at least `twoMonthsQuery` wide, 40rem: two Calendar months, the desktop
- * picker, and the controls bar that sticks (stillstats#570).
+ * picker, and the controls bar that sticks (stillstats#570). Below it the phone layout of epic
+ * stillstats#568 applies (direction C, "Chart first").
  */
-export function useWideViewport(): boolean {
-  return useSyncExternalStore(
-    subscribeToViewport,
-    () => window.matchMedia(twoMonthsQuery).matches,
-    // Only the tests' server renderer reads this, as no server renders the app: desktop width.
-    () => true,
-  )
-}
+export const useWideViewport = () => useMedia(twoMonthsQuery, subscribeToViewport)
 
 /**
  * The date range picker opens its desktop panel on a screen at least 40rem wide and 40rem tall,
@@ -38,11 +42,4 @@ const subscribeToPickerPanel = subscribeTo(pickerPanelQuery)
  * Whether the date range picker opens its desktop panel (`pickerPanelQuery`), read apart from
  * `useWideViewport`, so the screens laid out by width keep their rule.
  */
-export function usePickerPanel(): boolean {
-  return useSyncExternalStore(
-    subscribeToPickerPanel,
-    () => window.matchMedia(pickerPanelQuery).matches,
-    // Only the tests' server renderer reads this, as no server renders the app: a desktop window.
-    () => true,
-  )
-}
+export const usePickerPanel = () => useMedia(pickerPanelQuery, subscribeToPickerPanel)

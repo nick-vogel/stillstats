@@ -231,9 +231,14 @@ function withListWindow(route: Route, list: WindowChoice): Route {
   return isSameWindow(windowChoiceOfRoute(rest), list) ? rest : { ...rest, listWindow: list }
 }
 
-/** A minimum of impressions as the address writes it: a whole number from 1, else none. */
-function minImpressionsOfText(text: string | null): number | undefined {
-  return text !== null && /^[1-9]\d*$/.test(text) ? Number(text) : undefined
+/**
+ * A whole number from 1 as the address and the minimum impressions field write it, or none for any
+ * other text. A number past the largest a double holds exactly is none too: it would change on its
+ * way to the address, and the API refuses it.
+ */
+export function wholeNumberOfText(text: string | null): number | undefined {
+  const number = text !== null && /^[1-9]\d*$/.test(text) ? Number(text) : undefined
+  return Number.isSafeInteger(number) ? number : undefined
 }
 
 /**
@@ -244,7 +249,6 @@ function minImpressionsOfText(text: string | null): number | undefined {
  */
 export function listRouteOf(search: string): Route {
   const query = new URLSearchParams(search)
-  const page = query.get('page') ?? ''
   const windowChoice = windowChoiceOf(query, windowKeys)
   const { window } = windowChoice
   const channel = query.get('channel')
@@ -254,9 +258,9 @@ export function listRouteOf(search: string): Route {
   const pageSize = pageSizeOfText(query.get('pageSize'))
   const visibility = query.get('visibility')
   const trafficSource = query.get('trafficSource')
-  const minImpressions = minImpressionsOfText(query.get('minImpressions'))
+  const minImpressions = wholeNumberOfText(query.get('minImpressions'))
   return {
-    page: /^[1-9]\d*$/.test(page) ? Number(page) : 1,
+    page: wholeNumberOfText(query.get('page')) ?? 1,
     ...windowChoice,
     sort: sortAllowedIn(window, query.get('sort')),
     format: oneOf(videoFormatFilters, query.get('format'), defaultRoute.format),
@@ -318,8 +322,7 @@ export function routeOf(path: string, search: string): Route {
   if (path === 'retention') return retentionRouteOf(route, curvesOfText(query.get('curves')), list)
   if (path === 'year-report') return routeToYearReport(route, yearOfText(query.get('year')))
   if (path === 'feedback') {
-    const screen = new URLSearchParams(search).get('screen')
-    return { ...route, feedback: oneOf(feedbackScreens, screen, 'video_list') }
+    return { ...route, feedback: oneOf(feedbackScreens, query.get('screen'), 'video_list') }
   }
   const video = videoOf(path)
   return video ? { ...route, ...video } : route
@@ -479,30 +482,6 @@ export function useRangeFallback<V extends { kind: string }>(
   return view && isLanded(view) ? view : null
 }
 
-/**
- * The route after the creator changes the charts' mode. The page and the controls stay: the
- * mode changes only how the chart draws the same days.
- */
-export function routeWithChartMode(route: Route, chart: ChartMode): Route {
-  return { ...route, chart }
-}
-
-/**
- * The route after the creator changes the charts' grouping. The page and the controls stay: the
- * grouping changes only how the charts and the numbers table group the same days.
- */
-export function routeWithChartGrouping(route: Route, chartGrouping: ChartGrouping): Route {
-  return { ...route, chartGrouping }
-}
-
-/**
- * The route after the creator changes the chart choice. The page, the chart mode and the controls
- * stay.
- */
-export function routeWithChartChoice(route: Route, chartChoice: ChartCard[]): Route {
-  return { ...route, chartChoice }
-}
-
 /** The address's name for each preference it can carry. */
 const routeKeysOfPreferences = {
   chartMode: 'chart',
@@ -586,6 +565,11 @@ function pathOf(
   if (!route.video) return ''
   const videoPath = `videos/${videoSegment(route.video)}`
   return route.sponsorReport ? `${videoPath}/sponsor-report` : videoPath
+}
+
+/** Whether a route shows the list, a video's detail or its sponsor report, and no other screen. */
+export function isListOrVideo(route: Route): boolean {
+  return /^(videos\/|$)/.test(pathOf(route))
 }
 
 /** A route's address under the web app's base: the screen's path, if any, then the query string. */

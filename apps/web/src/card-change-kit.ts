@@ -137,15 +137,44 @@ export function describeRuns(first: 'window' | 'switch', compareSaved: boolean):
     const cycle = ['last28', 'last7', 'last90']
     const summaryRead = `GET /api/channels/${fakeChannel.id}/summary`
 
-    /** Every run of 1 to `length` steps from `alphabet` that starts with one of `firsts`. */
-    function runsOf(alphabet: Step[], firsts: Step[], length: number): Step[][] {
-      let runs: Step[][] = firsts.map((first) => [first])
+    /** Every run of 1 to `length` steps from `alphabet` that starts with `first`. */
+    function runsOf(alphabet: Step[], first: Step, length: number): Step[][] {
+      let runs: Step[][] = [[first]]
       const all = [...runs]
       for (let size = 2; size <= length; size += 1) {
         runs = runs.flatMap((run) => alphabet.map((step) => [...run, step]))
         all.push(...runs)
       }
       return all
+    }
+
+    /**
+     * The run without the steps that do nothing, so that two runs the app cannot tell apart are
+     * played once. "back" before any window step has nowhere to go, and a save can only settle
+     * after a switch press sent it. Each run ends by landing what is still held, saves first, so a
+     * last "save lands" is that end already, as is a last "read lands" with no save held.
+     */
+    function withoutIdleSteps(run: Step[]): Step[] {
+      const kept: Step[] = []
+      let moved = false
+      let held = 0
+      for (const step of run) {
+        if (step === 'back' && !moved) continue
+        if (step === 'save lands' || step === 'save fails') {
+          if (held === 0) continue
+          held -= 1
+        }
+        if (step === 'switch') held += 1
+        if (step === 'window') moved = true
+        kept.push(step)
+      }
+      while (kept.length > 1) {
+        const last = kept.at(-1)
+        if (last !== 'save lands' && !(last === 'read lands' && held === 0)) break
+        if (last === 'save lands') held += 1
+        kept.pop()
+      }
+      return kept
     }
 
     async function play(steps: Step[], compareSaved: boolean): Promise<void> {
@@ -398,7 +427,11 @@ export function describeRuns(first: 'window' | 'switch', compareSaved: boolean):
       'read fails',
     ]
 
-    test.for(runsOf(everyStep, [first], 3).map((steps) => [steps.join(', ')] as const))(
+    const runs = new Set(
+      runsOf(everyStep, first, 3).map((steps) => withoutIdleSteps(steps).join(', ')),
+    )
+
+    test.for([...runs].map((run) => [run] as const))(
       `with the switch saved ${compareSaved ? 'on' : 'off'}: %s`,
       async ([run]) => {
         await play(run.split(', ') as Step[], compareSaved)
