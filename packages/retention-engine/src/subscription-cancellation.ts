@@ -89,19 +89,18 @@ export function createStripeCanceller({
       const unused = unusedAmount(subscription, invoice.amount_paid)
       if (unused <= 0) return
       const payments = await paidPaymentsOf(invoice)
-      const firstListed = invoice.payments?.data.map(paymentIntentOf).find(Boolean)
 
       // Stripe keeps an idempotency key for 24 hours, and a cancellation can be retried after
       // that, so what this cancellation refunded is looked for by its metadata first. A refund of
       // another cancellation of ours counts as made too: a deletion that finds the subscription at
       // Stripe can pend it again once the first cancellation is done (migration 0061). Every
       // payment is read before any is refunded, so a refund made on a later one is known by then.
-      let due = unused
-      const open: { paymentIntent: string; left: number; refundedBefore: number }[] = []
+      let returned = 0
+      const open: { paymentIntent: string; left: number }[] = []
       const reopened: typeof open = []
       for (const { paymentIntent, amountPaid } of payments) {
         let left = amountPaid
-        let refundedBefore = 0
+        let refundedByUs = false
         let givenBack = 0
         for await (const refund of stripe.refunds.list({
           payment_intent: paymentIntent,
@@ -113,8 +112,8 @@ export function createStripeCanceller({
           // what is left to refund on the PaymentIntent. One of ours lowers it whatever its status,
           // since a person pays a failed one out (stillstats#671).
           if (refund.metadata?.[cancellationMetadataKey]) {
-            due -= refund.amount
-            refundedBefore += refund.amount
+            returned += refund.amount
+            refundedByUs = true
             left -= refund.amount
           } else if (refund.status === 'failed' || refund.status === 'canceled') {
             givenBack += refund.amount
@@ -122,13 +121,13 @@ export function createStripeCanceller({
             left -= refund.amount
           }
         }
-        if (refundedBefore === 0) open.push({ paymentIntent, left, refundedBefore })
+        if (!refundedByUs) open.push({ paymentIntent, left })
         // A payment of ours is refunded again only for what a refund made by hand gave back.
-        else reopened.push({ paymentIntent, left: Math.min(left, givenBack), refundedBefore })
+        else reopened.push({ paymentIntent, left: Math.min(left, givenBack) })
       }
 
-      for (const { paymentIntent, left, refundedBefore } of [...open, ...reopened]) {
-        const amount = Math.min(due, left)
+      for (const { paymentIntent, left } of [...open, ...reopened]) {
+        const amount = Math.min(unused - returned, left)
         if (amount <= 0) continue
         // docs.stripe.com/api/idempotent_requests and docs.stripe.com/error-low-level, read
         // 2026-12-27: Stripe caches a POST's result once execution starts, including 500 errors,
@@ -136,13 +135,11 @@ export function createStripeCanceller({
         // gives a retry a new key when a manual refund lowers the amount requested between
         // attempts. An unchanged amount keeps the same key and can replay a cached failure until
         // the alarm, rather than retrying under a fresh key, so an operator reconciles the original
-        // request before attempting another payment. The PaymentIntent keeps apart two payments
-        // refunded the same amount. The first one the invoice lists goes without it, the key a
-        // worker from before stillstats#837 sent, so its cached failure is replayed too.
-        // What was refunded on it before keeps a second refund of the same amount apart from the
-        // first.
-        const payment = paymentIntent === firstListed ? '' : `${paymentIntent}-`
-        const after = refundedBefore === 0 ? '' : `-after-${refundedBefore}`
+        // request before attempting another payment. What this cancellation returned before, on every
+        // payment, tells its refunds apart, and the PaymentIntent is no part of the key: when another
+        // payment has room by then, Stripe refuses the key on it, rather than paying the same share
+        // twice.
+        const after = returned === 0 ? '' : `-after-${returned}`
         await stripe.refunds.create(
           {
             payment_intent: paymentIntent,
@@ -152,16 +149,16 @@ export function createStripeCanceller({
               ...(channelId && { [channelMetadataKey]: channelId }),
             },
           },
-          { idempotencyKey: `refund-${cancellationId}-${payment}${amount}${after}` },
+          { idempotencyKey: `refund-${cancellationId}-${amount}${after}` },
         )
-        due -= amount
+        returned += amount
       }
 
       // What the invoice took outside a PaymentIntent, such as a payment Stripe only recorded,
       // cannot be refunded here, so the alarm hands the share it covers to a person.
       const elsewhere =
         invoice.amount_paid - payments.reduce((sum, { amountPaid }) => sum + amountPaid, 0)
-      const uncovered = Math.min(due, elsewhere)
+      const uncovered = Math.min(unused - returned, elsewhere)
       if (uncovered > 0) {
         throw new Error(
           `The paid invoice ${invoiceId} names no PaymentIntent to refund ${uncovered} of its unused part from`,
@@ -184,17 +181,13 @@ export function createStripeCanceller({
           .list({ invoice: invoice.id, limit: 100 })
           .autoPagingToArray({ limit: 10_000 })
       : (invoice.payments?.data ?? [])
-    return payments.flatMap((payment) => {
-      const paymentIntent = paymentIntentOf(payment)
-      return payment.status === 'paid' && payment.amount_paid && paymentIntent
-        ? [{ paymentIntent, amountPaid: payment.amount_paid }]
+    return payments.flatMap(({ status, amount_paid, payment }) => {
+      const { payment_intent } = payment
+      const paymentIntent = typeof payment_intent === 'string' ? payment_intent : payment_intent?.id
+      return status === 'paid' && amount_paid && paymentIntent
+        ? [{ paymentIntent, amountPaid: amount_paid }]
         : []
     })
-  }
-
-  function paymentIntentOf({ payment }: Stripe.InvoicePayment): string | undefined {
-    const { payment_intent } = payment
-    return typeof payment_intent === 'string' ? payment_intent : payment_intent?.id
   }
 
   /**

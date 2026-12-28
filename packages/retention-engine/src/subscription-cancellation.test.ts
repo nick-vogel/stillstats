@@ -816,6 +816,9 @@ describe('the Stripe canceller, on an invoice more than one payment paid', () =>
     return paymentIntents.map((paymentIntent) => paymentIntent ?? '')
   }
 
+  /** Half the period is unused then, 350 of the 700. */
+  const halfway = new Date(periodStart.getTime() + 15 * dayMs)
+
   test('a retry after the first payment was refunded and the second failed refunds only the second', async ({
     stripe,
     canceller,
@@ -867,6 +870,37 @@ describe('the Stripe canceller, on an invoice more than one payment paid', () =>
         [second, 400],
         [first, 150],
       ])
+    },
+  )
+
+  test.for([
+    { held: 'the first payment', payments: [350, 350], paidBack: [] },
+    { held: 'a later payment', payments: [100, 300, 300], paidBack: [100] },
+  ])(
+    'a refund Stripe answered with a 500 is not asked for on $held instead, once a refund by hand there is canceled',
+    async ({ payments, paidBack }, { stripe, canceller }) => {
+      const paymentIntents = splitSubscription(
+        stripe,
+        payments.map((amount) => ({ amount })),
+      )
+      // The payment a refund by hand holds is passed over, and the last one is asked for the rest.
+      stripe.setNow(halfway)
+      const held = payments.length - 2
+      const byHand = stripe.addRefund({
+        paymentIntent: paymentIntents[held] ?? '',
+        amount: payments[held] ?? 0,
+        status: 'pending',
+      })
+      const cancellation = { cancellationId: randomUUID() }
+      const attempt = () => canceller.cancelAndRefund('sub_split', cancellation)
+
+      stripe.failRefunds(500, paymentIntents.at(-1))
+      await expect(attempt()).rejects.toMatchObject({ statusCode: 500 })
+      stripe.failRefunds(null)
+      stripe.setRefundStatus(byHand, 'canceled')
+
+      await expect(attempt()).rejects.toMatchObject({ type: 'StripeIdempotencyError' })
+      expect(refundsOf(stripe).map(([, amount]) => amount)).toEqual(paidBack)
     },
   )
 
