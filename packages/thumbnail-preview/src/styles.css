@@ -790,7 +790,6 @@
 }
 
 .t-focus .t-chip {
-  border-color: var(--yt-border);
   background: var(--yt-raised);
 }
 

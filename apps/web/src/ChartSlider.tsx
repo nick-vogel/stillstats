@@ -17,8 +17,10 @@ import {
 export const fillPlot = { height: '100%' }
 
 /**
- * A press focuses the slider, never the library's svg inside it: its tab index of -1 takes focus
- * from a press, and Chrome drops the aria-hidden of a focused element's ancestors for good.
+ * A press focuses the element pressed. On a slider, never the library's svg inside it: its tab
+ * index of -1 takes focus from a press, and Chrome drops the aria-hidden of a focused element's
+ * ancestors for good. On the retention point's "Go to" button, as WebKit focuses no button on a
+ * press.
  */
 export function focusOnPress(event: MouseEvent<HTMLElement>) {
   event.preventDefault()

@@ -236,11 +236,13 @@ export async function readVideoHistory(
   const videoIds = counted.map(([videoId]) => videoId)
   const startDays = counted.map(([, range]) => range.startDate)
   const endDays = counted.map(([, range]) => range.endDate)
+  // `float8` for both sums: impressions over a video's whole life can pass a 32-bit integer, and the
+  // driver reads a bigint as text.
   const rows = await tx.sql
     .select({
       videoId: reachHistory.videoId,
       trafficSourceType: reachHistory.trafficSourceType,
-      impressions: sql<number>`sum(${reachHistory.impressions})::integer`,
+      impressions: sql<number>`sum(${reachHistory.impressions})::float8`,
       clicks: sql<number>`sum(${reachHistory.impressions} * ${reachHistory.ctr})::float8`,
     })
     .from(reachHistory)

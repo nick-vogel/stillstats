@@ -311,6 +311,19 @@ function ratioLines(lines: Record<string, Line | null>) {
 }
 
 describe("the impressions, CTR and average view duration cards' change (stillstats#278)", () => {
+  // 0.052 less 0.0505, times 100, is a hair under 0.15 in floating point.
+  test('a CTR change half a tenth of a point past a tenth rounds up', async () => {
+    paidComparingApi({
+      ...previous28,
+      totals: ratioTotalsOf({ impressions: 12350, ctr: 0.0505 }, 212),
+    })
+
+    expect((await changeLinesIn()).ctr).toEqual({
+      shown: '+0.2 pt',
+      spoken: 'Up 0.2 points on the previous 28 days',
+    })
+  })
+
   test.for([
     {
       case: 'a rise',

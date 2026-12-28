@@ -223,14 +223,16 @@ function changeCharactersAt(columns: number): number {
 }
 
 /**
- * The change line's text on a card `columns` wide: the whole text where it fits on one line at the
- * card's narrowest, else the bracketed percent alone, such as "(+10.8%)" (stillstats#277). A line
- * with no percent keeps its text: "Too new", "Unavailable", "No history", the CTR and average view
- * duration changes and the lone en dash, which fit the narrowest card. The stylesheet cuts short on
- * one line a percent too long even alone, from 1,000,000% up on a card 3 columns wide. Without
- * `columns`, outside the summary's grid, the whole text. Nick accepted on 2026-12-09 that a phone's
- * 4-column card shows the percent alone where the whole change would fit, as its room is its
- * narrowest, 40rem's.
+ * The change line's text on a card `columns` wide: the whole text where it fits on one line at
+ * the card's narrowest, else the bracketed percent alone, such as "(+10.8%)" (stillstats#277). A
+ * line with no percent keeps its text: "Too new", "Unavailable", "No history", the CTR and
+ * average view duration changes and the lone en dash, which fit the narrowest card. Each change
+ * is set against its own width, not the sample channel's widest change: that one, 19 characters,
+ * fits no card under 5 columns, so a rule fixed by it would drop the number from every card of a
+ * 4-column layout. The stylesheet cuts short on one line a percent too long even alone, from
+ * 1,000,000% up on a card 3 columns wide. Without `columns`, outside the summary's grid, the
+ * whole text. Nick accepted on 2026-12-09 that a phone's 4-column card shows the percent alone
+ * where the whole change would fit, as its room is its narrowest, 40rem's.
  */
 export function changeTextAt({ text, percent }: ChangeLine, columns?: number): string {
   if (columns === undefined || percent === undefined) return text
@@ -403,14 +405,16 @@ export function impressionsChangeOf(impressions: number): ChangeFigure {
 /**
  * A difference in percentage points with one decimal place and no percent, "+1.0 pt", since a
  * percent of a rate reads as points. A difference that rounds to 0.0 is no change. A screen reader
- * reads "Up 1.0 point on the previous 28 days".
+ * reads "Up 1.0 point on the previous 28 days". The difference is cut to nine decimals before its
+ * one rounding to a tenth, as a subtraction in floating point can leave a half tenth a hair under it
+ * (41.25 less 41.2).
  */
 function pointsLineOf(difference: number, previous: string, locale?: string): ChangeLine {
   const points = new Intl.NumberFormat(locale, {
     minimumFractionDigits: 1,
     maximumFractionDigits: 1,
   })
-  const size = points.format(Math.abs(difference))
+  const size = points.format(Number(Math.abs(difference).toFixed(9)))
   if (size === points.format(0)) {
     return { text: `${size} pt`, spoken: `No change from ${previous}` }
   }
@@ -442,15 +446,13 @@ export function ctrChangeOf(ctr: number): ChangeFigure {
  * taken as it is, never times 100, and never divided by the earlier figure, since a percent of a
  * percent is a number YouTube never reported (ADR 0013). With no earlier views there is no earlier
  * figure, as for average view duration; earlier totals without one, as from an API image before
- * it, leave it unavailable. The difference is cut to nine decimals before its one rounding to a
- * tenth, as a subtraction in floating point can leave a half tenth a hair under it (41.25 less 41.2).
+ * it, leave it unavailable.
  */
 export function averageViewedChangeOf(percent: number): ChangeFigure {
   return {
     current: percent,
     earlierOf: ({ views, averageViewPercentage }) => (views === 0 ? null : averageViewPercentage),
-    lineOf: (current, before, previous, locale) =>
-      pointsLineOf(Number((current - before).toFixed(9)), previous, locale),
+    lineOf: (current, before, previous, locale) => pointsLineOf(current - before, previous, locale),
   }
 }
 

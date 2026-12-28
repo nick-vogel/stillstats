@@ -293,6 +293,17 @@ describe('whether a row shows its numbers or the not-processed text', () => {
     })
   })
 
+  // Divided by 100, each is a hair under its half in floating point.
+  test.each([
+    [40.05, '40.1%'],
+    [34.15, '34.2%'],
+  ])('an average viewed of %d reads %s, as the summary card writes it', (percent, text) => {
+    const cells = metricCellsOf({ ...video, averageViewPercentage: percent }, bothOn, {
+      locale: 'en-US',
+    })
+    expect(cellNamed(cells, 'Average viewed')?.text).toBe(text)
+  })
+
   test("with revenue on, a processed video shows its revenue in the list's currency after watch hours", () => {
     const earning = { ...video, estimatedRevenue: 1234.5 }
     expect(
@@ -869,9 +880,12 @@ describe('the minimum impressions field (creator-analytics#944)', () => {
     expect(minImpressionsChangeOf('')).toEqual({ minImpressions: undefined })
   })
 
-  test.each(['0', '-3', '2.5', 'abc'])('%s changes nothing', (text) => {
-    expect(minImpressionsChangeOf(text)).toBeNull()
-  })
+  test.each(['0', '-3', '2.5', 'abc', '1000000000000000000000000'])(
+    '%s changes nothing',
+    (text) => {
+      expect(minImpressionsChangeOf(text)).toBeNull()
+    },
+  )
 })
 
 describe('the event a control change sends', () => {
@@ -1614,7 +1628,7 @@ describe('the route the list reads', () => {
     })
   })
 
-  test('with the Views column off, a views sort stays, since a narrow screen shows views whatever its switch', () => {
+  test("with the Views column off, a views sort stays, since the phone's rows show the views the list is sorted by whatever their switch", () => {
     const route = listRouteOf('?sort=-views&page=2')
     expect(listRouteFor(route, { ...allOn, views: false }, true)).toBe(route)
   })

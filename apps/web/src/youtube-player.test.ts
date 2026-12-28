@@ -187,6 +187,27 @@ describe('the YouTube player boundary', () => {
     ])
   })
 
+  // The fake counts the call. That YouTube's own player stops loading on it shows only on staging,
+  // by leaving a video's screen while its player still loads.
+  test('a player destroyed after the API loaded and before it is ready is destroyed at YouTube, and a ready still on its way does nothing', async () => {
+    const { createVideoPlayer } = await playerModule()
+    const ready = vi.fn()
+    const player = createVideoPlayer(document.body.appendChild(document.createElement('div')), {
+      ...options,
+      events: { onReady: ready },
+    })
+    await apiLoaded()
+    player.cue('samplevid02', 0, 'Video player: Why I left')
+    const [youtube] = players
+
+    player.destroy()
+    youtube?.events.onReady()
+
+    expect(youtube?.destroy).toHaveBeenCalledTimes(1)
+    expect(youtube?.cueVideoById).not.toHaveBeenCalled()
+    expect(ready).not.toHaveBeenCalled()
+  })
+
   test("reads YouTube's current time", async () => {
     const { createVideoPlayer } = await playerModule()
 

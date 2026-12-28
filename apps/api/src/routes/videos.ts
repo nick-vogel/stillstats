@@ -30,7 +30,13 @@ import {
 } from '../video-list.ts'
 import { windowChoiceOf } from '../window-query.ts'
 
-function wholeNumberOf(text: string | undefined, fallback: number, max = Infinity) {
+// Past the largest safe integer a double no longer holds the number the query names, and past its
+// range it is Infinity, which JSON writes as null.
+function wholeNumberOf(
+  text: string | undefined,
+  fallback: number,
+  max: number = Number.MAX_SAFE_INTEGER,
+) {
   if (text === undefined) return fallback
   const value = Number(text)
   return /^\d+$/.test(text) && value >= 1 && value <= max ? value : undefined

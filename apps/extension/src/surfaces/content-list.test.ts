@@ -526,6 +526,94 @@ describe('reads', () => {
     expect(eventsAsked()).toEqual([shownOn('content_list', { fromCache: false })])
   })
 
+  // The refusal here is the test's own. When Google's daily quota refuses half a real page, and that
+  // the figures then come back, shows only in Studio with the extension signed in.
+  test('a page of 51 rows whose one request is refused asks again on the first change past 30 seconds, and then shows every figure', async () => {
+    addRows(21)
+    let refusing = true
+    await showList((ids) =>
+      refusing && ids.includes(otherId(0))
+        ? { state: 'refused', refusal: 'quota_reserved' }
+        : answerForRows(ids),
+    )
+    refusing = false
+
+    await vi.advanceTimersByTimeAsync(signedInReadKeptMs - giveUpAfterMs - 2_000)
+    studioChanges()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(readsAsked()).toHaveLength(2)
+
+    await vi.advanceTimersByTimeAsync(5_000)
+    studioChanges()
+    await vi.advanceTimersByTimeAsync(1_000)
+
+    expect(readsAsked()).toHaveLength(4)
+    studioRows().forEach((row, index) => {
+      expect(textOf(cellHostsOf(row)[0])).toContain(shownFigureFor(index))
+    })
+    expect(eventsAsked()).toEqual([shownOn('content_list', { fromCache: false })])
+  })
+
+  test.each<[string, VideosRead]>([
+    ['fail', { state: 'failed' }],
+    ['are refused', { state: 'refused', refusal: 'quota_reserved' }],
+    ['find the creator signed out', { state: 'signed-out' }],
+  ])(
+    'a page of 51 rows asked again, whose two requests now %s, keeps its figures and asks again 30 seconds later',
+    async (_, unanswered) => {
+      addRows(21)
+      let answers = (ids: string[]) => (ids.includes(otherId(0)) ? answerForRows(ids) : unanswered)
+      await showList((ids) => answers(ids))
+      const figures = () => studioRows().map((row) => textOf(cellHostsOf(row)[0]))
+      const line = textOf(titleLineHost())
+      const before = figures()
+      answers = () => unanswered
+
+      await vi.advanceTimersByTimeAsync(signedInReadKeptMs)
+      studioChanges()
+      await vi.advanceTimersByTimeAsync(1_000)
+
+      expect(readsAsked()).toHaveLength(4)
+      expect(figures()).toEqual(before)
+      expect(textOf(titleLineHost())).toBe(line)
+
+      answers = answerForRows
+      studioChanges()
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(readsAsked()).toHaveLength(4)
+      await vi.advanceTimersByTimeAsync(signedInReadKeptMs)
+      studioChanges()
+      await vi.advanceTimersByTimeAsync(1_000)
+
+      expect(readsAsked()).toHaveLength(6)
+      figures().forEach((figure, index) => {
+        expect(figure).toContain(shownFigureFor(index))
+      })
+      expect(eventsAsked()).toEqual([shownOn('content_list', { fromCache: false })])
+    },
+  )
+
+  test('a page of 51 rows asked again, where only the request refused before answers, shows every figure', async () => {
+    addRows(21)
+    let retrying = false
+    await showList((ids) =>
+      ids.includes(otherId(0)) === retrying
+        ? answerForRows(ids)
+        : { state: 'refused', refusal: 'quota_reserved' },
+    )
+    retrying = true
+
+    await vi.advanceTimersByTimeAsync(signedInReadKeptMs)
+    studioChanges()
+    await vi.advanceTimersByTimeAsync(1_000)
+
+    expect(readsAsked()).toHaveLength(4)
+    studioRows().forEach((row, index) => {
+      expect(textOf(cellHostsOf(row)[0])).toContain(shownFigureFor(index))
+    })
+    expect(eventsAsked()).toEqual([shownOn('content_list', { fromCache: false })])
+  })
+
   test('a row the API does not answer shows nothing, and every other row still shows its figure', async () => {
     const unanswered = rowId(studioRows()[3] as Element)
     await showList((ids) => answerForRows(ids.filter((id) => id !== unanswered)))

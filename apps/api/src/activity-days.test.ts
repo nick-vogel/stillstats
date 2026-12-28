@@ -10,10 +10,13 @@ import {
 import { test } from '@creator-analytics/database/testing'
 import type { FakeUpload } from '@creator-analytics/fake-google'
 import { quotaDayOf } from '@creator-analytics/youtube-gateway'
+import { Hono } from 'hono'
 import { describe, expect } from 'vitest'
 import { Browser } from '../test/browser.ts'
 import { channelsOf, connect, savePreferences, signIn, userIdOf } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
+import { recordActivityDay } from './activity-days.ts'
+import type { SignedIn } from './signed-in.ts'
 
 const creator = { sub: '307656', email: 'activity-reader@example.com', name: 'A Reader' }
 const otherCreator = {
@@ -232,6 +235,31 @@ describe('seam 1: a signed-in read of a channel records an activity day', () => 
     expect(response.status).toBe(200)
     const otherId = await userIdOf(web, otherCreator.email)
     expect(await readActivityDays(worker)).toEqual([{ userId: otherId, day: '2026-11-11' }])
+  })
+
+  // Hono hands its error handler an Error alone, so a thrown value of any other kind rejects the
+  // request itself.
+  test('a request that rejects past the error handler still waits for its write', async () => {
+    let written = false
+    const database = {
+      asUser: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5))
+        written = true
+      },
+    } as unknown as WebDatabase
+    const app = new Hono<SignedIn>()
+      .use(async (c, next) => {
+        c.set('user', { id: 'a-user' } as SignedIn['Variables']['user'])
+        await next()
+      })
+      .use(recordActivityDay(database))
+      .get('/', () => {
+        throw 'not an Error'
+      })
+
+    await expect(app.request('/')).rejects.toBe('not an Error')
+
+    expect(written).toBe(true)
   })
 
   test('a database failure while recording the activity day runs the handler concurrently without an unhandled rejection and reaches the API reporter', async ({
