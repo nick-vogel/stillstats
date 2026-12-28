@@ -89,6 +89,7 @@ export function createStripeCanceller({
       const unused = unusedAmount(subscription, invoice.amount_paid)
       if (unused <= 0) return
       const payments = await paidPaymentsOf(invoice)
+      const firstListed = invoice.payments?.data.map(paymentIntentOf).find(Boolean)
 
       // Stripe keeps an idempotency key for 24 hours, and a cancellation can be retried after
       // that, so what this cancellation refunded is looked for by its metadata first. A refund of
@@ -127,7 +128,9 @@ export function createStripeCanceller({
         // attempts. An unchanged amount keeps the same key and can replay a cached failure until
         // the alarm, rather than retrying under a fresh key, so an operator reconciles the original
         // request before attempting another payment. The PaymentIntent keeps apart two payments
-        // refunded the same amount.
+        // refunded the same amount. The first one the invoice lists goes without it, the key a
+        // worker from before stillstats#837 sent, so its cached failure is replayed too.
+        const payment = paymentIntent === firstListed ? '' : `${paymentIntent}-`
         await stripe.refunds.create(
           {
             payment_intent: paymentIntent,
@@ -137,7 +140,7 @@ export function createStripeCanceller({
               ...(channelId && { [channelMetadataKey]: channelId }),
             },
           },
-          { idempotencyKey: `refund-${cancellationId}-${paymentIntent}-${amount}` },
+          { idempotencyKey: `refund-${cancellationId}-${payment}${amount}` },
         )
         due -= amount
       }
@@ -169,13 +172,17 @@ export function createStripeCanceller({
           .list({ invoice: invoice.id, limit: 100 })
           .autoPagingToArray({ limit: 10_000 })
       : (invoice.payments?.data ?? [])
-    return payments.flatMap(({ status, amount_paid, payment }) => {
-      const { payment_intent } = payment
-      const paymentIntent = typeof payment_intent === 'string' ? payment_intent : payment_intent?.id
-      return status === 'paid' && amount_paid && paymentIntent
-        ? [{ paymentIntent, amountPaid: amount_paid }]
+    return payments.flatMap((payment) => {
+      const paymentIntent = paymentIntentOf(payment)
+      return payment.status === 'paid' && payment.amount_paid && paymentIntent
+        ? [{ paymentIntent, amountPaid: payment.amount_paid }]
         : []
     })
+  }
+
+  function paymentIntentOf({ payment }: Stripe.InvoicePayment): string | undefined {
+    const { payment_intent } = payment
+    return typeof payment_intent === 'string' ? payment_intent : payment_intent?.id
   }
 
   /**

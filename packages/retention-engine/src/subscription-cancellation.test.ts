@@ -737,6 +737,41 @@ describe('the Stripe canceller', () => {
     expect(stripe.cancellations).toHaveLength(1)
     expect(stripe.refunds.map((body) => Number(body.get('amount')))).toEqual([200])
   })
+
+  test('a refund the worker before stillstats#837 asked for, and Stripe answered with an error, is replayed and not asked for afresh', async ({
+    stripe,
+    canceller,
+  }) => {
+    const { paymentIntent } = stripe.addSubscription({
+      id: 'sub_across_release',
+      customer: 'cus_across_release',
+      periodStart,
+      periodEnd,
+      amountPaid: 700,
+    })
+    stripe.setNow(tenDaysIn)
+    const cancellation = { cancellationId: randomUUID() }
+    const { host, port, protocol } = stripe
+    const before = new Stripe('sk_test_stillstats', { host, port, protocol, maxNetworkRetries: 0 })
+    stripe.failRefunds(500)
+    await expect(
+      before.refunds.create(
+        {
+          payment_intent: paymentIntent ?? '',
+          amount: Number(unusedTwentyDays),
+          metadata: { stillstats_cancellation_id: cancellation.cancellationId },
+        },
+        { idempotencyKey: `refund-${cancellation.cancellationId}-${unusedTwentyDays}` },
+      ),
+    ).rejects.toMatchObject({ statusCode: 500 })
+    stripe.failRefunds(null)
+
+    await expect(
+      canceller.cancelAndRefund('sub_across_release', cancellation),
+    ).rejects.toMatchObject({ statusCode: 500 })
+
+    expect(stripe.refunds).toEqual([])
+  })
 })
 
 describe('the Stripe canceller, on an invoice more than one payment paid', () => {
