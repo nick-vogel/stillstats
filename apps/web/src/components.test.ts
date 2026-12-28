@@ -100,6 +100,7 @@ function settingsOf(channels: ListedChannel[] | null, channelsFailed = false) {
       supportLink: null,
       supportThanks: false,
       pro: null,
+      cancelsAt: null,
       theme: 'system',
       onDisconnect: noop,
       onGiveRevenueConsent: noop,

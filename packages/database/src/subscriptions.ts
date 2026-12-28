@@ -49,7 +49,7 @@ function billingPolicy(table: string) {
 /**
  * Admits to `app_pro_pick` in a user scope the rows the condition names, for the command given.
  * pick_pro_channel and unpick_pro_channel (migration 0042), schedule_block_removal and
- * cancel_block_removal (migration 0045) run as `app_pro_pick`, and nothing else does.
+ * cancel_block_removal (migrations 0045 and 0065) run as `app_pro_pick`, and nothing else does.
  */
 function proPickPolicy(table: string, command: 'select' | 'update' | 'all', condition: SQL) {
   const admitted = inScope('user', condition)
@@ -75,8 +75,11 @@ function proPickPolicy(table: string, command: 'select' | 'update' | 'all', cond
  * A block removal pending at the period end (stillstats#23) is the Stripe subscription schedule
  * that cuts the quantity then, and the quantity after the cut. Stripe keeps `quantity` until the
  * schedule's next phase, so the blocks stay usable until then; the owner sets and clears it
- * through schedule_block_removal and cancel_block_removal (migration 0045), as `app_pro_pick` in
- * the user scope, and record_user_subscription clears it on any change of quantity or an end.
+ * through schedule_block_removal and cancel_block_removal (migrations 0045 and 0065), as `app_pro_pick` in
+ * the user scope, and record_user_subscription clears it on any change of quantity or an end. The
+ * webhook clears one whose schedule was released outside Stillstats through
+ * clear_released_removal (migration 0065), as `app_billing` in the anonymous scope, and keeps the
+ * schedule in `releasedScheduleId` when the release comes before the removal's own record.
  */
 export const userSubscriptions = pgTable(
   'user_subscriptions',
@@ -102,6 +105,16 @@ export const userSubscriptions = pgTable(
     removalScheduleId: text('removal_schedule_id'),
     /** The number of blocks after a pending removal takes effect; null with none pending. */
     removalQuantity: integer('removal_quantity'),
+    /**
+     * When Stripe will end the subscription, while it is set to cancel; null while it renews, once
+     * it has ended, and until an event says so (stillstats#57).
+     */
+    cancelsAt: timestamp('cancels_at', { withTimezone: true }),
+    /**
+     * The last schedule Stripe said was released while no removal of it was stored, so a removal
+     * still on its way to being recorded is not; null for none (stillstats#57).
+     */
+    releasedScheduleId: text('released_schedule_id'),
   },
   (t) => [
     planCheck('user_subscriptions_plan', t.plan),

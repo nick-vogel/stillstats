@@ -1,4 +1,8 @@
-import type { BillingPlan, BlockPreviewAnswer } from '@creator-analytics/api-types'
+import type {
+  BillingPlan,
+  BlockPreviewAnswer,
+  EntitlementGrant,
+} from '@creator-analytics/api-types'
 import { longDateOf } from './processing.ts'
 import { dayOf } from './subscribe.ts'
 import { moneyOf } from './upgrade.ts'
@@ -33,6 +37,24 @@ export function grantedBlocksTextOf(
   return endsAt === null
     ? granted
     : `${granted}, ends on ${longDateOf(endsAt.slice(0, 10), locale)}`
+}
+
+// Drafted for stillstats#57, for Nick's word-for-word approval.
+/**
+ * The Pro section's line on a subscription set to cancel: the day it ends, and what stays Pro then,
+ * the slots of a grant that outlasts it.
+ */
+export function subscriptionEndsTextOf(
+  cancelsAt: string,
+  grants: EntitlementGrant[],
+  locale?: string,
+): string {
+  const stays = grants.some(
+    ({ endsAt }) => endsAt === null || Date.parse(endsAt) > Date.parse(cancelsAt),
+  )
+  return `Your subscription ends on ${dayOf(cancelsAt, locale)}. ${
+    stays ? 'Your granted slots stay.' : 'Your Pro channels turn Free then.'
+  }`
 }
 
 // Drafted for stillstats#22. No price is written here: each comes from the preview the API read from
