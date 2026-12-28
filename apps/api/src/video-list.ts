@@ -548,9 +548,11 @@ export async function listVideos(
 
   // Kick off DB history + drawable-curves reads in parallel with Google reads, with rejection
   // handlers attached immediately so a DB error can never become an unhandled rejection or be
-  // swallowed behind a Google refusal.
+  // swallowed behind a Google refusal. A window after publish reads every upload's history, since
+  // the newest uploads' average counts videos `ids` leaves out. Any other reads the asked videos'.
   const historyWindows = new Map(
     [...publishDays].flatMap(([videoId, publishDay]): [string, DateRange][] => {
+      if (ids && !isAfterPublish && !ids.has(videoId)) return []
       const range = countedDaysOf(span, publishDay)
       return range ? [[videoId, range]] : []
     }),
