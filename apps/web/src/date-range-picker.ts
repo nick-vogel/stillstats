@@ -47,7 +47,6 @@ export interface PickerRow {
 export interface PickerModel {
   recent: PickerRow[]
   afterPublish: PickerRow[]
-  showAfterPublish: boolean
 }
 
 /**
@@ -122,11 +121,7 @@ export function pickerModelOf(
   const afterPublish: PickerRow[] = offered
     .filter(({ value }) => isWindowAfterPublish(value))
     .map(({ value, label }) => ({ value, label, dates: null }))
-  return {
-    recent,
-    afterPublish,
-    showAfterPublish: afterPublish.length > 0,
-  }
+  return { recent, afterPublish }
 }
 
 /**

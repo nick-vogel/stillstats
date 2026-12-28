@@ -8,7 +8,6 @@ import {
   customApplyOf,
   dayPickedOf,
   dayTypedOf,
-  dismissedOf,
   draftOnViewOf,
   formatFilterOptions,
   rangeFieldsOf,
@@ -368,10 +367,7 @@ describe('the custom range Popover in the bar', () => {
   })
 
   test('closed without Apply on a calendar window, the select shows the window the route holds', () => {
-    const opened = windowPickedOf(channelScreen, 'custom', bounds)
-    const typed = dayTypedOf(opened.draft, channelScreen, bounds, { from: '2026-08-15' })
-    const draft = dismissedOf(typed, channelScreen)
-    expect(rangeFieldsOf(draft, channelScreen, bounds)).toEqual({
+    expect(rangeFieldsOf(untouchedRangeDraft, channelScreen, bounds)).toEqual({
       window: 'last28',
       open: false,
       fields: null,
@@ -380,13 +376,8 @@ describe('the custom range Popover in the bar', () => {
     })
   })
 
-  test('closed without Apply on a custom range, with an error on view, the select stays on "Custom range" beside the compact button', () => {
-    const opened = windowPickedOf(onCustom, 'custom', bounds)
-    const typed = dayTypedOf(opened.draft, onCustom, bounds, { to: '2026-10-09' })
-    const erred = appliedOf(typed, onCustom, bounds, 'en-GB')
-    expect(rangeFieldsOf(erred.draft, onCustom, bounds).error).not.toBeNull()
-    const draft = dismissedOf(erred.draft, onCustom)
-    expect(rangeFieldsOf(draft, onCustom, bounds)).toEqual({
+  test('closed without Apply on a custom range, the select stays on "Custom range" beside the compact button', () => {
+    expect(rangeFieldsOf(untouchedRangeDraft, onCustom, bounds)).toEqual({
       window: 'custom',
       open: false,
       fields: null,

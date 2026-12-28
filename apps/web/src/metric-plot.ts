@@ -137,7 +137,7 @@ export function zeroPlaceOf([bottom, top]: [number, number]): number {
  * whether the earlier range holds only part of its period there (`earlierPartial`), which dashes
  * the earlier line into it as `partial` dashes the chosen line (stillstats#534).
  */
-export type PlotPoint = Omit<ChartPoint, 'day'> & {
+type PlotPoint = Omit<ChartPoint, 'day'> & {
   day: ChartDay | undefined
   earlierPartial?: boolean
 }

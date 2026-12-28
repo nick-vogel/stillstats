@@ -27,7 +27,6 @@ import {
   chartOrderOf,
   chartsDrawnOf,
   chartsExpectedOf,
-  chartsHeldOf,
   chartsShownOf,
   chartToggledEvent,
   ctrHoverOf,
@@ -706,30 +705,29 @@ describe('the charts the placeholder holds places for with the toggles (stillsta
   const revenueOnly = metricSetOf(revenueOnlySaved)
 
   test("with no choice, holds Everything's default, engaged views", () => {
-    expect(chartsHeldOf(undefined, everything, true)).toEqual(['engagedViews'])
+    expect(chartsShownOf(undefined, chartsExpectedOf(everything, true))).toEqual(['engagedViews'])
   })
 
   test("with no choice, holds Revenue only's default, revenue", () => {
-    expect(chartsHeldOf(undefined, revenueOnly, true)).toEqual(['revenue'])
+    expect(chartsShownOf(undefined, chartsExpectedOf(revenueOnly, true))).toEqual(['revenue'])
   })
 
   test('holds the revenue and CTR places of a saved choice, which the answer decides', () => {
-    expect(chartsHeldOf(['engagedViews', 'revenue', 'ctr'], everything, true)).toEqual([
-      'engagedViews',
-      'revenue',
-      'ctr',
-    ])
+    expect(
+      chartsShownOf(['engagedViews', 'revenue', 'ctr'], chartsExpectedOf(everything, true)),
+    ).toEqual(['engagedViews', 'revenue', 'ctr'])
   })
 
   test('holds only the chosen charts in the metric set', () => {
-    expect(chartsHeldOf(['engagedViews', 'revenue'], revenueOnly, true)).toEqual(['revenue'])
+    expect(chartsShownOf(['engagedViews', 'revenue'], chartsExpectedOf(revenueOnly, true))).toEqual(
+      ['revenue'],
+    )
   })
 
   test('on a channel without revenue consent, holds no revenue or RPM place, as none draws', () => {
-    expect(chartsHeldOf(['engagedViews', 'revenue', 'rpm', 'ctr'], everything, false)).toEqual([
-      'engagedViews',
-      'ctr',
-    ])
+    expect(
+      chartsShownOf(['engagedViews', 'revenue', 'rpm', 'ctr'], chartsExpectedOf(everything, false)),
+    ).toEqual(['engagedViews', 'ctr'])
   })
 })
 
@@ -783,12 +781,14 @@ describe('the charts expected before the answer lands with the toggles (stillsta
 
   // A video's detail screen never draws the views chart, so there it holds the default's place.
   test("the placeholder holds a saved views chart's place on the summary alone (stillstats#293)", () => {
-    expect(chartsHeldOf(['views'], everything, true)).toEqual(['views'])
-    expect(chartsHeldOf(['views'], everything, true, detailCharts)).toEqual(['engagedViews'])
+    expect(chartsShownOf(['views'], chartsExpectedOf(everything, true))).toEqual(['views'])
+    expect(chartsShownOf(['views'], chartsExpectedOf(everything, true, detailCharts))).toEqual([
+      'engagedViews',
+    ])
   })
 
   test('the placeholder holds no chart for the saved empty set', () => {
-    expect(chartsHeldOf([], everything, true)).toEqual([])
+    expect(chartsShownOf([], chartsExpectedOf(everything, true))).toEqual([])
   })
 })
 
@@ -815,7 +815,10 @@ describe("the charts a video's detail screen's placeholder holds places for with
 
   test('holds the chosen charts the screen draws, and no impressions place', () => {
     expect(
-      chartsHeldOf(['watchTime', 'revenue', 'impressions'], everything, true, detailCharts),
+      chartsShownOf(
+        ['watchTime', 'revenue', 'impressions'],
+        chartsExpectedOf(everything, true, detailCharts),
+      ),
     ).toEqual(['watchTime', 'revenue'])
   })
 })
@@ -912,7 +915,10 @@ describe("the charts in the order of the layout's cards (stillstats#394)", () =>
     const charts = chartOrderOf(reordered)
     expect(chartsExpectedOf(everything, true, charts, true).slice(0, 5)).toEqual([...ordered])
     expect(
-      chartsHeldOf(['watchTime', 'revenue', 'subscribers'], everything, true, charts, true),
+      chartsShownOf(
+        ['watchTime', 'revenue', 'subscribers'],
+        chartsExpectedOf(everything, true, charts, true),
+      ),
     ).toEqual(['revenue', 'subscribers', 'watchTime'])
   })
 })
@@ -1038,15 +1044,20 @@ describe('the subscribers gained and net subscribers charts', () => {
   test('the placeholder holds subscribers gained with its metric in the set, and net subscribers with the Subscribers card in the layout', () => {
     const choice = ['subscribersGained', 'subscribers'] as const
 
-    expect(chartsHeldOf(choice, everything, true, undefined, true)).toEqual([
+    expect(chartsShownOf(choice, chartsExpectedOf(everything, true, undefined, true))).toEqual([
       'subscribersGained',
       'subscribers',
     ])
-    expect(chartsHeldOf(choice, everything, true)).toEqual(['subscribersGained'])
-    expect(chartsHeldOf(choice, new Set(['watchTime'] as const), true, undefined, true)).toEqual([
-      'subscribers',
+    expect(chartsShownOf(choice, chartsExpectedOf(everything, true))).toEqual(['subscribersGained'])
+    expect(
+      chartsShownOf(
+        choice,
+        chartsExpectedOf(new Set(['watchTime'] as const), true, undefined, true),
+      ),
+    ).toEqual(['subscribers'])
+    expect(chartsShownOf(choice, chartsExpectedOf(everything, true, detailCharts, true))).toEqual([
+      'engagedViews',
     ])
-    expect(chartsHeldOf(choice, everything, true, detailCharts, true)).toEqual(['engagedViews'])
   })
 
   test('daily, subscribers gained scales to its highest day, and net subscribers from its losing day below zero', () => {
@@ -1153,14 +1164,15 @@ describe('the average view duration chart', () => {
   })
 
   test('the placeholder holds its place when the saved choice shows it and its metric is in the set, on the summary alone', () => {
-    expect(chartsHeldOf(['engagedViews', 'averageViewDuration'], everything, true)).toEqual([
-      'engagedViews',
-      'averageViewDuration',
+    expect(
+      chartsShownOf(['engagedViews', 'averageViewDuration'], chartsExpectedOf(everything, true)),
+    ).toEqual(['engagedViews', 'averageViewDuration'])
+    expect(chartsShownOf(['averageViewDuration'], chartsExpectedOf(revenueOnly, true))).toEqual([
+      'revenue',
     ])
-    expect(chartsHeldOf(['averageViewDuration'], revenueOnly, true)).toEqual(['revenue'])
-    expect(chartsHeldOf(['averageViewDuration'], everything, true, detailCharts)).toEqual([
-      'engagedViews',
-    ])
+    expect(
+      chartsShownOf(['averageViewDuration'], chartsExpectedOf(everything, true, detailCharts)),
+    ).toEqual(['engagedViews'])
   })
 
   test("daily and as a running total, its line is each day's own figure, scaled to the highest day", () => {
@@ -1297,9 +1309,9 @@ describe('the RPM and CTR charts as a running total with their own rates (stills
 
   test('the RPM and CTR charts are headed for the grouping in force only as a running total', () => {
     expect([
-      chartHeadingOf('rpm', 'aggregate', { grouping: 'week' }),
-      chartHeadingOf('ctr', 'aggregate', { grouping: 'quarter' }),
-      chartHeadingOf('rpm', 'daily', { grouping: 'week' }),
+      chartHeadingOf('rpm', 'aggregate', 'week'),
+      chartHeadingOf('ctr', 'aggregate', 'quarter'),
+      chartHeadingOf('rpm', 'daily', 'week'),
     ]).toEqual(['RPM by week', 'Impressions click-through rate by quarter', 'RPM'])
   })
 })

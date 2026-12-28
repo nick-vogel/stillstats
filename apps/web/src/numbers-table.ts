@@ -18,7 +18,7 @@ import { prefillOf, rangeDaysOf } from './custom-range.ts'
 import { ctrTextOf, daysCarryHistory } from './history.ts'
 import { everyMetric, type MetricSet, rpmShownIn } from './metric-set.ts'
 import { timeLabelOf } from './retention.ts'
-import { moneyTextOf, rpmOf } from './revenue.ts'
+import { amountsOf, moneyTextOf, rpmOf } from './revenue.ts'
 import { isWindowAfterPublish } from './route.ts'
 import { isSourceColumn, sortAnnouncementOf, type TableSort } from './tables.ts'
 import {
@@ -35,12 +35,12 @@ import { watchHoursTextOf } from './watch-hours.ts'
  * Named here, not taken from the video list's revenue sorts, so a sort the list gains never becomes
  * a column of this table.
  */
-export const revenueColumns = ['estimatedRevenue', 'rpm', ...revenueSourceSortKeys] as const
-export type RevenueColumn = (typeof revenueColumns)[number]
+const revenueColumns = ['estimatedRevenue', 'rpm', ...revenueSourceSortKeys] as const
+type RevenueColumn = (typeof revenueColumns)[number]
 
 /** The stored history's columns: a paid channel's impressions and their CTR. */
-export const historyColumns = ['impressions', 'ctr'] as const
-export type HistoryColumn = (typeof historyColumns)[number]
+const historyColumns = ['impressions', 'ctr'] as const
+type HistoryColumn = (typeof historyColumns)[number]
 
 export function isHistoryColumn(column: string): column is HistoryColumn {
   return (historyColumns as readonly string[]).includes(column)
@@ -57,7 +57,7 @@ type CellText = (value: number, locale?: string) => string
 export const averageColumns = ['averageViewDuration', 'averageViewPercentage'] as const
 export type AverageColumn = (typeof averageColumns)[number]
 
-export function isAverageColumn(column: string): column is AverageColumn {
+function isAverageColumn(column: string): column is AverageColumn {
   return (averageColumns as readonly string[]).includes(column)
 }
 
@@ -77,7 +77,7 @@ export function averageColumnsOf(shown: readonly ChartCard[]): AverageColumn[] {
 }
 
 /** The columns that hold a number: every day's, then the history's, the revenue's and the averages'. */
-export type ValueColumn = NumberColumn | HistoryColumn | RevenueColumn | AverageColumn
+type ValueColumn = NumberColumn | HistoryColumn | RevenueColumn | AverageColumn
 
 /**
  * The value columns each chart's place puts in the numbers table (stillstats#397): its own metric's
@@ -107,13 +107,11 @@ const fixedValueColumns: readonly ValueColumn[] = [
 ]
 
 /**
- * The numbers table's value columns in the order of a screen's
- * charts (stillstats#397), the order of its cards (`chartOrderOf`, or a video's detail screen's
- * `detailCharts`): each chart's columns at its place, RPM and then the revenue sources right after
- * the revenue. Where the charts hold no views chart, as on a video's detail screen, whose engaged
- * views card carries the views, views sits right after engaged views. Every value column the charts
- * place nowhere follows, in the fixed column order, so the list always holds every value column;
- * which of them show is `viewsTableOf`'s.
+ * The numbers table's value columns in the order of a screen's charts (stillstats#397): each
+ * chart's columns at its place. Where the charts hold no views chart, as on a video's detail
+ * screen, whose engaged views card carries the views, views sits right after engaged views. Every
+ * value column the charts place nowhere follows, in the fixed column order, so the list always
+ * holds every column; which of them show is `viewsTableOf`'s.
  */
 export function tableColumnOrderOf(charts: readonly ChartCard[]): ValueColumn[] {
   const viewsCharted = charts.includes('views')
@@ -254,7 +252,7 @@ export type ViewsTotal = Record<NumberColumn, number> &
  * grouping, how much of its period the row holds ("4 of 7 days"), and how much of it the stored
  * history holds for its impressions and CTR, when less.
  */
-export type ViewsRow = {
+type ViewsRow = {
   /** The row's own key: its period's first day, as two weeks a year apart share a name. */
   key: string
   day: string
@@ -262,7 +260,7 @@ export type ViewsRow = {
   historyPartial?: string
 } & Partial<Record<ValueColumn, string>>
 
-export interface ViewsTable {
+interface ViewsTable {
   /**
    * The columns the table shows, in order: the day, then its numbers, in the fixed column order or
    * the screen's cards' (`order`, stillstats#397).
@@ -283,15 +281,6 @@ interface PeriodInWindow {
   period: Period
   /** The period's place in the window: its first period is 0. */
   place: number
-}
-
-/** The revenue amounts of a day or the total, a missing one as 0. */
-function amountsOf(numbers: ViewsTotal): RevenueAmounts {
-  return {
-    estimatedRevenue: numbers.estimatedRevenue ?? 0,
-    estimatedAdRevenue: numbers.estimatedAdRevenue ?? 0,
-    estimatedRedPartnerRevenue: numbers.estimatedRedPartnerRevenue ?? 0,
-  }
 }
 
 /**
@@ -361,25 +350,14 @@ function sorted(
 }
 
 /**
- * The numbers table under the charts: each day as YouTube reports it, sorted on their numbers, and
- * the total YouTube reports for the window, whatever mode the charts draw in. Its revenue columns
- * show only when the days carry revenue and the total names their currency, which every amount
- * shows in, and the source columns among them only with `sources`, the creator's saved choice. Its
- * RPM, in the rows, the total row and the sort, follows the RPM switch (`adsAndPremiumOnly`), off
- * by default. Its impressions and CTR columns show only when the days carry the stored history,
- * empty on a day it does not hold, the total row the history's over the range. Each value column
- * shows only when its metric is in the metric set (`metrics`, stillstats#124), every metric by
- * default: Revenue only's set gives the date and the revenue alone, with the source columns under
- * the same rule (stillstats#102). Its rows are the periods `periodsOf` groups the days into
- * (stillstats#249), each day on its own under Day: each row is named for its period and, under a
- * grouping, carries how much of it the range and the history hold. Its value columns run in the
- * fixed column order, or, given `order`, a screen's charts in the order of its cards, in that
- * order (`tableColumnOrderOf`, stillstats#397): the order moves
- * the columns, the rows' texts and the total row's with them, and never changes which show. The
- * average columns of `averages` show among them, each at its chart's place, where the days carry
- * its figure (stillstats#636, stillstats#591): none by default, as on a video's detail screen. A
- * row's is its point's, and the total row's YouTube's own for the range, never worked out from the
- * rows.
+ * The numbers table under the charts: a row for each period `periodsOf` groups the days into
+ * (stillstats#249), sorted on their numbers, and the total row YouTube's own for the window, never
+ * worked out from the rows, whatever mode the charts draw in. Its revenue columns show only when
+ * the days carry revenue and the total names their currency, and the source columns among them only
+ * with `sources`, the creator's saved choice. Its impressions and CTR columns show only when the
+ * days carry the stored history, and are empty on a day it does not hold. The value columns run in
+ * the fixed column order, or, given `order`, a screen's charts, in theirs (`tableColumnOrderOf`,
+ * stillstats#397): the order moves the columns and never changes which show.
  */
 export function viewsTableOf(
   periods: Period[],
@@ -443,14 +421,10 @@ export function numbersTableBoxRowsOf(sources: boolean): number {
 }
 
 /**
- * The days a window is expected to hold before the answer lands (stillstats#357). A fixed-day
- * calendar window and a window after publish hold every day, as a video older than the window
- * answers; a video still inside its window answers fewer, and so does a channel younger than its
- * window. A custom range holds its own count of days, as a window of that length does. Lifetime
- * and the calendar month windows (`last12months`, `last24months`), whose day count depends on the
- * bounds the answer carries, have none before bounds arrive. With `bounds`, the channel's days
- * from its last answer, Lifetime and a calendar window hold the days they cut it to (`prefillOf`),
- * as the answer will (stillstats#336).
+ * The days a window is expected to hold before the answer lands (stillstats#357): its own count,
+ * though a video still inside its window, or a channel younger than it, answers fewer. Lifetime and
+ * the calendar month windows have none before `bounds`, the channel's days from its last answer,
+ * which cut a calendar window as the answer will (`prefillOf`, stillstats#336).
  */
 export function windowDaysOf(
   choice: WindowChoice,
@@ -468,12 +442,9 @@ export function windowDaysOf(
 
 /**
  * The rows the numbers table is expected to show over a window under `grouping`, so its placeholder
- * takes its height: its box's rows, with as many body rows as the window is expected to hold periods
- * up to ten. A custom range holds the periods its own days fall in (`periodCountOf`). Under a
- * grouping (stillstats#336), `bounds`, the channel's days from its last answer when there is one,
- * start and end Lifetime and a calendar window as the API does (`prefillOf`). Otherwise a window holds
- * the most periods its days (`windowDaysOf`) can fall in (`mostPeriodsOf`), a month window's days
- * at the most they can be, and Lifetime the whole box.
+ * takes its height: its box's rows, with as many body rows as the window is expected to hold
+ * periods, up to ten. Only under a grouping do `bounds`, the channel's days from its last answer,
+ * cut Lifetime and a calendar window as the API does (`prefillOf`, stillstats#336).
  */
 export function numbersTableRowsOf(
   choice: WindowChoice,

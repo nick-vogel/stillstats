@@ -351,6 +351,11 @@ export interface ChannelSummaryAnswer extends Freshness, RangeBounds {
    */
   history?: ChannelHistory
   /**
+   * Present only for a paid channel whose history holds no day yet, as right after a subscription:
+   * its first report is still on its way (stillstats#835). Never beside `history`.
+   */
+  historyPending?: true
+  /**
    * The channel's subscriber total, YouTube's own figure, rounded down by YouTube to three
    * significant figures above 1,000, and passed through as given. Absent when Google answers no
    * statistics, never 0 in its place. Nothing stores it: it lives only in the read cache.

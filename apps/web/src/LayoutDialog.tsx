@@ -44,6 +44,9 @@ export function useEditOffered(besideOpenSidebar: boolean): boolean {
   )
 }
 
+/** A saved layout as its "Rename" and "Delete" name it. */
+type NamedLayout = Pick<SavedLayout, 'id' | 'name'>
+
 /**
  * The creator's saved layouts in the layout dialog, each with its "Rename" and "Delete", and the
  * name dialog "Rename" opens. It is on the page only while the layout dialog is, so a rename ends
@@ -58,13 +61,13 @@ function SavedLayoutChoices({
 }: {
   /** The layout dialog's id, which the label's starts with. */
   id: string
-  savedChoices: readonly { choice: LayoutChoice; layout: SavedLayout }[]
+  savedChoices: readonly Extract<LayoutChoice, { kind: 'saved' }>[]
   choiceButton: (choice: LayoutChoice, descriptionId: string) => ReactNode
   onRename: (id: string, name: string) => Promise<LayoutNameAnswer>
-  onRemove: (layout: SavedLayout) => void
+  onRemove: (layout: NamedLayout) => void
 }) {
   // The saved layout "Rename" names, while the name dialog is open for it.
-  const [renaming, setRenaming] = useState<SavedLayout | null>(null)
+  const [renaming, setRenaming] = useState<NamedLayout | null>(null)
   const renameButton = useRef<HTMLElement | null>(null)
   return (
     <>
@@ -74,16 +77,16 @@ function SavedLayoutChoices({
             {savedLayoutsLabel}
           </p>
           <ul className="layout-choices layout-saved-choices" aria-labelledby={`${id}-saved`}>
-            {savedChoices.map(({ choice, layout }) => (
-              <li key={layout.id} className="layout-saved-choice">
-                {choiceButton(choice, `${id}-${layout.id}`)}
+            {savedChoices.map((choice) => (
+              <li key={choice.id} className="layout-saved-choice">
+                {choiceButton(choice, `${id}-${choice.id}`)}
                 <button
                   type="button"
                   className="button button-quiet layout-saved-action"
-                  aria-label={renameLayoutLabelOf(layout.name)}
+                  aria-label={renameLayoutLabelOf(choice.name)}
                   onClick={(event) => {
                     renameButton.current = event.currentTarget
-                    setRenaming(layout)
+                    setRenaming(choice)
                   }}
                 >
                   {renameLayoutText}
@@ -91,8 +94,8 @@ function SavedLayoutChoices({
                 <button
                   type="button"
                   className="button button-quiet layout-saved-action"
-                  aria-label={deleteLayoutLabelOf(layout.name)}
-                  onClick={() => onRemove(layout)}
+                  aria-label={deleteLayoutLabelOf(choice.name)}
+                  onClick={() => onRemove(choice)}
                 >
                   {deleteLayoutText}
                 </button>
@@ -117,27 +120,12 @@ function SavedLayoutChoices({
 }
 
 /**
- * The layout dialog (stillstats#128), which the "Layout" item opens from the sidebar's footer and
- * from the header's Menu below 48rem: its title, then one button per built-in layout, Everything
- * then Revenue only, each its name, the current one marked with `aria-current` and a visible mark,
- * and Revenue only described by its line; then, under "Your layouts", the creator's saved layouts in
- * the order they were saved (stillstats#131), each a button marked as the built-ins' are, with
- * "Rename" and "Delete" beside it; then the close button. It opens with focus on the current layout,
- * and gives focus back to `returnFocus` when it closes. A click on the current layout does nothing
- * while its cards and switches are as it gave them. A click on it once they were edited
- * (stillstats#196), as on another, asks first, as it replaces the current layout: a yes calls `onApply` with it
- * and closes the dialog, and a no changes nothing and leaves it open. "Rename" opens the name dialog
- * on top of this one, filled with the name; "Delete" calls `onDelete`, which asks first, and focus
- * goes to the current layout's button, or the first, once it is gone. Escape and a press outside
- * close it, and change nothing. App holds what an apply, a rename and a delete save and send. With
- * `onEdit`, "Edit layout" follows the layouts (stillstats#129): a press closes the dialog without
- * moving focus back, and calls it, which starts edit mode and focuses its first card. App gives it
- * where the grid has its 12 columns (`useEditOffered`), once the server's preferences are known
- * (their read landed, or a reset cleared them), so a draft is never built from the default layout and
- * saved over the stored one. A failed read leaves them unknown, and the button out. On a first run
- * (`firstRun`, stillstats#132) it marks no layout current, as the summary shows the first-run
- * choice, and a click there or on a layout of no cards applies with no question, as no layout on
- * view is replaced (`replaces`).
+ * The layout dialog (stillstats#128): the built-in layouts, then the creator's saved ones
+ * (stillstats#131). A click on the current layout does nothing while its cards and switches are as
+ * it gave them; once they were edited (stillstats#196), it asks first, as a click on another does,
+ * since it replaces the current layout. App gives `onEdit` only once the server's preferences are
+ * known (their read landed, or a reset cleared them), so a draft is never built from the default
+ * layout and saved over the stored one: a failed read leaves the button out.
  */
 export function LayoutDialog({
   open,
@@ -162,7 +150,7 @@ export function LayoutDialog({
   /** Renames the saved layout `id`, answering what the save did. */
   onRename: (id: string, name: string) => Promise<LayoutNameAnswer>
   /** Deletes the saved layout once the creator confirms it, answering whether it is gone. */
-  onDelete: (layout: SavedLayout) => Promise<boolean>
+  onDelete: (layout: NamedLayout) => Promise<boolean>
   /** Starts edit mode, once the dialog has closed for it; null while edit mode cannot start. */
   onEdit: (() => void) | null
   /** Whether the creator holds no layout yet, whose summary shows the first-run choice. */
@@ -202,7 +190,7 @@ export function LayoutDialog({
     ;(current.current ?? builtInList.current?.querySelector('button'))?.focus()
   })
 
-  async function remove(layout: SavedLayout) {
+  async function remove(layout: NamedLayout) {
     // Set first, as the answer's list may draw before the delete's promise resolves here.
     focusAfterDelete.current = true
     if (!(await onDelete(layout))) focusAfterDelete.current = false
@@ -232,11 +220,7 @@ export function LayoutDialog({
     )
   }
 
-  const savedChoices = choices.flatMap((choice) => {
-    if (choice.kind !== 'saved') return []
-    const layout = savedLayouts.find((each) => each.id === choice.id)
-    return layout ? [{ choice, layout }] : []
-  })
+  const savedChoices = choices.filter((choice) => choice.kind === 'saved')
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

@@ -7,7 +7,6 @@ import { metricChartsText } from './metric-charts.ts'
 export const chartOptionsText = {
   title: 'Chart options',
   showCharts: 'Show charts',
-  done: 'Done',
   closeName: 'Close chart options',
   /** The button's grouping word for each grouping other than Day, which the mode names instead. */
   periods: { week: 'Weekly', month: 'Monthly', quarter: 'Quarterly' } satisfies Record<

@@ -21,8 +21,6 @@ import {
   routeToVideo,
   routeToWhatsNew,
   routeToYearReport,
-  routeWithChartChoice,
-  routeWithChartMode,
   routeWithColumnOff,
   routeWithControl,
   routeWithCurves,
@@ -457,43 +455,6 @@ describe("the route after the detail screen's window changes", () => {
     expect(
       routeWithDetailWindow({ ...route, video: 'Kp4xW9rT2mE' }, { window: 'lifetime' }).video,
     ).toBe('Kp4xW9rT2mE')
-  })
-})
-
-describe('the route after the chart mode changes', () => {
-  const route = { ...defaultRoute, page: 4, window: 'last90', channel: 'c-2' } as const
-
-  test('keeps the page and every control, on the list', () => {
-    expect(routeWithChartMode(route, 'aggregate')).toStrictEqual({ ...route, chart: 'aggregate' })
-  })
-
-  test('keeps the video, on its detail screen', () => {
-    expect(routeWithChartMode({ ...route, video: 'Kp4xW9rT2mE' }, 'aggregate').video).toBe(
-      'Kp4xW9rT2mE',
-    )
-  })
-})
-
-describe('the route after a card chooses the chart', () => {
-  const route = {
-    ...defaultRoute,
-    page: 4,
-    window: 'last90',
-    channel: 'c-2',
-    chart: 'aggregate',
-  } as const
-
-  test('keeps the page, the chart mode and every control, on the list', () => {
-    expect(routeWithChartChoice(route, ['revenue'])).toStrictEqual({
-      ...route,
-      chartChoice: ['revenue'],
-    })
-  })
-
-  test('keeps the video, on its detail screen', () => {
-    expect(routeWithChartChoice({ ...route, video: 'Kp4xW9rT2mE' }, ['watchTime']).video).toBe(
-      'Kp4xW9rT2mE',
-    )
   })
 })
 

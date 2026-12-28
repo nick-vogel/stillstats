@@ -8,8 +8,7 @@ import { slotsPerBlock, totalBlocksOf } from './subscribe.ts'
  * subscription (the channel entry's `canSubscribe`). False until the answer lands, with Pro not
  * offered (no billing settings), for a paid channel, for another member, for a free channel of
  * their own while their subscription is live (a slot of it is the way to Pro), and for a channel
- * the answer does not name. It decides an ended channel's "Open Settings" link, and
- * `upgradeOfferedFor` the offers of a purchase.
+ * the answer does not name. `upgradeOfferedFor` decides the offers of a purchase by it.
  */
 export function canUpgradeOf(
   entitlements: EntitlementsAnswer | null,
@@ -18,6 +17,21 @@ export function canUpgradeOf(
   if (!entitlements?.paidTierOffered || channelId === null) return false
   const entry = entitlements.channels.find((channel) => channel.channelId === channelId)
   return entry?.canSubscribe ?? false
+}
+
+/**
+ * Whether Settings is where the user puts the channel on view back on Pro: it is free, their own,
+ * and Pro is offered. They subscribe there, or, with a live subscription, pick the channel for a
+ * slot of it (stillstats#834). It decides an ended channel's "Open Settings" link.
+ */
+export function canReturnToProOf(
+  entitlements: EntitlementsAnswer | null,
+  channelId: string | null,
+): boolean {
+  if (!entitlements?.paidTierOffered) return false
+  return entitlements.channels.some(
+    (channel) => channel.channelId === channelId && channel.owner && channel.tier === 'free',
+  )
 }
 
 /**
@@ -67,9 +81,9 @@ export function historyReadableOf(
   return entry !== undefined && (entry.tier === 'paid' || entry.purgeDate !== null)
 }
 
-/** Whether the user may subscribe the channel on view, which `App` sets. */
-export const CanUpgradeContext = createContext(false)
+/** Whether Settings puts the channel on view back on Pro (`canReturnToProOf`), which `App` sets. */
+export const CanReturnToProContext = createContext(false)
 
-export function useCanUpgrade(): boolean {
-  return use(CanUpgradeContext)
+export function useCanReturnToPro(): boolean {
+  return use(CanReturnToProContext)
 }

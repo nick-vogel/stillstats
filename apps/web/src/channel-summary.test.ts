@@ -225,6 +225,7 @@ describe("what the channel summary shows for the API's answer", () => {
       currencyNote: null,
       historyNote: null,
       purgeNote: null,
+      historyPendingNote: null,
       daily: [],
       netSubscribersEveryFormat: false,
       earlier: null,
@@ -292,6 +293,7 @@ describe("what the channel summary shows for the API's answer", () => {
         'YouTube converts revenue at its daily exchange rate. Your final amount is in AdSense.',
       historyNote: null,
       purgeNote: null,
+      historyPendingNote: null,
       daily: earningDaily,
       netSubscribersEveryFormat: false,
       earlier: null,
@@ -627,20 +629,6 @@ describe('the channel summary in Revenue only (stillstats#102)', () => {
     },
   )
 
-  // The previous API image answers neither total, as after a rollback or during a deploy.
-  test.each([
-    ['subscribersGained', ['views', 'averageViewDuration']],
-    ['averageViewDuration', ['views', 'subscribersGained']],
-  ] as const)('an answer with no %s leaves its card out and shows the others', (field, shown) => {
-    const { [field]: _, ...older } = { ...answer, revenue, daily: earningDaily }
-    const view = summaryViewOf(older as ChannelSummaryAnswer, 'en-US', {
-      metrics: new Set(['views', 'subscribersGained', 'averageViewDuration'] as const),
-    })
-    if (view.kind !== 'figures') throw new Error(view.kind)
-
-    expect(view.cards.map(({ type }) => type)).toEqual(shown)
-  })
-
   test('an average view duration of an hour or more shows its hours (stillstats#133)', () => {
     const view = summaryViewOf({ ...answer, averageViewDuration: 3725 }, 'en-US', {
       metrics: new Set(['averageViewDuration'] as const),
@@ -784,6 +772,22 @@ describe("a paid channel's stored history in the summary view", () => {
       'Impressions',
       'Impressions click-through rate',
     ])
+  })
+
+  // Approved by Nick word for word on 2026-12-28 (stillstats#835).
+  test('a Pro channel whose history holds no day yet has the note that it is on its way, whatever metrics show', () => {
+    const pendingNoteOf = (...given: Parameters<typeof summaryViewOf>) => {
+      const view = summaryViewOf(...given)
+      return view.kind === 'figures' ? view.historyPendingNote : view.kind
+    }
+    const pending = { ...answer, daily, historyPending: true } as const
+
+    expect(pendingNoteOf(pending, 'en-US')).toBe(
+      'Your impressions and click-through rate history is on its way. YouTube can take up to 48 hours to prepare the first report.',
+    )
+    expect(pendingNoteOf(pending, 'en-US', { metrics: new Set(['revenue']) })).toContain('48 hours')
+    expect(pendingNoteOf({ ...answer, daily }, 'en-US')).toBeNull()
+    expect(pendingNoteOf({ ...answer, daily, history }, 'en-US')).toBeNull()
   })
 
   test("a paid channel's history, which carries no purge date, has no note on one", () => {

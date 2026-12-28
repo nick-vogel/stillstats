@@ -3,6 +3,7 @@ import {
   type ErrorAnswer,
   historySortKeys,
   type ListedChannel,
+  type Metric,
   otherSourcesOf,
   type PageSize,
   type Preferences,
@@ -36,13 +37,7 @@ import type { Figure } from './Figures.tsx'
 import { ctrTextOf, historyText } from './history.ts'
 import type { Option } from './ListSelect.tsx'
 import type { HistorySort, ProductEvent } from './landing.ts'
-import {
-  everyMetric,
-  historyShownIn,
-  type Metric,
-  type MetricSet,
-  rpmShownIn,
-} from './metric-set.ts'
+import { everyMetric, historyShownIn, type MetricSet, rpmShownIn } from './metric-set.ts'
 import {
   type ColumnSwitches,
   listColumnsOf,
@@ -416,16 +411,12 @@ export const formatLabels: Record<VideoFormat, string> = {
  */
 export const noDataLabel = 'No data'
 
-function hasNoFormat(format: VideoFormat | null): format is null {
-  return format === null
-}
-
 /**
  * A video with no format, such as a new upload Analytics has no rows for yet, shows the no-format
  * label.
  */
 export function formatLabelOf(format: VideoFormat | null): string {
-  return hasNoFormat(format) ? noDataLabel : formatLabels[format]
+  return format === null ? noDataLabel : formatLabels[format]
 }
 
 export interface Column<Row = VideoRow> {
@@ -493,7 +484,7 @@ export const detailColumns: DetailColumn[] = [
     // Format is no metric: it rides with engaged views, the list's lead column.
     shownIn: needs('engagedViews'),
     textOf: ({ format }) => formatLabelOf(format),
-    hasNoData: ({ format }) => hasNoFormat(format),
+    hasNoData: ({ format }) => format === null,
   },
   publishedColumn,
 ]

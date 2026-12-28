@@ -10,12 +10,11 @@ import type { ProductEvent } from './landing.ts'
  */
 
 /** YouTube's upload screen, which opens Studio's upload dialog. */
-export const studioUploadUrl = 'https://www.youtube.com/upload'
+const studioUploadUrl = 'https://www.youtube.com/upload'
 
 // Approved word for word in stillstats#99/#100. Change them only with Nick.
 export const getMoreViewsText = 'Get more views'
-export const getMoreViewsLabel =
-  'Get more views. Upload a video in YouTube Studio. Opens in a new tab.'
+const getMoreViewsLabel = 'Get more views. Upload a video in YouTube Studio. Opens in a new tab.'
 // Approved word for word in stillstats#531. Change it only with Nick.
 export const getMoreViewsHelp =
   "This leaves Stillstats and opens YouTube's upload screen in a new tab."

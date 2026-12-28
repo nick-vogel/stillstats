@@ -802,21 +802,6 @@ describe('RPM (stillstats#698)', () => {
       expect([card.text, card.change?.text, card.change?.spoken]).toEqual([text, change, spoken])
     },
   )
-
-  test('an answer from before the ad and Premium parts has the RPM they do not change, and never a wrong one', () => {
-    const report = answer(running, 2026, [
-      totals(200_000, 60, dollars(1000)),
-      totals(100_000, 60, dollars(400)),
-    ])
-    expect(rpmCardOf(report).card).toMatchObject({
-      text: '$5.00',
-      change: { text: '+$1.00 (+25.0%)' },
-    })
-    expect(rpmCardOf(report, true)).toMatchObject({
-      card: { label: 'RPM', text: 'Unavailable', message: true },
-      rows: [],
-    })
-  })
 })
 
 describe('the metrics the page starts with (stillstats#679)', () => {

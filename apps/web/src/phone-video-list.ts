@@ -6,7 +6,6 @@ import type {
 } from '@creator-analytics/api-types'
 import { cn } from '@/lib/utils'
 import { sectionNoteOf, type ToggletipNote } from './card-notes.ts'
-import { historyText } from './history.ts'
 import type { Option } from './ListSelect.tsx'
 import type { ColumnSwitches } from './preferences.ts'
 import { notProcessedText } from './processing.ts'
@@ -101,19 +100,13 @@ export function phoneListNoteOf(
   shownColumns: readonly Column[],
   headingNotes: ListHeadingNotes = {},
 ): ToggletipNote | null {
-  const texts: string[] = []
-  for (const column of shownColumns) {
-    const { note } = listHeadingOf(column, headingNotes)
-    if (!note) continue
-    for (const text of note.texts) {
-      if (!texts.includes(text)) texts.push(text)
-    }
-  }
-  return sectionNoteOf(texts)
+  return sectionNoteOf(
+    shownColumns.flatMap((column) => listHeadingOf(column, headingNotes).note?.texts ?? []),
+  )
 }
 
 /** One figure shown on a phone video row, beside the title or inside its expanded disclosure. */
-export interface PhoneRowFigure {
+interface PhoneRowFigure {
   label: string
   text: string
   partial?: string
@@ -135,13 +128,13 @@ export function phoneFigureClassOf(
 }
 
 /** The structured pieces of one phone video row (stillstats#573). */
-export interface PhoneRowView {
+interface PhoneRowView {
   /** The active sort figure shown beside the video's title. */
   sortFigure: PhoneRowFigure
   /** Publish date under the title, or null when already shown as the sort figure or empty. */
   published: string | null
   /** Impressions under the title, or null when hidden, missing, unprocessed or the sort figure. */
-  impressions: { label: string; text: string; partial?: string } | null
+  impressions: PhoneRowFigure | null
   /** Whether "Not processed yet" shows under the title (sorted by Published on an unprocessed video). */
   notProcessedUnderTitle: boolean
   /** Remaining figures revealed by the row's disclosure, in column order. */
@@ -214,16 +207,11 @@ export function phoneRowViewOf(
   const published = sortKey !== 'publishedAt' && publishedText !== '' ? publishedText : null
 
   const impressionsColumn = shown.find((column) => column.sortKey === 'impressions')
-  const impressionsRaw =
-    !video.awaitingProcessing && impressionsColumn ? impressionsColumn.textOf(video, locale) : ''
-  const impressionsPartial = impressionsColumn?.partialOf?.(video) ?? undefined
+  const impressionsFigure =
+    sortKey !== 'impressions' && impressionsColumn ? figureOf(impressionsColumn) : null
   const impressions =
-    sortKey !== 'impressions' && impressionsRaw !== ''
-      ? {
-          label: historyText.impressions,
-          text: impressionsRaw,
-          ...(impressionsPartial ? { partial: impressionsPartial } : {}),
-        }
+    impressionsFigure && !impressionsFigure.noData && !impressionsFigure.notProcessed
+      ? impressionsFigure
       : null
 
   const notProcessedUnderTitle = video.awaitingProcessing && sortKey === 'publishedAt'

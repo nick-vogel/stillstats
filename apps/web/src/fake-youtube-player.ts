@@ -50,7 +50,6 @@ export function createVideoPlayer(
   frame.title = frameTitle
   element.append(frame)
   const on: VideoPlayerEvents = events
-  let state: PlayerState = -1
   let time = startSeconds
   const fake: FakePlayer = {
     element,
@@ -62,10 +61,7 @@ export function createVideoPlayer(
     destroyed: false,
     timeReads: 0,
     ready: () => on.onReady?.(),
-    changeState(next) {
-      state = next
-      on.onStateChange?.(next)
-    },
+    changeState: (next) => on.onStateChange?.(next),
     setCurrentTime(seconds) {
       time = seconds
     },
@@ -89,7 +85,6 @@ export function createVideoPlayer(
       fake.timeReads += 1
       return time
     },
-    state: () => state,
     destroy() {
       fake.destroyed = true
       frame.remove()

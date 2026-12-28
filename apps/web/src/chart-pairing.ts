@@ -20,7 +20,7 @@ import type { ChartDay, ChartPoint } from './views-chart.ts'
 
 // Drafts for Nick's word-for-word approval, stillstats#534: the cursor's words at a point one side
 // has no partner for, and a week's actual dates. Change them only with Nick once approved.
-export const chartPairingText = {
+const chartPairingText = {
   /** "No matching day in November", "No matching day in 2025", or "No matching week". */
   noMatching: (unit: ChartGrouping, where: string | null) =>
     where === null ? `No matching ${unit}` : `No matching ${unit} in ${where}`,
@@ -172,31 +172,31 @@ export function pairedPointsOf(
 }
 
 /** A period's actual dates, the days the range holds of it: "Mar 2 to 8, 2026" in en-US. */
-function spanOf(period: Period, locale?: string): string {
+function spanOf(period: Period): string {
   const from = period.days[0] ?? period.start
   const to = period.days.at(-1) ?? from
-  return formattedRangeOf({ from, to }, { day: 'numeric', month: 'short', year: 'numeric' }, locale)
+  return formattedRangeOf({ from, to }, { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
 /**
  * The words naming where a day with no partner would fall: the month for a month's comparison,
  * "November", else the year, "2025", as the year before has no 29 February.
  */
-function whereOf(period: Period, months: number, match: EarlierMatch, locale?: string): string {
+function whereOf(period: Period, months: number, match: EarlierMatch): string {
   // The first of a month is in every month, so the shift always lands.
   const first = sameDayMonthsAfter(`${period.start.slice(0, 7)}-01`, months) ?? period.start
   return match.by === 'month' || match.by === 'monthStart'
-    ? dayTextOf(first, { month: 'long' }, locale)
-    : dayTextOf(first, { year: 'numeric' }, locale)
+    ? dayTextOf(first, { month: 'long' })
+    : dayTextOf(first, { year: 'numeric' })
 }
 
 /** The cursor's line at a period with no partner on the other side, its side `months` from it. */
-function noMatchingOf(period: Period, months: number, match: EarlierMatch, locale?: string) {
+function noMatchingOf(period: Period, months: number, match: EarlierMatch) {
   const { grouping } = period
   return {
     label: chartPairingText.noMatching(
       grouping,
-      grouping === 'day' ? whereOf(period, months, match, locale) : null,
+      grouping === 'day' ? whereOf(period, months, match) : null,
     ),
     value: '',
   }
@@ -221,13 +221,12 @@ function earlierLabelOf(
   earlierPeriod: Period,
   name: string,
   match: EarlierMatch | undefined,
-  locale?: string,
 ): string {
   if (match === undefined || earlierPeriod.grouping === 'day') return name
   if (earlierPeriod.grouping === 'week' || earlierPeriod.partial !== null) {
-    return spanOf(earlierPeriod, locale)
+    return spanOf(earlierPeriod)
   }
-  return periodNameOf(earlierPeriod, locale)
+  return periodNameOf(earlierPeriod)
 }
 
 /**
@@ -269,7 +268,6 @@ export function pairedHoverOf(
   name: string | null,
   match: EarlierMatch | undefined,
   history: boolean,
-  locale?: string,
 ): HoverCard {
   const { day, earlier, period, earlierPeriod } = point
   const months = match === undefined ? 0 : matchMonthsOf(match)
@@ -277,7 +275,7 @@ export function pairedHoverOf(
     if (earlierPeriod === null) return { title: '', values: [] }
     const title =
       match !== undefined && earlierPeriod.grouping === 'week'
-        ? spanOf(earlierPeriod, locale)
+        ? spanOf(earlierPeriod)
         : periodNameOf(earlierPeriod)
     const figure =
       name !== null && earlier
@@ -286,7 +284,7 @@ export function pairedHoverOf(
             ...heldOf(earlierPeriod, history),
           ]
         : []
-    const unmatched = match ? [noMatchingOf(earlierPeriod, months, match, locale)] : []
+    const unmatched = match ? [noMatchingOf(earlierPeriod, months, match)] : []
     return { title, values: [...figure, ...unmatched] }
   }
   const card = cardOf(day)
@@ -301,7 +299,7 @@ export function pairedHoverOf(
     name !== null && earlier && earlierPeriod
       ? [
           {
-            label: earlierLabelOf(earlierPeriod, name, match, locale),
+            label: earlierLabelOf(earlierPeriod, name, match),
             value: cardOf(earlier).values[0]?.value ?? '',
           },
           ...heldOf(earlierPeriod, history),
@@ -309,9 +307,9 @@ export function pairedHoverOf(
       : []
   // Said only on a chart that draws the earlier line, which the missing day is a gap in.
   const unmatched =
-    earlierPeriod === null && name !== null ? [noMatchingOf(period, -months, match, locale)] : []
+    earlierPeriod === null && name !== null ? [noMatchingOf(period, -months, match)] : []
   return {
-    title: period.grouping === 'week' ? spanOf(period, locale) : periodNameOf(period),
+    title: period.grouping === 'week' ? spanOf(period) : periodNameOf(period),
     values: [...card.values, ...heldOf(period, history), ...earlierFigure, ...unmatched],
   }
 }

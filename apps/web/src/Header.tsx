@@ -1,7 +1,5 @@
 import type { ClientSettingsAnswer, ListedChannel, Theme } from '@creator-analytics/api-types'
 import { AccountMenu } from './AccountMenu.tsx'
-import { ChannelPicker } from './ChannelPicker.tsx'
-import { pickerShownFor, routeToChannel } from './channel-picker.ts'
 import { HeaderMenu, type HeaderMenuProps } from './HeaderMenu.tsx'
 import { Placeholder } from './Placeholder.tsx'
 import { RouteLink } from './RouteLink.tsx'
@@ -44,13 +42,6 @@ export function Header({
         stillstats
       </RouteLink>
       {menu && <HeaderMenu {...menu} channels={channels} selected={selected} />}
-      {!menu && channels && selected && pickerShownFor(channels) && (
-        <ChannelPicker
-          channels={channels}
-          selected={selected}
-          onPick={(channelId) => navigate(routeToChannel(route, channelId))}
-        />
-      )}
       {email === null ? (
         <Placeholder shape="avatar" />
       ) : (

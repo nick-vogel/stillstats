@@ -1015,7 +1015,7 @@ describe('seam 1: the video list counts one traffic source in impressions and CT
   )
 
   apiTest(
-    "in the first 7 days, the newest uploads' average impressions and CTR still count every source",
+    "in the first 7 days, the newest uploads' average impressions and CTR count the traffic source alone and name it, and every source with none set (stillstats#836)",
     async ({ web, worker, clock }) => {
       clock.set(noonToday)
       const api = await startApi(web)
@@ -1028,10 +1028,21 @@ describe('seam 1: the video list counts one traffic source in impressions and CT
         trafficSource: 'YT_SEARCH',
       })
 
-      // Every source of the four: 2,200 impressions over 4, at (460 + 122 + 60 + 60) / 2,200.
-      expect(search.newestHistoryAverage).toMatchObject({ count: 4, impressions: 550 })
-      expect(search.newestHistoryAverage?.ctr).toBeCloseTo(702 / 2200, 10)
+      const allSources = await listOf(browser, channelId, { window: 'first7' })
+
+      // Search alone, over the same four, v2 with none of it: 700 impressions over 4, at
+      // (10 + 120 + 40) / 700.
+      expect(search.newestHistoryAverage).toMatchObject({
+        count: 4,
+        impressions: 175,
+        trafficSource: 'YT_SEARCH',
+      })
+      expect(search.newestHistoryAverage?.ctr).toBeCloseTo(170 / 700, 10)
       expect(reachOfRows(search).v1?.impressions).toBe(400)
+      // Every source of the four: 2,200 impressions over 4, at (460 + 122 + 60 + 60) / 2,200.
+      expect(allSources.newestHistoryAverage).toMatchObject({ count: 4, impressions: 550 })
+      expect(allSources.newestHistoryAverage?.ctr).toBeCloseTo(702 / 2200, 10)
+      expect(allSources.newestHistoryAverage).not.toHaveProperty('trafficSource')
     },
   )
 })

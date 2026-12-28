@@ -6,20 +6,13 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { cn } from '@/lib/utils'
 import { sidebarColumnQuery } from '../../sidebar-column.ts'
 
-// shadcn's Sidebar, cut down to the parts the app's sidebar uses and restyled in the visual system
-// (ADR 0014 rule 2). From `sidebarColumnQuery` it is shadcn's fixed panel, at the window's left
-// edge and its full height, with a header, a content and a footer, and it collapses to a column of
-// icons only (`collapsible="icon"`); below it, the sidebar renders nothing and the header's Menu
-// holds its links (creator-analytics#891), and nothing reads the collapsed state. The widths, the
-// panel's place and the collapsed column's look are app.css's, so the provider writes no inline
-// style, and the screen beside the panel is app.css's offset, not shadcn's gap element or its
-// SidebarInset, a block's page layout (rule 2).
-// Taken out (creator-analytics#417): the open state is the app's saved preference, so the provider
-// is controlled only and writes no `sidebar_state` cookie; no Ctrl+B or Cmd+B shortcut; no Sheet
-// drawer, as the header's Menu holds the links outside the column; no rail, a second toggle with no
-// name of its own; and shadcn's colours, radius, shadows, rings, and every transition. The input,
-// separator, skeleton, group, action, badge and sub-menu parts are not kept: Tailwind's source scan
-// would emit their classes, and a later use copies them again, restyled.
+// shadcn's Sidebar, cut down to the parts the app's sidebar uses, in the visual system (ADR 0014
+// rule 2). Below `sidebarColumnQuery` it renders nothing, the header's Menu holds its links
+// (creator-analytics#891), and nothing reads the collapsed state. The widths, the panel's place and
+// the collapsed column's look are app.css's, so the provider writes no inline style. The open state
+// is the app's saved preference, so the provider is controlled only and writes no cookie
+// (creator-analytics#417). The parts the app does not use stay out: Tailwind's source scan would
+// emit their classes.
 type SidebarContextProps = {
   state: 'expanded' | 'collapsed'
   open: boolean
