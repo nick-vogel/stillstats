@@ -197,3 +197,27 @@ Tests added: 1 (`video-history.test.ts:162`). Green against `b35c322f`: 0 (red a
 ## Verdict
 
 **Ready with fixes, not as is.** The code change is correct and can stay as written. Before the PR opens: finding 1 (move the timing test out of the suite, per the recorded decision) and finding 2 (the seeded-channel repro and the byte-for-byte answer diff #831 asks for). Finding 4 is settled in the PR body. Finding 3 is a follow-up ticket, unless the production query in its cap shows a channel past about 800 history days. Finding 5 is one batch commit.
+
+## Remediation — 2026-12-28
+
+| Finding | Commit | Proof | Comments added | Verify verdict |
+| --- | --- | --- | --- | --- |
+| 1 (MEDIUM) | `624931ea` the speed test timed code in the default suite | removal, proved by command: `git grep -n "performance.now()" -- 'apps/**/*.test.ts'` lists only `upgrade-preview.test.ts` (and a comment in `request-timing.test.ts:274`); `pnpm exec vitest run apps/api/src/video-history.test.ts` 40 passed | 0 | proved by execution |
+| 2 (MEDIUM) | `2650cd96` the seeded-channel measurement was not in the branch | red→green: the copy-in command in the repro's header. Red with `b35c322f`'s `video-history.ts` swapped in (last365, lifetime and custom 128 to 249 ms medians over 3 runs; last28 passes), green at `f1d51e44` on 2 of 3 alternated runs and on a 4th; the 3rd read 124 ms on last365 once. `diff -r` of the answer folders written at both: empty over all four windows | 26, all the repro's header and the copied unique-email constraint, in the shape of `docs/reviews/creator-analytics-1037/repro/video-list-speed.test.ts` | proved by execution |
+| 3, 4, 5 (LOW) | — deferred | — | — | not worked this round (LOW tail) |
+
+Suites after the round: `pnpm test` 361 files, 8421 passed, 2 expected fail; `pnpm typecheck` green; `node lint/test-limits.mjs` green. `biome check .` fails on 21 diagnostics in files this round did not touch (`useMathMinMax` in `apps/api/src/upgrade-preview.ts` and others, older repros, and this doc's table formatting), under the lockfile's Biome 2.6.10; both changed files pass `biome check` on their own.
+
+The repro's bound is load-sensitive: at a load average near 100 the fix read 113 to 157 ms on every window. Rerun it on a quiet machine.
+
+### Known regressions, deferred
+
+None.
+
+### Rework briefs
+
+None.
+
+### Approach decisions (remediation 1)
+
+- **A speed repro also captures the answers for the byte-for-byte check.** With `REPRO_ANSWERS_DIR` set it writes each window's last answer body, the channel's UUID replaced with `CHANNEL`, so two runs on different commits diff clean. The base run swaps the base's `apps/api/src/video-history.ts` into the worktree rather than checking out a scratch worktree, which holds only while the branch changes no other production file (`git diff --stat b35c322f HEAD -- apps packages`).
