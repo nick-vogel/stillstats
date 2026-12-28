@@ -30,6 +30,12 @@ The change covers `README.md` (+1 / -1), `packages/fake-stripe/src/index.ts` (+1
 
 All amounts are synthetic. The tests use the repository's Stripe server and the installed SDK. They demonstrate worker decisions, accepted requests at the fake and real database state. They cannot establish whether Stripe later settles an ambiguous request or whether any live invoice uses partial payments. [Stripe's partial payment documentation](https://docs.stripe.com/invoicing/partial-payments) describes the private preview for automatically charged subscriptions.
 
+## Approach decisions
+
+- A refund's key names the cancellation, the amount and what the cancellation returned before across the invoice. It names no payment, so the same share on another payment meets the same key and Stripe refuses it. This replaces the payment in the key from review 1.
+- The rollback break is closed in the writer, not by `removes: true`. A refund that leaves more to return carries `stillstats_partial_cancellation_id`, which no older worker reads, so a rollback stays possible and `docs/deploy.md` needs no new rule. Both tags count as refunds of ours.
+- A partial refund takes all the room its payment has, so an older worker that asks for the whole unused part there is refused and cannot pay twice.
+
 ## Confirmed Issues
 
 ### 1. A retry moves an unresolved refund to another payment under a fresh key — MEDIUM
@@ -113,3 +119,16 @@ Prevent a worker that interprets one tagged refund as completion from consuming 
 ## Verdict
 
 0 CRITICAL, 0 HIGH, 2 MEDIUM, 0 LOW. Both findings block merge. Keep the original retry protected when the eligible payment changes and rule out a rollback that loses partial refunds.
+
+## Remediation — 2026-12-28
+
+| Finding    | Commit                                                                             | Proof                                                                                                                                                     | Comments added                         | Verify verdict |
+| ---------- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- | -------------- |
+| 1 (MEDIUM) | `0ef9991b` a retry moves an unresolved refund to another payment under a fresh key | red to green: `node docs/reviews/stillstats-837/repro/retry-target.mjs` and two new tests, with the first payment held and with a later one held          | 0, the key's comment rewritten         | fixed          |
+| 2 (MEDIUM) | `b2daa3d8` a rollback closes a partial refund and silences its alarm               | red to green: `node docs/reviews/stillstats-837/repro/rollback.mjs`, `rollback-alarm.test.ts` with the released worker, one new test and one stronger one | 3 lines, on why a part has its own tag | fixed          |
+
+A random run of 2,014 cases, on one to four payments with refunds by hand and a failure in between, found no overpayment, no finished job with money still owed that Stripe could refund, and no older worker that finished after a part. The code from before finding 2's fix failed it on that last point, in 96 of the cases of one of its three seeds. The run does not reach finding 1. The script is not kept.
+
+### Known regressions, deferred
+
+None.
