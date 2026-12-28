@@ -761,7 +761,7 @@ describe('reads', () => {
     ['0.6 s, between two of its polls, so WXT never reports it', 600],
     ['1.4 s, across one of its polls', 1_400],
   ] as const)(
-    'a list visit of %s, then a return to the same videos 10 minutes later, reads the rows again and shows the new figures for the five minutes the creator stays',
+    'a list visit of %s, then a return to the same videos 10 minutes later, reads the rows again and keeps the new figures for the hour the creator stays',
     async ([, visitMs]) => {
       const dashboard = `https://studio.youtube.com/channel/${channelId}/dashboard`
       history.replaceState(null, '', dashboard)
@@ -793,15 +793,23 @@ describe('reads', () => {
       // Studio draws the list afresh, on the same videos.
       loadStudioPage('content-list')
       wxt.moveTo(fixtureUrl)
+      const showsTheSecondRead = () => {
+        expect(readsAsked()).toHaveLength(2)
+        studioRows().forEach((row, index) => {
+          expect(textOf(cellHostsOf(row)[0])).toContain(shownFigureFor(index, 20))
+        })
+      }
       for (let minute = 0; minute < 5; minute += 1) {
         studioChanges()
         await vi.advanceTimersByTimeAsync(60_000)
       }
+      showsTheSecondRead()
 
-      expect(readsAsked()).toHaveLength(2)
-      studioRows().forEach((row, index) => {
-        expect(textOf(cellHostsOf(row)[0])).toContain(shownFigureFor(index, 20))
-      })
+      // The rest of the hour in one step: only the age of the answer matters, not each poll.
+      vi.setSystemTime(Date.now() + 55 * 60_000)
+      studioChanges()
+      await vi.advanceTimersByTimeAsync(60_000)
+      showsTheSecondRead()
     },
   )
 
