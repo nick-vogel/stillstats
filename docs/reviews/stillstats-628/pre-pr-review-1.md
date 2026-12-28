@@ -115,3 +115,15 @@ Tests added: 3 new cases (`chart-choice-migration.test.ts:46`, `:72`; `apps/api/
 ## Verdict
 
 Not ready as-is, one small fix away. Finding 1 (MEDIUM) must be fixed before the PR opens: delete the removal test and record its proof command. The comment hygiene is LOW and cheap to fold into the same pass. No prior findings to close.
+
+## Remediation — 2026-12-28
+
+| Finding    | Commit                                                                                  | Proof                                                                                                                                                                                                                                                                       | Comments added       | Verify verdict |
+| ---------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- | -------------- |
+| 1 (MEDIUM) | `6391bd0b` a migration test only checked that the schema no longer names the old column | The case and its comment are deleted, and the `git grep` with its output is in the commit message. It prints only `apps/api/src/preferences.ts:67` and `:77`. The fill's own test stays and passes. The full suite is green on the commit: 8,338 tests, 2 expected failures | 0, two lines removed | fixed          |
+
+Finding 2 (LOW) stays as it is.
+
+### Known regressions, deferred
+
+None.
