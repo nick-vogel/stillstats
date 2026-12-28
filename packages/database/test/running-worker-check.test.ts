@@ -2,7 +2,6 @@
 // worker names its connections is in CI's run of the images, and that Dokploy stops the old
 // container shows only in a real release.
 import { execFile } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import pg from 'pg'
@@ -25,14 +24,11 @@ type Answer = WorkerConnection[] | Error
  * Runs the check over `answers`, one for each look and the last one from then on, for 1 minute at
  * most. A look takes `lookMs`.
  */
-async function checkOver(
-  answers: Answer[],
-  { version = '2026.12.27' as string | null, lookMs = 0 } = {},
-) {
+async function checkOver(answers: Answer[], { lookMs = 0 } = {}) {
   let now = 0
   let looks = 0
   const result = await checkRunningWorker({
-    version,
+    version: '2026.12.27',
     timeoutMs: 60_000,
     read: async () => {
       const answer = answers[Math.min(looks, answers.length - 1)] ?? []
@@ -115,14 +111,6 @@ describe('the check of the worker a workflow deployed', () => {
 
     expect(result).not.toBe('passed')
     expect(now).toBe(62_000)
-  })
-
-  test('after a rollback to a version from before the name, wants the newer worker gone', async () => {
-    expect((await checkOver([[next, unnamed], [unnamed]], { version: null })).result).toBe('passed')
-    expect((await checkOver([[next, unnamed]], { version: null })).result).toMatch(
-      /2026\.12\.27 is still connected/,
-    )
-    expect((await checkOver([[]], { version: null })).result).toMatch(/no worker/)
   })
 })
 
@@ -218,7 +206,6 @@ describe('the check command, as the migration role', () => {
 
   test.for([
     ['no version', []],
-    ['a version and --unnamed together', ['--version', '2026.12.27', '--unnamed']],
     ['a wait that is none', ['--version', '2026.12.27', '--timeout-seconds', 'long']],
   ] as const)('exits 1 with its usage on %s', async ([, args]) => {
     expect(await runCheck(args)).toMatchObject({
@@ -227,15 +214,4 @@ describe('the check command, as the migration role', () => {
       stderr: expect.stringContaining('Usage: running-worker-check'),
     })
   })
-})
-
-// A rollback tells by this file whether a version's worker names itself, so a rename would leave
-// every later version to a check by hand.
-test('the file the rollback workflow looks for in a version is the one that names the worker', () => {
-  const root = new URL('../../../', import.meta.url)
-  const workflow = readFileSync(new URL('.github/workflows/rollback.yml', root), 'utf8')
-  const [, path = 'none'] = workflow.match(/cat-file -e "\$1:([^"]+)"/) ?? []
-
-  expect(path).toBe('packages/database/src/worker-session.ts')
-  expect(existsSync(new URL(path, root))).toBe(true)
 })

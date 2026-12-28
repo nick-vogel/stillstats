@@ -85,7 +85,7 @@ The workflow runs these steps in order, and a failed step stops every step after
 4. `latest` moves to the version's images, on the registry, in the `production` Environment.
 5. The production Dokploy deploy webhook of the API, then of the worker.
 6. A check that the running API is the version's image: it polls `https://stillstats.com/api/client-settings` for about 5 minutes until the answer's `version` is the version and its `commit` is the first 7 characters of the commit its tag names (Dokploy #5496, below).
-7. A check that the running worker is the version's, as a release makes. A version from before the worker named itself is checked by what is gone: no worker that names a version may still be connected. When production already ran such a version before the rollback, or its API did not say what it ran, nothing can tell the two workers apart. The run then ends in an error after the rollback is done, and you check in Dokploy that the worker's container is new.
+7. A check that the running worker is the version's, as a release makes. A version from before the worker named itself cannot be told from another one like it, so a rollback to one always ends in an error here, after the rollback is done. Then check in Dokploy that the worker's container is new and runs the version.
 
 The flag values ship inside the API image, so a rollback also puts back the version's own flag values ([Feature flags](#feature-flags)).
 
@@ -99,7 +99,7 @@ When a step fails:
 - The rollback check: the version has no app release note, or is no valid version, or the note of a newer release says `removes: true`. Past such a release there is no going back, since the old code may not fit the schema after it: fix forward in a new release instead, or roll back to that release or a version after it.
 - The image check: the version's release never reached production. Pick a version that did.
 - The retag, the deploy or the running-image check: redeploy the application in Dokploy by hand, then read `https://stillstats.com/api/client-settings` until it answers the version and its commit. Re-running the rollback job retags and redeploys again, which is safe.
-- The worker check: re-run the failed job, and go on as after [a release](#release).
+- The worker check: when it says that the version's worker names no version, check the worker in Dokploy by hand, since another run of the job ends the same way. Otherwise re-run the failed job, and go on as after [a release](#release).
 
 ## Restoring the database from a backup
 

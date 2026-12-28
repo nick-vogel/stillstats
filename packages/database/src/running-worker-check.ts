@@ -9,8 +9,8 @@ export interface WorkerConnection {
 }
 
 export interface RunningWorkerCheck {
-  /** The version the workflow deployed, or null when its worker is from before the name. */
-  version: string | null
+  /** The version the workflow deployed. */
+  version: string
   timeoutMs: number
   /** Every open connection of a worker. */
   read: () => Promise<WorkerConnection[]>
@@ -67,7 +67,7 @@ export async function checkRunningWorker({
       const other = connections.find((connection) => connection.version !== version)
       if (other) shortfall = `${workerOf(other.version)} is still connected`
       else if (connections.length === 0) {
-        shortfall = `no ${version === null ? 'worker' : `worker of ${version}`} is connected`
+        shortfall = `no worker of ${version} is connected`
       }
     } catch (error) {
       const code = (error as { code?: unknown }).code ?? 'no error code'
