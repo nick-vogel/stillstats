@@ -80,8 +80,9 @@ describe('an account deletion beside a payment or another deletion (stillstats#6
         periodEnd: null,
         quantity: 1,
         purgeAfter: null,
+        cancellation: null,
         eventCreated: now,
-      }),
+      }).then(({ outcome }) => outcome),
     )
 
   /** Without a channel, a deletion asks Google nothing. */

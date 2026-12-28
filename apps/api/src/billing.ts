@@ -182,6 +182,12 @@ export interface Billing {
    */
   releaseFinishedRemoval(scheduleId: string): Promise<boolean>
   /**
+   * Whether a pending removal's schedule was released with its blocks whole, so its cut never
+   * comes: false for one still scheduled, and for one released after Stripe made the cut, whose own
+   * event records it.
+   */
+  isRemovalReleased(scheduleId: string): Promise<boolean>
+  /**
    * The amount and currency of the two prices Checkout sells, read from Stripe once for the
    * process and kept. Calls that arrive together share one read. It never rejects: a read that
    * fails, takes longer than its deadline, or finds a price with no single amount answers null and
@@ -475,6 +481,11 @@ export function createBilling({
     const released = schedule.released_subscription
     const cutTo = last.items[0]?.quantity ?? 1
     return released === null || (await blockOf(released)).quantity <= cutTo
+  }
+
+  async function isRemovalReleased(scheduleId: string): Promise<boolean> {
+    const schedule = await stripe.subscriptionSchedules.retrieve(scheduleId)
+    return schedule.status === 'released' && !(await wasReleasedAfterCut(schedule))
   }
 
   // A removal's schedule stays `active` through its last phase, so a release would still succeed
@@ -1006,6 +1017,7 @@ export function createBilling({
       )
     },
     releaseFinishedRemoval,
+    isRemovalReleased,
     async isSubscriptionLive(subscriptionId) {
       // docs.stripe.com/api/subscriptions/retrieve, read 2026-12-27: GET /v1/subscriptions/:id
       // gives the current status, even when the event names a Checkout Session.

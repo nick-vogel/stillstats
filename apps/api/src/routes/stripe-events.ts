@@ -1,4 +1,8 @@
-import { endedStatuses, recordSubscription } from '@creator-analytics/entitlements'
+import {
+  clearReleasedRemoval,
+  endedStatuses,
+  recordSubscription,
+} from '@creator-analytics/entitlements'
 import type { Hono } from 'hono'
 import type Stripe from 'stripe'
 import type { ApiDependencies } from '../app.ts'
@@ -6,6 +10,7 @@ import {
   failedRefundOf,
   paidTipOf,
   readStripeEvent,
+  releasedScheduleOf,
   subscriptionEventOf,
   subscriptionPaymentOf,
 } from '../stripe-events.ts'
@@ -89,7 +94,9 @@ async function receiveTip(
  * committed, has the schedule released when it is a block removal of Stillstats' whose cut has
  * landed (stillstats#23), so the Customer Portal can cancel and switch plans again; a failed
  * release throws, so the 500 makes Stripe deliver again, and the write then changes nothing. The
- * schedule of a missing user's subscription is left alone.
+ * schedule of a missing user's subscription is left alone. An event that no longer carries the
+ * schedule of the pending block removal has that schedule read from Stripe, whatever order the
+ * events come in, and one released outside Stillstats clears the removal (stillstats#57).
  */
 async function receiveSubscription(
   event: Stripe.Event,
@@ -104,7 +111,9 @@ async function receiveSubscription(
     })
   }
   if (subscribed.kind !== 'subscription') return
-  const outcome = await database.asAnonymous((tx) => recordSubscription(tx, subscribed.fields))
+  const { outcome, pendingSchedule } = await database.asAnonymous((tx) =>
+    recordSubscription(tx, subscribed.fields),
+  )
   if (subscribed.unexpectedInterval && outcome !== 'no_user') {
     reporter.report({
       message: 'A Stillstats Stripe subscription bills neither monthly nor annually',
@@ -139,6 +148,32 @@ async function receiveSubscription(
   if (subscribed.schedule !== null && outcome !== 'no_user') {
     await billing.releaseFinishedRemoval(subscribed.schedule)
   }
+  if (pendingSchedule !== null && pendingSchedule !== subscribed.schedule) {
+    await clearIfReleased(pendingSchedule, billing, database)
+  }
+}
+
+async function clearIfReleased(
+  schedule: string,
+  billing: Billing,
+  database: EventDependencies['database'],
+): Promise<void> {
+  if (!(await billing.isRemovalReleased(schedule))) return
+  await database.asAnonymous((tx) => clearReleasedRemoval(tx, schedule))
+}
+
+/**
+ * A subscription schedule released in Stripe's dashboard clears the block removal it held. Stripe's
+ * docs do not say that a release also updates the subscription (docs.stripe.com/billing/
+ * subscriptions/webhooks, read 2026-12-27), so this event and the subscription's next one each do.
+ */
+async function receiveReleasedSchedule(
+  event: Stripe.Event,
+  billing: Billing,
+  { database }: EventDependencies,
+): Promise<void> {
+  const schedule = releasedScheduleOf(event)
+  if (schedule !== null) await clearIfReleased(schedule, billing, database)
 }
 
 /**
@@ -189,8 +224,8 @@ function receiveRefund(event: Stripe.Event, { reporter }: EventDependencies): vo
  * POST /api/stripe/events: Stripe's webhook, with no session; Stripe's signature stands in for
  * one. With neither the tip's nor Pro's settings the route does not exist; both read the
  * one `STRIPE_WEBHOOK_SECRET`. A delivery that fails verification answers 400 and is never read
- * further. A verified one answers 200, a tip, a subscription, a subscription's payment, a failed
- * refund or none of them, since Stripe reads only the status, unless a database or Stripe
+ * further. A verified one answers 200, a tip, a subscription, a released schedule, a subscription's
+ * payment, a failed refund or none of them, since Stripe reads only the status, unless a database or Stripe
  * operation throws. Then the API answers 500 so Stripe delivers again.
  */
 export function stripeEventsRoute(
@@ -215,6 +250,7 @@ export function stripeEventsRoute(
     if (support) await receiveTip(read.event, support, dependencies)
     if (billing) {
       await receiveSubscription(read.event, billing, dependencies)
+      await receiveReleasedSchedule(read.event, billing, dependencies)
       await receiveSubscriptionPayment(read.event, dependencies)
     }
     receiveRefund(read.event, dependencies)

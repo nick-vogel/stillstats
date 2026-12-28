@@ -87,7 +87,9 @@ function proPickPolicy(table: string, command: 'select' | 'update' | 'all', cond
  * that cuts the quantity then, and the quantity after the cut. Stripe keeps `quantity` until the
  * schedule's next phase, so the blocks stay usable until then; the owner sets and clears it
  * through schedule_block_removal and cancel_block_removal (migration 0045), as `app_pro_pick` in
- * the user scope, and record_user_subscription clears it on any change of quantity or an end.
+ * the user scope, and record_user_subscription clears it on any change of quantity or an end. The
+ * webhook clears one whose schedule was released outside Stillstats through
+ * clear_released_removal (migration 0065), as `app_billing` in the anonymous scope.
  */
 export const userSubscriptions = pgTable(
   'user_subscriptions',
@@ -113,6 +115,11 @@ export const userSubscriptions = pgTable(
     removalScheduleId: text('removal_schedule_id'),
     /** The number of blocks after a pending removal takes effect; null with none pending. */
     removalQuantity: integer('removal_quantity'),
+    /**
+     * When Stripe will end the subscription, while it is set to cancel; null while it renews, once
+     * it has ended, and until an event says so (stillstats#57).
+     */
+    cancelsAt: timestamp('cancels_at', { withTimezone: true }),
   },
   (t) => [
     planCheck('user_subscriptions_plan', t.plan),

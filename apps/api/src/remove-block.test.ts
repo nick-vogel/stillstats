@@ -28,6 +28,7 @@ import {
   deliverStripeEvent,
   fakeStripeOf,
   inFrontOfStripe,
+  scheduleReleasedEvent,
   seedStripeSubscription,
   subscriptionCheckoutEvent,
   subscriptionDeletedEvent,
@@ -803,6 +804,157 @@ describe('seam 1: the owner removes a block at the period end (stillstats#23)', 
     expect(new Set(creates.map(({ idempotencyKey }) => idempotencyKey)).size).toBe(2)
     expect((await entitlementsOf(browser)).removal).toMatchObject({ blocks: 1 })
   })
+})
+
+/** Releases the schedule at Stripe, as an operator does in the dashboard, past Stillstats. */
+async function releaseAtStripe(stripe: FakeStripe, schedule: string): Promise<void> {
+  const response = await fetch(`${stripe.origin}/v1/subscription_schedules/${schedule}/release`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${testBilling.secretKey}` },
+  })
+  expect(response.status).toBe(200)
+}
+
+describe("seam 1: a removal whose schedule was released in Stripe's dashboard (stillstats#57)", () => {
+  /** An owner whose removal is pending at 2 blocks, two chosen channels leaving. */
+  async function pendingRemoval(web: WebDatabase, clock: TestClock) {
+    const api = await startApi(web, { billing: testBilling })
+    const subscribed = await subscribedOwner(web, clock, api)
+    const chosen = [subscribed.owned[0] ?? '', subscribed.owned[2] ?? '']
+    expect((await confirm(subscribed.browser, { blocks: 1, leaving: chosen })).status).toBe(200)
+    return { api, ...subscribed, schedule: scheduleOf(subscribed.stripe) }
+  }
+
+  /** The subscription at 2 blocks as Stripe sends it once nothing is scheduled. */
+  const unscheduled = (userId: string, created?: Date) =>
+    subscriptionUpdatedEvent({
+      userId,
+      quantity: 2,
+      price: keptPrice,
+      periodEnd,
+      schedule: null,
+      ...(created && { created }),
+    })
+
+  const cleared = { blocks: 2, removal: null, canAddBlock: true, canRemoveBlock: true }
+
+  test.for([
+    {
+      sent: 'its release',
+      eventOf: (_: string, schedule: string) => scheduleReleasedEvent(schedule),
+    },
+    { sent: "the subscription's next event", eventOf: (userId: string) => unscheduled(userId) },
+  ])(
+    'is cleared by $sent, with its leaving channels, and a cut later drops the newest picks',
+    async ({ eventOf }, { web, clock }) => {
+      const { api, browser, userId, owned, stripe, schedule } = await pendingRemoval(web, clock)
+      await releaseAtStripe(stripe, schedule)
+
+      expect((await deliverStripeEvent(api, eventOf(userId, schedule))).status).toBe(200)
+
+      const answer = await entitlementsOf(browser)
+      expect(answer).toMatchObject(cleared)
+      expect(owned.map((id) => channelOf(answer, id).leavesAt)).toEqual(owned.map(() => null))
+      // The marks went with it: one block less now drops the two newest picks, not the two chosen.
+      expect((await deliverStripeEvent(api, cutEvent(userId, null))).status).toBe(200)
+      expect(tiersOf(await entitlementsOf(browser), owned)).toEqual([
+        'paid',
+        'paid',
+        'paid',
+        'paid',
+        'free',
+        'free',
+      ])
+    },
+  )
+
+  test('stays while its schedule is still set, whatever an event that carries none says', async ({
+    web,
+    clock,
+  }) => {
+    const { api, browser, userId } = await pendingRemoval(web, clock)
+    const anHourAgo = new Date(Date.now() - 60 * 60 * 1000)
+
+    // Sent before the removal was made, and delivered after it.
+    const late = await deliverStripeEvent(api, unscheduled(userId, anHourAgo))
+    const newer = await deliverStripeEvent(api, unscheduled(userId))
+
+    expect([late.status, newer.status]).toEqual([200, 200])
+    expect((await entitlementsOf(browser)).removal).toEqual({
+      blocks: 1,
+      endsAt: periodEnd.toISOString(),
+    })
+  })
+
+  test("stays when the schedule was released after Stripe made the cut, so the cut's event drops the chosen channels", async ({
+    web,
+    clock,
+  }) => {
+    const { api, browser, userId, owned, stripe, schedule } = await pendingRemoval(web, clock)
+    stripe.enterNextPhase(schedule)
+    stripe.setNow(new Date(periodEnd.getTime() + 60 * 60 * 1000))
+    await releaseAtStripe(stripe, schedule)
+
+    expect((await deliverStripeEvent(api, scheduleReleasedEvent(schedule))).status).toBe(200)
+    expect((await entitlementsOf(browser)).removal).not.toBeNull()
+
+    expect((await deliverStripeEvent(api, cutEvent(userId, null))).status).toBe(200)
+    expect(tiersOf(await entitlementsOf(browser), owned)).toEqual([
+      'free',
+      'paid',
+      'free',
+      'paid',
+      'paid',
+      'paid',
+    ])
+  })
+
+  test('answers 500 while Stripe cannot say, and the redelivery clears it', async ({
+    web,
+    clock,
+  }) => {
+    const { api, browser, userId, stripe, schedule } = await pendingRemoval(web, clock)
+    await releaseAtStripe(stripe, schedule)
+    stripe.failSchedules(500)
+    const event = unscheduled(userId)
+
+    expect((await deliverStripeEvent(api, event)).status).toBe(500)
+    expect((await entitlementsOf(browser)).removal).not.toBeNull()
+
+    stripe.failSchedules(null)
+    expect((await deliverStripeEvent(api, event)).status).toBe(200)
+    expect(await entitlementsOf(browser)).toMatchObject(cleared)
+  })
+})
+
+describe('seam 1: the entitlements answer names the day a subscription ends (stillstats#57)', () => {
+  const cancelAt = new Date('2026-12-05T09:00:00.000Z')
+
+  test.for([
+    { set: 'cancel_at_period_end alone', cancelAtPeriodEnd: true, cancelAt: null, day: periodEnd },
+    { set: 'a date in cancel_at', cancelAtPeriodEnd: false, cancelAt, day: cancelAt },
+    { set: 'both', cancelAtPeriodEnd: true, cancelAt: periodEnd, day: periodEnd },
+  ])(
+    'with $set, until the owner renews it',
+    async ({ day, cancelAt, cancelAtPeriodEnd }, { web, clock }) => {
+      const api = await startApi(web, { billing: testBilling })
+      const { browser, userId } = await subscribedOwner(web, clock, api)
+      expect((await entitlementsOf(browser)).cancelsAt).toBeNull()
+      const update = { userId, quantity: 2, price: keptPrice, periodEnd }
+
+      await deliverStripeEvent(
+        api,
+        subscriptionUpdatedEvent({ ...update, cancelAtPeriodEnd, cancelAt }),
+      )
+      expect(await entitlementsOf(browser)).toMatchObject({
+        blocks: 2,
+        cancelsAt: day.toISOString(),
+      })
+
+      await deliverStripeEvent(api, subscriptionUpdatedEvent(update))
+      expect((await entitlementsOf(browser)).cancelsAt).toBeNull()
+    },
+  )
 })
 
 describe('seam 1: what a block removal refuses (stillstats#23)', () => {

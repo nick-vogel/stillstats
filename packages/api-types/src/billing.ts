@@ -97,6 +97,11 @@ export interface EntitlementsAnswer {
    * second removal is offered, and the Customer Portal cannot cancel or switch plans.
    */
   removal: PendingRemoval | null
+  /**
+   * When the user's paid subscription ends, ISO 8601, while it is set to cancel, as the Customer
+   * Portal sets it (stillstats#57); null while it renews, and for a user without one.
+   */
+  cancelsAt: string | null
   /** The blocks of the user's live paid subscription, each 4 channel slots; 0 without one. */
   blocks: number
   /**

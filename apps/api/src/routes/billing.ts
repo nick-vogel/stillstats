@@ -141,6 +141,7 @@ export async function entitlementsAnswerOf(
     canAddBlock,
     canRemoveBlock,
     removal: account.removal && { blocks: account.removal.blocks, endsAt },
+    cancelsAt: account.cancelsAt?.toISOString() ?? null,
     blocks: account.blocks,
     grants: account.grants.map(({ blocks, endsAt }) => ({
       blocks,
@@ -242,7 +243,7 @@ export function billingRoute(
       for (const subscription of subscriptions) {
         const fields = subscriptionSnapshotOf(subscription, stamp(subscription))
         if (!fields) continue
-        const outcome = await database.asAnonymous((tx) => recordSubscription(tx, fields))
+        const { outcome } = await database.asAnonymous((tx) => recordSubscription(tx, fields))
         if (outcome === 'no_user') withoutUser.add(fields.subscription)
       }
     }

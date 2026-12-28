@@ -1466,6 +1466,7 @@ export async function startStubApi(
         canAddBlock: false,
         canRemoveBlock: false,
         removal: null,
+        cancelsAt: null,
         blocks: 0,
         grants: [],
         slotsInUse: 0,
