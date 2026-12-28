@@ -225,6 +225,9 @@ jobs:
       MIGRATOR_URL: postgres://app_migrator:app_migrator@localhost:5432/creator_analytics
       WEB_URL: postgres://smoke_web:smoke_web@localhost:5432/creator_analytics
       WORKER_URL: postgres://smoke_worker:smoke_worker@localhost:5432/creator_analytics
+      # A pull request's images are run here and never pushed, so gzip would only cost time. A push
+      # to main leaves this empty and builds as Docker does by default.
+      IMAGE_OUTPUT: ${{ github.event_name == 'pull_request' && 'type=image,compression=uncompressed' || '' }}
     steps:
       - *start_postgres
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -270,10 +273,12 @@ jobs:
           --build-arg VITE_GLITCHTIP_DSN
           --build-arg VITE_OPENPANEL_API_URL
           --build-arg COMMIT_SHA="$GITHUB_SHA"
+          ${IMAGE_OUTPUT:+--output "$IMAGE_OUTPUT"}
           -t "$API_IMAGE:sha-$GITHUB_SHA" .
       - name: Build the worker image
         run: >-
           docker build -f apps/worker/Dockerfile
+          ${IMAGE_OUTPUT:+--output "$IMAGE_OUTPUT"}
           -t "$WORKER_IMAGE:sha-$GITHUB_SHA" .
 
       - *wait_for_postgres
@@ -323,13 +328,14 @@ jobs:
           # The answer reads the release content, so this shows the image's --prod install holds it.
           curl --fail --silent --show-error http://localhost:3000/api/client-settings \
             | grep -q '"environment":"production"'
-      # What a release and a rollback wait for, with the command they run.
+      # What a release and a rollback wait for, with the command they run. They give the worker 30
+      # seconds to prove it stays up; this worker has already fetched a job, so one look is enough.
       - name: The migration role sees the running worker's version
         run: |
           version="$(curl --fail --silent --show-error http://localhost:3000/api/client-settings | jq -r .version)"
           docker run --rm --network host -e MIGRATION_DATABASE_URL="$MIGRATOR_URL" \
             "$API_IMAGE:sha-$GITHUB_SHA" pnpm --silent --filter @creator-analytics/database \
-            running-worker-check --version "$version" --timeout-seconds 90
+            running-worker-check --version "$version" --timeout-seconds 90 --steady-seconds 0
       - name: The site's stylesheet carries the Fontshare fonts
         if: env.FONTS_TOKEN_SET == 'true'
         run: |
