@@ -100,3 +100,13 @@ The 13 focused app cases include 11 that failed against the relevant parent. The
 ## Verdict
 
 **Not ready to open a PR.** 0 critical, 0 high, 1 medium, 0 low. Finding 1 is the sole blocker from this re-check.
+
+## Remediation — 2026-12-28
+
+| Finding                                  | Commit     | Proof                                                                                                                                                                                      | Comments added | Verify verdict      |
+| ---------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------- | ------------------- |
+| 1. A removal preview hid a later decline | `939f6795` | Both orders of the new case in `app-screens.test.ts` failed before the fix and pass after it, as do the two cases in `repro/decline.test.ts`. The thirteen earlier repro cases still pass. | 1              | proved by execution |
+
+### Approach decisions
+
+- **Opening the chooser is no outcome of its own.** It clears the alert only when no add, removal or keep has gone through or been refused since "Remove a block" was pressed. The chooser opens either way.
