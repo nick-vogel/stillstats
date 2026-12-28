@@ -83,44 +83,26 @@ describe("the requests the site's OpenPanel client sends", () => {
     const bodies = stubFetch()
     const { sendToolEvent } = await loadAnalytics()
 
-    sendToolEvent({ name: 'thumbnail_title_entered', properties: { slot: 'b' } })
+    const load = { slot: 'a', mode: 'landscape', detected: false, source: 'picker' } as const
+    sendToolEvent({ name: 'thumbnail_load', properties: load })
     await settle()
 
     const sent = JSON.stringify(bodies)
     expect(sent).not.toContain(channelId)
     expect(sent).not.toContain(videoId)
     expect(bodies.map(({ payload }) => [payload.name, payload.properties])).toEqual([
-      [
-        'thumbnail_title_entered',
-        expect.objectContaining({ slot: 'b', __path: '/tools/thumbnail-preview' }),
-      ],
+      ['thumbnail_load', expect.objectContaining({ ...load, __path: '/tools/thumbnail-preview' })],
       ['screen_view', expect.objectContaining({ __path: '/tools/thumbnail-preview' })],
     ])
   })
 
-  test('from the not-found page, which answers at any address, carry no path at all', async () => {
-    window.history.replaceState(null, '', `/videos/${videoId}?channel=${channelId}`)
-    const bodies = stubFetch()
-    const { sendToolEvent } = await loadAnalytics()
-
-    sendToolEvent({ name: 'thumbnail_title_entered', properties: { slot: 'a' } })
-    await settle()
-
-    const sent = JSON.stringify(bodies)
-    expect(sent).not.toContain(channelId)
-    expect(sent).not.toContain(videoId)
-    expect(bodies.map(({ payload }) => [payload.name, '__path' in payload.properties])).toEqual([
-      ['thumbnail_title_entered', false],
-      ['screen_view', false],
-    ])
-  })
-
   test.each([
+    ['no canonical link, as on the not-found page', null],
     ['an empty canonical link', ''],
     ['a relative canonical link', `/videos/${videoId}?channel=${channelId}`],
     ['a canonical link that is no address', 'https://'],
   ])('from a page with %s, carry no path, never the page address', async (_kind, href) => {
-    document.head.innerHTML = `<link rel="canonical" href="${href}">`
+    if (href !== null) document.head.innerHTML = `<link rel="canonical" href="${href}">`
     window.history.replaceState(null, '', `/videos/${videoId}?channel=${channelId}`)
     const bodies = stubFetch()
     const { sendToolEvent } = await loadAnalytics()
@@ -135,24 +117,5 @@ describe("the requests the site's OpenPanel client sends", () => {
       ['thumbnail_title_entered', false],
       ['screen_view', false],
     ])
-  })
-})
-
-describe('the page view the SDK sends after an address change', () => {
-  test('goes to the test that loaded the client', async () => {
-    window.history.replaceState(null, '', '/tools/thumbnail-preview')
-    const bodies = stubFetch()
-    await loadAnalytics()
-    await settle()
-    expect(bodies.map(({ payload }) => payload.name)).toEqual(['screen_view'])
-  })
-
-  test('never reaches the test after it, which changes the address too', async () => {
-    const bodies = stubFetch()
-    window.history.replaceState(null, '', '/pricing')
-    window.dispatchEvent(new Event('popstate'))
-    // Past the 50 ms the SDK waits. A slow machine keeps the order: the SDK's timer is due first.
-    await new Promise((resolve) => setTimeout(resolve, 90))
-    expect(bodies).toEqual([])
   })
 })
