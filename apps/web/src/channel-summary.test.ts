@@ -225,6 +225,7 @@ describe("what the channel summary shows for the API's answer", () => {
       currencyNote: null,
       historyNote: null,
       purgeNote: null,
+      historyPendingNote: null,
       daily: [],
       netSubscribersEveryFormat: false,
       earlier: null,
@@ -292,6 +293,7 @@ describe("what the channel summary shows for the API's answer", () => {
         'YouTube converts revenue at its daily exchange rate. Your final amount is in AdSense.',
       historyNote: null,
       purgeNote: null,
+      historyPendingNote: null,
       daily: earningDaily,
       netSubscribersEveryFormat: false,
       earlier: null,
@@ -784,6 +786,22 @@ describe("a paid channel's stored history in the summary view", () => {
       'Impressions',
       'Impressions click-through rate',
     ])
+  })
+
+  // Approved by Nick word for word on 2026-12-28 (stillstats#835).
+  test('a Pro channel whose history holds no day yet has the note that it is on its way, whatever metrics show', () => {
+    const pendingNoteOf = (...given: Parameters<typeof summaryViewOf>) => {
+      const view = summaryViewOf(...given)
+      return view.kind === 'figures' ? view.historyPendingNote : view.kind
+    }
+    const pending = { ...answer, daily, historyPending: true } as const
+
+    expect(pendingNoteOf(pending, 'en-US')).toBe(
+      'Your impressions and click-through rate history is on its way. YouTube can take up to 48 hours to prepare the first report.',
+    )
+    expect(pendingNoteOf(pending, 'en-US', { metrics: new Set(['revenue']) })).toContain('48 hours')
+    expect(pendingNoteOf({ ...answer, daily }, 'en-US')).toBeNull()
+    expect(pendingNoteOf({ ...answer, daily, history }, 'en-US')).toBeNull()
   })
 
   test("a paid channel's history, which carries no purge date, has no note on one", () => {

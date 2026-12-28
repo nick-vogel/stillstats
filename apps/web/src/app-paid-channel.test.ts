@@ -257,6 +257,25 @@ describe("a paid channel's impressions and CTR history in the channel summary (c
       [...container.querySelectorAll('.metric-chart h2')].map(({ textContent }) => textContent),
     ).toEqual(['Engaged views and views'])
   })
+
+  test('a new Pro channel whose history holds no day yet says once, after the grid, that the history is on its way, and a free one never does (stillstats#835)', async () => {
+    const pendingNotesIn = (container: HTMLElement) =>
+      [...container.querySelectorAll('p.note')].filter(
+        ({ textContent }) =>
+          textContent ===
+          'Your impressions and click-through rate history is on its way. YouTube can take up to 48 hours to prepare the first report.',
+      )
+    const api = installFakeApi()
+    api.summaryDays = api.days
+    const free = await render()
+    const onFree = pendingNotesIn(free.container).length
+    free.unmount()
+    api.summaryHistoryPending = true
+    const { container } = await render()
+
+    expect({ onFree, onPro: pendingNotesIn(container).length }).toEqual({ onFree: 0, onPro: 1 })
+    expect(container.querySelector('.summary-grid + p.note')).toBe(pendingNotesIn(container)[0])
+  })
 })
 
 describe("a paid channel's impressions and CTR in the video list and on the video screen (creator-analytics#785)", () => {
