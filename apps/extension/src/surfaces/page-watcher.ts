@@ -621,9 +621,14 @@ export function watchPage({
 
   const observer = new MutationObserver(schedulePass)
   // Studio reuses a Content list row for another video when the creator pages or sorts, and may
-  // change only its links' hrefs, which adds and removes no node. The filter alone turns on
-  // watching the names it lists.
-  observer.observe(document, { childList: true, subtree: true, attributeFilter: ['href'] })
+  // change only its links' hrefs, which adds and removes no node. Its new analytics page changes
+  // period with no navigation, and marks the picked one by its `aria-selected`. The filter alone
+  // turns on watching the names it lists.
+  observer.observe(document, {
+    childList: true,
+    subtree: true,
+    attributeFilter: ['href', 'aria-selected'],
+  })
   navigated(url())
 
   return {

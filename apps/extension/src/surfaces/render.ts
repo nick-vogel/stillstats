@@ -94,6 +94,19 @@ const figureStyle = `
 .period { font-family: Roboto, Arial, sans-serif; font-weight: normal; font-size: 0.68em; opacity: 0.7; }
 `
 
+// On Studio's new analytics page the Views card is wide and its number starts at the card's own 16px,
+// so the figure starts there too, and the text around both is 10px, so each host sets the sizes of
+// the card's own type: 14px for the words, as "Views • 48 hours" is, and 18px for the figure, as
+// the card's heading is (stillstats#92). Studio's stylesheet sets every div's padding to none, the
+// host's own included, so the space at the start is inside it.
+const hubFigureStyle = `${figureStyle}
+:host { text-align: start; font: 14px/20px Roboto, Arial, sans-serif; }
+.figure { font-size: 18px; font-weight: 700; line-height: 26px; }
+.label { font-size: 14px; }
+.period { font-size: 12px; }
+.label, .figure, .period { margin-inline-start: 16px; }
+`
+
 // A page's line: the analytics page's above Studio's key metric card, outside it, and the Content
 // list's under Studio's page title. The mark, then "Data from Stillstats as of" the day the figures
 // run through, with the analytics page's link to the video in the web app, or the state's line.
@@ -104,6 +117,10 @@ const lineStyle = `
 .line svg { height: 1em; width: 1em; vertical-align: -0.125em; margin-inline-end: 0.35em; }
 .line .answer { display: inline; }
 a { color: inherit; text-decoration: underline; }
+`
+
+const hubLineStyle = `${lineStyle}
+:host { font: 14px/20px Roboto, Arial, sans-serif; }
 `
 
 // The engaged views pill on a public page, inline directly after YouTube's view count in a tile's
@@ -221,15 +238,16 @@ function hostOf(
   return host
 }
 
-/** A page's line: a host whose open shadow root holds the mark, then `content`. */
+/** A page's line: a host whose open shadow root holds `style`, then the mark and `content`. */
 function markedLine(
   document: Document,
   surface: ExtensionSurface,
+  style: string,
   ...content: (Node | string)[]
 ): HTMLElement {
   const line = element(document, 'div', { className: 'line' })
   line.append(markOf(document), ...content)
-  return hostOf(document, surface, lineStyle, line)
+  return hostOf(document, surface, style, line)
 }
 
 /**
@@ -303,7 +321,7 @@ export function renderSurface({
  * "Data from Stillstats as of" the day the figure runs through, and `link`; or, for a view that
  * shows a state's line in place of the figure, the mark and that line, whose link, if it has one,
  * tells `lineOpened` when the creator opens it, and no figure. Neither for a view that shows
- * nothing.
+ * nothing. `hub` draws both for Studio's new analytics page.
  */
 export function renderVideoAnalytics({
   document,
@@ -312,6 +330,7 @@ export function renderVideoAnalytics({
   periodLabel,
   link,
   lineOpened,
+  hub,
 }: {
   document: Document
   surface: ExtensionSurface
@@ -319,12 +338,16 @@ export function renderVideoAnalytics({
   periodLabel?: string | undefined
   link?: OpenedLink | undefined
   lineOpened: LineOpened
+  hub: boolean
 }): { figure: HTMLElement | undefined; line: HTMLElement | undefined } {
   if (view.kind === 'nothing') return { figure: undefined, line: undefined }
+  const styles = hub
+    ? { figure: hubFigureStyle, line: hubLineStyle }
+    : { figure: figureStyle, line: lineStyle }
   if (view.kind === 'line')
     return {
       figure: undefined,
-      line: markedLine(document, surface, lineOf(document, view, lineOpened)),
+      line: markedLine(document, surface, styles.line, lineOf(document, view, lineOpened)),
     }
   const opened = link ? [' ', whenOpened(newTabLink(document, link), () => link.opened()), '.'] : []
   const label = element(document, 'div', { className: 'label', text: surfaceText.label })
@@ -339,8 +362,8 @@ export function renderVideoAnalytics({
     ? [element(document, 'div', { className: 'period', text: periodLabel })]
     : []
   return {
-    figure: hostOf(document, surface, figureStyle, label, figure, ...period),
-    line: markedLine(document, surface, surfaceText.dataFrom(view.day), ...opened),
+    figure: hostOf(document, surface, styles.figure, label, figure, ...period),
+    line: markedLine(document, surface, styles.line, surfaceText.dataFrom(view.day), ...opened),
   }
 }
 
@@ -364,6 +387,7 @@ export function renderPageLine({
   return markedLine(
     document,
     surface,
+    lineStyle,
     view.kind === 'line' ? lineOf(document, view, lineOpened) : surfaceText.dataFrom(view.day),
   )
 }

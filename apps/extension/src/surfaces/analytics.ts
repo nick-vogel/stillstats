@@ -1,6 +1,10 @@
 import type { VideoWindow } from '@creator-analytics/api-types'
 import {
   dashboardHrefIn,
+  hubCardsIn,
+  hubPeriodIn,
+  hubSectionIn,
+  hubViewsNumberRowIn,
   keyMetricCardOf,
   keyMetricHeaderIn,
   viewsNumberRowIn,
@@ -8,13 +12,19 @@ import {
 import { sendWebAppOpened } from './line-clicks.ts'
 import { redrawnFrom, type Surface, type SurfaceOptions } from './page-watcher.ts'
 import { type OpenedLink, removeSurface, renderVideoAnalytics } from './render.ts'
-import { analyticsPeriodOf, channelIdOf, isVideoAnalytics, videoIdOf } from './studio-url.ts'
+import {
+  analyticsPeriodOf,
+  channelIdOf,
+  isVideoAnalytics,
+  isVideoAnalyticsHub,
+  videoIdOf,
+} from './studio-url.ts'
 import { surfaceText } from './text.ts'
 import { type PlacedHost, videoRowPlacer } from './video-row.ts'
 
 /**
- * Studio's periods by their URL names, as the period menu's test-ids name them, and the API's window
- * for each.
+ * The older page's periods by their URL names, as the period menu's test-ids name them, and the
+ * API's window for each.
  */
 const windows: Record<string, VideoWindow> = {
   week: 'last7',
@@ -24,14 +34,47 @@ const windows: Record<string, VideoWindow> = {
   lifetime: 'lifetime',
 }
 
+/** The new page's periods by the number of days in their words, and the API's window for each. */
+const windowsByDays: Record<string, VideoWindow> = {
+  '7': 'last7',
+  '28': 'last28',
+  '90': 'last90',
+  '365': 'last365',
+}
+
 /**
- * The window the figure covers for the page at `url`, and the period said under the figure when it
- * is not Studio's: none for one of Studio's periods the API serves, and "Lifetime" for any other
- * period, or none in the URL, which shows lifetime engaged views.
+ * The API's window for the new page's selected period, or undefined for one it has none for. The
+ * page names a period only in Studio's language, so it is known by the one number in its words. The
+ * More menu also lists months, which some languages write as a number up to 12 ("7月" is July), so
+ * a number that small counts only on a tab.
  */
-function periodOf(url: string): { window: VideoWindow; label: string | undefined } {
+function hubWindowOf({
+  words,
+  fromMenu,
+}: {
+  words: string
+  fromMenu: boolean
+}): VideoWindow | undefined {
+  const [days, ...others] = words.match(/\d+/g) ?? []
+  if (days === undefined || others.length > 0 || (fromMenu && Number(days) <= 12)) return undefined
+  return windowsByDays[days]
+}
+
+/** The older page's window, from its URL. */
+function windowOfUrl(url: string): VideoWindow | undefined {
   const name = analyticsPeriodOf(url)
-  const window = name !== undefined && Object.hasOwn(windows, name) ? windows[name] : undefined
+  return name !== undefined && Object.hasOwn(windows, name) ? windows[name] : undefined
+}
+
+/**
+ * The window the figure covers when Studio's period is `window`, and the period said under the
+ * figure when it is not Studio's: none for one of Studio's periods the API serves, and "Lifetime"
+ * for any other period, or none in the older page's URL, which shows lifetime engaged views.
+ */
+function periodOf(window: VideoWindow | undefined): {
+  window: VideoWindow
+  label: string | undefined
+} {
   return window ? { window, label: undefined } : { window: 'lifetime', label: surfaceText.lifetime }
 }
 
@@ -55,24 +98,58 @@ function detailHrefOf({
 }
 
 /**
- * The page's video and channel, and Studio's key metric header and card the line goes by, once
- * Studio draws them.
+ * The new page's cards, Views number and selected period, once Studio draws the cards and marks a
+ * period.
+ */
+function hubMetricsIn(document: Document, videoId: string) {
+  const section = hubSectionIn(document, videoId)
+  const cards = section && hubCardsIn(section)
+  const selected = section && hubPeriodIn(section)
+  return cards && selected
+    ? {
+        header: cards,
+        card: cards,
+        viewsNumberRow: hubViewsNumberRowIn(section),
+        period: periodOf(hubWindowOf(selected)),
+      }
+    : undefined
+}
+
+/** The older page's key metric header and card, Views number and period, once Studio draws them. */
+function cardMetricsIn(document: Document, url: string) {
+  const header = keyMetricHeaderIn(document)
+  const card = header && keyMetricCardOf(header)
+  return card
+    ? {
+        header,
+        card,
+        viewsNumberRow: viewsNumberRowIn(document),
+        period: periodOf(windowOfUrl(url)),
+      }
+    : undefined
+}
+
+/**
+ * The page's video, channel and period, and the Studio elements the surface goes by, once Studio
+ * draws them: `header`, which holds the placement, `card`, which the line goes before, and the row
+ * with Studio's Views number, which the figure goes after.
  */
 function keyMetricsIn(document: Document, url: string) {
   const videoId = videoIdOf(url)
   const dashboardHref = dashboardHrefIn(document)
   const youtubeChannelId = dashboardHref ? channelIdOf(new URL(dashboardHref, url).href) : undefined
-  const header = keyMetricHeaderIn(document)
-  const card = header && keyMetricCardOf(header)
-  return videoId && youtubeChannelId && header && card
-    ? { videoId, youtubeChannelId, header, card }
-    : undefined
+  if (!videoId || !youtubeChannelId) return undefined
+  const metrics = isVideoAnalyticsHub(url)
+    ? hubMetricsIn(document, videoId)
+    : cardMetricsIn(document, url)
+  return metrics && { videoId, youtubeChannelId, ...metrics }
 }
 
 /**
- * A video's analytics page, Overview tab: the video's engaged views over Studio's selected period,
- * in an element of the extension's own inside Studio's Views tile, under Studio's number, and a
- * line of its own directly before Studio's key metric card, above its tiles and chart, with the day
+ * A video's analytics page, Overview tab, new or older: the video's engaged views over Studio's
+ * selected period, in an element of the extension's own inside Studio's Views tile, under Studio's
+ * number, and a line of its own directly before Studio's key metric card (the new page's cards),
+ * above its tiles and chart, with the day
  * the figure runs through and the link to the video in the web app. The line, a line state's
  * (signed out, not connected, a refusal) as much as a shown answer's, needs only the key metric
  * header and card; the figure needs Studio's Views number too, comes on the pass that finds it,
@@ -91,17 +168,22 @@ export function videoAnalyticsPage(options: SurfaceOptions): Surface {
     found: (document, url) => keyMetricsIn(document, url) !== undefined,
     async place({ document, url, navigation, current }) {
       const found = keyMetricsIn(document, url)
-      const viewsNumberRow = viewsNumberRowIn(document)
       if (!found) {
         removeSurface(document, 'analytics')
         return 'not-found'
       }
-      const { videoId, youtubeChannelId, header, card } = found
-      const { window, label } = periodOf(url)
+      const { videoId, youtubeChannelId, header, card, viewsNumberRow, period } = found
+      const { window, label } = period
+      // The new page changes period with no navigation, so a read may land after the creator picked
+      // another one.
+      const stillOnPeriod = () => {
+        const now = keyMetricsIn(document, url)?.period
+        return !now || (now.window === window && now.label === label)
+      }
       const placement = await placeRow({
         document,
         navigation,
-        current,
+        current: () => current() && stillOnPeriod(),
         after: header,
         // A shown answer placed with no Views number is placed again once Studio draws one, so its
         // figure comes; one placed under a number Studio redraws is placed again under the new one;
@@ -113,7 +195,10 @@ export function videoAnalyticsPage(options: SurfaceOptions): Surface {
         window,
         ...(label === undefined ? {} : { periodLabel: label }),
         render(shown): PlacedHost[] {
-          const { figure, line } = renderVideoAnalytics(shown)
+          const { figure, line } = renderVideoAnalytics({
+            ...shown,
+            hub: isVideoAnalyticsHub(url),
+          })
           return [
             ...(figure && viewsNumberRow ? [{ host: figure, after: viewsNumberRow }] : []),
             ...(line ? [{ host: line, before: card }] : []),
