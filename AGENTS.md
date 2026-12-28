@@ -8,4 +8,12 @@ The rules for this repository are in `.claude/rules/`. Read `public-repository.m
 
 ## Ideas
 
-**An idea that isn't ready to build lives in GitHub Discussions, in the "Ideas" category, not as an open issue (Nick, 2026-12-28).** An issue search does not find them. List them with `gh api graphql -f query='{repository(owner:"nick-vogel",name:"stillstats"){discussions(first:100,states:OPEN){nodes{number title url category{name}}}}}'`. Read that list when Nick asks what ideas there are, and before you file an idea, so it is not filed twice. When Nick says an idea is ready, file it as an issue that links to its discussion, then close the discussion with a link to the issue. Discussions are public, so `.claude/rules/public-repository.md` holds there too.
+**An idea that isn't ready to build lives in GitHub Discussions, in the "Ideas" category, not as an open issue (Nick, 2026-12-28).** An issue search does not find them. This lists the open ones, and only that category:
+
+```bash
+gh api graphql --paginate -f query='query($endCursor:String){repository(owner:"nick-vogel",name:"stillstats"){discussions(first:100,after:$endCursor,states:OPEN,categoryId:"DIC_kwDOV-Ttk84DOncO"){pageInfo{hasNextPage endCursor} nodes{id number title url}}}}'
+```
+
+- Read that list when Nick asks what ideas there are, and before you file an idea, so it is not filed twice.
+- When Nick says an idea is ready, file it as an issue that links to its discussion. Then comment on the discussion with a link to the issue, and close it as resolved.
+- Discussions are public and CI does not check them, so `.claude/rules/public-repository.md` holds there too: run `pnpm check:private --stdin` on the title and body before you post one.
