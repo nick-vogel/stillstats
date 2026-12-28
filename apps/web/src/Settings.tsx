@@ -12,6 +12,12 @@ import { signOutItem } from './account-menu.ts'
 import { track } from './analytics.ts'
 import { BlockRemoval } from './BlockRemoval.tsx'
 import {
+  addRefusalTextsOf,
+  type BlockRefusalTextsOf,
+  lastBlockTextOf,
+  removalRefusalTextsOf,
+} from './block-refusals.ts'
+import {
   keepBlockText,
   losesProTextOf,
   pendingRemovalTextOf,
@@ -57,7 +63,6 @@ import {
 } from './settings.ts'
 import {
   addBlockText,
-  lastBlockText,
   manageSubscriptionText,
   type ProSection,
   subscribeTexts,
@@ -140,8 +145,11 @@ export function Settings({
   /** Checkout is opening: the subscribe buttons are disabled until the browser leaves for it. */
   openingCheckout: boolean
   onManage: () => void
-  /** Adds a block to the user's subscription, once the user confirms the question on its price. */
-  onAddBlock: (questionOf: typeof addBlockQuestionOf) => void
+  /**
+   * Adds a block to the user's subscription, once the user confirms the question on its price. This
+   * and the three below take the texts of a refusal, which load with this screen.
+   */
+  onAddBlock: (questionOf: typeof addBlockQuestionOf, textsOf: BlockRefusalTextsOf) => void
   /**
    * A block's add, removal or keep is under way: "Add a block", "Remove the block" and "Keep the
    * block" are disabled until it lands, so a second click sends no second request.
@@ -150,13 +158,13 @@ export function Settings({
   /** The preview of a block removal whose chooser is open; null with it closed. */
   removal: BlockRemovalPreviewAnswer | null
   /** Reads what one block less means, and opens the chooser. */
-  onRemoveBlock: () => void
+  onRemoveBlock: (textsOf: BlockRefusalTextsOf) => void
   /** Removes the block at the period end, with the channels the user chose to leave then. */
-  onConfirmRemoval: (leaving: string[]) => void
+  onConfirmRemoval: (leaving: string[], textsOf: BlockRefusalTextsOf) => void
   /** Closes the chooser, and changes nothing. */
   onCancelRemoval: () => void
   /** Undoes the pending block removal. */
-  onKeepBlock: () => void
+  onKeepBlock: (textsOf: BlockRefusalTextsOf) => void
   /** Picks the channel for one of the user's Pro slots. */
   onPick: (channelId: string) => void
   /** Takes the channel out of its Pro slot, once the user confirms. */
@@ -293,7 +301,10 @@ export function Settings({
             <>
               <p>{pendingRemovalTextOf(pro.removal, totalBlocks)}</p>
               <div className="app-actions">
-                <QuietButton onClick={onKeepBlock} disabled={blockChanging}>
+                <QuietButton
+                  onClick={() => onKeepBlock(removalRefusalTextsOf)}
+                  disabled={blockChanging}
+                >
                   {keepBlockText}
                 </QuietButton>
               </div>
@@ -318,13 +329,15 @@ export function Settings({
                   className="button"
                   type="button"
                   disabled={blockChanging}
-                  onClick={() => onAddBlock(addBlockQuestionOf)}
+                  onClick={() => onAddBlock(addBlockQuestionOf, addRefusalTextsOf)}
                 >
                   {addBlockText}
                 </button>
               )}
               {canRemoveBlock && removal === null && (
-                <QuietButton onClick={onRemoveBlock}>{removeBlockText}</QuietButton>
+                <QuietButton onClick={() => onRemoveBlock(removalRefusalTextsOf)}>
+                  {removeBlockText}
+                </QuietButton>
               )}
               {pro.canManage && (
                 <button className="button" type="button" onClick={onManage}>
@@ -333,7 +346,7 @@ export function Settings({
               )}
             </div>
           )}
-          {pro.lastBlock && !cancelsAt && <p>{lastBlockText}</p>}
+          {pro.lastBlock && !cancelsAt && <p>{lastBlockTextOf(pro.grants)}</p>}
           {pro.removal && <p>{portalWaitsText}</p>}
           {removal && canRemoveBlock && (
             <BlockRemoval
@@ -343,7 +356,7 @@ export function Settings({
               blockChanging={blockChanging}
               onConfirm={(leaving) => {
                 chooserAnswered.current = true
-                onConfirmRemoval(leaving)
+                onConfirmRemoval(leaving, removalRefusalTextsOf)
               }}
               onCancel={() => {
                 chooserAnswered.current = true
