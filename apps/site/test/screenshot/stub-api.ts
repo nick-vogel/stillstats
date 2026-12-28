@@ -187,6 +187,19 @@ function ctrOf({ impressions, clicks }: { impressions: number; clicks: number })
   return impressions === 0 ? null : clicks / impressions
 }
 
+/** The impressions and clicks of `videos` over `days`, added up. */
+function reachSum(videos: SampleVideo[], days: string[]): { impressions: number; clicks: number } {
+  const sum = { impressions: 0, clicks: 0 }
+  for (const video of videos) {
+    for (const day of days) {
+      const reach = videoReachOf(video, day)
+      sum.impressions += reach?.impressions ?? 0
+      sum.clicks += reach?.clicks ?? 0
+    }
+  }
+  return sum
+}
+
 /**
  * The days with the impressions and CTR of `videos` laid on each day the sample history holds,
  * from its start on, and their total reach.
@@ -195,12 +208,7 @@ function daysWithReach(days: ChannelDay[], videos: SampleVideo[]) {
   const total = { impressions: 0, clicks: 0 }
   const daily = days.map((channelDay) => {
     if (channelDay.day < historyStartDay) return channelDay
-    const reach = { impressions: 0, clicks: 0 }
-    for (const video of videos) {
-      const videoReach = videoReachOf(video, channelDay.day)
-      reach.impressions += videoReach?.impressions ?? 0
-      reach.clicks += videoReach?.clicks ?? 0
-    }
+    const reach = reachSum(videos, [channelDay.day])
     total.impressions += reach.impressions
     total.clicks += reach.clicks
     return { ...channelDay, impressions: reach.impressions, ctr: ctrOf(reach) }
@@ -239,12 +247,7 @@ function countedReachOf(
   { from, to }: CustomRange,
 ): { impressions: number; clicks: number; ctr: number | null; historyPartial?: PartialWindow } {
   const days = from <= to ? daysOf({ from, to }) : []
-  const reach = { impressions: 0, clicks: 0 }
-  for (const day of days) {
-    const videoReach = videoReachOf(video, day)
-    reach.impressions += videoReach?.impressions ?? 0
-    reach.clicks += videoReach?.clicks ?? 0
-  }
+  const reach = reachSum([video], days)
   const held = days.filter((day) => day >= historyStartDay && day <= lastProcessedDay).length
   return {
     ...reach,
@@ -333,14 +336,7 @@ function earlierHistoryOf(
   videos: SampleVideo[],
 ): EarlierHistory | EarlierHistoryRefusal {
   if (range.from < historyStartDay) return { refusal: 'history_not_held' }
-  const reach = { impressions: 0, clicks: 0 }
-  for (const day of daysOf(range)) {
-    for (const video of videos) {
-      const videoReach = videoReachOf(video, day)
-      reach.impressions += videoReach?.impressions ?? 0
-      reach.clicks += videoReach?.clicks ?? 0
-    }
-  }
+  const reach = reachSum(videos, daysOf(range))
   return { impressions: reach.impressions, ctr: ctrOf(reach) }
 }
 
@@ -1052,10 +1048,6 @@ function sincePublishOf(video: SampleVideo): SincePublish {
 }
 
 /**
- * One video's detail over a calendar window or lifetime, counted from the later of the window's
- * first day and the publish day, with its revenue in USD, as the video list answers it.
- */
-/**
  * The detail's traffic sources, and with the history each one's impressions and CTR, the video's
  * own split over its sources by the same shares as its engaged views, and the history of the
  * video's range.
@@ -1088,6 +1080,10 @@ function trafficOf(
   }
 }
 
+/**
+ * One video's detail over a calendar window or lifetime, counted from the later of the window's
+ * first day and the publish day, with its revenue in USD, as the video list answers it.
+ */
 function videoDetailOf(
   video: SampleVideo,
   query: URLSearchParams,
@@ -1194,8 +1190,6 @@ function sampleFeedbackMessages(): AdminFeedbackMessage[] {
   ]
 }
 
-const doneRoutePattern = /^\/api\/admin\/feedback\/([^/]+)\/done$/
-
 /**
  * The one saved layout the sample user holds (stillstats#131), a fictional "Weekly check" of a few
  * metric cards, so the walk draws the layout dialog's saved rows.
@@ -1215,8 +1209,6 @@ const sampleSavedLayout: SavedLayout = {
     retention: true,
   },
 }
-
-const savedLayoutRoutePattern = /^\/api\/me\/layouts\/([^/]+)$/
 
 /**
  * The upgrade screen's prices, and its comparisons for the sample's uploads, if it subscribed with the history from
@@ -1398,8 +1390,8 @@ export async function startStubApi(
     layout: initialLayout ? structuredClone(initialLayout) : appliedCopyOf('everything'),
     ...(whatsNewMarker === undefined ? {} : { whatsNewMarker }),
   }
-  let savedLayouts: SavedLayout[] = [sampleSavedLayout]
-  let feedbackMessages = sampleFeedbackMessages()
+  const savedLayouts: SavedLayout[] = [sampleSavedLayout]
+  const feedbackMessages = sampleFeedbackMessages()
   let secondChannelListed = false
   let sessionOn = true
   let sessionReads = 0
@@ -1491,47 +1483,14 @@ export async function startStubApi(
       preferences = { layout: appliedCopyOf('everything') }
       return sendJson(response, 200, preferencesAnswerOf(preferences))
     }
-    // The saved layouts' routes (stillstats#131), as the API answers them for the one user, with no
-    // check of the name: the walk saves none.
+    // The saved layouts (stillstats#131). The walk saves, renames and deletes none.
     if (route === 'GET /api/me/layouts') {
       return sendJson(response, 200, { layouts: savedLayouts } satisfies SavedLayoutsAnswer)
-    }
-    if (route === 'POST /api/me/layouts') {
-      const created: SavedLayout = {
-        ...((await bodyOf(request)) as Omit<SavedLayout, 'id'>),
-        id: `5a1e0000-0000-4000-8000-${String(savedLayouts.length + 1).padStart(12, '0')}`,
-      }
-      savedLayouts = [...savedLayouts, created]
-      return sendJson(response, 201, created)
-    }
-    const savedLayoutId = savedLayoutRoutePattern.exec(url.pathname)?.[1]
-    const savedLayout = savedLayouts.find((each) => each.id === savedLayoutId)
-    if (request.method === 'PUT' && savedLayout) {
-      const updated = { ...savedLayout, ...((await bodyOf(request)) as Partial<SavedLayout>) }
-      savedLayouts = savedLayouts.map((each) => (each.id === savedLayout.id ? updated : each))
-      return sendJson(response, 200, updated)
-    }
-    if (request.method === 'DELETE' && savedLayout) {
-      savedLayouts = savedLayouts.filter((each) => each.id !== savedLayout.id)
-      return sendJson(response, 200, { layouts: savedLayouts } satisfies SavedLayoutsAnswer)
-    }
-    if (route === 'POST /api/feedback') {
-      response.writeHead(201)
-      return response.end()
     }
     if (route === 'GET /api/admin/feedback') {
       const open = url.searchParams.get('open') === 'true'
       const messages = feedbackMessages.filter((message) => !open || message.doneAt === null)
       return sendJson(response, 200, { messages, pageCount: 1 } satisfies AdminFeedbackAnswer)
-    }
-    const doneId = doneRoutePattern.exec(url.pathname)?.[1]
-    const doneMessage = feedbackMessages.find((message) => message.id === doneId)
-    if ((request.method === 'PUT' || request.method === 'DELETE') && doneMessage) {
-      const doneAt =
-        request.method === 'PUT' ? (doneMessage.doneAt ?? new Date().toISOString()) : null
-      const changed = { ...doneMessage, doneAt }
-      feedbackMessages = feedbackMessages.map((each) => (each === doneMessage ? changed : each))
-      return sendJson(response, 200, changed)
     }
     if (route === `GET ${channelPath}/summary`) {
       // As the API reads the earlier range (stillstats#248): with the stored preference on.
