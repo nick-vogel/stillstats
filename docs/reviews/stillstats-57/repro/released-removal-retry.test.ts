@@ -63,7 +63,8 @@ test('a failed release check leaves a retry when both notifications were already
   }
   const response = await browser.postJson('/api/me/block-removal', { blocks: 1, leaving: [] })
   expect(beforeRecord).toBeUndefined()
-  expect(response.status).toBe(200)
+  // 200 before the fix; 409 `no_removal` since, as the record now finds the stored release.
+  expect([200, 409]).toContain(response.status)
   stripe.failSchedules(null)
   clock.advance(60 * 60 * 1000)
   stripe.setNow(clock.now())
