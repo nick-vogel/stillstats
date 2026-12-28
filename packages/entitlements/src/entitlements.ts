@@ -148,6 +148,7 @@ async function ownSubscriptionOf(tx: Scoped<'user'>) {
       periodEnd: userSubscriptions.currentPeriodEnd,
       removalSchedule: userSubscriptions.removalScheduleId,
       removalQuantity: userSubscriptions.removalQuantity,
+      cancelsAt: userSubscriptions.cancelsAt,
       updatedAt: userSubscriptions.updatedAt,
     })
     .from(userSubscriptions)
@@ -232,6 +233,8 @@ export interface ProAccount {
    * period, when it takes effect, null until Stripe's event carrying it lands. Null with none.
    */
   removal: { blocks: number; endsAt: Date | null } | null
+  /** When the user's paid subscription ends, while it is set to cancel (stillstats#57); else null. */
+  cancelsAt: Date | null
 }
 
 /**
@@ -282,6 +285,7 @@ export async function proAccountOf(tx: Scoped<'user'>): Promise<ProAccount> {
       removalBlocks !== null
         ? { blocks: removalBlocks, endsAt: subscription?.periodEnd ?? null }
         : null,
+    cancelsAt: blocks > 0 ? (subscription?.cancelsAt ?? null) : null,
   }
 }
 
@@ -365,35 +369,42 @@ export async function blockRemovalOf(tx: Scoped<'user'>): Promise<BlockRemoval |
   }
 }
 
+/** What recording a block removal answers. */
+export type ScheduledRemoval = 'scheduled' | 'not_subscribed' | 'released'
+
 /**
  * Records the block removal Stripe has scheduled, through the schedule_block_removal function
- * (migration 0045): its schedule, the blocks after the cut, and the channels that leave then,
- * marked on their picks. Stripe's change cannot roll back with the transaction, so it never
+ * (migrations 0045 and 0065): its schedule, the blocks after the cut, and the channels that leave
+ * then, marked on their picks. Stripe's change cannot roll back with the transaction, so it never
  * refuses a channel: one no longer the user's counting pick is skipped, and the cut's rank rule
- * covers it. False for a user with no paid subscription, which records nothing.
+ * covers it. It records nothing, and answers so, for a user with no paid subscription and for a
+ * schedule the webhook already knows was released.
  */
 export async function scheduleBlockRemoval(
   tx: Scoped<'user'>,
   { schedule, blocks, leaving }: { schedule: string; blocks: number; leaving: string[] },
-): Promise<boolean> {
-  const result = await tx.sql.execute<{ outcome: 'scheduled' | 'not_subscribed' }>(
+): Promise<ScheduledRemoval> {
+  const result = await tx.sql.execute<{ outcome: ScheduledRemoval }>(
     sql`select outcome from schedule_block_removal(${schedule}, ${blocks}::integer, ${`{${leaving.join(',')}}`}::uuid[])`,
   )
   const [answer] = result.rows
   if (!answer?.outcome) throw new Error('schedule_block_removal answered no outcome')
-  return answer.outcome === 'scheduled'
+  return answer.outcome
 }
 
 /**
- * Clears the scope user's pending block removal once its schedule is released, through the
- * cancel_block_removal function (migration 0045), and answers the schedule it held; null for none
- * pending.
+ * Clears the scope user's pending block removal once its schedule is `released`, through the
+ * cancel_block_removal function (migrations 0045 and 0065), and answers that schedule; null with
+ * none pending, or with another, made since the release, which stays.
  */
-export async function cancelBlockRemoval(tx: Scoped<'user'>): Promise<string | null> {
+export async function cancelBlockRemoval(
+  tx: Scoped<'user'>,
+  released: string,
+): Promise<string | null> {
   const result = await tx.sql.execute<{
     outcome: 'cancelled' | 'unchanged'
     schedule: string | null
-  }>(sql`select outcome, schedule from cancel_block_removal()`)
+  }>(sql`select outcome, schedule from cancel_block_removal(${released})`)
   const [answer] = result.rows
   if (!answer?.outcome) throw new Error('cancel_block_removal answered no outcome')
   return answer.outcome === 'cancelled' ? answer.schedule : null
@@ -564,6 +575,11 @@ export interface SubscriptionFields {
    * end; null for an event that ends nothing.
    */
   purgeAfter: Date | null
+  /**
+   * When the subscription ends, its `at` null while it renews; null for an event that says neither,
+   * which keeps the stored day.
+   */
+  cancellation: { at: Date | null } | null
   /** When Stripe created the event, which orders it against the others it sends unordered. */
   eventCreated: Date
 }
@@ -575,6 +591,18 @@ export type RecordedSubscription =
   | 'other_subscription'
   | 'late_other_subscription'
 
+/** What recording an event answers. */
+export interface SubscriptionRecord {
+  outcome: RecordedSubscription
+  /** The schedule of the subscription's block removal still pending after it; null for none. */
+  pendingSchedule: string | null
+  /**
+   * Whether an event already recorded for the same second says another day, or none, for the
+   * subscription's end. That one's stays until `settleCancellation` stores what Stripe holds.
+   */
+  cancellationConflict: boolean
+}
+
 // The short throttle per channel of the shape agreed on #1034. It is not what stops a repeated or
 // a late delivery from sending a second download: record_user_subscription reports the channels it
 // turned Pro once, for the statement that changed the row. The slot caps at one the downloads of a
@@ -583,7 +611,7 @@ const subscribedSlotSeconds = 10 * 60
 
 /**
  * Records what a Stripe event says of the user's subscription, through the
- * record_user_subscription function (migrations 0041, 0060, 0062 and 0063). It answers `recorded`
+ * record_user_subscription function (migrations 0041, 0060, 0062, 0063 and 0065). It answers `recorded`
  * for a write, `unchanged` for a repeat or an event that adds nothing, and `no_user` for a missing
  * user or a legacy channel with no owner. Two answers leave the row alone and tell the webhook
  * about another subscription. A paid row answers `other_subscription` unless the event says
@@ -612,16 +640,55 @@ export async function recordSubscription(
     periodEnd,
     quantity,
     purgeAfter,
+    cancellation,
     eventCreated,
   }: SubscriptionFields,
-): Promise<RecordedSubscription> {
-  const result = await tx.sql.execute<{ outcome: RecordedSubscription; turned_pro: string[] }>(
-    sql`select outcome, turned_pro from record_user_subscription(${userId}, ${legacyChannelId}::uuid, ${customer}, ${subscription}, ${plan}, ${status}, ${periodEnd?.toISOString() ?? null}::timestamptz, ${quantity}::integer, ${purgeAfter?.toISOString() ?? null}::timestamptz, ${eventCreated.toISOString()}::timestamptz)`,
+): Promise<SubscriptionRecord> {
+  const result = await tx.sql.execute<{
+    outcome: RecordedSubscription
+    turned_pro: string[]
+    pending_schedule: string | null
+    cancel_conflict: boolean
+  }>(
+    sql`select outcome, turned_pro, pending_schedule, cancel_conflict from record_user_subscription(${userId}, ${legacyChannelId}::uuid, ${customer}, ${subscription}, ${plan}, ${status}, ${periodEnd?.toISOString() ?? null}::timestamptz, ${quantity}::integer, ${purgeAfter?.toISOString() ?? null}::timestamptz, ${eventCreated.toISOString()}::timestamptz, ${cancellation !== null}::boolean, ${cancellation?.at?.toISOString() ?? null}::timestamptz)`,
   )
   const [answer] = result.rows
   if (!answer?.outcome) throw new Error('record_user_subscription answered no outcome')
   await sendTurnedProDownloads(tx, answer.turned_pro)
-  return answer.outcome
+  return {
+    outcome: answer.outcome,
+    pendingSchedule: answer.pending_schedule,
+    cancellationConflict: answer.cancel_conflict,
+  }
+}
+
+/**
+ * Stores when the subscription ends, `at` null while it renews, as Stripe holds it after two events
+ * of the second `asOf` disagreed, through the settle_cancellation function (migration 0065). A
+ * newer event recorded meanwhile says more, and stays.
+ */
+export async function settleCancellation(
+  tx: Scoped<'anonymous'>,
+  { subscription, asOf, at }: { subscription: string; asOf: Date; at: Date | null },
+): Promise<void> {
+  await tx.sql.execute(
+    sql`select settled from settle_cancellation(${subscription}, ${asOf.toISOString()}::timestamptz, ${at?.toISOString() ?? null}::timestamptz)`,
+  )
+}
+
+/**
+ * Clears the block removal of a schedule released outside Stillstats, whoever holds it, through the
+ * clear_released_removal function (migration 0065). One already cleared, or replaced, is left. With
+ * none stored, the subscription it was released from keeps the schedule, so that a record of it
+ * still on its way answers `released`.
+ */
+export async function clearReleasedRemoval(
+  tx: Scoped<'anonymous'>,
+  { schedule, subscription }: { schedule: string; subscription: string | null },
+): Promise<void> {
+  await tx.sql.execute(
+    sql`select cleared from clear_released_removal(${schedule}, ${subscription})`,
+  )
 }
 
 /** Sends each channel's ensureReportingJob job now, throttled as `recordSubscription` describes. */
