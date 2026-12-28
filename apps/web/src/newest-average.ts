@@ -5,9 +5,9 @@ import {
   type VideoWindow,
   videoWindowDays,
   type WindowAfterPublish,
-  windowsAfterPublish,
 } from '@creator-analytics/api-types'
 import { ctrTextOf } from './history.ts'
+import { isWindowAfterPublish } from './route.ts'
 
 // The sentence and its format words are approved word for word on 2026-10-19 in
 // creator-analytics#243. Change them only with Nick.
@@ -32,11 +32,10 @@ function daysTextOf(window: WindowAfterPublish): string {
  */
 export function newestAverageTextOf(answer: VideoListAnswer, locale?: string): string | null {
   const { newestAverage } = answer
-  const window = windowsAfterPublish.find((afterPublish) => afterPublish === answer.window)
-  if (!newestAverage || newestAverage.count < 2 || !window) return null
+  if (!newestAverage || newestAverage.count < 2 || !isWindowAfterPublish(answer.window)) return null
   const { format, count, engagedViews } = newestAverage
   const average = Math.round(engagedViews).toLocaleString(locale)
-  return `Your ${count} newest public ${formatWords[format]} averaged ${average} engaged views ${daysTextOf(window)}.`
+  return `Your ${count} newest public ${formatWords[format]} averaged ${average} engaged views ${daysTextOf(answer.window)}.`
 }
 
 /**
@@ -49,14 +48,18 @@ export function newestHistoryAverageTextOf(
   locale?: string,
 ): string | null {
   const { newestHistoryAverage } = answer
-  const window = windowsAfterPublish.find((afterPublish) => afterPublish === answer.window)
-  if (!newestHistoryAverage || newestHistoryAverage.count < 2 || !window) return null
+  if (
+    !newestHistoryAverage ||
+    newestHistoryAverage.count < 2 ||
+    !isWindowAfterPublish(answer.window)
+  )
+    return null
   const { format, count, impressions, ctr } = newestHistoryAverage
   const average = Math.round(impressions).toLocaleString(locale)
   // Drafted for creator-analytics#785, approved by Nick word for word on 2026-11-19. The format words and
   // the days are the approved sentence's.
   const rate = ctr === null ? '' : ` at a ${ctrTextOf(ctr, locale)} click-through rate`
-  return `Your ${count} newest public ${formatWords[format]} averaged ${average} impressions${rate} ${daysTextOf(window)}.`
+  return `Your ${count} newest public ${formatWords[format]} averaged ${average} impressions${rate} ${daysTextOf(answer.window)}.`
 }
 
 /**
@@ -68,9 +71,8 @@ export function newestUploadsNoteOf(
   average: Pick<NewestHistoryAverage, 'format' | 'count'> | undefined,
   window: VideoWindow,
 ): string | null {
-  const afterPublish = windowsAfterPublish.find((each) => each === window)
-  if (!average || !afterPublish) return null
+  if (!average || !isWindowAfterPublish(window)) return null
   // Drafted for creator-analytics#785, approved by Nick word for word on 2026-11-19. The format words and
   // the days are the approved sentence's.
-  return `The newest uploads columns average your ${average.count} newest public ${formatWords[average.format]} ${daysTextOf(afterPublish)}.`
+  return `The newest uploads columns average your ${average.count} newest public ${formatWords[average.format]} ${daysTextOf(window)}.`
 }

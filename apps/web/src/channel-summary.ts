@@ -22,7 +22,7 @@ import {
   changeLineOf,
   countChangeOf,
   ctrChangeOf,
-  earlierLineNameOf,
+  earlierWordsOf,
   impressionsChangeOf,
   revenueChangeOf,
   watchHoursChangeOf,
@@ -385,7 +385,7 @@ export function summaryViewOf(
   const earlierLine: EarlierLine | null = earlier?.daily
     ? {
         days: chartDaysOf(earlier.daily),
-        name: earlierLineNameOf(earlier, locale),
+        name: earlierWordsOf(earlier, locale).title,
         ...(earlier.match ? { match: earlier.match } : {}),
       }
     : null

@@ -20,6 +20,7 @@ import { sendFeedbackText } from './feedback.ts'
 import type { ProductEvent } from './landing.ts'
 import type { ScreenSwitches } from './metric-set.ts'
 import {
+  isListOrVideo,
   type Route,
   routeToAudience,
   routeToFeedback,
@@ -92,16 +93,7 @@ export function sidebarLinksOf(route: Route, switches: ScreenSwitches | null): S
     text: videosLinkText,
     icon: ListVideo,
     route: routeToList(route),
-    current:
-      !route.settings &&
-      !route.audience &&
-      !route.retention &&
-      !route.yearReport &&
-      !route.whatsNew &&
-      !route.upgrade &&
-      !route.feedback &&
-      !route.adminFeedback &&
-      !route.adminGrants,
+    current: isListOrVideo(route),
   }
   const audience: SidebarLink = {
     text: audienceLinkText,

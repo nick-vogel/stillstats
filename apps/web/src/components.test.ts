@@ -27,7 +27,7 @@ import { beforeAll, describe, expect, test } from 'vitest'
 import { AudienceRetention } from './AudienceRetention.tsx'
 import { noNumbersText } from './audience.ts'
 import { Cards } from './Cards.tsx'
-import { ChannelSummaryFigures, preloadLaunchChart } from './ChannelSummaryFigures.tsx'
+import { ChannelSummaryFigures, loadLaunchChart } from './ChannelSummaryFigures.tsx'
 import { Cities } from './Cities.tsx'
 import { ControlsBar } from './ControlsBar.tsx'
 import { Countries } from './Countries.tsx'
@@ -77,7 +77,7 @@ import {
 import type { ChartDay } from './views-chart.ts'
 
 beforeAll(async () => {
-  await preloadLaunchChart()
+  await loadLaunchChart()
 })
 
 function markupOf(element: ReactNode, saved: Preferences = {}): string {
@@ -2202,6 +2202,7 @@ describe('the average sentence above the video list', () => {
         markedVideoId: null,
         onRowHover: noop,
         controlsBar: { current: null },
+        onPhoneSort: noop,
         onListRead: noop,
       }),
     )
@@ -2271,6 +2272,7 @@ describe('the RPM column of the video list', () => {
         markedVideoId: null,
         onRowHover: noop,
         controlsBar: { current: null },
+        onPhoneSort: noop,
         onListRead: noop,
       }),
     )
@@ -2427,6 +2429,7 @@ describe('the video list in Revenue only (stillstats#103)', () => {
         markedVideoId: null,
         onRowHover: noop,
         controlsBar: { current: null },
+        onPhoneSort: noop,
         onListRead: noop,
       }),
     )

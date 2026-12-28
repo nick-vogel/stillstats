@@ -1,6 +1,6 @@
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover'
 import { cn } from '@/lib/utils'
-import { type PopupLayer, usePopupLayer } from './popup-layer.ts'
+import { layers, type PopupLayer } from './popup-layer.ts'
 
 // shadcn's Popover, restyled as the account menu's panel (dropdown-menu.tsx): a bordered box on the
 // page's background, on the theme's token colours (ADR 0014 rule 2), no wider than the screen
@@ -30,8 +30,9 @@ function PopoverContent({
   Pick<PopoverPrimitive.Positioner.Props, 'collisionAvoidance'> & { layer: PopupLayer }) {
   return (
     <PopoverPrimitive.Portal>
-      <PopoverPositioner
-        layer={layer}
+      <PopoverPrimitive.Positioner
+        className={cn(layers[layer].className, 'outline-none')}
+        collisionPadding={layers[layer].collisionPadding}
         align="start"
         sideOffset={4}
         collisionAvoidance={collisionAvoidance}
@@ -44,24 +45,8 @@ function PopoverContent({
           )}
           {...props}
         />
-      </PopoverPositioner>
+      </PopoverPrimitive.Positioner>
     </PopoverPrimitive.Portal>
-  )
-}
-
-function PopoverPositioner({
-  layer,
-  ...props
-}: Omit<PopoverPrimitive.Positioner.Props, 'className' | 'collisionPadding'> & {
-  layer: PopupLayer
-}) {
-  const { className, collisionPadding } = usePopupLayer(layer)
-  return (
-    <PopoverPrimitive.Positioner
-      className={cn(className, 'outline-none')}
-      collisionPadding={collisionPadding}
-      {...props}
-    />
   )
 }
 

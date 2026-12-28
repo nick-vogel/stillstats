@@ -9,7 +9,7 @@ import {
   chartToggledEvent,
 } from './metric-charts.ts'
 import { chartChoiceOf, chartChoiceSaveOf, metricSetOf, usePreferences } from './preferences.ts'
-import { type Navigate, type Route, routeWithChartChoice } from './route.ts'
+import type { Navigate, Route } from './route.ts'
 import type { ChartDay } from './views-chart.ts'
 
 /**
@@ -58,7 +58,7 @@ export function useChartToggles(
     if (card === fallback) return
     const next = chartChoiceToggledOf(card, chosen, drawn)
     save(chartChoiceSaveOf(next))
-    navigate(routeWithChartChoice(route, next))
+    navigate({ ...route, chartChoice: next })
     track(chartToggledEvent(card, !shown.includes(card)))
   }
 

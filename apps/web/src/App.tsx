@@ -130,7 +130,6 @@ import {
   screenSwitchesOf,
   settledOf,
   sidebarOpenOf,
-  studioLinkViewOf,
   themeOnViewOf,
   toastCloseLabel,
   viewPreferenceOf,
@@ -247,6 +246,24 @@ function assertAnswered(response: Response): void {
   if (!response.ok) throw new Error(`The API answered ${response.status}`)
 }
 
+/** The API's answer at the path, thrown out when its status is an error. */
+async function answerOf<Answer>(path: string, init?: RequestInit): Promise<Answer> {
+  const response = await fetch(path, init)
+  assertAnswered(response)
+  return (await response.json()) as Answer
+}
+
+/** The API's answer at the path, or the refusal its 409 carries. */
+async function answerOrRefusalOf<Answer>(
+  path: string,
+  init?: RequestInit,
+): Promise<Answer | RefusalAnswer> {
+  const response = await fetch(path, init)
+  if (response.status === 409) return (await response.json()) as RefusalAnswer
+  assertAnswered(response)
+  return (await response.json()) as Answer
+}
+
 async function readSession(): Promise<Session> {
   const response = await fetch('/api/me')
   if (response.status === 401) return { state: 'signed-out' }
@@ -256,35 +273,19 @@ async function readSession(): Promise<Session> {
 
 /** Starts a Google consent through one of the API's routes, which answers with Google's URL. */
 async function goToGoogle(path: string): Promise<void> {
-  const response = await fetch(path, jsonPost)
-  assertAnswered(response)
-  const { url } = (await response.json()) as ConsentStartAnswer
+  const { url } = await answerOf<ConsentStartAnswer>(path, jsonPost)
   window.location.assign(url)
 }
 
 async function readChannels(): Promise<ListedChannel[]> {
-  const response = await fetch('/api/channels')
-  assertAnswered(response)
-  return ((await response.json()) as ChannelsAnswer).channels
+  return (await answerOf<ChannelsAnswer>('/api/channels')).channels
 }
 
-async function readPreferences(): Promise<Preferences> {
-  const response = await fetch('/api/me/preferences')
-  assertAnswered(response)
-  return (await response.json()) as PreferencesAnswer
-}
+const readPreferences = () => answerOf<PreferencesAnswer>('/api/me/preferences')
 
-async function readSupport(): Promise<SupportAnswer> {
-  const response = await fetch('/api/me/support')
-  assertAnswered(response)
-  return (await response.json()) as SupportAnswer
-}
+const readSupport = () => answerOf<SupportAnswer>('/api/me/support')
 
-async function readEntitlements(): Promise<EntitlementsAnswer> {
-  const response = await fetch('/api/me/entitlements')
-  assertAnswered(response)
-  return (await response.json()) as EntitlementsAnswer
-}
+const readEntitlements = () => answerOf<EntitlementsAnswer>('/api/me/entitlements')
 
 /**
  * Opens Stripe's Checkout for the user's Pro subscription, one block, as a Google consent opens.
@@ -308,9 +309,7 @@ async function startCheckout(plan: BillingPlan): Promise<boolean> {
  * once the API has answered the Portal's URL, so a refused open is not counted.
  */
 async function openPortal(): Promise<void> {
-  const response = await fetch('/api/me/portal', jsonPost)
-  assertAnswered(response)
-  const { url } = (await response.json()) as PortalStartAnswer
+  const { url } = await answerOf<PortalStartAnswer>('/api/me/portal', jsonPost)
   track(portalOpenedEvent)
   window.location.assign(url)
 }
@@ -319,12 +318,7 @@ async function openPortal(): Promise<void> {
  * What one more block costs, read from Stripe by the API, or the refusal of a user with no live
  * paid subscription.
  */
-async function readBlockPreview(): Promise<BlockPreviewAnswer | RefusalAnswer> {
-  const response = await fetch('/api/me/block-preview')
-  if (response.status === 409) return (await response.json()) as RefusalAnswer
-  assertAnswered(response)
-  return (await response.json()) as BlockPreviewAnswer
-}
+const readBlockPreview = () => answerOrRefusalOf<BlockPreviewAnswer>('/api/me/block-preview')
 
 /**
  * Adds the block the preview priced, by the count and the proration date it answered, so the card
@@ -353,37 +347,21 @@ const addBlockAlert = 'add-block'
  * What one block less means, read by the API from Stripe and the user's picks, or the refusal of
  * one that takes no removal now (stillstats#23).
  */
-async function readBlockRemoval(): Promise<BlockRemovalPreviewAnswer | RefusalAnswer> {
-  const response = await fetch('/api/me/block-removal')
-  if (response.status === 409) return (await response.json()) as RefusalAnswer
-  assertAnswered(response)
-  return (await response.json()) as BlockRemovalPreviewAnswer
-}
+const readBlockRemoval = () => answerOrRefusalOf<BlockRemovalPreviewAnswer>('/api/me/block-removal')
 
 /**
  * Removes a block at the period end, by the count the preview answered, with the channels the user
  * chose to leave then, and answers the changed entitlements or the API's refusal.
  */
-async function postBlockRemoval(
-  blocks: number,
-  leaving: string[],
-): Promise<EntitlementsAnswer | RefusalAnswer> {
-  const response = await fetch('/api/me/block-removal', {
-    ...jsonPost,
-    body: JSON.stringify({ blocks, leaving }),
-  })
-  if (response.status === 409) return (await response.json()) as RefusalAnswer
-  assertAnswered(response)
-  return (await response.json()) as EntitlementsAnswer
-}
+const postBlockRemoval = (blocks: number, leaving: string[]) =>
+  answerOrRefusalOf<EntitlementsAnswer>(
+    '/api/me/block-removal',
+    jsonRequest('POST', { blocks, leaving }),
+  )
 
 /** Undoes the pending block removal, and answers the changed entitlements or the refusal. */
-async function deleteBlockRemoval(): Promise<EntitlementsAnswer | RefusalAnswer> {
-  const response = await fetch('/api/me/block-removal', { method: 'DELETE' })
-  if (response.status === 409) return (await response.json()) as RefusalAnswer
-  assertAnswered(response)
-  return (await response.json()) as EntitlementsAnswer
-}
+const deleteBlockRemoval = () =>
+  answerOrRefusalOf<EntitlementsAnswer>('/api/me/block-removal', { method: 'DELETE' })
 
 /** What `Alert.from` names a failed removal of a block, or its undo, by. */
 const removeBlockAlert = 'remove-block'
@@ -392,15 +370,8 @@ const removeBlockAlert = 'remove-block'
  * Picks the channel for one of the user's Pro slots, or with DELETE takes it out, and answers the
  * changed entitlements, or the refusal of a pick with no free slot, which the alert explains.
  */
-async function changeProPick(
-  channelId: string,
-  method: 'PUT' | 'DELETE',
-): Promise<EntitlementsAnswer | RefusalAnswer> {
-  const response = await fetch(`/api/channels/${channelId}/pro-pick`, { method })
-  if (response.status === 409) return (await response.json()) as RefusalAnswer
-  assertAnswered(response)
-  return (await response.json()) as EntitlementsAnswer
-}
+const changeProPick = (channelId: string, method: 'PUT' | 'DELETE') =>
+  answerOrRefusalOf<EntitlementsAnswer>(`/api/channels/${channelId}/pro-pick`, { method })
 
 /** What `Alert.from` names a failed pick or unpick of the channel by. */
 const proPickAlertOf = (channelId: string) => `pro-pick:${channelId}`
@@ -431,9 +402,7 @@ async function clearPreferences(fallback: () => PreferencesAnswer): Promise<Pref
 }
 
 async function readSavedLayouts(): Promise<SavedLayout[]> {
-  const response = await fetch('/api/me/layouts')
-  assertAnswered(response)
-  return ((await response.json()) as SavedLayoutsAnswer).layouts
+  return (await answerOf<SavedLayoutsAnswer>('/api/me/layouts')).layouts
 }
 
 function jsonRequest(method: 'POST' | 'PUT', body: unknown): RequestInit {
@@ -469,9 +438,7 @@ async function updateSavedLayout(
 
 /** Deletes the saved layout, answering the ones left. */
 async function deleteSavedLayout(id: string): Promise<SavedLayout[]> {
-  const response = await fetch(`/api/me/layouts/${id}`, { method: 'DELETE' })
-  assertAnswered(response)
-  return ((await response.json()) as SavedLayoutsAnswer).layouts
+  return (await answerOf<SavedLayoutsAnswer>(`/api/me/layouts/${id}`, { method: 'DELETE' })).layouts
 }
 
 /** The list with `updated` in the place of the saved layout it replaces. */
@@ -505,9 +472,10 @@ const disconnectWarning =
  * and whether that asks them to act.
  */
 async function disconnectChannel(channelId: string): Promise<{ text: string; asksToAct: boolean }> {
-  const response = await fetch(`/api/channels/${channelId}/disconnect`, jsonPost)
-  assertAnswered(response)
-  const { revokedAtGoogle } = (await response.json()) as DisconnectAnswer
+  const { revokedAtGoogle } = await answerOf<DisconnectAnswer>(
+    `/api/channels/${channelId}/disconnect`,
+    jsonPost,
+  )
   const disconnected =
     "The channel is disconnected. Stillstats's copy of its data is deleted within 24 hours. The channel on YouTube is unchanged."
   return revokedAtGoogle
@@ -529,9 +497,7 @@ const deleteUserWarning =
 
 /** Deletes the user, and answers what the creator still has to do, if anything. */
 async function deleteUser(): Promise<string> {
-  const response = await fetch('/api/me', { method: 'DELETE' })
-  assertAnswered(response)
-  const { revokedAtGoogle } = (await response.json()) as DeleteMeAnswer
+  const { revokedAtGoogle } = await answerOf<DeleteMeAnswer>('/api/me', { method: 'DELETE' })
   const deleted =
     "You are deleted from Stillstats. Its copy of your channels' data is deleted within 24 hours. Your channels on YouTube are unchanged."
   return revokedAtGoogle ? deleted : `${deleted} ${unconfirmedRevoke}`
@@ -785,7 +751,7 @@ export function App({
   const layoutKnown = preferencesRead || serverPreferencesKnown || shownSaved.layout !== undefined
   const screenSwitches = layoutKnown ? screenSwitchesOf(shownSaved) : null
   const metrics = metricSetOf(shownSaved)
-  const studioLinkView = studioLinkViewOf(shownSaved)
+  const studioLinkView = viewPreferenceOf(shownSaved)
   const shownChannelId = channelOnView ? channelOnView.id : null
   // Whether the channel on view is offered a purchase: not until the entitlements answer lands.
   const canUpgrade = upgradeOfferedFor(entitlements, shownChannelId)
@@ -833,6 +799,13 @@ export function App({
 
   useEffect(() => {
     if (session.state !== 'signed-in') return
+    const showError = alertOnFailure()
+    // The saved layouts are never in the bootstrap, so every session reads them: only the layout
+    // dialog and edit mode's save wait on them, never the first data.
+    readSavedLayouts().then(setSavedLayouts, (reason: unknown) => {
+      showError(reason)
+      setSavedLayouts([])
+    })
     if (signedInBootstrap !== null && sessionNumber.current === 0) {
       // Initial bootstrap already populated channels, preferences, support, and entitlements from
       // local Postgres. If any channel lacked a cached YouTube snippet, refresh titles in the
@@ -846,26 +819,14 @@ export function App({
           () => {},
         )
       }
-      // The saved layouts are not in the bootstrap, so they are read here as on any other session:
-      // only the layout dialog and edit mode's save wait on them, never the first data.
-      const showLayoutsError = alertOnFailure()
-      readSavedLayouts().then(setSavedLayouts, (reason: unknown) => {
-        showLayoutsError(reason)
-        setSavedLayouts([])
-      })
       return
     }
-    const showError = alertOnFailure()
     readChannels().then(setChannels, (reason: unknown) => {
       setChannelsFailed(true)
       showError(reason)
     })
     readSupport().then(setSupport, () => setSupport(null))
     readEntitlements().then(setEntitlements, () => setEntitlements(null))
-    readSavedLayouts().then(setSavedLayouts, (reason: unknown) => {
-      showError(reason)
-      setSavedLayouts([])
-    })
     readPreferences().then(
       (read) => {
         const reset = resetSinceOpened.current
@@ -1360,7 +1321,7 @@ export function App({
   // "Delete" in the layout dialog asks first (stillstats#131), as it cannot be undone. The current
   // layout stays as it is: one from a deleted saved layout shows no mark and no "Save layout". No
   // event.
-  async function removeSavedLayout(layout: SavedLayout): Promise<boolean> {
+  async function removeSavedLayout(layout: Pick<SavedLayout, 'id' | 'name'>): Promise<boolean> {
     if (!window.confirm(deleteLayoutQuestionOf(layout.name))) return false
     try {
       setSavedLayouts(await deleteSavedLayout(layout.id))

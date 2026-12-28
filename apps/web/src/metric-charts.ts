@@ -17,7 +17,7 @@ import { ctrTextOf, dayCtrOf, daysCarryHistory, historyText, impressionsOf } fro
 import type { ProductEvent } from './landing.ts'
 import { everyMetric, type MetricSet, rpmShownIn } from './metric-set.ts'
 import { timeLabelOf } from './retention.ts'
-import { axisMoneyTextOf, moneyTextOf, rpmOf } from './revenue.ts'
+import { amountsOf, axisMoneyTextOf, moneyTextOf, rpmOf } from './revenue.ts'
 import {
   averageViewDurationOf,
   averageViewPercentageOf,
@@ -150,11 +150,6 @@ export function lastTotalledOf(shown: readonly ChartCard[]): ChartCard | undefin
   return shown.findLast((card) => !keepsOwnLine(card))
 }
 
-/** A chart heading's options: the grouping in force. */
-export interface HeadingOptions {
-  grouping: ChartGrouping
-}
-
 /**
  * A chart's own heading in a mode, over its heading toggle's (`metricChartsText.headings`, which
  * the channel summary and a video's detail screen share, stillstats#481): in Running total mode, a
@@ -165,7 +160,7 @@ export interface HeadingOptions {
 export function chartHeadingOf(
   card: ChartCard,
   mode: ChartMode,
-  { grouping }: HeadingOptions = { grouping: 'day' },
+  grouping: ChartGrouping = 'day',
 ): string {
   if (mode === 'aggregate' && keepsOwnLine(card))
     return metricChartsText.runningTotalRateHeadings[card][grouping]
@@ -290,12 +285,7 @@ export function revenueOf(day: ChartDay): number {
  */
 export function dayRpmOf(day: ChartDay, adsAndPremiumOnly = false): number | null {
   if (!('estimatedRevenue' in day)) return null
-  const amounts = {
-    estimatedRevenue: revenueOf(day),
-    estimatedAdRevenue: day.estimatedAdRevenue ?? 0,
-    estimatedRedPartnerRevenue: day.estimatedRedPartnerRevenue ?? 0,
-  }
-  return rpmOf(rpmRevenueOf(amounts, adsAndPremiumOnly), day.engagedViews)
+  return rpmOf(rpmRevenueOf(amountsOf(day), adsAndPremiumOnly), day.engagedViews)
 }
 
 /**
@@ -470,6 +460,11 @@ export function scaleLabelsOf(
   }
 }
 
+/** A one number chart's hover card at a point: its day or period, over its label and value. */
+function hoverOf(day: ChartDay, label: string, value: string, locale?: string): HoverCard {
+  return { title: axisLabelOf(day, locale), values: [{ label, value }] }
+}
+
 /**
  * The Average viewed chart's hover card at a point (stillstats#635): its own percentage, in full past
  * 100%, or the label with no value on a point that carries none, as average view duration's
@@ -477,36 +472,27 @@ export function scaleLabelsOf(
  */
 export function averageViewedHoverOf(day: ChartDay, locale?: string): HoverCard {
   const percent = averageViewPercentageOf(day)
-  return {
-    title: axisLabelOf(day, locale),
-    values: [
-      {
-        label: metricChartsText.hoverLabels.averageViewPercentage,
-        value: percent === null ? '' : averageViewedTextOf(percent, locale),
-      },
-    ],
-  }
+  return hoverOf(
+    day,
+    metricChartsText.hoverLabels.averageViewPercentage,
+    percent === null ? '' : averageViewedTextOf(percent, locale),
+    locale,
+  )
 }
 
 /** The views chart's hover card at a day as the chart draws it (stillstats#293). */
 export function viewsHoverOf(day: ChartDay, locale?: string): HoverCard {
-  return {
-    title: axisLabelOf(day, locale),
-    values: [{ label: seriesNames.views, value: day.views.toLocaleString(locale) }],
-  }
+  return hoverOf(day, seriesNames.views, day.views.toLocaleString(locale), locale)
 }
 
 /** The subscribers gained chart's hover card at a day as the chart draws it (stillstats#294). */
 export function subscribersGainedHoverOf(day: ChartDay, locale?: string): HoverCard {
-  return {
-    title: axisLabelOf(day, locale),
-    values: [
-      {
-        label: metricChartsText.hoverLabels.subscribersGained,
-        value: (subscribersGainedOf(day) ?? 0).toLocaleString(locale),
-      },
-    ],
-  }
+  return hoverOf(
+    day,
+    metricChartsText.hoverLabels.subscribersGained,
+    (subscribersGainedOf(day) ?? 0).toLocaleString(locale),
+    locale,
+  )
 }
 
 /**
@@ -514,15 +500,12 @@ export function subscribersGainedHoverOf(day: ChartDay, locale?: string): HoverC
  * locale's minus sign on a losing day, and no plus sign on a gaining one.
  */
 export function netSubscribersHoverOf(day: ChartDay, locale?: string): HoverCard {
-  return {
-    title: axisLabelOf(day, locale),
-    values: [
-      {
-        label: metricChartsText.hoverLabels.netSubscribers,
-        value: (netSubscribersOf(day) ?? 0).toLocaleString(locale),
-      },
-    ],
-  }
+  return hoverOf(
+    day,
+    metricChartsText.hoverLabels.netSubscribers,
+    (netSubscribersOf(day) ?? 0).toLocaleString(locale),
+    locale,
+  )
 }
 
 /**
@@ -533,28 +516,22 @@ export function netSubscribersHoverOf(day: ChartDay, locale?: string): HoverCard
  */
 export function averageViewDurationHoverOf(day: ChartDay, locale?: string): HoverCard {
   const seconds = averageViewDurationOf(day)
-  return {
-    title: axisLabelOf(day, locale),
-    values: [
-      {
-        label: metricChartsText.hoverLabels.averageViewDuration,
-        value: seconds === null ? '' : timeLabelOf(seconds, locale),
-      },
-    ],
-  }
+  return hoverOf(
+    day,
+    metricChartsText.hoverLabels.averageViewDuration,
+    seconds === null ? '' : timeLabelOf(seconds, locale),
+    locale,
+  )
 }
 
 /** The watch hours chart's hover card at a day as the chart draws it. */
 export function watchHoursHoverOf(day: ChartDay, locale?: string): HoverCard {
-  return {
-    title: axisLabelOf(day, locale),
-    values: [
-      {
-        label: metricChartsText.hoverLabels.watchTime,
-        value: watchHoursTextOf(day.estimatedMinutesWatched, locale),
-      },
-    ],
-  }
+  return hoverOf(
+    day,
+    metricChartsText.hoverLabels.watchTime,
+    watchHoursTextOf(day.estimatedMinutesWatched, locale),
+    locale,
+  )
 }
 
 /** The revenue chart's hover card at a day as the chart draws it, in the answer's currency. */
@@ -563,15 +540,12 @@ export function revenueHoverOf(
   currency: RevenueCurrency,
   locale?: string,
 ): HoverCard {
-  return {
-    title: axisLabelOf(day, locale),
-    values: [
-      {
-        label: metricChartsText.hoverLabels.revenue,
-        value: moneyTextOf(revenueOf(day), currency, locale),
-      },
-    ],
-  }
+  return hoverOf(
+    day,
+    metricChartsText.hoverLabels.revenue,
+    moneyTextOf(revenueOf(day), currency, locale),
+    locale,
+  )
 }
 
 /**
@@ -586,37 +560,28 @@ export function rpmHoverOf(
   { adsAndPremiumOnly = false }: RpmOptions = {},
 ): HoverCard {
   const rpm = dayRpmOf(day, adsAndPremiumOnly)
-  return {
-    title: axisLabelOf(day, locale),
-    values: [
-      {
-        label: metricChartsText.hoverLabels.rpm,
-        value: rpm === null ? '' : moneyTextOf(rpm, currency, locale),
-      },
-    ],
-  }
+  return hoverOf(
+    day,
+    metricChartsText.hoverLabels.rpm,
+    rpm === null ? '' : moneyTextOf(rpm, currency, locale),
+    locale,
+  )
 }
 
 /** The impressions chart's hover card at a day: the label with no value on a day not held. */
 export function impressionsHoverOf(day: ChartDay, locale?: string): HoverCard {
   const impressions = impressionsOf(day)
-  return {
-    title: axisLabelOf(day, locale),
-    values: [
-      {
-        label: historyText.impressions,
-        value: impressions === null ? '' : impressions.toLocaleString(locale),
-      },
-    ],
-  }
+  return hoverOf(
+    day,
+    historyText.impressions,
+    impressions === null ? '' : impressions.toLocaleString(locale),
+    locale,
+  )
 }
 
 /** The CTR chart's hover card at a day: the label with no value on a day with no CTR. */
 export function ctrHoverOf(day: ChartDay, locale?: string): HoverCard {
-  return {
-    title: axisLabelOf(day, locale),
-    values: [{ label: historyText.ctrColumn, value: ctrTextOf(dayCtrOf(day), locale) }],
-  }
+  return hoverOf(day, historyText.ctrColumn, ctrTextOf(dayCtrOf(day), locale), locale)
 }
 
 /**
@@ -715,7 +680,7 @@ export function chartsDrawnOf(
  * revenue card's revenue chart with RPM right after it, the Subscribers card's net subscribers
  * chart, and none for a card that draws no chart.
  */
-const cardCharts: Record<CardType, readonly ChartCard[]> = {
+export const cardCharts: Record<CardType, readonly ChartCard[]> = {
   engagedViews: ['engagedViews'],
   watchTime: ['watchTime'],
   revenue: ['revenue', 'rpm'],
@@ -729,11 +694,6 @@ const cardCharts: Record<CardType, readonly ChartCard[]> = {
   getMoreViews: [],
   charts: [],
   numbersTable: [],
-}
-
-/** The charts a card of `type` toggles: none for a card with no chart of its own. */
-export function cardChartsOf(type: CardType): readonly ChartCard[] {
-  return cardCharts[type]
 }
 
 /**
@@ -838,25 +798,5 @@ export function chartsExpectedOf(
   return charts.filter(
     (card) =>
       inSet[card] && (revenueConsented || !earning(card)) && (historyExpected || !stored(card)),
-  )
-}
-
-/**
- * The charts whose places the placeholder holds before the answer lands (stillstats#290):
- * `chartsShownOf` over the charts the page expects to draw
- * (`chartsExpectedOf`), one rule for the placeholder and the landed charts. So a choice of charts
- * the screen never draws holds its default's place, and the saved empty set none (stillstats#291).
- */
-export function chartsHeldOf(
-  choice: readonly ChartCard[] | undefined,
-  metrics: MetricSet,
-  revenueConsented: boolean,
-  charts: readonly ChartCard[] = chartCards,
-  subscribersCard = false,
-  historyExpected = true,
-): ChartCard[] {
-  return chartsShownOf(
-    choice,
-    chartsExpectedOf(metrics, revenueConsented, charts, subscribersCard, historyExpected),
   )
 }

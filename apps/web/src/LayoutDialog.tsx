@@ -44,6 +44,9 @@ export function useEditOffered(besideOpenSidebar: boolean): boolean {
   )
 }
 
+/** A saved layout as its "Rename" and "Delete" name it. */
+type NamedLayout = Pick<SavedLayout, 'id' | 'name'>
+
 /**
  * The creator's saved layouts in the layout dialog, each with its "Rename" and "Delete", and the
  * name dialog "Rename" opens. It is on the page only while the layout dialog is, so a rename ends
@@ -58,13 +61,13 @@ function SavedLayoutChoices({
 }: {
   /** The layout dialog's id, which the label's starts with. */
   id: string
-  savedChoices: readonly { choice: LayoutChoice; layout: SavedLayout }[]
+  savedChoices: readonly Extract<LayoutChoice, { kind: 'saved' }>[]
   choiceButton: (choice: LayoutChoice, descriptionId: string) => ReactNode
   onRename: (id: string, name: string) => Promise<LayoutNameAnswer>
-  onRemove: (layout: SavedLayout) => void
+  onRemove: (layout: NamedLayout) => void
 }) {
   // The saved layout "Rename" names, while the name dialog is open for it.
-  const [renaming, setRenaming] = useState<SavedLayout | null>(null)
+  const [renaming, setRenaming] = useState<NamedLayout | null>(null)
   const renameButton = useRef<HTMLElement | null>(null)
   return (
     <>
@@ -74,16 +77,16 @@ function SavedLayoutChoices({
             {savedLayoutsLabel}
           </p>
           <ul className="layout-choices layout-saved-choices" aria-labelledby={`${id}-saved`}>
-            {savedChoices.map(({ choice, layout }) => (
-              <li key={layout.id} className="layout-saved-choice">
-                {choiceButton(choice, `${id}-${layout.id}`)}
+            {savedChoices.map((choice) => (
+              <li key={choice.id} className="layout-saved-choice">
+                {choiceButton(choice, `${id}-${choice.id}`)}
                 <button
                   type="button"
                   className="button button-quiet layout-saved-action"
-                  aria-label={renameLayoutLabelOf(layout.name)}
+                  aria-label={renameLayoutLabelOf(choice.name)}
                   onClick={(event) => {
                     renameButton.current = event.currentTarget
-                    setRenaming(layout)
+                    setRenaming(choice)
                   }}
                 >
                   {renameLayoutText}
@@ -91,8 +94,8 @@ function SavedLayoutChoices({
                 <button
                   type="button"
                   className="button button-quiet layout-saved-action"
-                  aria-label={deleteLayoutLabelOf(layout.name)}
-                  onClick={() => onRemove(layout)}
+                  aria-label={deleteLayoutLabelOf(choice.name)}
+                  onClick={() => onRemove(choice)}
                 >
                   {deleteLayoutText}
                 </button>
@@ -162,7 +165,7 @@ export function LayoutDialog({
   /** Renames the saved layout `id`, answering what the save did. */
   onRename: (id: string, name: string) => Promise<LayoutNameAnswer>
   /** Deletes the saved layout once the creator confirms it, answering whether it is gone. */
-  onDelete: (layout: SavedLayout) => Promise<boolean>
+  onDelete: (layout: NamedLayout) => Promise<boolean>
   /** Starts edit mode, once the dialog has closed for it; null while edit mode cannot start. */
   onEdit: (() => void) | null
   /** Whether the creator holds no layout yet, whose summary shows the first-run choice. */
@@ -202,7 +205,7 @@ export function LayoutDialog({
     ;(current.current ?? builtInList.current?.querySelector('button'))?.focus()
   })
 
-  async function remove(layout: SavedLayout) {
+  async function remove(layout: NamedLayout) {
     // Set first, as the answer's list may draw before the delete's promise resolves here.
     focusAfterDelete.current = true
     if (!(await onDelete(layout))) focusAfterDelete.current = false
@@ -232,11 +235,7 @@ export function LayoutDialog({
     )
   }
 
-  const savedChoices = choices.flatMap((choice) => {
-    if (choice.kind !== 'saved') return []
-    const layout = savedLayouts.find((each) => each.id === choice.id)
-    return layout ? [{ choice, layout }] : []
-  })
+  const savedChoices = choices.filter((choice) => choice.kind === 'saved')
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

@@ -68,40 +68,31 @@ function Calendar({
         ...labels,
       }}
       classNames={{
-        root: cn('w-fit [--cell-size:2.25rem]'),
-        months: cn('relative flex gap-6'),
-        month: cn('flex w-full flex-col gap-2'),
-        nav: cn(
-          'pointer-events-none absolute inset-x-0 top-0 flex w-full items-center justify-between',
-        ),
-        button_previous: cn(
+        root: 'w-fit [--cell-size:2.25rem]',
+        months: 'relative flex gap-6',
+        month: 'flex w-full flex-col gap-2',
+        nav: 'pointer-events-none absolute inset-x-0 top-0 flex w-full items-center justify-between',
+        button_previous:
           'pointer-events-auto inline-flex size-(--cell-size) cursor-pointer items-center justify-center rounded-full! border-0 [background:transparent] p-0 text-foreground select-none aria-disabled:cursor-default aria-disabled:opacity-50 [&:hover:not([aria-disabled])]:[background:var(--bg-glow)]',
-        ),
-        button_next: cn(
+        button_next:
           'pointer-events-auto inline-flex size-(--cell-size) cursor-pointer items-center justify-center rounded-full! border-0 [background:transparent] p-0 text-foreground select-none aria-disabled:cursor-default aria-disabled:opacity-50 [&:hover:not([aria-disabled])]:[background:var(--bg-glow)]',
-        ),
-        month_caption: cn(
-          'flex h-(--cell-size) w-full items-center justify-center px-(--cell-size)',
-        ),
-        dropdowns: cn(
+        month_caption: 'flex h-(--cell-size) w-full items-center justify-center px-(--cell-size)',
+        dropdowns:
           'flex h-(--cell-size) w-full items-center justify-center gap-1 text-[0.9375rem] [font-weight:600]',
-        ),
-        dropdown_root: cn(
+        dropdown_root:
           'relative rounded-[0.5rem] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary',
-        ),
-        dropdown: cn('absolute inset-0 w-full cursor-pointer opacity-0'),
-        caption_label: cn(
+        dropdown: 'absolute inset-0 w-full cursor-pointer opacity-0',
+        caption_label:
           'flex h-8 items-center gap-1 rounded-[0.5rem] ps-2 pe-1 whitespace-nowrap text-foreground select-none [&>svg]:size-3.5 [&>svg]:text-muted-foreground',
-        ),
-        month_grid: cn('w-full border-collapse'),
-        weekdays: cn('flex'),
-        weekday: cn('flex-1 p-0 text-[0.8rem] font-normal text-muted-foreground select-none'),
-        week: cn('mt-1 flex w-full'),
-        day: cn('relative size-(--cell-size) p-0 text-center select-none'),
-        range_start: cn('rounded-s-full [background:var(--bg-glow)]'),
-        range_middle: cn('[background:var(--bg-glow)]'),
-        range_end: cn('rounded-e-full [background:var(--bg-glow)]'),
-        hidden: cn('invisible'),
+        month_grid: 'w-full border-collapse',
+        weekdays: 'flex',
+        weekday: 'flex-1 p-0 text-[0.8rem] font-normal text-muted-foreground select-none',
+        week: 'mt-1 flex w-full',
+        day: 'relative size-(--cell-size) p-0 text-center select-none',
+        range_start: 'rounded-s-full [background:var(--bg-glow)]',
+        range_middle: '[background:var(--bg-glow)]',
+        range_end: 'rounded-e-full [background:var(--bg-glow)]',
+        hidden: 'invisible',
         ...classNames,
       }}
       components={{

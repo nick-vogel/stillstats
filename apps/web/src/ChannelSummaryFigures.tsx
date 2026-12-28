@@ -30,7 +30,7 @@ import { useChartToggles } from './chart-choice.ts'
 import { daysCarryHistory, endedText } from './history.ts'
 import { EmptyGrid, LayoutChoice } from './LayoutChoice.tsx'
 import { loadingText } from './loading.ts'
-import { chartOrderOf, chartsExpectedOf, chartsHeldOf } from './metric-charts.ts'
+import { chartOrderOf, chartsExpectedOf, chartsShownOf } from './metric-charts.ts'
 import type { MetricSet } from './metric-set.ts'
 import { averageColumnsOf, tableExpectedIn } from './numbers-table.ts'
 import {
@@ -40,17 +40,16 @@ import {
   Placeholder,
 } from './Placeholder.tsx'
 import { PublishDayTop } from './PublishDayTop.tsx'
-import { usePhoneWidth } from './phone-width.ts'
 import {
   chartChoiceOf,
   compareToEarlierRangeOf,
   layoutOf,
   metricSetOf,
   rpmAdsAndPremiumOnlyOf,
-  studioLinkViewOf,
   subscribersCardIn,
   usePreferences,
   useViewInSavedCurrency,
+  viewPreferenceOf,
   visibilityOf,
 } from './preferences.ts'
 import { RouteLink } from './RouteLink.tsx'
@@ -66,6 +65,7 @@ import {
 } from './summary-grid.ts'
 import type { ListMark, SummaryPlaceList } from './video-list.ts'
 import { daysCarryRevenue } from './views-chart.ts'
+import { useWideViewport } from './wide-viewport.ts'
 
 let LoadedMetricCharts: typeof import('./MetricCharts.tsx').MetricCharts | null = null
 const loadMetricCharts = () =>
@@ -91,17 +91,13 @@ function useChartOfMount<Props extends object>(
 }
 
 let LoadedLaunchChart: typeof import('./LaunchChart.tsx').LaunchChart | null = null
-const loadLaunchChart = () =>
+/** Exported for the synchronous server-markup tests, which load the lazy launch chart first. */
+export const loadLaunchChart = () =>
   import('./LaunchChart.tsx').then((m) => {
     LoadedLaunchChart = m.LaunchChart
     return { default: m.LaunchChart }
   })
 const LazyLaunchChart = lazy(loadLaunchChart)
-
-/** Preloads the lazy launch chart module (used by synchronous server-markup tests). */
-export async function preloadLaunchChart(): Promise<void> {
-  await loadLaunchChart()
-}
 
 /**
  * The summary's answer, or the API's refusal, which the view is built from at render, and the
@@ -216,7 +212,7 @@ function SummaryFiguresView({
   compare: boolean
 }) {
   const { saved } = usePreferences()
-  const phone = usePhoneWidth()
+  const phone = !useWideViewport()
   const { cards } = layoutOf(saved)
   const chartsCard = cards.some(({ type }) => type === 'charts')
   // The charts and their toggles follow the layout's cards (stillstats#394).
@@ -376,7 +372,7 @@ function SummaryFiguresView({
  * numbers table's none for the line on other sources, which a revenue heading holds instead
  * (stillstats#383).
  * Below 40rem it holds the phone's chart-first order (stillstats#571) over the charts it holds the
- * places of (`chartsHeldOf`), with "Add a chart"'s place while a card under it has a chart it
+ * places of (`chartsShownOf`), with "Add a chart"'s place while a card under it has a chart it
  * expects to draw (`chartsExpectedOf`), so the cards land where their places were whenever the
  * charts it expects are the ones that draw.
  */
@@ -395,7 +391,7 @@ function ChannelSummaryPlaceholder({
   bounds: RangeBounds | null
 }) {
   const { saved } = usePreferences()
-  const phone = usePhoneWidth()
+  const phone = !useWideViewport()
   const subscribersCard = subscribersCardIn(saved)
   // The charts' and their toggles' places follow the layout's cards, as they land (stillstats#394).
   const chartOrder = chartOrderOf(layoutOf(saved).cards)
@@ -413,18 +409,7 @@ function ChannelSummaryPlaceholder({
     numbersTable: tableExpectedIn(metrics, revenueExpected, historyExpected),
   })
   const chartFirst = phone
-    ? chartFirstOrderOf(
-        places,
-        chartsHeldOf(
-          chartChoiceOf(route, saved),
-          metrics,
-          revenueExpected,
-          chartOrder,
-          subscribersCard,
-          historyExpected,
-        ),
-        expected,
-      )
+    ? chartFirstOrderOf(places, chartsShownOf(chartChoiceOf(route, saved), expected), expected)
     : null
   return (
     <div className="placeholders" aria-busy="true">
@@ -652,7 +637,7 @@ export function ChannelSummaryFigures({
   const adsAndPremiumOnly = rpmAdsAndPremiumOnlyOf(saved)
   const metrics = metricSetOf(saved)
   // The view the "Get more views" event reports, for that event alone (`studio_link_opened`).
-  const studioLinkView = studioLinkViewOf(saved)
+  const studioLinkView = viewPreferenceOf(saved)
   const readKey =
     summary && channelId !== null
       ? `${channelId}?${summaryQueryOf(summary)}&currency=${currencyOf(saved)}`

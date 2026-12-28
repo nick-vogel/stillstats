@@ -1,4 +1,4 @@
-import { type FocusEvent, type KeyboardEvent, useId, useState } from 'react'
+import { type FocusEvent, type KeyboardEvent, type MouseEvent, useId, useState } from 'react'
 import {
   type Announcement,
   announcementAfter,
@@ -9,6 +9,21 @@ import {
   silence,
   sliderTextOf,
 } from './chart-slider.ts'
+
+/**
+ * The plot height the library reads from its container: its CSS box, 10rem, or 6rem for a stacked
+ * chart below engaged views (app.css).
+ */
+export const fillPlot = { height: '100%' }
+
+/**
+ * A press focuses the slider, never the library's svg inside it: its tab index of -1 takes focus
+ * from a press, and Chrome drops the aria-hidden of a focused element's ancestors for good.
+ */
+export function focusOnPress(event: MouseEvent<HTMLElement>) {
+  event.preventDefault()
+  event.currentTarget.focus({ preventScroll: true })
+}
 
 /**
  * What a group of plots over one selection shares: the id that marks each of them, so focus moving

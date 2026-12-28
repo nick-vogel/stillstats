@@ -1,7 +1,7 @@
 import { Menu as MenuPrimitive } from '@base-ui/react/menu'
 import { CheckIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { type PopupLayer, usePopupLayer } from './popup-layer.ts'
+import { layers, type PopupLayer } from './popup-layer.ts'
 
 // shadcn's Dropdown Menu, restyled as the account menu's panel: its classes are that panel's whole
 // look, which app.css no longer holds, on the theme's token colours (ADR 0014 rule 2), with
@@ -41,7 +41,13 @@ function DropdownMenuContent({
   Pick<MenuPrimitive.Positioner.Props, 'align' | 'side' | 'sideOffset'> & { layer: PopupLayer }) {
   return (
     <MenuPrimitive.Portal>
-      <MenuPositioner layer={layer} align={align} side={side} sideOffset={sideOffset}>
+      <MenuPrimitive.Positioner
+        className={cn(layers[layer].className, 'outline-none')}
+        collisionPadding={layers[layer].collisionPadding}
+        align={align}
+        side={side}
+        sideOffset={sideOffset}
+      >
         <MenuPrimitive.Popup
           data-slot="dropdown-menu-content"
           className={cn(
@@ -50,24 +56,8 @@ function DropdownMenuContent({
           )}
           {...props}
         />
-      </MenuPositioner>
+      </MenuPrimitive.Positioner>
     </MenuPrimitive.Portal>
-  )
-}
-
-function MenuPositioner({
-  layer,
-  ...props
-}: Omit<MenuPrimitive.Positioner.Props, 'className' | 'collisionPadding'> & {
-  layer: PopupLayer
-}) {
-  const { className, collisionPadding } = usePopupLayer(layer)
-  return (
-    <MenuPrimitive.Positioner
-      className={cn(className, 'outline-none')}
-      collisionPadding={collisionPadding}
-      {...props}
-    />
   )
 }
 
@@ -91,10 +81,8 @@ function DropdownMenuLabel({ className, ...props }: MenuPrimitive.GroupLabel.Pro
   )
 }
 
-// A `cn()` call, not a bare string, so the built CSS test reads its classes.
-const itemIconLayout = cn(
-  'inline-flex items-center gap-2 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground',
-)
+const itemIconLayout =
+  'inline-flex items-center gap-2 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground'
 
 function DropdownMenuItem({ className, ...props }: MenuPrimitive.Item.Props) {
   return (
@@ -145,7 +133,7 @@ function DropdownMenuRadioItem({ className, children, ...props }: MenuPrimitive.
       {/* Hidden from the item's name by Base UI; the item's `aria-checked` says it is chosen. */}
       <MenuPrimitive.RadioItemIndicator
         data-slot="dropdown-menu-radio-item-indicator"
-        className={cn('inline-flex')}
+        className="inline-flex"
       >
         <CheckIcon aria-hidden="true" />
       </MenuPrimitive.RadioItemIndicator>

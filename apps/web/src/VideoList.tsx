@@ -21,7 +21,7 @@ import { track } from './analytics.ts'
 import { latestOnly, readAnswer } from './api.ts'
 import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
 import { boundsOf } from './custom-range.ts'
-import { browserOf, holdHeadingUnderBar, landOnList } from './heading-hold.ts'
+import { holdHeadingUnderBar, landOnList } from './heading-hold.ts'
 import { historyNewestNoteOf } from './history.ts'
 import { LaunchSwatch } from './LaunchSwatch.tsx'
 import { ListSelect } from './ListSelect.tsx'
@@ -30,7 +30,6 @@ import { loadingText } from './loading.ts'
 import { everyMetric, historyShownIn } from './metric-set.ts'
 import { newestAverageTextOf, newestHistoryAverageTextOf } from './newest-average.ts'
 import { LoadingStatus, Placeholder } from './Placeholder.tsx'
-import { usePhoneWidth } from './phone-width.ts'
 import {
   type ColumnSwitches,
   columnPreferenceOf,
@@ -110,6 +109,7 @@ import {
   videoListViewOf,
   visibilitySwitchLabel,
 } from './video-list.ts'
+import { useWideViewport } from './wide-viewport.ts'
 
 const PhoneVideoControls = lazy(() => import('./PhoneVideoControls.tsx'))
 
@@ -674,7 +674,7 @@ export function VideoList({
     }
   })
 
-  const phone = usePhoneWidth()
+  const phone = !useWideViewport()
   const history = historyFiltersShownOf(shown.answer, channelId, paid, route, metrics)
   const visibilitySwitch = (
     <Switch
@@ -812,7 +812,7 @@ export function VideoListRows({
   navigate: Navigate
   changeControl: (control: ListControl) => void
   /** Called when the phone Sort by native select changes the sort. */
-  onPhoneSort?: (sort: VideoSort) => void
+  onPhoneSort: (sort: VideoSort) => void
   markedVideoId: string | null
   onRowHover: (videoId: string | null) => void
   controlsBar: RefObject<HTMLElement | null>
@@ -823,7 +823,7 @@ export function VideoListRows({
   onListRead: () => void
 }) {
   // Below 40rem the list reads as expandable rows with a "Sort by" control (stillstats#573).
-  const phoneRows = usePhoneWidth()
+  const phoneRows = !useWideViewport()
   const table = useRef<HTMLTableElement>(null)
   const phoneList = useRef<HTMLUListElement>(null)
   const sortSelect = useRef<HTMLSelectElement>(null)
@@ -888,7 +888,7 @@ export function VideoListRows({
   useEffect(() => {
     const bar = controlsBar.current
     if (phoneRows || !tableShown || !table.current || !bar) return
-    return holdHeadingUnderBar(table.current, bar, browserOf(window))
+    return holdHeadingUnderBar(table.current, bar, window)
   }, [controlsBar, tableShown, phoneRows])
   // The metric set leaves out the sentences and notes on the numbers it hides, and, without engaged
   // views, the launch swatch, as there is no launch chart for the swatch to name a line of.
@@ -974,13 +974,7 @@ export function VideoListRows({
                   route={route}
                   context={{ switches, columnConditions, adsAndPremiumOnly, headingNotes }}
                   navigate={navigate}
-                  onSort={(sort) => {
-                    if (onPhoneSort) onPhoneSort(sort)
-                    else {
-                      onListRead()
-                      changeControl({ sort })
-                    }
-                  }}
+                  onSort={onPhoneSort}
                   markedVideoId={markedVideoId}
                   onRowHover={onRowHover}
                   launchPositions={launchPositions}

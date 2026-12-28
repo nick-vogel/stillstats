@@ -1,8 +1,5 @@
 import { cardTypes, type Layout, type Metric } from '@creator-analytics/api-types'
 
-/** The metric type lives with the card catalog, which says which metrics each card puts in the set. */
-export type { Metric }
-
 /** The metrics a screen shows. A screen asks whether a metric is in it, never which view is on. */
 export type MetricSet = ReadonlySet<Metric>
 

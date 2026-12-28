@@ -18,7 +18,7 @@ import { prefillOf, rangeDaysOf } from './custom-range.ts'
 import { ctrTextOf, daysCarryHistory } from './history.ts'
 import { everyMetric, type MetricSet, rpmShownIn } from './metric-set.ts'
 import { timeLabelOf } from './retention.ts'
-import { moneyTextOf, rpmOf } from './revenue.ts'
+import { amountsOf, moneyTextOf, rpmOf } from './revenue.ts'
 import { isWindowAfterPublish } from './route.ts'
 import { isSourceColumn, sortAnnouncementOf, type TableSort } from './tables.ts'
 import {
@@ -283,15 +283,6 @@ interface PeriodInWindow {
   period: Period
   /** The period's place in the window: its first period is 0. */
   place: number
-}
-
-/** The revenue amounts of a day or the total, a missing one as 0. */
-function amountsOf(numbers: ViewsTotal): RevenueAmounts {
-  return {
-    estimatedRevenue: numbers.estimatedRevenue ?? 0,
-    estimatedAdRevenue: numbers.estimatedAdRevenue ?? 0,
-    estimatedRedPartnerRevenue: numbers.estimatedRedPartnerRevenue ?? 0,
-  }
 }
 
 /**

@@ -35,7 +35,6 @@ import {
   chartModesShownOf,
   chartsDrawnOf,
   ctrHoverOf,
-  type HeadingOptions,
   impressionsHoverOf,
   isRateOfSumsChart,
   lastTotalledOf,
@@ -149,7 +148,7 @@ interface Plot {
  * (stillstats#295), the average view duration chart after the subscribers gained chart, in minutes
  * and seconds, headed in its `mode` for the grouping in force (`chartHeadingOf`), such as "by day"
  * in Running total mode, as its line stays each point's own. The RPM and CTR charts are headed the
- * same way in Running total mode, for the `headingOptions`' grouping, as their lines stay each
+ * same way in Running total mode, for the `grouping`, as their lines stay each
  * point's own too.
  */
 function plotsOf(
@@ -159,7 +158,7 @@ function plotsOf(
   summaryCharts: boolean,
   netEveryFormat: boolean,
   mode: ChartMode,
-  headingOptions: HeadingOptions,
+  grouping: ChartGrouping,
 ): Plot[] {
   const { engagedViews, views, watchTime, revenue, rpm, impressions, ctr } = charts
   const labels = scaleLabelsOf(charts, currency)
@@ -201,7 +200,7 @@ function plotsOf(
     if (rpm && labels.rpm) {
       plots.push({
         card: 'rpm',
-        heading: chartHeadingOf('rpm', mode, headingOptions),
+        heading: chartHeadingOf('rpm', mode, grouping),
         legend: false,
         topText: labels.rpm.top,
         bottomText: labels.rpm.bottom,
@@ -237,7 +236,7 @@ function plotsOf(
     if (charts.averageViewDuration && labels.averageViewDuration) {
       plots.push({
         card: 'averageViewDuration',
-        heading: chartHeadingOf('averageViewDuration', mode, headingOptions),
+        heading: chartHeadingOf('averageViewDuration', mode, grouping),
         legend: false,
         topText: labels.averageViewDuration.top,
         bottomText: labels.averageViewDuration.bottom,
@@ -249,7 +248,7 @@ function plotsOf(
     if (charts.averageViewPercentage && labels.averageViewPercentage) {
       plots.push({
         card: 'averageViewPercentage',
-        heading: chartHeadingOf('averageViewPercentage', mode, headingOptions),
+        heading: chartHeadingOf('averageViewPercentage', mode, grouping),
         legend: false,
         topText: labels.averageViewPercentage.top,
         bottomText: labels.averageViewPercentage.bottom,
@@ -273,7 +272,7 @@ function plotsOf(
       },
       {
         card: 'ctr',
-        heading: chartHeadingOf('ctr', mode, headingOptions),
+        heading: chartHeadingOf('ctr', mode, grouping),
         legend: false,
         topText: labels.ctr.top,
         bottomText: labels.ctr.bottom,
@@ -542,7 +541,7 @@ export function MetricCharts({
    */
   chartOrder?: readonly ChartCard[] | undefined
   /**
-   * Whether the charts take the phone's layout (`usePhoneWidth`, stillstats#572): below 40rem the
+   * Whether the charts take the phone's layout (`useWideViewport`, stillstats#572): below 40rem the
    * heading toggles, "Group by" and "Show numbers as" move into the Chart options sheet, whose
    * button sits on the first chart's heading. Off when absent.
    */
@@ -696,7 +695,7 @@ export function MetricCharts({
     summaryCharts,
     netSubscribersEveryFormat,
     chartMode,
-    { grouping },
+    grouping,
   ).filter(({ card }) => drawnAndShown.includes(card))
   // The charts stack in the order of `shown`, the screen's cards' order, so the first card with a
   // chart shown gets the first plot and the upload markers (stillstats#394).

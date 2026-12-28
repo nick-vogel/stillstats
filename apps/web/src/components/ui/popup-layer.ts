@@ -40,7 +40,7 @@ export function controlsBarBottom(): number {
  * a popup that is open while the bar grows to a second row, or sticks to the window's top, moves
  * clear of the bar as it is then drawn (stillstats#485).
  */
-const layers: Record<PopupLayer, { className: string; collisionPadding: Padding }> = {
+export const layers: Record<PopupLayer, { className: string; collisionPadding: Padding }> = {
   page: {
     className: 'isolate z-0',
     collisionPadding: {
@@ -53,13 +53,4 @@ const layers: Record<PopupLayer, { className: string; collisionPadding: Padding 
     },
   },
   top: { className: 'isolate z-2', collisionPadding: edgePadding },
-}
-
-/**
- * The positioner's class and collision padding for `layer`. The component that calls it renders
- * inside the Portal, which Base UI mounts only while the popup is open, so the bar is never measured
- * for a closed one.
- */
-export function usePopupLayer(layer: PopupLayer) {
-  return layers[layer]
 }

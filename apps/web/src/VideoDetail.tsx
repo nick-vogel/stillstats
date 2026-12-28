@@ -38,14 +38,13 @@ import {
   Placeholder,
   PlaceholderBarRows,
 } from './Placeholder.tsx'
-import { usePhoneWidth } from './phone-width.ts'
 import { createPlayheadStore } from './playhead.ts'
 import {
   metricSetOf,
   rpmAdsAndPremiumOnlyOf,
-  studioLinkViewOf,
   usePreferences,
   useViewInSavedCurrency,
+  viewPreferenceOf,
 } from './preferences.ts'
 import {
   awaitingProcessingFor,
@@ -105,6 +104,7 @@ import {
   type StepperPosition,
   stepperOf,
 } from './video-step.ts'
+import { useWideViewport } from './wide-viewport.ts'
 
 async function readVideoDetail(
   channelId: string,
@@ -152,7 +152,7 @@ function headVideoOf(
 /**
  * "Edit in YouTube Studio", beside "Watch on YouTube": the video's edit page in Studio, where tools
  * such as Mid-Roll Manager work, in a new tab (stillstats#100). A click sends its event, which
- * carries the view (`studioLinkViewOf`) and no video id, and leaves the rest to the browser.
+ * carries the view (`viewPreferenceOf`) and no video id, and leaves the rest to the browser.
  */
 function EditInStudioLink({
   videoId,
@@ -254,7 +254,7 @@ function VideoDetailSections({
   onGiveRevenueConsent: () => void
   metrics: MetricSet
   sections: DetailSections
-  /** Whether the charts take the phone's Chart options sheet (`usePhoneWidth`, stillstats#572). */
+  /** Whether the charts take the phone's Chart options sheet (`useWideViewport`, stillstats#572). */
   phone: boolean
 }) {
   const adsAndPremiumOnly = rpmAdsAndPremiumOnlyOf(usePreferences().saved)
@@ -355,9 +355,9 @@ export function VideoDetailScreen({
 }) {
   const { saved, layoutKnown = true } = usePreferences()
   // Below 40rem the charts' controls open in the Chart options sheet, with no "Group by".
-  const phone = usePhoneWidth()
+  const phone = !useWideViewport()
   const metrics = metricSetOf(saved)
-  const studioLinkView = studioLinkViewOf(saved)
+  const studioLinkView = viewPreferenceOf(saved)
   const sections = detailSectionsOf(metrics)
   const head = answer
     ? headVideoOf(answer.video, partialLabelOf(answer))

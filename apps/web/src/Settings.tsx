@@ -43,11 +43,11 @@ import {
   rpmSourcesHint,
   rpmSourcesLabel,
   rpmSourcesToggledEvent,
-  settingsHeading,
   settingsOpenedEvent,
   themeLabel,
   themeOptions,
 } from './settings.ts'
+import { settingsName } from './settings-name.ts'
 import {
   addBlockText,
   keepBlockText,
@@ -204,7 +204,7 @@ export function Settings({
   return (
     <div className="settings">
       <h1 ref={heading} tabIndex={-1}>
-        {settingsHeading}
+        {settingsName}
       </h1>
       {supportThanks && <p>{supportThanksText}</p>}
       <section className="settings-section">

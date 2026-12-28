@@ -1,6 +1,6 @@
 import { Tooltip as TooltipPrimitive } from '@base-ui/react/tooltip'
 import { cn } from '@/lib/utils'
-import { type PopupLayer, usePopupLayer } from './popup-layer.ts'
+import { layers, type PopupLayer } from './popup-layer.ts'
 
 // shadcn's Tooltip, restyled as the collapsed sidebar's names: a bordered box on the page's
 // background in the body's ink, at the support item's 0.875rem, on the theme's token colours (ADR
@@ -35,7 +35,12 @@ function TooltipContent({
   }) {
   return (
     <TooltipPrimitive.Portal>
-      <TooltipPositioner layer={layer} align={align} side={side} sideOffset={sideOffset}>
+      <TooltipPrimitive.Positioner
+        {...layers[layer]}
+        align={align}
+        side={side}
+        sideOffset={sideOffset}
+      >
         <TooltipPrimitive.Popup
           data-slot="tooltip-content"
           className={cn(
@@ -46,24 +51,8 @@ function TooltipContent({
         >
           {children}
         </TooltipPrimitive.Popup>
-      </TooltipPositioner>
+      </TooltipPrimitive.Positioner>
     </TooltipPrimitive.Portal>
-  )
-}
-
-function TooltipPositioner({
-  layer,
-  ...props
-}: Omit<TooltipPrimitive.Positioner.Props, 'className' | 'collisionPadding'> & {
-  layer: PopupLayer
-}) {
-  const { className, collisionPadding } = usePopupLayer(layer)
-  return (
-    <TooltipPrimitive.Positioner
-      className={className}
-      collisionPadding={collisionPadding}
-      {...props}
-    />
   )
 }
 

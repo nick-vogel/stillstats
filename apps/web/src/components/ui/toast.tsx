@@ -19,14 +19,6 @@ import { cn } from '@/lib/utils'
 // body, outside `.app`, so the description sets its own margin. Only the parts the app's toast
 // uses are kept: the title, the action and shadcn's other icons carried its motion and colours,
 // and a later use copies them again.
-function ToastProvider({ ...props }: ToastPrimitive.Provider.Props) {
-  return <ToastPrimitive.Provider {...props} />
-}
-
-function ToastPortal({ ...props }: ToastPrimitive.Portal.Props) {
-  return <ToastPrimitive.Portal data-slot="toast-portal" {...props} />
-}
-
 function ToastViewport({ className, ...props }: ToastPrimitive.Viewport.Props) {
   return (
     <ToastPrimitive.Viewport
@@ -128,14 +120,14 @@ function Toaster({
   ...props
 }: ToastPrimitive.Provider.Props & { closeLabel: string }) {
   return (
-    <ToastProvider {...props}>
+    <ToastPrimitive.Provider {...props}>
       {children}
-      <ToastPortal>
+      <ToastPrimitive.Portal>
         <ToastViewport>
           <ToastList closeLabel={closeLabel} />
         </ToastViewport>
-      </ToastPortal>
-    </ToastProvider>
+      </ToastPrimitive.Portal>
+    </ToastPrimitive.Provider>
   )
 }
 

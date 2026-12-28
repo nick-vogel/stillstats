@@ -255,15 +255,6 @@ function previousTitleOf(days: number, locale?: string): string {
   return days === 1 ? 'Previous day' : `Previous ${days.toLocaleString(locale)} days`
 }
 
-/**
- * The name of the charts' earlier line (stillstats#281), the earlier range's title
- * (`earlierWordsOf`): "Previous 28 days", or "Previous day" for a one-day range, approved as the
- * line's label in stillstats#281, or the matching period's own name, "July 2026" (stillstats#533).
- */
-export function earlierLineNameOf(earlier: ChannelSummaryEarlier, locale?: string): string {
-  return earlierWordsOf(earlier, locale).title
-}
-
 /** The sign a change is written with: "+" for a rise, a true minus for a fall, none for none. */
 function signOf(difference: number): string {
   if (difference > 0) return '+'

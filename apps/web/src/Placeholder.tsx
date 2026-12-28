@@ -15,7 +15,7 @@ import { launchChartRows } from './launch-chart.ts'
 import {
   chartModesShownOf,
   chartsExpectedOf,
-  chartsHeldOf,
+  chartsShownOf,
   lastTotalledOf,
   metricChartsText,
 } from './metric-charts.ts'
@@ -125,14 +125,9 @@ export function FiguresPlaceholder({ count, smaller }: { count: number; smaller?
   )
 }
 
-/** A table's place, as many rows tall as `rows`. */
-export function TablePlaceholder({ rows }: { rows: number }) {
-  return <Placeholder shape="table" style={{ '--rows': rows } as CSSProperties} />
-}
-
 /**
  * The charts' place, as `MetricCharts` lays out its section, at every screen size (stillstats#290):
- * a place for each chart the saved choice shows (`chartsHeldOf`), the first at 10rem and each after
+ * a place for each chart the saved choice shows (`chartsShownOf`), the first at 10rem and each after
  * it at 6rem (app.css), each with its heading and axis, then the running total note and the numbers
  * table, whose place is the same in both modes since the table stays daily. The engaged views chart
  * lands with its views line and legend on the channel summary and a video's detail screen alike
@@ -254,14 +249,7 @@ export function MetricChartsPlaceholder({
     subscribersCard,
     historyExpected,
   )
-  const held = chartsHeldOf(
-    chartChoiceOf(route, saved),
-    metrics,
-    revenueExpected,
-    charts,
-    subscribersCard,
-    historyExpected,
-  )
+  const held = chartsShownOf(chartChoiceOf(route, saved), expected)
   // Where "Show numbers as" lands (stillstats#391): over the charts held.
   const modesHeld = chartModesShownOf(held)
   // The toolbar's place: under more than one grouping, the landed toolbar's markup with each name
@@ -295,6 +283,8 @@ export function MetricChartsPlaceholder({
   const chartsHeld = part !== 'table' && expected.length > 0
   const tableHeld = part !== 'charts' && tableExpectedIn(metrics, revenueExpected, historyExpected)
   if (!chartsHeld && !tableHeld) return null
+  // The table's place is as many rows tall as the landed table.
+  const tableRows = numbersTableRowsOf(route, revenueSourcesOf(saved), grouping, bounds)
   return (
     <div className="video-detail-section metric-charts">
       {chartsHeld && !phone && (
@@ -347,9 +337,7 @@ export function MetricChartsPlaceholder({
       {tableHeld && (
         <>
           {revenueExpected && metrics.has('revenue') && <Placeholder shape="button" />}
-          <TablePlaceholder
-            rows={numbersTableRowsOf(route, revenueSourcesOf(saved), grouping, bounds)}
-          />
+          <Placeholder shape="table" style={{ '--rows': tableRows } as CSSProperties} />
         </>
       )}
     </div>

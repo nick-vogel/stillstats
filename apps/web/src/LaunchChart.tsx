@@ -3,7 +3,6 @@ import type { ChartInteractionController } from '@tanstack/charts'
 import { createChartCursor } from '@tanstack/charts/cursor'
 import { Chart } from '@tanstack/charts/react/tooltip'
 import {
-  type MouseEvent,
   type PointerEvent,
   useCallback,
   useEffect,
@@ -14,10 +13,11 @@ import {
 } from 'react'
 import { ChartAxis, useAxisWidth } from './ChartAxis.tsx'
 import { ChartModes, useChartMode } from './ChartModes.tsx'
-import { useChartSlider, useSliderGroup } from './ChartSlider.tsx'
+import { fillPlot, focusOnPress, useChartSlider, useSliderGroup } from './ChartSlider.tsx'
 import { LaunchSwatch } from './LaunchSwatch.tsx'
 import {
   type LaunchDayCard,
+  type LaunchPoint,
   type LaunchSelection,
   launchAccentOf,
   launchAxisOf,
@@ -29,20 +29,10 @@ import {
   launchReadingOf,
   rowsPastLaunchChart,
 } from './launch-chart.ts'
-import {
-  type LaunchRow,
-  launchCursorStateOf,
-  launchPlotDefinitionOf,
-  launchSelectionOf,
-} from './launch-plot.ts'
+import { launchCursorStateOf, launchPlotDefinitionOf, launchSelectionOf } from './launch-plot.ts'
 import type { Navigate, Route } from './route.ts'
 import { type ListMark, noDataLabel } from './video-list.ts'
 import { axisCountTextOf } from './views-chart.ts'
-
-/** The plot height the library reads from its container: its CSS box, 10rem (app.css). */
-const fillPlot = { height: '100%' }
-
-export { LaunchSwatch } from './LaunchSwatch.tsx'
 
 /**
  * The launch chart's card at a day: its heading, then one row per drawn line with its swatch, its
@@ -170,7 +160,7 @@ export function LaunchChart({
     () => launchPlotDefinitionOf({ chart, accented, cursor }),
     [chart, accented, cursor],
   )
-  const interaction = useRef<ChartInteractionController<LaunchRow, number, number> | null>(null)
+  const interaction = useRef<ChartInteractionController<LaunchPoint, number, number> | null>(null)
   // Before paint, the chart's cursor takes the shown selection whenever it changes, however it
   // changed, so the cursor only ever holds the app's state.
   const cursorState = launchCursorStateOf(chart, selection)
@@ -229,15 +219,6 @@ export function LaunchChart({
     group.quiet()
   }
 
-  /**
-   * A press focuses the slider, never the library's svg inside it: its tab index of -1 takes focus
-   * from a press, and Chrome drops the aria-hidden of a focused element's ancestors for good.
-   */
-  function onMouseDown(event: MouseEvent<HTMLDivElement>) {
-    event.preventDefault()
-    event.currentTarget.focus({ preventScroll: true })
-  }
-
   return (
     <section className="video-detail-section metric-charts launch-chart">
       <ChartModes mode={mode} onChange={changeMode} />
@@ -255,7 +236,7 @@ export function LaunchChart({
             ref={listenForLeave}
             className="chart-plot cursor-plot"
             {...slider.plotProps}
-            onMouseDown={onMouseDown}
+            onMouseDown={focusOnPress}
             onPointerMove={(event) => {
               if (event.pointerType !== 'touch') pointAt(event)
             }}
