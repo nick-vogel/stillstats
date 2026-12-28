@@ -249,6 +249,30 @@ describe('the uploads read ends when Google repeats a page token', () => {
 
     expect(await outcomeOf(sameUploads)).toMatchObject({ listed: 'failed', pages: 6 })
   })
+
+  test.each([
+    ['names no next page', { ids: ids(0, 50), total: 152 }],
+    ['is empty and repeats its token, with every row in', { ids: [], total: 50, next: 'token-5' }],
+  ])('the 5th page in a row with no new upload fails the read when it %s', async (_, fifth) => {
+    const again = { ids: ids(0, 50), from: 0, total: fifth.total }
+
+    expect(await outcomeOf(pagesInOrder(again, again, again, again, again, fifth))).toMatchObject({
+      listed: 'failed',
+      pages: 6,
+    })
+  })
+
+  test.each([
+    ['names no next page', { ids: ids(0, 50), total: 50 }],
+    ['is empty and repeats its token', { ids: [], total: 50, next: 'token-4' }],
+  ])('the 4th page in a row with no new upload ends a whole list when it %s', async (_, fourth) => {
+    const again = { ids: ids(0, 50), from: 0, total: 50 }
+
+    expect(await outcomeOf(pagesInOrder(again, again, again, again, fourth))).toMatchObject({
+      listed: 50,
+      pages: 5,
+    })
+  })
 })
 
 describe('totalResults only decides whether a repeated token ends a whole list', () => {

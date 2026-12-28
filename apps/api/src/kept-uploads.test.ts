@@ -276,7 +276,7 @@ describe('the uploads list is kept for 23 hours and refreshed after 6', () => {
  */
 async function gatewayAnswering(
   api: StartedApi,
-  pageOf: (token: string | null) => { uploads: number[]; next: string; total: number },
+  pageOf: (token: string | null) => { uploads: number[]; next: string | undefined; total: number },
 ) {
   let pages = 0
   const front = createServer(async (request, response) => {
@@ -336,11 +336,32 @@ const thenLoop =
     return { uploads: pages[page] ?? [], next, total }
   }
 
+/** These pages in order, the last one naming no next page. */
+const thenEnd =
+  (total: number, ...pages: number[][]) =>
+  (token: string | null) => {
+    const page = Number(token ?? 0)
+    const next = page + 1 < pages.length ? String(page + 1) : undefined
+    return { uploads: pages[page] ?? [], next, total }
+  }
+
+const sameFiveTimes = Array.from({ length: 5 }, () => numbers(0, 50))
+
 const shortLists = [
   {
     name: 'pages that overlap, then an empty page repeating its token',
     pageOf: thenLoop(152, numbers(0, 50), numbers(10, 60), numbers(20, 70), []),
     pages: 4,
+  },
+  {
+    name: '5 pages with no new upload, the last naming no next page',
+    pageOf: thenEnd(152, ...sameFiveTimes, numbers(0, 50)),
+    pages: 6,
+  },
+  {
+    name: '5 pages with no new upload, the last empty and repeating its token',
+    pageOf: thenLoop(50, ...sameFiveTimes, []),
+    pages: 6,
   },
 ]
 

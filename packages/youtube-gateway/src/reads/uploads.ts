@@ -109,8 +109,9 @@ class EndlessPlaylistError extends Error {
  * Takes each page of the playlist in turn and answers the token of the next one to ask for, or
  * undefined at the end. Google is reported to answer every item of a playlist, then an empty page
  * that names the same token for ever (stillstats#858). That page ends the list when the rows
- * received are about as many as the playlist's `totalResults`. Any other repeated token, or 5 pages
- * in a row with no new upload, throws, so a short list never shows as the whole channel.
+ * received are about as many as the playlist's `totalResults`. Any other repeated token throws, and
+ * so does the 5th page in a row with no new upload, even one that would end the list, so a short
+ * list never shows as the whole channel.
  *
  * `totalResults` counts items, so a video at two positions counts twice, while a row answered again
  * counts once: its position tells the two apart. Where Google leaves a video's position out, only
@@ -147,6 +148,9 @@ function playlistWalk(): (page: youtube_v3.Schema$PlaylistItemListResponse) => s
       rowsOf.set(videoId, counted)
     }
     pagesWithNothingNew = somethingNew ? 0 : pagesWithNothingNew + 1
+    if (pagesWithNothingNew >= maxPagesWithNothingNew) {
+      throw new EndlessPlaylistError('the uploads playlist kept answering pages with no new upload')
+    }
     const answeredTotal = pageInfo?.totalResults
     if (typeof answeredTotal === 'number') total = Math.max(total ?? 0, answeredTotal)
 
@@ -161,9 +165,6 @@ function playlistWalk(): (page: youtube_v3.Schema$PlaylistItemListResponse) => s
         total !== undefined && rows >= total - rowsMissingAtMost && (rows > 0 || total === 0)
       if (!items?.length && whole) return undefined
       throw new EndlessPlaylistError('the uploads playlist repeated a page token before its end')
-    }
-    if (pagesWithNothingNew >= maxPagesWithNothingNew) {
-      throw new EndlessPlaylistError('the uploads playlist kept answering pages with no new upload')
     }
     asked.add(nextPageToken)
     return nextPageToken
