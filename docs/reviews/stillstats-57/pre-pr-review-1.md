@@ -339,3 +339,19 @@ None.
 ## Verdict
 
 **Not ready to open a PR.** Gate: fix **Finding 1 (MEDIUM)** and **Finding 2 (MEDIUM)** before opening the PR; **Finding 3 (LOW)** can be fixed alongside them or tracked as a follow-up.
+
+## Remediation — 2026-12-27
+
+| Finding                                 | Commit     | Proof                                                                                                                                  | Comments added                     | Verify verdict                                      |
+| --------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- | --------------------------------------------------- |
+| 1. Keep wipes a removal made since      | `ef2ce358` | `keep-block-race.test.ts` (two connections) and `block-removals.test.ts`, red before and with the new condition taken out, green after | 1 (why the argument has a default) | fixed (one `pr-review-finder`, told to disprove it) |
+| 2. Another product's released schedule  | `d5a1f234` | `remove-block.test.ts`: 500 before, 200 with Stripe asked nothing after                                                                | 0                                  | proved by execution                                 |
+| 3. A US date in the Settings test (LOW) | `1f507d4c` | passes under `en_GB` and `en_US`                                                                                                       | 0                                  | proved by execution                                 |
+
+The same commit as finding 2 closes one more case, found by a test the first, stopped attack left behind: a release after the cut on a subscription priced by the week answered 500, and now answers 200.
+
+### Approach decisions
+
+- Two writers race over one row, so the database decides under its row lock: `cancel_block_removal` names the schedule it released, as `clear_released_removal` does, and `settle_cancellation` names the second it settles. Both changes to an existing function add an argument with a default or a trailing `OUT`, inside migration 0065, which no database has run yet.
+- What only Stripe can say is asked outside a transaction, after the commit it follows, as `isSubscriptionLive` does. A webhook's failed read answers 500 and is delivered again. A confirm's failed read is reported and undoes nothing, since the subscription's next event asks again.
+- `POST /api/me/blocks` and the Checkout recovery do not settle a conflict: the event that caused it still arrives, and the webhook settles it.

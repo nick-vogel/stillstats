@@ -127,3 +127,19 @@ ELSIF stored.stripe_subscription_id = subscription THEN
 ## Verdict
 
 Not ready to merge: 0 CRITICAL, 1 HIGH, 2 MEDIUM, 0 LOW. Findings 1–3 block merge. Keep the release flag off pending approval; it does not gate the schedule writes.
+
+## Remediation — 2026-12-27
+
+| Finding                                     | Commit                 | Proof                                                                                                                                          | Comments added                                                      | Verify verdict                                                         |
+| ------------------------------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| 1. Keep wipes a removal made since          | `ef2ce358`             | as finding 1 of review 1; the repro test passes                                                                                                | as there                                                            | fixed                                                                  |
+| 2. A release acknowledged before the record | `90e62316`, `e9706c58` | `remove-block.test.ts`: both events before the record, the failed check, and the cut before the record, each red before; the repro test passes | 2 (why a failed check undoes nothing, why a recorded cut clears it) | fixed; it named the cut before the record, closed in the second commit |
+| 3. Two events of one second                 | `dc97a68b`             | `subscription-ending.test.ts` and `remove-block.test.ts`, both orders, the failed read and a newer event, red before; the repro test passes    | 1 (a second does not order two events)                              | fixed for the cancellation day                                         |
+
+Open, LOW, from before this branch: two events of one second still settle the quantity, the plan and the status by the last delivered, until the subscription's next event. Only the cancellation is asked of Stripe.
+
+### Approach decisions
+
+- Two writers race over one row, so the database decides under its row lock: `cancel_block_removal` names the schedule it released, as `clear_released_removal` does, and `settle_cancellation` names the second it settles. Both changes to an existing function add an argument with a default or a trailing `OUT`, inside migration 0065, which no database has run yet.
+- What only Stripe can say is asked outside a transaction, after the commit it follows, as `isSubscriptionLive` does. A webhook's failed read answers 500 and is delivered again. A confirm's failed read is reported and undoes nothing, since the subscription's next event asks again.
+- `POST /api/me/blocks` and the Checkout recovery do not settle a conflict: the event that caused it still arrives, and the webhook settles it.
