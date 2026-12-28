@@ -505,6 +505,62 @@ try {
     else await ready()
   }
 
+  /** The flags as production has them, which the phone layout creators see needs on. */
+  const productionFlags = JSON.parse(
+    readFileSync(new URL('../../../api/flags/production.json', import.meta.url), 'utf8'),
+  ) as Record<string, boolean>
+
+  /**
+   * Runs `act` with `flags` on, which the stub serves for those steps alone (`setFlags`), so every
+   * other step walks the page with them off. The web app reads the flags at load, so `act` navigates
+   * after they are set; after `act` they go off, any held read is let go, the page is in light mode
+   * at 1280px again and loads again with them off.
+   */
+  async function withFlags(
+    flags: Record<string, boolean>,
+    act: () => Promise<void>,
+  ): Promise<void> {
+    stub.setFlags(flags)
+    try {
+      await act()
+    } finally {
+      stub.setFlags({})
+      await send('Fetch.disable')
+      await systemIs('light')
+      await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+      await goTo({ path: '/app/', page: false })
+    }
+  }
+
+  /**
+   * The phone video list's landed rows, each as its label and figure pairs, those under its
+   * disclosure included, which this opens. A partly held figure's "18 of 21 days" note is left out.
+   */
+  function phoneRowsRead(): Promise<[label: string, figure: string][][]> {
+    return evaluate(`(async () => {
+      const rows = [...document.querySelectorAll('.video-list-phone-row:has(a)')]
+      for (const row of rows) {
+        row.querySelector('.video-list-phone-disclosure[aria-expanded="false"]')?.click()
+      }
+      await new Promise(requestAnimationFrame)
+      const textOf = (node) => node?.textContent.trim() ?? ''
+      return rows.map((row) => {
+        const [label, figure] = row.querySelector('.video-list-phone-sort-figure').children
+        const impressions = row.querySelector('.video-list-phone-meta-number')
+        return [
+          [textOf(label).replace(/:$/, ''), textOf(figure)],
+          ...(impressions
+            ? [[textOf(impressions.parentElement.firstChild), textOf(impressions)]]
+            : []),
+          ...[...row.querySelectorAll('.video-list-phone-figure')].map((each) => [
+            textOf(each.querySelector('dt')),
+            textOf(each.querySelector('dd').firstChild),
+          ]),
+        ]
+      })
+    })()`) as Promise<[label: string, figure: string][][]>
+  }
+
   async function visit(path: string): Promise<void> {
     routesWalked.push({ path, page: false })
     await walk(routeStep(path, walkModes[0]), () => goTo({ path, page: false }))
@@ -5555,54 +5611,74 @@ try {
 
   // creator-analytics#785: the sample is a paid channel, so the video list shows Impressions and
   // CTR, every row with a number in each, and the wider table still scrolls inside its own box, which
-  // stays inside the page at 1280px and at 375px. A video's screen shows each traffic source's
-  // impressions and CTR in a table in a row of its own under the traffic sources and subscriber
-  // split, as wide as that row (creator-analytics#1048): at 375px the table scrolls inside its box,
-  // which stays inside the page, and the page does not scroll sideways. The whole table at 1280px is
-  // checked on staging by hand, as the stub's last28 table is narrower than the old column. At both
-  // widths the video's own impressions and CTR are the last two of the headline cards, inside the
-  // page, with none left under the table (creator-analytics#1048).
-  await walk('state: impressions and CTR in the video list and traffic sources', async () => {
-    /** Whether a row's Impressions cell reads as a count and its CTR cell as a percentage. */
-    const holdsReach = ([impressions = '', ctr = '']: string[]) =>
-      /^[\d,]+$/.test(impressions) && /^[\d.,]+%$/.test(ctr)
-    for (const metrics of [viewport, narrow]) {
-      await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-      try {
-        await send('Page.navigate', { url: `${stub.origin}/app/` })
-        await ready()
+  // stays inside the page at 1280px and, with the phone flags off, at 375px. With them on, each phone
+  // row holds both numbers, the CTR under its disclosure, inside the page. A video's screen shows
+  // each traffic source's impressions and CTR in a table in a row of its own under the traffic sources
+  // and subscriber split, as wide as that row (creator-analytics#1048): at 375px the table scrolls
+  // inside its box, which stays inside the page, and the page does not scroll sideways. The whole table
+  // at 1280px is checked on staging by hand, as the stub's last28 table is narrower than the old
+  // column. At both widths the video's own impressions and CTR are the last two of the headline cards,
+  // inside the page, with none left under the table (creator-analytics#1048).
+  await walk('state: impressions and CTR in the video list and traffic sources', () =>
+    withFlags(productionFlags, async () => {
+      /** Whether a row's Impressions cell reads as a count and its CTR cell as a percentage. */
+      const holdsReach = ([impressions = '', ctr = '']: string[]) =>
+        /^[\d,]+$/.test(impressions) && /^[\d.,]+%$/.test(ctr)
+      for (const { metrics, flags, where } of [
+        { metrics: viewport, flags: productionFlags, where: 'at 1280px' },
+        { metrics: narrow, flags: {}, where: 'at 375px with the phone flags off' },
+      ]) {
+        stub.setFlags(flags)
+        await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+        await goTo({ path: '/app/', page: false })
         const list = (await evaluate(`(() => {
-          const rows = document.querySelector('.video-list-rows')
-          const headings = [...rows.querySelectorAll('thead th')].map((th) => th.textContent)
-          const at = headings.indexOf('Impressions')
-          const box = rows.querySelector('.video-list-scroll').getBoundingClientRect()
-          // The cell's own text, as a cell of a partly held window ends in an "18 of 21 days" note.
-          const cells = [...rows.querySelectorAll('tbody tr')].map((row) =>
-            [at, at + 1].map((place) => row.children[place]?.firstChild?.textContent ?? ''),
-          )
-          return {
-            cells,
-            inside: box.left >= -0.5 && box.right <= document.documentElement.clientWidth + 0.5,
-          }
-        })()`)) as { cells: string[][]; inside: boolean }
-        const where = `at ${metrics.width}px`
+        const rows = document.querySelector('.video-list-rows')
+        const headings = [...rows.querySelectorAll('thead th')].map((th) => th.textContent)
+        const at = headings.indexOf('Impressions')
+        const box = rows.querySelector('.video-list-scroll').getBoundingClientRect()
+        // The cell's own text, as a cell of a partly held window ends in an "18 of 21 days" note.
+        const cells = [...rows.querySelectorAll('tbody tr')].map((row) =>
+          [at, at + 1].map((place) => row.children[place]?.firstChild?.textContent ?? ''),
+        )
+        return {
+          cells,
+          inside: box.left >= -0.5 && box.right <= document.documentElement.clientWidth + 0.5,
+        }
+      })()`)) as { cells: string[][]; inside: boolean }
         if (list.cells.length === 0 || list.cells.some((cells) => !holdsReach(cells)))
           throw new Error(
             `A list row ${where} has no impressions and CTR: ${JSON.stringify(list.cells)}`,
           )
         if (!list.inside) throw new Error(`The list's scroll box ${where} runs past the page`)
-      } finally {
-        await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
       }
-    }
-    for (const metrics of [viewport, narrow]) {
-      await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-      try {
-        await send('Page.navigate', {
-          url: `${stub.origin}/app/videos/${encodeURIComponent(newestLongVideo.id)}`,
-        })
-        await ready()
-        const reach = (await evaluate(`(() => {
+      stub.setFlags(productionFlags)
+      await send('Emulation.setDeviceMetricsOverride', { ...narrow, mobile: false })
+      await goTo({ path: '/app/', page: false })
+      await waitFor(
+        `document.querySelector('.video-list-phone-row a') !== null`,
+        'No phone video row landed at 375px',
+      )
+      const phoneCells = (await phoneRowsRead()).map((row) =>
+        ['Impressions', 'CTR'].map((name) => row.find(([label]) => label === name)?.[1] ?? ''),
+      )
+      if (phoneCells.length === 0 || phoneCells.some((cells) => !holdsReach(cells)))
+        throw new Error(
+          `A phone list row at 375px has no impressions and CTR: ${JSON.stringify(phoneCells)}`,
+        )
+      const phoneListInside = await evaluate(`(() => {
+      const page = document.documentElement
+      const box = document.querySelector('.video-list-phone-rows').getBoundingClientRect()
+      return page.scrollWidth <= page.clientWidth && box.left >= -0.5 && box.right <= page.clientWidth + 0.5
+    })()`)
+      if (phoneListInside !== true) throw new Error('The phone list at 375px runs past the page')
+      for (const metrics of [viewport, narrow]) {
+        await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+        try {
+          await send('Page.navigate', {
+            url: `${stub.origin}/app/videos/${encodeURIComponent(newestLongVideo.id)}`,
+          })
+          await ready()
+          const reach = (await evaluate(`(() => {
           const table = document.querySelector('.traffic-reach')
           const section = table.closest('.video-detail-section')
           const grid = document.querySelector('.video-detail-breakdowns').getBoundingClientRect()
@@ -5630,45 +5706,46 @@ try {
             }),
           }
         })()`)) as {
-          rows: string[][]
-          row: {
-            ownRow: boolean
-            underGrid: boolean
-            fullWidth: boolean
-            inside: boolean
-            pageScrolls: boolean
+            rows: string[][]
+            row: {
+              ownRow: boolean
+              underGrid: boolean
+              fullWidth: boolean
+              inside: boolean
+              pageScrolls: boolean
+            }
+            cardsInRow: number
+            cards: { label: string; inside: boolean }[]
           }
-          cardsInRow: number
-          cards: { label: string; inside: boolean }[]
+          const where = `at ${metrics.width}px`
+          const rows = reach.rows.slice(1)
+          if (rows.length === 0 || rows.some((row) => !holdsReach(row.slice(1, 3))))
+            throw new Error(
+              `A traffic source ${where} has no impressions and CTR: ${JSON.stringify(rows)}`,
+            )
+          if (
+            !reach.row.ownRow ||
+            !reach.row.underGrid ||
+            !reach.row.fullWidth ||
+            !reach.row.inside ||
+            reach.row.pageScrolls
+          )
+            throw new Error(`The impressions table's row ${where} is ${JSON.stringify(reach.row)}`)
+          if (
+            JSON.stringify(reach.cards.slice(-2).map(({ label }) => label)) !==
+              JSON.stringify(['Impressions', 'Impressions click-through rate']) ||
+            reach.cards.some(({ inside }) => !inside) ||
+            reach.cardsInRow !== 0
+          )
+            throw new Error(
+              `The video's own impressions and CTR cards ${where} are ${JSON.stringify(reach.cards)}`,
+            )
+        } finally {
+          await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
         }
-        const where = `at ${metrics.width}px`
-        const rows = reach.rows.slice(1)
-        if (rows.length === 0 || rows.some((row) => !holdsReach(row.slice(1, 3))))
-          throw new Error(
-            `A traffic source ${where} has no impressions and CTR: ${JSON.stringify(rows)}`,
-          )
-        if (
-          !reach.row.ownRow ||
-          !reach.row.underGrid ||
-          !reach.row.fullWidth ||
-          !reach.row.inside ||
-          reach.row.pageScrolls
-        )
-          throw new Error(`The impressions table's row ${where} is ${JSON.stringify(reach.row)}`)
-        if (
-          JSON.stringify(reach.cards.slice(-2).map(({ label }) => label)) !==
-            JSON.stringify(['Impressions', 'Impressions click-through rate']) ||
-          reach.cards.some(({ inside }) => !inside) ||
-          reach.cardsInRow !== 0
-        )
-          throw new Error(
-            `The video's own impressions and CTR cards ${where} are ${JSON.stringify(reach.cards)}`,
-          )
-      } finally {
-        await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
       }
-    }
-  })
+    }),
+  )
 
   // The "Upgrade" item's text and its hide button's name, restated from
   // apps/web/src/upgrade-prompt.ts, which reaches modules the walk's tsconfig does not compile.
@@ -7820,6 +7897,7 @@ try {
     'numbersTable',
   ]
   const revenueOnlyCards = ['revenue', 'getMoreViews', 'charts', 'numbersTable']
+  const revenueOnlyPhoneCards = ['revenue', 'charts', 'getMoreViews', 'numbersTable']
   // The DevTools Fetch domain holds the summary's reads, so its short card's place stays on the
   // screen to be measured; the short card then lands as wide and as tall as its place, as far under
   // the card above it, so nothing under it moves for the short card (creator-analytics#509). Its top
@@ -7961,33 +8039,6 @@ try {
   }
   await systemIs(walkModes[0].colorScheme)
   await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
-
-  /** The flags as production has them, which the phone layout creators see needs on. */
-  const productionFlags = JSON.parse(
-    readFileSync(new URL('../../../api/flags/production.json', import.meta.url), 'utf8'),
-  ) as Record<string, boolean>
-
-  /**
-   * Runs `act` with `flags` on, which the stub serves for those steps alone (`setFlags`), so every
-   * other step walks the page with them off. The web app reads the flags at load, so `act` navigates
-   * after they are set; after `act` they go off, any held read is let go, the page is in light mode
-   * at 1280px again and loads again with them off.
-   */
-  async function withFlags(
-    flags: Record<string, boolean>,
-    act: () => Promise<void>,
-  ): Promise<void> {
-    stub.setFlags(flags)
-    try {
-      await act()
-    } finally {
-      stub.setFlags({})
-      await send('Fetch.disable')
-      await systemIs('light')
-      await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
-      await goTo({ path: '/app/', page: false })
-    }
-  }
 
   /** The window the Year report's steps draw in: `width` wide and 844px tall. */
   async function yearWindow(width: number): Promise<void> {
@@ -11833,26 +11884,29 @@ try {
         })
       })()`) as Promise<SummaryBox[] | null>
     /**
-     * How the landed grid's boxes differ from the placeholder's, one line each; the numbers table's
-     * top only with `table`.
+     * How the landed grid's boxes differ from the placeholder's, one line each. Without
+     * `underCharts`, what sits under the charts may all move by the same distance.
      */
     const landingProblems = (
       place: SummaryBox[],
       landed: SummaryBox[] | null,
-      table: boolean,
+      underCharts: boolean,
     ): string[] => {
       if (!landed) return ['no landed summary grid shows']
       const typesOf = (boxes: SummaryBox[]) => boxes.map(({ type }) => type).join(', ')
       if (typesOf(place) !== typesOf(landed)) {
         return [`the placeholder holds ${typesOf(place)} where ${typesOf(landed)} land`]
       }
+      const under = place.findIndex(({ type }) => type === 'charts') + 1
+      const shift = underCharts ? 0 : (landed[under]?.top ?? 0) - (place[under]?.top ?? 0)
       return place.flatMap((held, index) => {
         const card = landed[index] as SummaryBox
         const section = sectionCards.includes(held.type)
-        if (held.type === 'numbersTable' && !table) return []
         const keys = section ? (['top'] as const) : (['left', 'top', 'height'] as const)
+        const moved = (key: (typeof keys)[number]) =>
+          card[key] - held[key] - (key === 'top' && index >= under ? shift : 0)
         return keys
-          .filter((key) => Math.abs(held[key] - card[key]) > 0.5)
+          .filter((key) => Math.abs(moved(key)) > 0.5)
           .map(
             (key) => `${held.type}'s ${key} is ${at(held[key])} held and ${at(card[key])} landed`,
           )
@@ -11862,12 +11916,11 @@ try {
      * Loads the channel summary at `path`, /app/ by default, with its read held, reads the
      * placeholder's boxes, lets the read go and reads the landed grid's until they are the
      * placeholder's or 10 seconds pass, as the charts' chunk can land after the numbers. Returns the
-     * landed boxes and how they differ from the placeholder's, the numbers table's top counted only
-     * with `table`.
+     * landed boxes and how they differ from the placeholder's (`landingProblems`).
      */
     async function summaryLanding(
       where: string,
-      { table = true, path = '/app/' }: { table?: boolean; path?: string } = {},
+      { underCharts = true, path = '/app/' }: { underCharts?: boolean; path?: string } = {},
     ): Promise<{ landed: SummaryBox[]; problems: string[] }> {
       let landed: SummaryBox[] | null = null
       let problems: string[] = []
@@ -11884,7 +11937,7 @@ try {
           await send('Fetch.disable')
           problems = await problemsLeft(async () => {
             landed = await summaryBoxesOf(false)
-            return landingProblems(place, landed, table)
+            return landingProblems(place, landed, underCharts)
           }, 100)
         },
       )
@@ -11902,17 +11955,17 @@ try {
     }
     for (const [width, metrics] of widths) {
       await walk(`state: the summary's cards are as tall as their type's lines at ${width}`, () =>
-        withFlags({}, async () => {
+        withFlags(productionFlags, async () => {
           const where = `At ${width}`
           await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
           const { landed, problems } = await summaryLanding(where)
           // The sample channel has no live video, so its Live summary answers zero engaged views,
           // and the engaged views card, with no ratio line, lands in its place too. The window holds
-          // no live upload, so the numbers table moves up by the upload marker row, the cost
-          // creator-analytics#509 accepted, and its top is not compared.
+          // no live upload, so what is under the charts moves up by the upload marker row, the cost
+          // creator-analytics#509 accepted: the numbers table, and on a phone the cards there too.
           const live = await summaryLanding(`${where} on Live`, {
             path: '/app/?format=live',
-            table: false,
+            underCharts: false,
           })
           problems.push(...live.problems.map((problem) => `on Live ${problem}`))
           if (width === '1440px') {
@@ -12487,6 +12540,8 @@ try {
     const smallerLine = 0.9375 * 16 * 1.4
     /** The change line's place, --card-line-place: its one line and the gap above it. */
     const changeLinePlace = 0.25 * 16 + smallerLine
+    /** The same place on a phone's charted engaged views card, whose smaller lines are 0.875rem. */
+    const chartedChangeLinePlace = 0.25 * 16 + 0.875 * 16 * 1.4
     /**
      * The comparing cards of Everything's first two rows, which share a row with comparing cards
      * alone at 1440px and sit alone on a row at 375px, so each card's height is its own type's place.
@@ -12565,7 +12620,7 @@ try {
       await walk(
         `state: the change switch makes each comparing card shorter and gives its height back before the read lands at ${width}`,
         () =>
-          withFlags({}, async () => {
+          withFlags(productionFlags, async () => {
             await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
             const where = `At ${width}`
             const changeSwitch = `document.querySelector('.controls-bar input[role="switch"]')`
@@ -12600,7 +12655,13 @@ try {
               })
               problems.push(...landing)
               const on = firstRowsComparing.map((type) => boxOf(landed, type, where).height)
-              const shorter = on.map((height) => height - changeLinePlace)
+              const shorter = on.map(
+                (height, i) =>
+                  height -
+                  (width === '375px' && firstRowsComparing[i] === 'engagedViews'
+                    ? chartedChangeLinePlace
+                    : changeLinePlace),
+              )
               if ((await evaluate(`${changeSwitch}?.checked ?? null`)) !== true) {
                 throw new Error(`${where} no switch on in the controls bar`)
               }
@@ -13597,110 +13658,112 @@ try {
       await walk(
         `state: Revenue only holds still as the numbers land, with revenue consent and without, at ${width}`,
         () =>
-          withNoChartChoice(async () => {
-            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-            const saved = (await preferencesCall('GET')) as Record<string, unknown>
-            await preferencesCall('PUT', { ...saved, layout: appliedCopyOf('revenue_only') })
-            const problems: string[] = []
-            /** The held cells against the landed ones, once the landed cells hold no place. */
-            async function revenueOnlyLanding(where: string, headings: string[]): Promise<void> {
-              await whileReadHeld(
-                where,
-                {
-                  start: () => openPath('/app/'),
-                  place: `document.querySelector('.placeholders .summary-grid > [data-card-type]') !== null`,
-                  missing: "the summary placeholder held no card's place",
-                },
-                async () => {
-                  const place = await sectionBoxesOf(true)
-                  if (!place) throw new Error(`${where} no summary placeholder shows`)
-                  // stillstats#163: the numbers table has a place only where a column of it can draw.
-                  if ((place.numbersTable !== null) !== headings.length > 0) {
-                    problems.push(
-                      `${where} the placeholder ${place.numbersTable ? 'holds' : 'lacks'} a numbers table place`,
+          withFlags(productionFlags, () =>
+            withNoChartChoice(async () => {
+              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+              const saved = (await preferencesCall('GET')) as Record<string, unknown>
+              await preferencesCall('PUT', { ...saved, layout: appliedCopyOf('revenue_only') })
+              const problems: string[] = []
+              /** The held cells against the landed ones, once the landed cells hold no place. */
+              async function revenueOnlyLanding(where: string, headings: string[]): Promise<void> {
+                await whileReadHeld(
+                  where,
+                  {
+                    start: () => openPath('/app/'),
+                    place: `document.querySelector('.placeholders .summary-grid > [data-card-type]') !== null`,
+                    missing: "the summary placeholder held no card's place",
+                  },
+                  async () => {
+                    const place = await sectionBoxesOf(true)
+                    if (!place) throw new Error(`${where} no summary placeholder shows`)
+                    // stillstats#163: the numbers table has a place only where a column of it can draw.
+                    if ((place.numbersTable !== null) !== headings.length > 0) {
+                      problems.push(
+                        `${where} the placeholder ${place.numbersTable ? 'holds' : 'lacks'} a numbers table place`,
+                      )
+                    }
+                    // stillstats#334 and stillstats#662: the places held, the charts' and the upload
+                    // marker rows', counted before the numbers land, and the placeholder marker row's
+                    // left edge so it stays aligned with the landed upload markers' gutter.
+                    const placesHeld = (await evaluate(
+                      `[document.querySelectorAll('.placeholders .metric-charts .metric-chart').length, document.querySelectorAll('.placeholders .metric-charts .placeholder-upload-markers').length, document.querySelector('.placeholders .metric-charts .placeholder-upload-markers')?.getBoundingClientRect().left ?? null]`,
+                    )) as [number, number, number | null]
+                    await send('Fetch.disable')
+                    // The charts' chunk can land after the numbers, its fallback the placeholder, so
+                    // the landed cells are read once they hold no place.
+                    await waitFor(
+                      `(() => { const grid = ${landedGrid}; return grid !== undefined && grid.querySelector(':scope > [data-card-type="charts"] .placeholder, :scope > [data-card-type="numbersTable"] .placeholder') === null })()`,
+                      `${where} the charts and the numbers table never landed`,
                     )
-                  }
-                  // stillstats#334 and stillstats#662: the places held, the charts' and the upload
-                  // marker rows', counted before the numbers land, and the placeholder marker row's
-                  // left edge so it stays aligned with the landed upload markers' gutter.
-                  const placesHeld = (await evaluate(
-                    `[document.querySelectorAll('.placeholders .metric-charts .metric-chart').length, document.querySelectorAll('.placeholders .metric-charts .placeholder-upload-markers').length, document.querySelector('.placeholders .metric-charts .placeholder-upload-markers')?.getBoundingClientRect().left ?? null]`,
-                  )) as [number, number, number | null]
-                  await send('Fetch.disable')
-                  // The charts' chunk can land after the numbers, its fallback the placeholder, so
-                  // the landed cells are read once they hold no place.
-                  await waitFor(
-                    `(() => { const grid = ${landedGrid}; return grid !== undefined && grid.querySelector(':scope > [data-card-type="charts"] .placeholder, :scope > [data-card-type="numbersTable"] .placeholder') === null })()`,
-                    `${where} the charts and the numbers table never landed`,
-                  )
-                  await chartsShownAre(headings, where)
-                  if (placesHeld[0] !== headings.length) {
-                    problems.push(
-                      `${where} the placeholder holds ${String(placesHeld[0])} chart places, not ${headings.length}`,
+                    await chartsShownAre(headings, where)
+                    if (placesHeld[0] !== headings.length) {
+                      problems.push(
+                        `${where} the placeholder holds ${String(placesHeld[0])} chart places, not ${headings.length}`,
+                      )
+                    }
+                    // With a chart shown, the sample's uploads in the window land a marker row under
+                    // the axis, so the comparison below holds the row; the placeholder holds as many.
+                    const landedMarkers = (await evaluate(
+                      `[document.querySelectorAll('section.metric-charts .upload-markers-track').length, document.querySelector('section.metric-charts .upload-markers-track')?.getBoundingClientRect().left ?? null]`,
+                    )) as [number, number | null]
+                    const markerRows = landedMarkers[0]
+                    if (headings.length > 0 && markerRows === 0) {
+                      problems.push(`${where} the charts card landed no upload marker row`)
+                    }
+                    if (placesHeld[1] !== markerRows) {
+                      problems.push(
+                        `${where} the placeholder holds ${String(placesHeld[1])} upload marker rows and ${String(markerRows)} land`,
+                      )
+                    }
+                    if (
+                      placesHeld[2] !== null &&
+                      landedMarkers[1] !== null &&
+                      Math.abs(placesHeld[2] - landedMarkers[1]) > 0.5
+                    ) {
+                      problems.push(
+                        `${where} the placeholder upload marker row sits at ${at(placesHeld[2])}, not ${at(landedMarkers[1])}`,
+                      )
+                    }
+                    const textOf = (box: SectionBox) =>
+                      box ? `top ${at(box.top)}, height ${at(box.height)}` : 'absent'
+                    const offOf = (landed: Awaited<ReturnType<typeof sectionBoxesOf>>) => {
+                      if (!landed) return ['no landed summary grid shows']
+                      return (['charts', 'numbersTable'] as const).flatMap((type) => {
+                        const [held, card] = [place[type], landed[type]]
+                        const keys =
+                          type === 'charts' ? (['top', 'height'] as const) : (['top'] as const)
+                        const moved =
+                          held === null || card === null
+                            ? held !== card
+                            : keys.some((key) => Math.abs(held[key] - card[key]) > 0.5)
+                        return moved
+                          ? [`${type} is ${textOf(held)} held and ${textOf(card)} landed`]
+                          : []
+                      })
+                    }
+                    const off = await problemsLeft(
+                      async () => offOf(await sectionBoxesOf(false)),
+                      100,
                     )
-                  }
-                  // With a chart shown, the sample's uploads in the window land a marker row under
-                  // the axis, so the comparison below holds the row; the placeholder holds as many.
-                  const landedMarkers = (await evaluate(
-                    `[document.querySelectorAll('section.metric-charts .upload-markers-track').length, document.querySelector('section.metric-charts .upload-markers-track')?.getBoundingClientRect().left ?? null]`,
-                  )) as [number, number | null]
-                  const markerRows = landedMarkers[0]
-                  if (headings.length > 0 && markerRows === 0) {
-                    problems.push(`${where} the charts card landed no upload marker row`)
-                  }
-                  if (placesHeld[1] !== markerRows) {
                     problems.push(
-                      `${where} the placeholder holds ${String(placesHeld[1])} upload marker rows and ${String(markerRows)} land`,
+                      ...off.map((each) => `${where} the summary moved as it landed: ${each}`),
                     )
-                  }
-                  if (
-                    placesHeld[2] !== null &&
-                    landedMarkers[1] !== null &&
-                    Math.abs(placesHeld[2] - landedMarkers[1]) > 0.5
-                  ) {
-                    problems.push(
-                      `${where} the placeholder upload marker row sits at ${at(placesHeld[2])}, not ${at(landedMarkers[1])}`,
-                    )
-                  }
-                  const textOf = (box: SectionBox) =>
-                    box ? `top ${at(box.top)}, height ${at(box.height)}` : 'absent'
-                  const offOf = (landed: Awaited<ReturnType<typeof sectionBoxesOf>>) => {
-                    if (!landed) return ['no landed summary grid shows']
-                    return (['charts', 'numbersTable'] as const).flatMap((type) => {
-                      const [held, card] = [place[type], landed[type]]
-                      const keys =
-                        type === 'charts' ? (['top', 'height'] as const) : (['top'] as const)
-                      const moved =
-                        held === null || card === null
-                          ? held !== card
-                          : keys.some((key) => Math.abs(held[key] - card[key]) > 0.5)
-                      return moved
-                        ? [`${type} is ${textOf(held)} held and ${textOf(card)} landed`]
-                        : []
-                    })
-                  }
-                  const off = await problemsLeft(
-                    async () => offOf(await sectionBoxesOf(false)),
-                    100,
-                  )
-                  problems.push(
-                    ...off.map((each) => `${where} the summary moved as it landed: ${each}`),
-                  )
-                },
-              )
-            }
-            try {
-              stub.setRevenueConsented(false)
-              await revenueOnlyLanding(`In Revenue only without revenue consent at ${width},`, [])
-              stub.setRevenueConsented(true)
-              await revenueOnlyLanding(`In Revenue only with revenue consent at ${width},`, [
-                toggleHeadings.revenue,
-              ])
-            } finally {
-              stub.setRevenueConsented(true)
-            }
-            if (problems.length > 0) throw new Error(problems.join('; '))
-          }),
+                  },
+                )
+              }
+              try {
+                stub.setRevenueConsented(false)
+                await revenueOnlyLanding(`In Revenue only without revenue consent at ${width},`, [])
+                stub.setRevenueConsented(true)
+                await revenueOnlyLanding(`In Revenue only with revenue consent at ${width},`, [
+                  toggleHeadings.revenue,
+                ])
+              } finally {
+                stub.setRevenueConsented(true)
+              }
+              if (problems.length > 0) throw new Error(problems.join('; '))
+            }),
+          ),
       )
     }
 
@@ -13716,25 +13779,26 @@ try {
     const detailPath = `/app/videos/${encodeURIComponent(newestVideo.id)}`
     for (const [width, metrics] of widths) {
       await walk(`state: a video's charts land in their placeholder's places at ${width}`, () =>
-        withNoChartChoice(async () => {
-          const where = `On a video's detail screen at ${width},`
-          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-          await goTo({ path: detailPath, page: false })
-          await chartsShownAre([toggleHeadings.engagedViews], `${where} by default`)
-          await pressCardToggle(toggleHeadings.watchTime)
-          const two = [toggleHeadings.engagedViews, toggleHeadings.watchTime]
-          await chartsShownAre(two, `${where} after a press on watch hours`)
-          const saved = await chartChoiceOf(2)
-          if (saved?.join(',') !== 'engagedViews,watchTime') {
-            throw new Error(`${where} the press saved the chart choice ${JSON.stringify(saved)}`)
-          }
-          /**
-           * The section's top on the page and the charts part's height in it, held or landed: from
-           * the section's top to the bottom of the axis, the last of the charts part in daily mode, as the note on how
-           * current the numbers are is the controls bar's (stillstats#385).
-           */
-          const chartsPartOf = (section: string, axis: string) =>
-            evaluate(`(() => {
+        withFlags(productionFlags, () =>
+          withNoChartChoice(async () => {
+            const where = `On a video's detail screen at ${width},`
+            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+            await goTo({ path: detailPath, page: false })
+            await chartsShownAre([toggleHeadings.engagedViews], `${where} by default`)
+            await pressCardToggle(toggleHeadings.watchTime)
+            const two = [toggleHeadings.engagedViews, toggleHeadings.watchTime]
+            await chartsShownAre(two, `${where} after a press on watch hours`)
+            const saved = await chartChoiceOf(2)
+            if (saved?.join(',') !== 'engagedViews,watchTime') {
+              throw new Error(`${where} the press saved the chart choice ${JSON.stringify(saved)}`)
+            }
+            /**
+             * The section's top on the page and the charts part's height in it, held or landed: from
+             * the section's top to the bottom of the axis, the last of the charts part in daily mode, as the note on how
+             * current the numbers are is the controls bar's (stillstats#385).
+             */
+            const chartsPartOf = (section: string, axis: string) =>
+              evaluate(`(() => {
                 const section = document.querySelector('${section}')
                 const axis = Array.from(section?.querySelectorAll(':scope > ${axis}') ?? []).at(-1)
                 return section && axis
@@ -13744,46 +13808,49 @@ try {
                     }
                   : null
               })()`) as Promise<{ chartsTop: number; chartsHeight: number } | null>
-          await whileReadHeld(
-            where,
-            {
-              start: () => openPath(detailPath),
-              place: `document.querySelector('[aria-busy="true"] .metric-charts') !== null`,
-              missing: 'the detail placeholder held no place for the charts',
-              pattern: `*/api/channels/*/videos/${encodeURIComponent(newestVideo.id)}*`,
-            },
-            async () => {
-              const problems: string[] = []
-              const placesHeld = await evaluate(
-                `document.querySelectorAll('[aria-busy="true"] .metric-charts .metric-chart').length`,
-              )
-              if (placesHeld !== two.length) {
-                problems.push(
-                  `${where} the placeholder holds ${String(placesHeld)} chart places, not ${two.length}`,
+            await whileReadHeld(
+              where,
+              {
+                start: () => openPath(detailPath),
+                place: `document.querySelector('[aria-busy="true"] .metric-charts') !== null`,
+                missing: 'the detail placeholder held no place for the charts',
+                pattern: `*/api/channels/*/videos/${encodeURIComponent(newestVideo.id)}*`,
+              },
+              async () => {
+                const problems: string[] = []
+                const placesHeld = await evaluate(
+                  `document.querySelectorAll('[aria-busy="true"] .metric-charts .metric-chart').length`,
                 )
-              }
-              const held = await chartsPartOf(
-                '[aria-busy="true"] .metric-charts',
-                '.placeholder-axis',
-              )
-              if (!held) throw new Error(`${where} the placeholder holds no charts part`)
-              await send('Fetch.disable')
-              await chartsShownAre(two, where)
-              const offOf = (landed: typeof held | null) =>
-                landed
-                  ? (Object.keys(held) as (keyof typeof held)[])
-                      .filter((key) => Math.abs(held[key] - landed[key]) > 0.5)
-                      .map((key) => `${key} is ${at(held[key])} held and ${at(landed[key])} landed`)
-                  : ['no landed charts part']
-              const landed = () => chartsPartOf('section.metric-charts', '.metric-charts-axis')
-              const off = await problemsLeft(async () => offOf(await landed()), 100)
-              problems.push(
-                ...off.map((each) => `${where} the charts moved as they landed: ${each}`),
-              )
-              if (problems.length > 0) throw new Error(problems.join('; '))
-            },
-          )
-        }),
+                if (placesHeld !== two.length) {
+                  problems.push(
+                    `${where} the placeholder holds ${String(placesHeld)} chart places, not ${two.length}`,
+                  )
+                }
+                const held = await chartsPartOf(
+                  '[aria-busy="true"] .metric-charts',
+                  '.placeholder-axis',
+                )
+                if (!held) throw new Error(`${where} the placeholder holds no charts part`)
+                await send('Fetch.disable')
+                await chartsShownAre(two, where)
+                const offOf = (landed: typeof held | null) =>
+                  landed
+                    ? (Object.keys(held) as (keyof typeof held)[])
+                        .filter((key) => Math.abs(held[key] - landed[key]) > 0.5)
+                        .map(
+                          (key) => `${key} is ${at(held[key])} held and ${at(landed[key])} landed`,
+                        )
+                    : ['no landed charts part']
+                const landed = () => chartsPartOf('section.metric-charts', '.metric-charts-axis')
+                const off = await problemsLeft(async () => offOf(await landed()), 100)
+                problems.push(
+                  ...off.map((each) => `${where} the charts moved as they landed: ${each}`),
+                )
+                if (problems.length > 0) throw new Error(problems.join('; '))
+              },
+            )
+          }),
+        ),
       )
     }
 
@@ -16586,7 +16653,7 @@ try {
       return {
         scrollWidth: document.documentElement.scrollWidth,
         width,
-        outside: [...document.querySelectorAll('.cards, .summary-grid, .metric-chart, .numbers-table, .video-list-scroll, .video-detail-head')]
+        outside: [...document.querySelectorAll('.cards, .summary-grid, .metric-chart, .numbers-table, .video-list-scroll, .video-list-phone-rows, .video-detail-head')]
           .map((each) => ({ name: each.className, box: each.getBoundingClientRect() }))
           .filter(({ box }) => box.width > 0 && (box.left < -0.5 || box.right > width + 0.5))
           .map(({ name, box }) => name + ' from ' + Math.round(box.left) + 'px to ' + Math.round(box.right) + 'px'),
@@ -16635,10 +16702,24 @@ try {
     if (!phone) expect('the "Channel screens" nav lists', read.nav, revenueOnlyNav)
     if (path === '/app/') {
       expect('the cards are', read.cards, [{ label: 'Estimated revenue', detail: null }])
-      problems.push(...(await summaryCardsProblems(revenueOnlyCards, phone)))
+      problems.push(
+        ...(await summaryCardsProblems(phone ? revenueOnlyPhoneCards : revenueOnlyCards, phone)),
+      )
       expect('the charts are', read.charts, ['Estimated revenue'])
       expect("the numbers table's columns are", read.table, ['Date', 'Estimated revenue'])
-      expect("the video list's columns are", read.list, ['Video', 'Published', 'Revenue'])
+      if (phone) {
+        const rows = await phoneRowsRead()
+        const labels = new Set(rows.map((row) => row.map(([label]) => label).join(', ')))
+        expect("the phone list's table columns are", read.list, [])
+        expect("the phone rows' figures are", [...labels], ['Published, Revenue'])
+        expect(
+          'phone figures with no number:',
+          rows.flat().filter(([, figure]) => !/\d/.test(figure)),
+          [],
+        )
+      } else {
+        expect("the video list's columns are", read.list, ['Video', 'Published', 'Revenue'])
+      }
       expect('a "Columns" group shows:', read.columns, false)
     } else if (path === revenueOnlyDetail) {
       expect("the head's links are", read.headLinks, ['Watch on YouTube', 'Edit in YouTube Studio'])
@@ -16656,7 +16737,20 @@ try {
     const problems = await problemsLeft(() => revenueOnlyProblems(path, phone), 30)
     if (problems.length > 0) throw new Error(`In Revenue only, ${path}: ${problems.join('; ')}`)
   }
-  {
+  /** Fails when the phone's "Columns" sheet, there for the revenue sources, offers a column. */
+  async function phoneColumnsHoldNoSwitch(): Promise<void> {
+    await click(await controlOnceShown('button', 'Columns'))
+    const sheet = `document.querySelector('[data-slot="video-columns-sheet"]')`
+    await waitFor(
+      `!!${sheet}?.querySelector('.revenue-sources-button')`,
+      'In Revenue only, "Columns" opened no sheet with the revenue sources button',
+    )
+    const switches = await evaluate(`${sheet}.querySelectorAll('[role="switch"]').length`)
+    if (switches !== 0) {
+      throw new Error(`In Revenue only, the "Columns" sheet holds ${String(switches)} switches`)
+    }
+  }
+  await withFlags(productionFlags, async () => {
     const saved = (await preferencesCall('GET')) as object
     try {
       await walk('state: Revenue only applied in the layout dialog', async () => {
@@ -16696,6 +16790,7 @@ try {
           await walk(routeStep(path, mode, 'revenue'), async () => {
             await goTo({ path, page: false })
             await revenueOnlyDrawn(path, mode.phone)
+            if (mode.phone && path === '/app/') await phoneColumnsHoldNoSwitch()
           })
         }
       }
@@ -16703,7 +16798,7 @@ try {
       await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
       await themeBackTo(saved)
     }
-  }
+  })
 
   // creator-analytics#382: every route the first pass visited, again in each other mode, so a style
   // injected only under `prefers-color-scheme: dark` or a narrow `max-width` query raises its

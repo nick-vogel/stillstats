@@ -48,7 +48,11 @@ const source =
     '  async function pressAt(',
     '  /** The DevTools object id of the page expression',
   ) +
-  between(current, '  const productionFlags =', '  // stillstats#677: the sample channel') +
+  between(
+    current,
+    "  /** The window the Year report's steps draw in:",
+    '  // stillstats#677: the sample channel',
+  ) +
   exercise +
   between(current, '\n  browser.close()\n} finally', 'const { passed, text }')
 registerHooks({

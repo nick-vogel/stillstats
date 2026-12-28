@@ -28,6 +28,7 @@ const source = current
   .replace(
     '  browser.close()\n} finally',
     `
+  step = 'after the walk'
   await send('Emulation.setDeviceMetricsOverride', { ...narrow, mobile: false })
   stub.setFlags(productionFlags)
   for (const layout of ['everything', 'revenue_only']) {

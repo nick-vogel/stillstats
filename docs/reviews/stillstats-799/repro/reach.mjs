@@ -40,7 +40,6 @@ const source =
     /^await run\('pnpm'.*$/gm,
     '',
   ) +
-  between(current, '  const productionFlags =', '  // stillstats#677: the sample channel') +
   exercise +
   between(current, '\n  browser.close()\n} finally', 'const { passed, text }')
 registerHooks({
