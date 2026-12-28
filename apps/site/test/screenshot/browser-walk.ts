@@ -9091,7 +9091,7 @@ try {
     }
     const onScreen = (element) => {
       const { left, top, right, bottom } = box(element)
-      return top >= 0 && left >= 0 && bottom <= innerHeight && right <= innerWidth
+      return top >= 0 && left >= 0 && bottom <= document.documentElement.clientHeight && right <= document.documentElement.clientWidth
     }
     const cut = [...panel.querySelectorAll('[data-slot="picker-months"] button span, [data-slot="picker-year-buttons"] button span')]
       .filter((span) => !span.querySelector('span') && span.scrollWidth > span.clientWidth + 0.5)
@@ -9384,7 +9384,7 @@ try {
         const r = element.getBoundingClientRect()
         const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
         return [name, {
-          whole: r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth && r.height > 0,
+          whole: r.top >= 0 && r.left >= 0 && r.bottom <= document.documentElement.clientHeight && r.right <= document.documentElement.clientWidth && r.height > 0,
           onTop: hit !== null && element.contains(hit),
           x: r.left + r.width / 2,
           y: r.top + r.height / 2,
@@ -9419,7 +9419,7 @@ try {
             header: box(popup.querySelector('.date-picker-header')),
             scroll: { ...box(scroll), clientHeight: scroll.clientHeight, scrollHeight: scroll.scrollHeight },
             actions: box(popup.querySelector('[data-slot="picker-actions"]')),
-            screen: { width: innerWidth, height: innerHeight },
+            screen: { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight },
           }
         })()`)) as {
             slot: string
@@ -11095,7 +11095,7 @@ try {
                 const r = dialog.getBoundingClientRect()
                 const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
                 return {
-                  inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
+                  inside: r.left >= 0 && r.top >= 0 && r.right <= document.documentElement.clientWidth && r.bottom <= document.documentElement.clientHeight,
                   topmost: dialog.contains(hit),
                 }
               })()`)) as { inside: boolean; topmost: boolean }
@@ -11335,7 +11335,7 @@ try {
             const summary=document.querySelector('.video-filter-summary').getBoundingClientRect()
             return [...row.querySelectorAll('button')].every(button=>{
               const r=button.getBoundingClientRect()
-              return r.left>=heading.right && r.right<=innerWidth && r.top<heading.bottom && r.bottom>heading.top && r.height>=44 && r.bottom<=summary.top
+              return r.left>=heading.right && r.right<=document.documentElement.clientWidth && r.top<heading.bottom && r.bottom>heading.top && r.height>=44 && r.bottom<=summary.top
             })
           })()`)
             if (!beside)
@@ -11353,10 +11353,10 @@ try {
                   const sheet=document.querySelector('.options-sheet')
                   const box=sheet.getBoundingClientRect()
                   const body=sheet.querySelector('.options-sheet-body')
-                  return box.top>=0 && Math.abs(box.bottom-innerHeight)<1 && body.scrollWidth<=body.clientWidth &&
+                  return box.top>=0 && Math.abs(box.bottom-document.documentElement.clientHeight)<1 && body.scrollWidth<=body.clientWidth &&
                     [...sheet.querySelectorAll('.options-sheet-close,.options-sheet-title,.options-sheet-done')].every(el=>{
                       const r=el.getBoundingClientRect()
-                      return r.top>=0 && r.bottom<=innerHeight && r.left>=0 && r.right<=innerWidth
+                      return r.top>=0 && r.bottom<=document.documentElement.clientHeight && r.left>=0 && r.right<=document.documentElement.clientWidth
                     })
                 })()`)
                   if (!fits) throw new Error(`${where}: sheet does not fit the viewport`)
@@ -11425,7 +11425,7 @@ try {
             disclosure: (Box & { label: string; expanded: string | null }) | null
           }
           type ListRead = {
-            overflow: boolean
+            scrollWidth: number
             hasTable: boolean
             sortValue: string | null
             sortLabel: string | null
@@ -11475,7 +11475,7 @@ try {
                 }
               })
               return {
-                overflow: document.documentElement.scrollWidth > innerWidth + 1,
+                scrollWidth: document.documentElement.scrollWidth,
                 hasTable: list.querySelector('table') !== null,
                 sortValue: sort?.value ?? null,
                 sortLabel: sort?.selectedOptions?.[0]?.text ?? null,
@@ -11509,7 +11509,7 @@ try {
                   )
                   continue
                 }
-                if (initial.overflow)
+                if (initial.scrollWidth > metrics.width + 1)
                   problems.push(`${where} horizontal overflow on initial render`)
                 if (initial.sortValue !== '-publishedAt') {
                   problems.push(
@@ -11618,7 +11618,7 @@ try {
                 const engagedFirst = byEngaged?.rows[0]
                 if (
                   !byEngaged ||
-                  byEngaged.overflow ||
+                  byEngaged.scrollWidth > metrics.width + 1 ||
                   byEngaged.sortValue !== '-engagedViews' ||
                   !engagedFirst?.title ||
                   !engagedFirst.figure ||
@@ -11643,13 +11643,13 @@ try {
                   const dRect = details?.getBoundingClientRect()
                   const rRect = row?.getBoundingClientRect()
                   return {
-                    overflow: document.documentElement.scrollWidth > innerWidth + 1,
+                    scrollWidth: document.documentElement.scrollWidth,
                     figureCount: details?.querySelectorAll('.video-list-phone-figure').length ?? 0,
                     insideRow: Boolean(dRect && rRect && dRect.right <= rRect.right + 1),
                   }
-                })()`)) as { overflow: boolean; figureCount: number; insideRow: boolean }
+                })()`)) as { scrollWidth: number; figureCount: number; insideRow: boolean }
                 if (
-                  expandedCheck.overflow ||
+                  expandedCheck.scrollWidth > metrics.width + 1 ||
                   expandedCheck.figureCount === 0 ||
                   !expandedCheck.insideRow
                 ) {
@@ -11738,13 +11738,13 @@ try {
               const firstLocalized = localized?.rows[0]
               if (
                 !localized ||
-                localized.overflow ||
+                localized.scrollWidth > metrics.width + 1 ||
                 !firstLocalized?.row ||
                 firstLocalized.figureTextRight === null ||
                 firstLocalized.figureTextRight > firstLocalized.row.right + 1
               ) {
                 problems.push(
-                  `pt-BR at ${label}: localized sort figure overflowed (${JSON.stringify({ overflow: localized?.overflow, figureText: firstLocalized?.figureText, figureTextRight: firstLocalized?.figureTextRight, rowRight: firstLocalized?.row?.right })})`,
+                  `pt-BR at ${label}: localized sort figure overflowed (${JSON.stringify({ scrollWidth: localized?.scrollWidth, width: metrics.width, figureText: firstLocalized?.figureText, figureTextRight: firstLocalized?.figureTextRight, rowRight: firstLocalized?.row?.right })})`,
                 )
               }
             }
@@ -13974,7 +13974,7 @@ try {
         charts: Box | null
         plot: Box | null
         heading: Box | null
-        overflow: boolean
+        scrollWidth: number
       }
       /** The landed summary's order, `+` for "Add a chart", and the boxes the checks read. */
       const readChartFirst = () =>
@@ -13994,7 +13994,7 @@ try {
             charts: boxOf(grid.querySelector('[data-card-type="charts"]')),
             plot: boxOf(grid.querySelector('[data-card-type="charts"] .metric-chart .chart')),
             heading: boxOf(grid.querySelector('.summary-add-chart')),
-            overflow: document.documentElement.scrollWidth > innerWidth + 1,
+            scrollWidth: document.documentElement.scrollWidth,
           }
         })()`) as Promise<ChartFirstRead | null>
       /** Waits for the landed summary with its charts drawn. */
@@ -14055,7 +14055,7 @@ try {
                           `${where} the chart does not sit between its card and "Add a chart": card=${JSON.stringify(read.first)} plot=${JSON.stringify(read.plot)} heading=${JSON.stringify(read.heading)}`,
                         )
                       }
-                      if (read.overflow)
+                      if (read.scrollWidth > metrics.width + 1)
                         problems.push(`${where} the page runs past the window's width`)
                     }
                   }
@@ -14152,7 +14152,7 @@ try {
             button: boxOf(button),
             heading: boxOf(button.closest('.metric-chart-heading')?.querySelector('h2')),
             plot: boxOf(first?.querySelector('.chart')),
-            window: { width: innerWidth, height: innerHeight },
+            window: { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight },
             scrollY,
           }
         })()`) as Promise<OptionsButtonRead | null>
@@ -14202,7 +14202,7 @@ try {
             title: boxOf(sheet.querySelector('.options-sheet-title')),
             close: boxOf(sheet.querySelector('.options-sheet-close')),
             done: boxOf(sheet.querySelector('.options-sheet-done')),
-            window: { width: innerWidth, height: innerHeight },
+            window: { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight },
           }
         })()`) as Promise<SheetRead | null>
       const inWindow = (box: Box | null, window: { width: number; height: number }) =>
@@ -14276,20 +14276,21 @@ try {
                     const grid = [...document.querySelectorAll('.summary-grid')].find((each) => !each.closest('.placeholders'))
                     return {
                       plotTop: grid.querySelector('[data-card-type="charts"] .metric-chart .chart').getBoundingClientRect().top,
-                      overflow: document.documentElement.scrollWidth > innerWidth + 1,
+                      scrollWidth: document.documentElement.scrollWidth,
                       missed: [...${notice}.querySelectorAll('a, button')].filter((target) => {
                         const { left, top, width, height } = target.getBoundingClientRect()
                         return [-21, 21].some((x) => [-21, 21].some((y) =>
                           !target.contains(document.elementFromPoint(left + width / 2 + x, top + height / 2 + y))))
                       }).map((target) => target.getAttribute('aria-label') ?? target.textContent),
                     }
-                  })()`)) as { plotTop: number; overflow: boolean; missed: string[] }
+                  })()`)) as { plotTop: number; scrollWidth: number; missed: string[] }
                   if (label !== '320x568' && read.plotTop >= metrics.height) {
                     problems.push(
                       `At ${label} the plot starts at ${Math.round(read.plotTop)} of ${metrics.height}px under the notice`,
                     )
                   }
-                  if (read.overflow) problems.push(`At ${label} the page scrolls sideways`)
+                  if (read.scrollWidth > metrics.width + 1)
+                    problems.push(`At ${label} the page scrolls sideways`)
                   if (read.missed.length > 0) {
                     problems.push(`At ${label} under 44px: ${JSON.stringify(read.missed)}`)
                   }
@@ -14692,7 +14693,7 @@ try {
                     labelInside: labelBoxes.every((r) => r.left >= box.left - 0.5 && r.right <= box.right + 0.5),
                     icon: (() => { const r = button.querySelector('svg').getBoundingClientRect(); return { width: r.width, height: r.height } })(),
                     rowHeight: row.getBoundingClientRect().height,
-                    overflow: document.documentElement.scrollWidth > innerWidth + 1,
+                    scrollWidth: document.documentElement.scrollWidth,
                   }
                 })()`)) as {
                   name: string | null
@@ -14701,7 +14702,7 @@ try {
                   labelInside: boolean
                   icon: { width: number; height: number }
                   rowHeight: number
-                  overflow: boolean
+                  scrollWidth: number
                 } | null
                 if (!read) {
                   problems.push(`${where} no heading row with its button`)
@@ -14724,7 +14725,7 @@ try {
                   meets ||
                   squashed ||
                   !read.labelInside ||
-                  read.overflow ||
+                  read.scrollWidth > phone320.width + 1 ||
                   Math.abs(read.rowHeight - 44) > 0.5
                 ) {
                   problems.push(`${where} the heading row reads ${JSON.stringify(read)}`)
@@ -14756,9 +14757,9 @@ try {
       const box = ${popup}.getBoundingClientRect()
       return {
         text: ${popup}.querySelector('p')?.textContent ?? null,
-        inside: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
+        inside: box.left >= 0 && box.top >= 0 && box.right <= document.documentElement.clientWidth && box.bottom <= document.documentElement.clientHeight,
         box: { left: box.left, top: box.top, right: box.right, bottom: box.bottom },
-        window: { width: innerWidth, height: innerHeight },
+        window: { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight },
       }
     })()`)) as { text: string | null; inside: boolean }
     if (read.text === null || !isFirstNote(read.text)) {
@@ -15403,8 +15404,8 @@ try {
               const own = (${buttonAt})?.getBoundingClientRect()
               return {
                 names: buttons.map((b) => b.getAttribute('aria-label')),
-                overflow: document.documentElement.scrollWidth > innerWidth + 1,
-                inside: Boolean(own && own.left >= 0 && own.right <= innerWidth),
+                overflow: document.documentElement.scrollWidth > ${metrics.width} + 1,
+                inside: Boolean(own && own.left >= 0 && own.right <= ${metrics.width}),
               }
             })()`)) as { names: (string | null)[]; overflow: boolean; inside: boolean }
             if (
@@ -15513,7 +15514,7 @@ try {
               pageMoved: Math.abs(window.scrollY - scrollBefore) > 0.5,
               box: { top: box.top, bottom: box.bottom },
               lastLine: line ? { top: line.top, bottom: line.bottom } : null,
-              height: innerHeight,
+              height: document.documentElement.clientHeight,
             }
           })()`)) as {
             scrollable: boolean
