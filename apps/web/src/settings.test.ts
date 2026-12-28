@@ -12,6 +12,18 @@ import type {
 } from '@creator-analytics/api-types'
 import { describe, expect, onTestFinished, test, vi } from 'vitest'
 import {
+  blocksChangedText,
+  keepBeforeAddText,
+  lastBlockText,
+  lastPaidBlockText,
+  openChangeAddText,
+  openChangeRemoveText,
+  paymentDeclinedText,
+  previewExpiredText,
+  removalRefusalTexts,
+  subscriptionEndedText,
+} from './block-refusals.ts'
+import {
   cancelRemovalText,
   confirmRemovalText,
   losesProTextOf,
@@ -31,14 +43,9 @@ import {
   blockAddedTextOf,
   blockKeptText,
   blockRemovedTextOf,
-  blocksChangedText,
   defaultLeavingOf,
   keepBlockText,
-  lastBlockText,
-  paymentDeclinedText,
-  previewExpiredText,
   proSectionOf,
-  removalRefusalTexts,
   removeBlockText,
   totalBlocksOf,
 } from './subscribe.ts'
@@ -295,6 +302,10 @@ describe('the strings of an add of a block (stillstats#22)', () => {
       blocksChangedText,
       previewExpiredText,
       paymentDeclinedText,
+      subscriptionEndedText,
+      keepBeforeAddText,
+      openChangeAddText,
+      openChangeRemoveText,
     ]
     expect(strings.filter((text) => text.includes('\u2014'))).toEqual([])
   })
@@ -505,6 +516,7 @@ describe('a block removal in the Pro section (stillstats#23)', () => {
       blockKeptText,
       portalWaitsText,
       lastBlockText,
+      lastPaidBlockText,
       ...Object.values(removalRefusalTexts),
     ]
     expect(strings.filter((text) => text.includes('\u2014'))).toEqual([])

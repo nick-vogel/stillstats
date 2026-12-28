@@ -734,7 +734,7 @@ export interface FakeApi {
    * an owned channel paid and picked while a slot of the paid or granted blocks is free and
    * answers 409 `no_free_slot` while none is; an unpick, `DELETE`, makes it free and unpicked with
    * `fakePurgeDate`. Both answer the changed entitlements. The block preview, `GET /api/me/block-preview`, answers
-   * `fakeBlockPreviewOf` one block more while `canAddBlock`, and 409 `not_subscribed` otherwise;
+   * `fakeBlockPreviewOf` one block more while `canAddBlock`, and 409 `removal_pending` while a removal is, `not_subscribed` otherwise;
    * an add, `POST /api/me/blocks`, of one block more at the preview's proration date raises
    * `blocks` and answers it, of any other count answers 409 `blocks_changed`, and of any other
    * proration date 400 `invalid_blocks`. The removal preview, `GET /api/me/block-removal`,
@@ -827,7 +827,10 @@ function blockAnswerOf(api: FakeApi, { method, path, body }: FakeRequest): Answe
   const route = `${method} ${path}`
   if (route !== 'GET /api/me/block-preview' && route !== 'POST /api/me/blocks') return undefined
   const entitlements = api.entitlements
-  if (!entitlements.canAddBlock) return { status: 409, body: { refusal: 'not_subscribed' } }
+  if (!entitlements.canAddBlock) {
+    const refusal = entitlements.removal ? 'removal_pending' : 'not_subscribed'
+    return { status: 409, body: { refusal } }
+  }
   const next = entitlements.blocks + 1
   const previewed = fakeBlockPreviewOf(next)
   if (method === 'GET') return { status: 200, body: previewed }
