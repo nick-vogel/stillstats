@@ -28,6 +28,7 @@ import {
 import type { Context, Hono } from 'hono'
 import type { ApiDependencies } from '../app.ts'
 import type { LeftSchedule } from '../billing.ts'
+import { clearIfReleased } from '../released-removals.ts'
 import { channelIdOf, refuse, type SignedIn } from '../signed-in.ts'
 import { subscriptionSnapshotOf } from '../stripe-events.ts'
 
@@ -141,6 +142,7 @@ export async function entitlementsAnswerOf(
     canAddBlock,
     canRemoveBlock,
     removal: account.removal && { blocks: account.removal.blocks, endsAt },
+    cancelsAt: account.cancelsAt?.toISOString() ?? null,
     blocks: account.blocks,
     grants: account.grants.map(({ blocks, endsAt }) => ({
       blocks,
@@ -163,6 +165,7 @@ export async function entitlementsAnswerOf(
  * Only a user with a live subscription may: an ended one subscribes again through Checkout.
  * GET /api/me/block-preview: what one more block costs, read from Stripe: the subscription's own
  * price, the prorated charge for the rest of the paid period, before tax, and the proration date.
+ * 409 `removal_pending` while a removal is pending, one that only Stripe knows of included.
  * POST /api/me/blocks `{ blocks, prorationDate }`: raises the user's subscription to the block
  * count the preview answered and charges the card at once, prorated from the preview's date
  * (stillstats#17), and once Stripe has applied the raise records its answer at once, so the new
@@ -183,7 +186,9 @@ export async function entitlementsAnswerOf(
  * through a Stripe subscription schedule, and records the pending removal and the channels that
  * leave then, which must be exactly `leave` of the Pro channels (409 `picks_changed`); the blocks
  * stay usable until the cut. A record that fails after Stripe made the schedule, or that finds
- * the subscription no longer paid (409 `not_subscribed`), releases the schedule.
+ * the subscription no longer paid (409 `not_subscribed`) or the cut already recorded (409
+ * `block_ended`), releases the schedule. One whose schedule
+ * was released outside Stillstats before the record is cleared again (409 `no_removal`).
  * DELETE /api/me/block-removal: "Keep the block", which releases the schedule and clears the
  * pending removal (409 `no_removal` with none); one already released is cleared as it is, and
  * one whose cut Stripe has made, before its event is recorded, is refused 409 `block_ended`. The
@@ -242,7 +247,7 @@ export function billingRoute(
       for (const subscription of subscriptions) {
         const fields = subscriptionSnapshotOf(subscription, stamp(subscription))
         if (!fields) continue
-        const outcome = await database.asAnonymous((tx) => recordSubscription(tx, fields))
+        const { outcome } = await database.asAnonymous((tx) => recordSubscription(tx, fields))
         if (outcome === 'no_user') withoutUser.add(fields.subscription)
       }
     }
@@ -293,6 +298,7 @@ export function billingRoute(
     if (block.removalPending) return refuse(c, 'removal_pending')
     // Outside the transaction, as the Checkout's.
     const preview = await billing.previewBlock({ subscriptionId: block.subscription })
+    if (preview.kind !== 'preview') return refuse(c, preview.kind)
     return c.json({
       blocks: preview.blocks,
       plan: preview.plan,
@@ -374,11 +380,11 @@ export function billingRoute(
       reportLeft,
     )
     if (scheduled.kind !== 'scheduled') return refuse(c, scheduled.kind)
-    // A record that fails, or finds the subscription no longer paid, releases the schedule just
-    // made, so none is left that Settings neither shows nor can undo, whose cut would then drop
+    // A record that fails, or finds the subscription no longer paid or already cut, releases the
+    // schedule just made, so none is left that Settings neither shows nor can undo, whose cut would then drop
     // the newest picks rather than the chosen ones. The record's failure is the one thrown.
     const abandon = () => billing.abandonRemoval({ scheduleId: scheduled.schedule }, reportLeft)
-    let answer: EntitlementsAnswer | null
+    let answer: EntitlementsAnswer | { refusal: 'not_subscribed' | 'no_removal' | 'block_ended' }
     try {
       answer = await database.asUser(userId, async (tx) => {
         const recorded = await scheduleBlockRemoval(tx, {
@@ -386,29 +392,50 @@ export function billingRoute(
           blocks: requested.blocks,
           leaving: requested.leaving,
         })
-        return recorded ? entitlementsAnswerOf(tx, billing) : null
+        if (recorded === 'not_subscribed') return { refusal: recorded }
+        if (recorded === 'released') return { refusal: 'no_removal' }
+        const recordedAnswer = await entitlementsAnswerOf(tx, billing)
+        if (recordedAnswer.blocks > requested.blocks) return recordedAnswer
+        // The cut's event was recorded first, so none is left to clear this removal.
+        await cancelBlockRemoval(tx, scheduled.schedule)
+        return { refusal: 'block_ended' }
       })
     } catch (error) {
       await abandon()
       throw error
     }
-    if (!answer) {
-      await abandon()
-      return refuse(c, 'not_subscribed')
+    if ('refusal' in answer) {
+      if (answer.refusal !== 'no_removal') await abandon()
+      return refuse(c, answer.refusal)
     }
+    // The record refuses a schedule whose release Stripe has told of. Asked once more for one whose
+    // release only the subscription's update told of, which names no schedule. The removal is
+    // recorded by now, so a check that fails is reported and undoes nothing: the release's own event
+    // or the subscription's next one checks again.
+    const released = await clearIfReleased(scheduled.schedule, billing, database).catch(
+      (error: unknown) => {
+        reporter.report({
+          message: 'A block removal could not be checked at Stripe after its record',
+          context: { schedule: scheduled.schedule },
+          error,
+        })
+        return false
+      },
+    )
+    if (released) return refuse(c, 'no_removal')
     return c.json(answer satisfies EntitlementsAnswer)
   })
 
   signedIn.delete('/me/block-removal', async (c) => {
     const userId = c.get('user').id
-    const removal = await database.asUser(userId, blockRemovalOf)
-    if (removal?.schedule == null) return refuse(c, 'no_removal')
+    const schedule = (await database.asUser(userId, blockRemovalOf))?.schedule
+    if (!schedule) return refuse(c, 'no_removal')
     // Outside the transaction, as the Checkout's.
-    if ((await billing.keepBlock({ scheduleId: removal.schedule })) === 'block_ended') {
+    if ((await billing.keepBlock({ scheduleId: schedule })) === 'block_ended') {
       return refuse(c, 'block_ended')
     }
     const answer = await database.asUser(userId, async (tx) => {
-      await cancelBlockRemoval(tx)
+      await cancelBlockRemoval(tx, schedule)
       return entitlementsAnswerOf(tx, billing)
     })
     return c.json(answer satisfies EntitlementsAnswer)
