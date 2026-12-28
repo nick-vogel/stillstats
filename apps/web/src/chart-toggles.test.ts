@@ -202,7 +202,7 @@ describe('the cards toggle a stack of charts (stillstats#290)', () => {
   // stillstats#351: the default shown in place of a choice this channel cannot draw is pressed and
   // unavailable, and a press on it changes nothing.
   test('a saved choice of revenue and RPM on a channel without revenue shows engaged views as a pressed, disabled toggle, which a press leaves as it is', async () => {
-    const api = togglesApi({ chartChoice: ['revenue', 'rpm'], chartCard: 'revenue' })
+    const api = togglesApi({ chartChoice: ['revenue', 'rpm'] })
     const container = await render()
     const heading = headingToggleNamed(container, 'Engaged views and views')
 
@@ -794,7 +794,7 @@ describe('the upload markers sit under the first chart shown (stillstats#334)', 
   })
 
   test('a saved choice of revenue and RPM holds the mirror row under revenue, the marker row under the axis, and the line on both charts', async () => {
-    withUpload(paidApi({ chartChoice: ['revenue', 'rpm'], chartCard: 'revenue' }))
+    withUpload(paidApi({ chartChoice: ['revenue', 'rpm'] }))
     const container = await render()
 
     expect(markersIn(container)).toEqual({
@@ -804,7 +804,7 @@ describe('the upload markers sit under the first chart shown (stillstats#334)', 
   })
 
   test('in Everything with watch hours alone chosen, the marker row sits under the axis below watch hours', async () => {
-    withUpload(paidApi({ chartChoice: ['watchTime'], chartCard: 'watchTime' }))
+    withUpload(paidApi({ chartChoice: ['watchTime'] }))
     const container = await render()
 
     expect(markersIn(container)).toEqual({
@@ -958,7 +958,7 @@ describe('the summary placeholder holds the places the landed charts take', () =
   })
 
   test('a saved choice of revenue and RPM on a channel without revenue consent holds engaged views alone, as it lands', async () => {
-    const api = withUpload(togglesApi({ chartChoice: ['revenue', 'rpm'], chartCard: 'revenue' }))
+    const api = withUpload(togglesApi({ chartChoice: ['revenue', 'rpm'] }))
 
     const { held, landed } = await heldThenLanded(api)
 
@@ -1220,7 +1220,6 @@ describe("the charts follow the layout's card order (stillstats#394)", () => {
         ],
       },
       chartChoice: ['revenue'],
-      chartCard: 'revenue',
     })
     const container = await render()
     const heading = headingToggleNamed(container, 'Watch hours')

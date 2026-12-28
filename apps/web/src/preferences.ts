@@ -87,20 +87,15 @@ export function compareToEarlierRangeOf(saved: Preferences): boolean {
 }
 
 /**
- * The chart choice, the set of charts the creator chose: the address's, then the saved set, then
- * the saved chart card as a set of one, which is all a choice made before the set holds
- * (stillstats#289). Undefined when none of them names a choice. A saved set of no chart is a choice,
- * every chart turned off.
+ * The chart choice, the set of charts the creator chose: the address's, then the saved set.
+ * Undefined when neither names a choice. A saved set of no chart is a choice, every chart turned
+ * off.
  */
 export function chartChoiceOf(route: Route, saved: Preferences): ChartCard[] | undefined {
-  return route.chartChoice ?? saved.chartChoice ?? (saved.chartCard && [saved.chartCard])
+  return route.chartChoice ?? saved.chartChoice
 }
 
-/**
- * The preferences a chart choice saves: the set alone, in the fixed chart order. The old chart card
- * is no longer written (stillstats#298), so a saved one stays as it was, and the saved set, which
- * `chartChoiceOf` reads first, wins over it.
- */
+/** The preferences a chart choice saves: the set, in the fixed chart order. */
 export function chartChoiceSaveOf(charts: readonly ChartCard[]): PreferencesUpdate {
   return { chartChoice: chartCards.filter((card) => charts.includes(card)) }
 }
