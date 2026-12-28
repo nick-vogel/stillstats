@@ -32,7 +32,7 @@ The diff covers `packages/youtube-gateway/src/reads/uploads.ts` (+72 / -4), `pac
 
 ## Confirmed Issues
 
-### 1. Replayed playlist items on a partly new page can make 70 of 152 uploads look complete (MEDIUM)
+### 1. Replayed playlist items on a partly new page can make 70 of 152 uploads look complete — MEDIUM
 
 - **Location:** `packages/youtube-gateway/src/reads/uploads.ts:126-142`
 - **Attribution:** Introduced. The merge base at `uploads.ts:172` followed the repeated token until the direct probe's safety stop on request 13. HEAD returned success after four pages. `git log -S'rows += somethingNew'` identifies `1430ccbb` (stillstats#858 End the uploads read when Google repeats a page token).
@@ -61,7 +61,7 @@ Count distinct playlist rows separately from progress by video. Use the [playlis
 - **Do not touch:** Quota accounting, cache lifetime, batch scheduling or the result map. Checks 4, 6, 7 and 10 held.
 - **Proof:** `pnpm exec vitest run --config docs/reviews/stillstats-858/repro/vitest.config.ts --root . -t overlap` runs both failing cases. Expect two refusals on a cold read and retry, and 152 retained through refresh with a second refresh attempt.
 
-### 2. A fifth page without a new upload bypasses the failure rule when pagination ends (MEDIUM)
+### 2. A fifth page without a new upload bypasses the failure rule when pagination ends — MEDIUM
 
 - **Location:** `packages/youtube-gateway/src/reads/uploads.ts:133-147`
 - **Attribution:** Introduced for the empty repeated token. The no-token success pre-existed and remains uncovered by the new rule. The merge base at `uploads.ts:172-173` stopped without a token and kept looping with one. The direct probe on that version returned 50 for the former and hit the request guard for the latter. `git log -S'if (!nextPageToken) return undefined'` identifies `1430ccbb` (stillstats#858 End the uploads read when Google repeats a page token).
