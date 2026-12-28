@@ -32,10 +32,9 @@
       this.events.onStateChange?.({ data: 2, target: this })
     }
 
-    cueVideoById({ videoId, startSeconds = 0 }) {
+    cueVideoById({ startSeconds = 0 }) {
       this.time = startSeconds
       this.state = 5
-      this.frame.dataset.cued = videoId
       this.frame.dataset.time = String(startSeconds)
     }
 

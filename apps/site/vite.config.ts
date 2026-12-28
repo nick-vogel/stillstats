@@ -7,7 +7,7 @@ import { fontsDirectory as thumbnailPreviewFonts } from '@creator-analytics/thum
 import { contentSecurityPolicy, fonts } from '@creator-analytics/visual-system/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type HtmlTagDescriptor, type Plugin } from 'vite'
-import { releasePages } from './release-pages.ts'
+import { escaped, releasePages } from './release-pages.ts'
 import { expandIncludes } from './shell.ts'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
@@ -228,7 +228,7 @@ function homepageGraph(description: string) {
         applicationCategory: 'BrowserApplication',
         operatingSystem: 'Chrome, Firefox',
         // schema.org's URL the app installs from, where it differs from the item's own URL.
-        installUrl: extensionStoreUrls.map((url) => new URL(url).href),
+        installUrl: extensionStoreUrls,
         publisher: { '@id': organization },
         // The extension is free.
         offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
@@ -288,12 +288,8 @@ function structuredData(): Plugin {
     transformIndexHtml(html, { filename }) {
       const graphOf = structuredDataGraphs[cleanPathOf(filename) ?? '']
       if (!graphOf) return html
-      const description = descriptionOf(html)
-      if (!description?.trim()) {
-        throw new Error(
-          `${basename(filename)} needs a <meta name="description">: its structured data's description comes from it.`,
-        )
-      }
+      // pagePreviews has already refused a page with no description.
+      const description = descriptionOf(html) ?? ''
       // Vite writes a tag's text as it is given, so a `</script>` in the description would end
       // the block. JSON reads `\u003c` back as `<`.
       const json = JSON.stringify(graphOf(description)).replaceAll('<', '\\u003c')
@@ -335,19 +331,6 @@ function currentPageLinks(): Plugin {
   }
 }
 
-const xmlEntities: Record<string, string> = {
-  '&': '&amp;',
-  '<': '&lt;',
-  '>': '&gt;',
-  "'": '&apos;',
-  '"': '&quot;',
-}
-
-/** Text escaped for an XML element, as sitemaps.org requires of every URL. */
-function xmlEscaped(text: string): string {
-  return text.replace(/[&<>'"]/g, (character) => xmlEntities[character] ?? character)
-}
-
 /**
  * The build writes `robots.txt` and `sitemap.xml` from the page list and the product origin, so a
  * new page joins the sitemap with no change here. robots.txt allows every crawler, /app and /api
@@ -375,7 +358,7 @@ function crawlerFiles(): Plugin {
         source: [
           '<?xml version="1.0" encoding="UTF-8"?>',
           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-          ...urls.map((url) => `  <url><loc>${xmlEscaped(url)}</loc></url>`),
+          ...urls.map((url) => `  <url><loc>${escaped(url)}</loc></url>`),
           '</urlset>',
           '',
         ].join('\n'),
