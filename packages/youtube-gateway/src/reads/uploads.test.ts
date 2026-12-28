@@ -198,26 +198,11 @@ describe('the uploads read ends when Google repeats a page token', () => {
   })
 })
 
-describe('the uploads read asks for no more pages than totalResults fills, and 5 more', () => {
-  /** One new upload a page for ever, each page naming a new token. */
-  const trickle =
-    (total: (asked: number) => number | undefined): Playlist =>
-    (_, asked) => {
-      const answered = total(asked)
-      return {
-        ids: ids(asked, asked + 1),
-        next: `token-${asked}`,
-        ...(answered === undefined ? {} : { total: answered }),
-      }
-    }
+describe('totalResults only decides whether a repeated token ends a whole list', () => {
+  test('a total far below the real size stops no list that keeps answering new uploads', async () => {
+    const undertold: Playlist = (token, asked) => ({ ...wholeList(4000)(token, asked), total: 100 })
 
-  test.each<[string, (asked: number) => number | undefined, number]>([
-    ['152 uploads fill 4 pages', () => 152, 9],
-    ['a total that grows counts at its largest', (asked) => (asked < 3 ? 152 : 252), 11],
-    ['a total that falls does too', (asked) => (asked < 3 ? 252 : 152), 11],
-    ['a page that leaves the total out keeps it', (asked) => (asked < 3 ? 152 : undefined), 9],
-  ])('%s', async (_, total, pages) => {
-    expect(await outcomeOf(trickle(total))).toMatchObject({ listed: 'failed', pages })
+    expect(await outcomeOf(undertold)).toEqual({ listed: 4000, units: 161, pages: 80 })
   })
 
   test('with no totalResults on any page, a list that ends is answered whole', async () => {

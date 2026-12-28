@@ -86,9 +86,6 @@ function isUploadPrivacy(value: string | null | undefined): value is UploadPriva
 /** Pages in a row with no new upload after which the read gives up on the playlist. */
 const maxPagesWithNothingNew = 5
 
-/** Pages a read may ask for past the ones `totalResults` fills, for the empty or repeated ones. */
-const extraPages = 5
-
 /** Rows a whole list may lack of `totalResults`: a report of this answer had all but one. */
 const rowsMissingAtMost = 2
 
@@ -112,19 +109,17 @@ class EndlessPlaylistError extends Error {
  * Takes each page of the playlist in turn and answers the token of the next one to ask for, or
  * undefined at the end. Google is reported to answer every item of a playlist, then an empty page
  * that names the same token for ever (stillstats#858). That page ends the list when the rows
- * received are about as many as the playlist's `totalResults`. Any other repeated token, 5 pages in
- * a row with no new upload, or more pages than `totalResults` fills throws, so a short list never
- * shows as the whole channel.
+ * received are about as many as the playlist's `totalResults`. Any other repeated token, or 5 pages
+ * in a row with no new upload, throws, so a short list never shows as the whole channel.
  *
  * `totalResults` counts items, so a video answered twice counts twice. A page with no new upload
  * counts no row, since it can be an earlier page over again. When `totalResults` changes between
- * pages, the largest counts. With none on any page, no repeated token ends the list and there is no
- * page limit: each new token still needs a new upload within 5 pages.
+ * pages, the largest counts. With none on any page, no repeated token ends the list. It sets no
+ * limit on pages: one far below the playlist's real size would fail a channel that reads whole.
  */
 function playlistWalk(): (page: youtube_v3.Schema$PlaylistItemListResponse) => string | undefined {
   const asked = new Set<string>()
   const seen = new Set<string>()
-  let pages = 0
   let rows = 0
   let pagesWithNothingNew = 0
   let total: number | undefined
@@ -134,7 +129,6 @@ function playlistWalk(): (page: youtube_v3.Schema$PlaylistItemListResponse) => s
       if (contentDetails?.videoId) seen.add(contentDetails.videoId)
     }
     const somethingNew = seen.size > seenBefore
-    pages += 1
     rows += somethingNew ? (items?.length ?? 0) : 0
     pagesWithNothingNew = somethingNew ? 0 : pagesWithNothingNew + 1
     const answeredTotal = pageInfo?.totalResults
@@ -150,11 +144,6 @@ function playlistWalk(): (page: youtube_v3.Schema$PlaylistItemListResponse) => s
     }
     if (pagesWithNothingNew >= maxPagesWithNothingNew) {
       throw new EndlessPlaylistError('the uploads playlist kept answering pages with no new upload')
-    }
-    if (total !== undefined && pages >= Math.ceil(total / maxItemsPerCall) + extraPages) {
-      throw new EndlessPlaylistError(
-        'the uploads playlist answered more pages than its total fills',
-      )
     }
     asked.add(nextPageToken)
     return nextPageToken
