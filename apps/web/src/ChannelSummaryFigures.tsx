@@ -14,7 +14,7 @@ import { type ComponentType, lazy, Suspense, useEffect, useMemo, useRef, useStat
 import { readAnswer } from './api.ts'
 import { MetricCard, ShortCard, ShortCardPlace } from './Cards.tsx'
 import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
-import { useCanUpgrade } from './can-upgrade.ts'
+import { useCanReturnToPro } from './can-upgrade.ts'
 import { changeShownOf } from './card-change.ts'
 import { cardNoteOf } from './card-notes.ts'
 import type { Card } from './cards.ts'
@@ -206,7 +206,7 @@ function SummaryFiguresView({
     subscribersCard,
   )
   const Charts = useChartOfMount(LoadedMetricCharts, LazyMetricCharts)
-  const canUpgrade = useCanUpgrade()
+  const canReturnToPro = useCanReturnToPro()
   const revenueDrawn = daysCarryRevenue(view.daily)
   const historyDrawn = daysCarryHistory(view.daily)
   // Each part is a card of its own in the grid, so each waits for the lazy chart chunk behind its
@@ -263,9 +263,9 @@ function SummaryFiguresView({
   const purgeNote = view.purgeNote && (
     <p className="note">
       {view.purgeNote}
-      {/* Only an owner who can subscribe sees the link: Settings' plan buttons are where they put
-          the channel back on Pro. */}
-      {canUpgrade && (
+      {/* Only the owner sees the link: Settings is where they put the channel back on Pro, by a
+          plan button or, with a live subscription, by a pick (stillstats#834). */}
+      {canReturnToPro && (
         <>
           {' '}
           <RouteLink route={routeToSettings(route)} navigate={navigate}>
@@ -319,11 +319,13 @@ function SummaryFiguresView({
       }}
     </SummaryGrid>
   )
-  // The purge note is the summary's last child, after the grid, in the signed-in screen's grid.
+  // The purge note, or the note on a history still on its way, is the summary's last child, after
+  // the grid, in the signed-in screen's grid. No channel has both.
   return (
     <>
       {grid}
       {purgeNote}
+      {view.historyPendingNote && <p className="note">{view.historyPendingNote}</p>}
     </>
   )
 }
