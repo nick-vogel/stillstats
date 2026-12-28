@@ -72,3 +72,14 @@ fi
 ## Verdict
 
 One MEDIUM merge blocker, zero CRITICAL, HIGH or LOW. Require manual verification when the worker cannot identify the rollback target, or prove its identity independently of the API.
+
+## Remediation — 2026-12-27
+
+| Finding | Commit   | Proof                                                                                                                                                                                                                                                                           | Comments added      | Verify verdict      |
+| ------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | ------------------- |
+| 1       | 3ee14d60 | `packages/releases/test/rollback-worker-check.test.ts` runs the workflow's own two steps. Red first: the last step ran the check, exit 0, for a version whose worker names none. Green after: exit 1, and no check runs. The named version and the failed fetch hold as before. | 1 fewer than before | Proved by execution |
+
+### Approach decisions
+
+- This replaces the decision in review 47 about a rollback to an older version: what the API ran before no longer counts for anything, and every such rollback ends in a check by hand.
+- The command has no mode for a worker with no name, so its success always names the version that runs.
