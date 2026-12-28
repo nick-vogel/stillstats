@@ -24,7 +24,11 @@ import {
   type TestClock,
 } from '@creator-analytics/database/testing'
 import { requestAccountCancellation } from '@creator-analytics/entitlements'
-import { type FakeStripe, startFakeStripe } from '@creator-analytics/fake-stripe'
+import {
+  type FakeInvoicePayment,
+  type FakeStripe,
+  startFakeStripe,
+} from '@creator-analytics/fake-stripe'
 import { type RecordingReporter, recordingReporter } from '@creator-analytics/reporter'
 import Stripe from 'stripe'
 import { describe, expect } from 'vitest'
@@ -91,21 +95,26 @@ interface Scene {
 /**
  * An owner on Pro ten days into their 30-day period, paid $7.00, whose one channel is picked: the
  * owner's subscription is active, and the fake Stripe server holds it, its latest invoice and its
- * PaymentIntent. Both clocks read ten days in.
+ * PaymentIntent, or one for each of `payments` when given. Both clocks read ten days in.
  */
-async function paidOwner({ web, worker, clock, stripe }: Scene, owner: string) {
+async function paidOwner(
+  { web, worker, clock, stripe }: Scene,
+  owner: string,
+  payments?: FakeInvoicePayment[],
+) {
   const channelId = await seedChannel(web, worker, owner)
   clock.set(tenDaysIn)
   stripe.setNow(tenDaysIn)
   await subscribeOwner(web, worker, channelId)
-  const { paymentIntent } = stripe.addSubscription({
+  const { paymentIntent, paymentIntents } = stripe.addSubscription({
     id: `sub_${channelId}`,
     customer: `cus_${owner}`,
     periodStart,
     periodEnd,
     amountPaid: 700,
+    ...(payments && { payments }),
   })
-  return { channelId, paymentIntent }
+  return { channelId, paymentIntent, paymentIntents }
 }
 
 /** What the account deletion pends, in the owner's scope, and the cancellation jobs it sends. */
@@ -142,6 +151,21 @@ async function channelDeleted(
     ...(await findJobs('cancelSubscription')),
     ...(await findJobs('cancelAccountSubscription')),
   ]
+}
+
+/**
+ * The amount of every refund a worker from before stillstats#837 reads as the end of its
+ * cancellation: it looks for this tag alone.
+ */
+function refundsAnOlderWorkerReadsAsDone(stripe: FakeStripe) {
+  return stripe.refunds
+    .filter((body) => body.has('metadata[stillstats_cancellation_id]'))
+    .map((body) => Number(body.get('amount')))
+}
+
+/** The PaymentIntent and amount of every refund Stripe accepted, in order. */
+function refundsOf(stripe: FakeStripe) {
+  return stripe.refunds.map((body) => [body.get('payment_intent'), Number(body.get('amount'))])
 }
 
 // 700 x 20 of 30 days, 466.67 rounded to the cent.
@@ -199,6 +223,32 @@ describe('seam 2: an account deletion cancels its subscription, and a channel de
 
     expect(stripe.refunds.map((body) => Number(body.get('amount')))).toEqual([200])
     expect(stripe.refunds.map((body) => body.get('payment_intent'))).toEqual([paymentIntent])
+    expect(await pendingCancellations(scene)).toEqual([])
+    expect(reporter.reports).toEqual([])
+  })
+
+  test('an account deletion whose invoice two payments paid refunds the unused part across both and finishes on its first run', async ({
+    web,
+    worker,
+    clock,
+    stripe,
+    retention,
+    findJobs,
+    reporter,
+  }) => {
+    const scene = { web, worker, clock, stripe, retention, findJobs }
+    const { paymentIntents } = await paidOwner(scene, 'cancel-owner', [
+      { amount: 300 },
+      { amount: 400 },
+    ])
+
+    const { cancellationJobs } = await accountDeleted(scene, 'cancel-owner')
+    for (const data of cancellationJobs) await runCancellation(scene, data)
+
+    expect(refundsOf(stripe)).toEqual([
+      [paymentIntents[0], 300],
+      [paymentIntents[1], 167],
+    ])
     expect(await pendingCancellations(scene)).toEqual([])
     expect(reporter.reports).toEqual([])
   })
@@ -696,6 +746,289 @@ describe('the Stripe canceller', () => {
 
     expect(stripe.cancellations).toHaveLength(1)
     expect(stripe.refunds.map((body) => Number(body.get('amount')))).toEqual([200])
+  })
+
+  test('a repeated run refunds the rest once a refund made by hand, which had left room for a part only, is canceled', async ({
+    stripe,
+    canceller,
+  }) => {
+    const { paymentIntent } = stripe.addSubscription({
+      id: 'sub_reopened',
+      customer: 'cus_reopened',
+      periodStart,
+      periodEnd,
+      amountPaid: 700,
+    })
+    const byHand = stripe.addRefund({
+      paymentIntent: paymentIntent ?? '',
+      amount: 500,
+      status: 'pending',
+    })
+    stripe.setNow(tenDaysIn)
+    const cancellation = { cancellationId: randomUUID() }
+
+    await canceller.cancelAndRefund('sub_reopened', cancellation)
+    stripe.setRefundStatus(byHand, 'canceled')
+    await canceller.cancelAndRefund('sub_reopened', cancellation)
+    await canceller.cancelAndRefund('sub_reopened', cancellation)
+
+    expect(stripe.refunds.map((body) => Number(body.get('amount')))).toEqual([200, 267])
+  })
+
+  test('a refund the worker before stillstats#837 asked for, and Stripe answered with an error, is replayed and not asked for afresh', async ({
+    stripe,
+    canceller,
+  }) => {
+    const { paymentIntent } = stripe.addSubscription({
+      id: 'sub_across_release',
+      customer: 'cus_across_release',
+      periodStart,
+      periodEnd,
+      amountPaid: 700,
+    })
+    stripe.setNow(tenDaysIn)
+    const cancellation = { cancellationId: randomUUID() }
+    const { host, port, protocol } = stripe
+    const before = new Stripe('sk_test_stillstats', { host, port, protocol, maxNetworkRetries: 0 })
+    stripe.failRefunds(500)
+    await expect(
+      before.refunds.create(
+        {
+          payment_intent: paymentIntent ?? '',
+          amount: Number(unusedTwentyDays),
+          metadata: { stillstats_cancellation_id: cancellation.cancellationId },
+        },
+        { idempotencyKey: `refund-${cancellation.cancellationId}-${unusedTwentyDays}` },
+      ),
+    ).rejects.toMatchObject({ statusCode: 500 })
+    stripe.failRefunds(null)
+
+    await expect(
+      canceller.cancelAndRefund('sub_across_release', cancellation),
+    ).rejects.toMatchObject({ statusCode: 500 })
+
+    expect(stripe.refunds).toEqual([])
+  })
+})
+
+describe('the Stripe canceller, on an invoice more than one payment paid', () => {
+  /** A $7.00 subscription whose invoice `payments` paid, ten days into its 30-day period. */
+  function splitSubscription(stripe: FakeStripe, payments: FakeInvoicePayment[]) {
+    const { paymentIntents } = stripe.addSubscription({
+      id: 'sub_split',
+      customer: 'cus_split',
+      periodStart,
+      periodEnd,
+      amountPaid: 700,
+      payments,
+    })
+    stripe.setNow(tenDaysIn)
+    return paymentIntents.map((paymentIntent) => paymentIntent ?? '')
+  }
+
+  test('only the refund that finishes the cancellation carries the tag an older worker reads as done', async ({
+    stripe,
+    canceller,
+  }) => {
+    const [, second] = splitSubscription(stripe, [{ amount: 300 }, { amount: 400 }])
+    const cancellation = { cancellationId: randomUUID() }
+
+    stripe.failRefunds(503, second)
+    await expect(canceller.cancelAndRefund('sub_split', cancellation)).rejects.toThrow()
+    expect(stripe.refunds).toHaveLength(1)
+    expect(refundsAnOlderWorkerReadsAsDone(stripe)).toEqual([])
+    stripe.failRefunds(null)
+    await canceller.cancelAndRefund('sub_split', cancellation)
+
+    expect(stripe.refunds).toHaveLength(2)
+    expect(refundsAnOlderWorkerReadsAsDone(stripe)).toEqual([167])
+  })
+
+  /** Half the period is unused then, 350 of the 700. */
+  const halfway = new Date(periodStart.getTime() + 15 * dayMs)
+
+  test('a retry after the first payment was refunded and the second failed refunds only the second', async ({
+    stripe,
+    canceller,
+  }) => {
+    const [first = '', second = ''] = splitSubscription(stripe, [{ amount: 300 }, { amount: 400 }])
+    const cancellation = { cancellationId: randomUUID() }
+
+    stripe.failRefunds(503, second)
+    await expect(canceller.cancelAndRefund('sub_split', cancellation)).rejects.toThrow()
+    expect(refundsOf(stripe)).toEqual([[first, 300]])
+    stripe.failRefunds(null)
+    await canceller.cancelAndRefund('sub_split', cancellation)
+    await canceller.cancelAndRefund('sub_split', cancellation)
+    await canceller.cancelAndRefund('sub_split', { cancellationId: randomUUID() })
+
+    expect(refundsOf(stripe)).toEqual([
+      [first, 300],
+      [second, 167],
+    ])
+  })
+
+  test.for(['canceled', 'failed'] as const)(
+    'a refund made by hand that is %s between attempts gives back the room it took on a payment already refunded, once',
+    async (status, { stripe, canceller }) => {
+      const [first = '', second = ''] = splitSubscription(stripe, [
+        { amount: 300 },
+        { amount: 400 },
+      ])
+      stripe.setNow(periodStart)
+      const byHand = stripe.addRefund({ paymentIntent: first, amount: 150, status: 'pending' })
+      const cancellation = { cancellationId: randomUUID() }
+      const attempt = () => canceller.cancelAndRefund('sub_split', cancellation)
+
+      stripe.failRefunds(503, second)
+      await expect(attempt()).rejects.toMatchObject({ statusCode: 503 })
+      stripe.setRefundStatus(byHand, status)
+      stripe.failRefunds(503, first)
+      await expect(attempt()).rejects.toMatchObject({ statusCode: 503 })
+      expect(refundsOf(stripe)).toEqual([
+        [first, 150],
+        [second, 400],
+      ])
+      stripe.failRefunds(null)
+      await attempt()
+      await attempt()
+
+      expect(refundsOf(stripe)).toEqual([
+        [first, 150],
+        [second, 400],
+        [first, 150],
+      ])
+    },
+  )
+
+  test.for([
+    { held: 'the first payment', payments: [350, 350], paidBack: [] },
+    { held: 'a later payment', payments: [100, 300, 300], paidBack: [100] },
+  ])(
+    'a refund Stripe answered with a 500 is not asked for on $held instead, once a refund by hand there is canceled',
+    async ({ payments, paidBack }, { stripe, canceller }) => {
+      const paymentIntents = splitSubscription(
+        stripe,
+        payments.map((amount) => ({ amount })),
+      )
+      // The payment a refund by hand holds is passed over, and the last one is asked for the rest.
+      stripe.setNow(halfway)
+      const held = payments.length - 2
+      const byHand = stripe.addRefund({
+        paymentIntent: paymentIntents[held] ?? '',
+        amount: payments[held] ?? 0,
+        status: 'pending',
+      })
+      const cancellation = { cancellationId: randomUUID() }
+      const attempt = () => canceller.cancelAndRefund('sub_split', cancellation)
+
+      stripe.failRefunds(500, paymentIntents.at(-1))
+      await expect(attempt()).rejects.toMatchObject({ statusCode: 500 })
+      stripe.failRefunds(null)
+      stripe.setRefundStatus(byHand, 'canceled')
+
+      await expect(attempt()).rejects.toMatchObject({ type: 'StripeIdempotencyError' })
+      expect(refundsOf(stripe).map(([, amount]) => amount)).toEqual(paidBack)
+    },
+  )
+
+  test('a refund of ours that failed keeps its amount on its payment for the person who pays it out, though a refund by hand there was canceled', async ({
+    stripe,
+    canceller,
+  }) => {
+    const [first = '', second = ''] = splitSubscription(stripe, [{ amount: 300 }, { amount: 400 }])
+    stripe.setNow(periodStart)
+    const cancellation = { cancellationId: randomUUID() }
+    stripe.addRefund({ paymentIntent: first, amount: 150, status: 'canceled' })
+    stripe.addRefund({ paymentIntent: second, amount: 100 })
+    stripe.addRefund({
+      paymentIntent: first,
+      amount: 300,
+      status: 'failed',
+      metadata: { stillstats_cancellation_id: cancellation.cancellationId },
+    })
+
+    await canceller.cancelAndRefund('sub_split', cancellation)
+
+    expect(refundsOf(stripe)).toEqual([[second, 300]])
+  })
+
+  test('two payments of the same amount are each refunded in full when the whole period is unused', async ({
+    stripe,
+    canceller,
+  }) => {
+    const [first, second] = splitSubscription(stripe, [{ amount: 350 }, { amount: 350 }])
+    stripe.setNow(periodStart)
+
+    await canceller.cancelAndRefund('sub_split', { cancellationId: randomUUID() })
+
+    expect(refundsOf(stripe)).toEqual([
+      [first, 350],
+      [second, 350],
+    ])
+  })
+
+  test('a part refunded by hand moves what it no longer holds to the other payment, and never refunds more than is left', async ({
+    stripe,
+    canceller,
+  }) => {
+    const [first = '', second = ''] = splitSubscription(stripe, [{ amount: 300 }, { amount: 400 }])
+    stripe.addRefund({ paymentIntent: first, amount: 250 })
+    stripe.addRefund({ paymentIntent: second, amount: 100 })
+
+    await canceller.cancelAndRefund('sub_split', { cancellationId: randomUUID() })
+
+    expect(refundsOf(stripe)).toEqual([
+      [first, 50],
+      [second, 300],
+    ])
+  })
+
+  test('a payment listed first that never went through is passed over for the one that paid', async ({
+    stripe,
+    canceller,
+  }) => {
+    const [, , paid] = splitSubscription(stripe, [
+      { amount: 700, status: 'canceled' },
+      { amount: 700, status: 'open' },
+      { amount: 700 },
+    ])
+
+    await canceller.cancelAndRefund('sub_split', { cancellationId: randomUUID() })
+
+    expect(refundsOf(stripe)).toEqual([[paid, 467]])
+  })
+
+  test("payments past the ones the invoice's own read holds are refunded too", async ({
+    stripe,
+    canceller,
+  }) => {
+    const paymentIntents = splitSubscription(
+      stripe,
+      Array.from({ length: 14 }, () => ({ amount: 50 })),
+    )
+    stripe.setNow(periodStart)
+
+    await canceller.cancelAndRefund('sub_split', { cancellationId: randomUUID() })
+
+    expect(refundsOf(stripe)).toEqual(paymentIntents.map((paymentIntent) => [paymentIntent, 50]))
+  })
+
+  test('a share only a payment outside Stripe covers is left for the alarm, after what Stripe can refund, once', async ({
+    stripe,
+    canceller,
+  }) => {
+    const [collected] = splitSubscription(stripe, [
+      { amount: 400, recordedOnly: true },
+      { amount: 300 },
+    ]).filter(Boolean)
+    const cancellation = { cancellationId: randomUUID() }
+
+    await expect(canceller.cancelAndRefund('sub_split', cancellation)).rejects.toThrow('167')
+    await expect(canceller.cancelAndRefund('sub_split', cancellation)).rejects.toThrow('167')
+
+    expect(refundsOf(stripe)).toEqual([[collected, 300]])
+    expect(refundsAnOlderWorkerReadsAsDone(stripe)).toEqual([])
   })
 })
 
