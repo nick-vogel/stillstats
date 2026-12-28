@@ -5621,6 +5621,11 @@ try {
             url: `${stub.origin}/app/?window=${range}&card=impressions,ctr`,
           })
           await ready()
+          // The screen can land a moment before its charts draw, so wait for both labels.
+          await waitFor(
+            `document.querySelectorAll('.history-start-label').length === 2`,
+            `The history labels did not draw on ${range} at ${metrics.width}px`,
+          )
           const inside = await evaluate(`(() => {
             const page = document.documentElement
             const labels = [...document.querySelectorAll('.history-start-label')]
