@@ -728,6 +728,8 @@ function feedbackScreenOf(route: Route): FeedbackScreen {
   if (route.audience) return 'audience'
   if (route.settings) return 'settings'
   if (route.whatsNew) return 'whats_new'
+  if (route.retention) return 'retention'
+  if (route.upgrade) return 'upgrade'
   return 'video_list'
 }
 

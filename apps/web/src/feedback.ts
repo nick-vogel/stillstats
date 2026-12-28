@@ -39,6 +39,8 @@ export const screenNames: Record<FeedbackScreen, string> = {
   settings: 'Settings', // pending Nick's word-for-word approval
   whats_new: "What's new", // pending Nick's word-for-word approval
   extension: 'the extension', // approved by Nick on 2026-11-16 (creator-analytics#751)
+  retention: 'Retention', // pending Nick's word-for-word approval
+  upgrade: 'the upgrade page', // pending Nick's word-for-word approval
 }
 
 /** The counter's text. Pending Nick's word-for-word approval. */

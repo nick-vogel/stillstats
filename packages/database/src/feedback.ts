@@ -23,6 +23,8 @@ const feedbackScreens = [
   'settings',
   'whats_new',
   'extension',
+  'retention',
+  'upgrade',
 ] as const
 
 /**
