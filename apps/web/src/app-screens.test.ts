@@ -2479,7 +2479,6 @@ describe('"Remove a block" in the Pro section (stillstats#23)', () => {
 describe('a block change refused for what changed since Settings was drawn (stillstats#45, #64, #68, #71)', () => {
   const owned = sampleChannels.slice(0, 5)
 
-  /** An owner of 2 blocks on Settings, whose confirm of an add runs `meanwhile` first. */
   async function ownerOnSettings({
     grants = [],
   }: {
@@ -2516,6 +2515,10 @@ describe('a block change refused for what changed since Settings was drawn (stil
       canRemoveBlock: false,
       removal: { blocks: 1, endsAt: fakePeriodEnd },
     }
+  }
+
+  function cutToLastBlock(api: FakeApi) {
+    api.entitlements = { ...api.entitlements, blocks: 1, canRemoveBlock: false }
   }
 
   /** Runs `meanwhile` while the question of an add is open, then confirms it. */
@@ -2609,6 +2612,59 @@ describe('a block change refused for what changed since Settings was drawn (stil
     expect(buttonsNamed(container, addBlockText)[0]?.disabled).toBe(false)
   })
 
+  // The refusal's read is held as the API answered it, before the change the user makes next.
+  describe('while the read after a refusal is on its way', () => {
+    async function refusedRemovalWaiting() {
+      const { api, container } = await ownerOnSettings()
+      vi.stubGlobal('confirm', () => true)
+      cutToLastBlock(api)
+      const read = api.hold('GET /api/me/entitlements', { answerAt: 'request' })
+      await press(container, removeBlockText)
+      const land = async () => {
+        await act(async () => read.release())
+        await settle()
+      }
+      return { api, container, land }
+    }
+
+    test('an add that goes through keeps its slots on screen, and no alert of the refusal comes', async () => {
+      const { container, land } = await refusedRemovalWaiting()
+      await press(container, addBlockText)
+      expect(proSectionLinesIn(container)).toContain('5 of 8 slots in use')
+
+      await land()
+
+      expect(proSectionLinesIn(container)).toContain('5 of 8 slots in use')
+      expect(buttonsNamed(container, removeBlockText)).toHaveLength(1)
+      expect(alertOf(container)).toBeNull()
+    })
+
+    test('a channel taken out of Pro stays out on screen, and the refusal still says why', async () => {
+      const { container, land } = await refusedRemovalWaiting()
+      const inPro = buttonsNamed(container, unpickChannelText)
+      await click(inPro[0] as HTMLElement)
+      await settle()
+
+      await land()
+
+      expect(buttonsNamed(container, unpickChannelText)).toHaveLength(inPro.length - 1)
+      expect(alertOf(container)).toBe(lastBlockText)
+    })
+
+    test('a second refusal whose own read fails leaves the first read to redraw the screen', async () => {
+      const { api, container, land } = await refusedRemovalWaiting()
+      api.failNext('GET /api/me/entitlements')
+      await press(container, removeBlockText)
+      const alert = alertOf(container)
+
+      await land()
+
+      expect(alert).not.toBeNull()
+      expect(alertOf(container)).toBe(alert)
+      expect(buttonsNamed(container, removeBlockText)).toEqual([])
+    })
+  })
+
   test.for([
     { step: 'its price', meanwhile: false },
     { step: 'its confirm', meanwhile: true },
@@ -2636,7 +2692,7 @@ describe('a block change refused for what changed since Settings was drawn (stil
     'a removal of what is the last paid block by now, with $holds, says what cancelling does',
     async ({ grants, text }) => {
       const { api, container } = await ownerOnSettings({ grants })
-      api.entitlements = { ...api.entitlements, blocks: 1, canRemoveBlock: false }
+      cutToLastBlock(api)
 
       await press(container, removeBlockText)
 

@@ -726,6 +726,49 @@ export function App({
       if (sessionNumber.current === started) setError({ text: String(reason), from })
     }
   }, [])
+  // The turns the reads and changes of the user's Pro state took, and the state on view with the turn
+  // it came from, so a read that lands after a later state, or after a change, is dropped.
+  const proTurns = useRef<{ taken: number; shown: number; answer: EntitlementsAnswer | null }>({
+    taken: 0,
+    shown: 0,
+    answer: null,
+  })
+  /** Marks a change to the user's Pro state, which every read already under way is older than. */
+  const proChanged = () => {
+    proTurns.current.taken += 1
+    proTurns.current.shown = proTurns.current.taken
+  }
+  /** Shows the Pro state a change answered. */
+  const showEntitlements = (answer: EntitlementsAnswer) => {
+    proChanged()
+    proTurns.current.answer = answer
+    setEntitlements(answer)
+  }
+  /**
+   * Reads the Pro state and shows it, unless a later one is shown or the session has ended.
+   * Answers the later of the two.
+   */
+  const refreshEntitlements = useCallback(async () => {
+    const turns = proTurns.current
+    turns.taken += 1
+    const turn = turns.taken
+    const started = sessionNumber.current
+    const answer = await readEntitlements()
+    if (turn < turns.shown) return turns.answer ?? answer
+    if (sessionNumber.current === started) {
+      turns.shown = turn
+      turns.answer = answer
+      setEntitlements(answer)
+    }
+    return answer
+  }, [])
+  // The last add, removal or keep of a block to go through or be refused, whose alert alone shows.
+  const blockOutcome = useRef(0)
+  /** Clears the alert of an earlier refusal, one still waiting for its read included. */
+  const blockChangeAccepted = () => {
+    blockOutcome.current += 1
+    clearAlertFrom(blockAlert)
+  }
   /** Starts an action, whose failure shows in the alert while the session that started it lasts. */
   function start(action: () => Promise<void>, from: string | null = null) {
     const showError = alertOnFailure(from)
@@ -863,7 +906,7 @@ export function App({
       showError(reason)
     })
     readSupport().then(setSupport, () => setSupport(null))
-    readEntitlements().then(setEntitlements, () => setEntitlements(null))
+    refreshEntitlements().catch(() => setEntitlements(null))
     readSavedLayouts().then(setSavedLayouts, (reason: unknown) => {
       showError(reason)
       setSavedLayouts([])
@@ -883,7 +926,7 @@ export function App({
         setPreferencesRead(true)
       },
     )
-  }, [session.state, alertOnFailure, signedInBootstrap])
+  }, [session.state, alertOnFailure, refreshEntitlements, signedInBootstrap])
 
   // The change shows at once; the save goes on behind it. A failed save puts the values it changed
   // back, in the saved preferences and the address, so the screen never shows a choice the server
@@ -972,7 +1015,6 @@ export function App({
   async function disconnect(channelId: string) {
     track({ name: 'disconnect_channel_clicked' })
     if (!window.confirm(disconnectWarning)) return
-    const started = sessionNumber.current
     const answer = await disconnectChannel(channelId).catch((reason: unknown) => {
       if (disconnected.current.has(channelId)) return null
       throw reason
@@ -984,12 +1026,7 @@ export function App({
     }
     setChannels(await readChannels())
     setRemovalPreview(null)
-    await readEntitlements().then(
-      (next) => {
-        if (sessionNumber.current === started) setEntitlements(next)
-      },
-      () => {},
-    )
+    await refreshEntitlements().catch(() => {})
     // Any failure that passed the set check before the add has written its alert by now.
     clearAlertFrom(disconnectAlertOf(channelId))
   }
@@ -1007,7 +1044,7 @@ export function App({
       return
     }
     clearAlertFrom(proPickAlertOf(channelId))
-    setEntitlements(answer)
+    showEntitlements(answer)
     track(proChannelSelectedEvent(totalBlocksOf(answer)))
   }
 
@@ -1020,7 +1057,7 @@ export function App({
     const answer = await changeProPick(channelId, 'DELETE')
     if ('refusal' in answer) throw new Error(`The API refused the unpick: ${answer.refusal}`)
     clearAlertFrom(proPickAlertOf(channelId))
-    setEntitlements(answer)
+    showEntitlements(answer)
     track({ name: 'pro_channel_unselected', blocks: totalBlocksOf(answer) })
   }
 
@@ -1036,7 +1073,7 @@ export function App({
     let opened = false
     try {
       opened = await startCheckout(plan)
-      if (!opened) setEntitlements(await readEntitlements())
+      if (!opened) await refreshEntitlements()
     } finally {
       // As the page is left, since Back can restore it from the back/forward cache as it was then.
       if (opened) window.addEventListener('pagehide', enable, { once: true })
@@ -1047,15 +1084,18 @@ export function App({
   /**
    * Redraws Settings from a fresh read once a block's add, removal or keep is refused, since what
    * refused it often happened in another tab, and shows why in the alert, in the text that fits what
-   * the user holds now. A read that fails leaves the screen as it is.
+   * the user holds now. A read that fails leaves the screen as it is. A later add, removal or keep
+   * that lands during the read has its own outcome to show, so this one's reason is dropped.
    */
   async function refuseBlockChange(
     answer: RefusalAnswer,
     textsOf: BlockRefusalTextsOf,
     showError: (reason: unknown) => void,
   ) {
-    const held = await readEntitlements().catch(() => null)
-    if (held) setEntitlements(held)
+    blockOutcome.current += 1
+    const outcome = blockOutcome.current
+    const held = await refreshEntitlements().catch(() => null)
+    if (blockOutcome.current !== outcome) return
     showError(refusalMessageOf(answer, 'Pro', textsOf(held)))
   }
 
@@ -1087,10 +1127,10 @@ export function App({
       if (added.refusal === 'payment_declined') track(blockAddDeclinedEvent(preview.blocks))
       return refuseBlockChange(added, textsOf, showError)
     }
-    clearAlertFrom(blockAlert)
+    blockChangeAccepted()
+    proChanged()
     track(blockAddedEvent(added.blocks))
-    const answer = await readEntitlements()
-    setEntitlements(answer)
+    const answer = await refreshEntitlements()
     // The toast says the slots the user now holds, a grant's included; the event, the paid blocks.
     showSuccess(blockAddedTextOf(totalBlocksOf(answer)))
   }
@@ -1100,7 +1140,7 @@ export function App({
     const showError = alertOnFailure(blockAlert)
     const preview = await readBlockRemoval()
     if ('refusal' in preview) return refuseBlockChange(preview, textsOf, showError)
-    clearAlertFrom(blockAlert)
+    blockChangeAccepted()
     setRemovalPreview(preview)
   }
 
@@ -1117,8 +1157,8 @@ export function App({
     const answer = await postBlockRemoval(preview.blocks, leaving)
     setRemovalPreview(null)
     if ('refusal' in answer) return refuseBlockChange(answer, textsOf, showError)
-    clearAlertFrom(blockAlert)
-    setEntitlements(answer)
+    blockChangeAccepted()
+    showEntitlements(answer)
     track(blockRemovedEvent(preview.blocks))
     showSuccess(blockRemovedTextOf(preview.periodEnd))
   }
@@ -1131,8 +1171,8 @@ export function App({
     const showError = alertOnFailure(blockAlert)
     const answer = await deleteBlockRemoval()
     if ('refusal' in answer) return refuseBlockChange(answer, textsOf, showError)
-    clearAlertFrom(blockAlert)
-    setEntitlements(answer)
+    blockChangeAccepted()
+    showEntitlements(answer)
     track({ name: 'block_removal_kept', blocks: answer.blocks })
     showSuccess(blockKeptText)
   }

@@ -839,7 +839,7 @@ function blockAnswerOf(api: FakeApi, { method, path, body }: FakeRequest): Answe
     return { status: 400, body: { error: 'invalid_blocks' } }
   }
   if (requested.blocks !== next) return { status: 409, body: { refusal: 'blocks_changed' } }
-  api.entitlements = { ...entitlements, blocks: next }
+  api.entitlements = { ...entitlements, blocks: next, canRemoveBlock: next >= 2 }
   return { status: 200, body: { blocks: next } }
 }
 
