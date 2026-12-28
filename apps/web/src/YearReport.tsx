@@ -18,12 +18,12 @@ import { boundsOf } from './custom-range.ts'
 import { ListSelect } from './ListSelect.tsx'
 import { loadingText } from './loading.ts'
 import { LoadingStatus, Placeholder } from './Placeholder.tsx'
+import { usePhoneWidth } from './phone-width.ts'
 import { rpmAdsAndPremiumOnlyOf, usePreferences } from './preferences.ts'
 import { dataThroughOf } from './processing.ts'
 import { QuietButton } from './QuietButton.tsx'
 import { refusalMessageOf } from './refusals.ts'
 import { type Navigate, type Route, routeToYearReport } from './route.ts'
-import { usePhoneLayout } from './wide-viewport.ts'
 import { YearImageButton } from './YearImageButton.tsx'
 import { YearMetrics } from './YearMetrics.tsx'
 import {
@@ -79,7 +79,6 @@ export function YearReport({
   navigate,
   bounds,
   onBounds,
-  phoneControls,
   onGiveRevenueConsent,
 }: {
   /**
@@ -93,8 +92,6 @@ export function YearReport({
   navigate: Navigate
   bounds: RangeBounds | null
   onBounds: (bounds: RangeBounds) => void
-  /** Whether `release_phone_controls` is on (stillstats#570), which App reads. */
-  phoneControls: boolean
   onGiveRevenueConsent: () => void
 }) {
   const channelId = channel?.id ?? null
@@ -114,7 +111,7 @@ export function YearReport({
   const loading = refusal === null && report === null
   // App hands the page its channel once the preferences are read, so no RPM shows with the wrong one.
   const adsAndPremiumOnly = rpmAdsAndPremiumOnlyOf(usePreferences().saved)
-  const phoneBar = usePhoneLayout(phoneControls)
+  const phoneBar = usePhoneWidth()
   const processed = useRef<HTMLDivElement>(null)
 
   // Whether the year changed since the page opened, from when a landed year is announced.

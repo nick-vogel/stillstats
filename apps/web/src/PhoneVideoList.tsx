@@ -160,8 +160,8 @@ function PlaceholderPhoneRow() {
 }
 
 /**
- * The phone video list (stillstats#573): loaded lazily below 40rem when `release_phone_controls` is
- * on so desktop and flag-off screens pay zero initial JavaScript for it.
+ * The phone video list (stillstats#573): loaded lazily below 40rem, so desktop screens pay zero
+ * initial JavaScript for it.
  */
 export function PhoneVideoList({
   answer,

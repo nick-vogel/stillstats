@@ -38,6 +38,7 @@ import {
   Placeholder,
   PlaceholderBarRows,
 } from './Placeholder.tsx'
+import { usePhoneWidth } from './phone-width.ts'
 import { createPlayheadStore } from './playhead.ts'
 import {
   metricSetOf,
@@ -104,7 +105,6 @@ import {
   type StepperPosition,
   stepperOf,
 } from './video-step.ts'
-import { usePhoneLayout } from './wide-viewport.ts'
 
 async function readVideoDetail(
   channelId: string,
@@ -254,7 +254,7 @@ function VideoDetailSections({
   onGiveRevenueConsent: () => void
   metrics: MetricSet
   sections: DetailSections
-  /** Whether the charts take the phone's Chart options sheet (`usePhoneLayout`, stillstats#572). */
+  /** Whether the charts take the phone's Chart options sheet (`usePhoneWidth`, stillstats#572). */
   phone: boolean
 }) {
   const adsAndPremiumOnly = rpmAdsAndPremiumOnlyOf(usePreferences().saved)
@@ -333,8 +333,6 @@ export function VideoDetailScreen({
   onGiveRevenueConsent,
   revenueExpected = false,
   historyExpected = false,
-  phoneRetention = false,
-  phoneControls = false,
 }: {
   video: string
   /** The video's detail, or null while it is read. */
@@ -354,16 +352,10 @@ export function VideoDetailScreen({
   revenueExpected?: boolean
   /** Whether the page expects the channel's stored history, for the history cards' places. */
   historyExpected?: boolean
-  /** Whether `release_phone_retention` is on (stillstats#576), which App reads: off when absent. */
-  phoneRetention?: boolean | undefined
-  /**
-   * Whether `release_phone_controls` is on (stillstats#572), which App reads: off when absent.
-   * Below 40rem the charts' controls then open in the Chart options sheet, with no "Group by".
-   */
-  phoneControls?: boolean | undefined
 }) {
   const { saved, layoutKnown = true } = usePreferences()
-  const phone = usePhoneLayout(phoneControls)
+  // Below 40rem the charts' controls open in the Chart options sheet, with no "Group by".
+  const phone = usePhoneWidth()
   const metrics = metricSetOf(saved)
   const studioLinkView = studioLinkViewOf(saved)
   const sections = detailSectionsOf(metrics)
@@ -455,7 +447,6 @@ export function VideoDetailScreen({
             durationSeconds={head?.durationSeconds ?? null}
             playhead={playhead}
             onMove={playerVideo && cannotPlay === null ? moves.move : undefined}
-            phoneRetention={phoneRetention}
           />
         )}
         {!awaiting &&
@@ -713,11 +704,9 @@ export function VideoDetail({
   route,
   navigate,
   onGiveRevenueConsent,
-  phoneControls = false,
   channelBounds,
   onBounds,
   historyReadable = null,
-  phoneRetention = false,
 }: {
   channel: ListedChannel | null
   video: string
@@ -725,10 +714,6 @@ export function VideoDetail({
   navigate: Navigate
   /** Opens the revenue consent screen for the channel on view. */
   onGiveRevenueConsent: () => void
-  /**
-   * Whether `release_phone_controls` is on (stillstats#570), which App reads: off when absent.
-   */
-  phoneControls?: boolean | undefined
   /**
    * The bounds App holds for the channel on view, from its last answer on any screen, this one's
    * included, or none. The bar takes them, so a video opened from the list decides its processed
@@ -742,8 +727,6 @@ export function VideoDetail({
    * does not know, as outside App: the placeholder then holds no history card's place.
    */
   historyReadable?: boolean | null | undefined
-  /** Whether `release_phone_retention` is on (stillstats#576), which App reads: off when absent. */
-  phoneRetention?: boolean | undefined
 }) {
   const channelId = channel === null ? null : channel.id
   const opened = useRef<string | null>(null)
@@ -845,7 +828,6 @@ export function VideoDetail({
         bounds={channelBounds}
         ref={bar}
         processedLine
-        phoneControls={phoneControls}
         reading={reading}
         publishDay={publishDay}
       />
@@ -868,8 +850,6 @@ export function VideoDetail({
             onGiveRevenueConsent={onGiveRevenueConsent}
             revenueExpected={revenueExpectedFor(channel)}
             historyExpected={historyKnownFor(channelId, historyReadable) === true}
-            phoneRetention={phoneRetention}
-            phoneControls={phoneControls}
           />
         )
       )}

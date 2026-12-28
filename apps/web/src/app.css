@@ -1321,10 +1321,10 @@
   margin-top: 0;
 }
 
-/* "Add a chart" (stillstats issue 571): on a phone with release_phone_controls on, the heading over
-   the metric cards whose chart a press adds, in the chart-first order. It starts a section, at the
-   screen's gap like the charts, and takes a chart heading's size (.video-detail-section h2). Its
-   placeholder is an empty box of the same line, so the cards land where their places were. */
+/* "Add a chart" (stillstats issue 571): on a phone, the heading over the metric cards whose
+   chart a press adds, in the chart-first order. It starts a section, at the screen's gap like the
+   charts, and takes a chart heading's size (.video-detail-section h2). Its placeholder is an empty
+   box of the same line, so the cards land where their places were. */
 .summary-grid > .summary-add-chart {
   display: block;
   min-height: calc(1.125rem * 1.05);
@@ -2045,10 +2045,10 @@
   white-space: nowrap;
 }
 
-/* Below 40rem with release_phone_controls on (stillstats issue 570): the bar scrolls away with the
-   page instead of sticking, Date range and the labelled Format select share a row when they fit and
-   Format wraps below a long date, the Change switch takes its own row, and Data through takes its
-   own line with its text visible. z-index 0 keeps the ::before border inside its stacking context
+/* Below 40rem (stillstats issue 570) the bar scrolls away with the page instead of sticking, Date
+   range and the labelled Format select share a row when they fit and Format wraps below a long
+   date, the Change switch takes its own row, and Data through takes its own line with its text
+   visible. z-index 0 keeps the ::before border inside its stacking context
    while letting portaled page popups paint above it if they open near the bar. */
 .controls-bar.controls-bar-phone {
   position: relative;
@@ -2334,8 +2334,8 @@
   }
 }
 
-/* Below 40rem with release_phone_controls on (stillstats issue 573): the video list reads as
-   expandable rows under a "Sort by" control instead of a wide sideways-scrolling table. */
+/* Below 40rem (stillstats issue 573) the video list reads as expandable rows under a "Sort by"
+   control instead of a wide sideways-scrolling table. */
 .video-list-phone-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -2665,13 +2665,12 @@
   min-width: 0;
 }
 
-/* One video's point on a phone with release_phone_retention on (stillstats issue 576): under the
-   share still watching, the point's time and values, then "Go to" and the time, 44px tall to take a
-   tap, wrapping under the values when they fill the row. The row holds the place of two lines of
-   values, the gap and "Go to" with no point too, packed to its top, so a finger's press on the
-   relative retention plot below picks a point and grows nothing above it: grown, the row slid the
-   plot from under the finger before its click (stillstats issue 576, attack 1). A value that wraps
-   to a third line still shows whole. */
+/* One video's point on a phone (stillstats issue 576): under the share still watching, the point's
+   time and values, then "Go to" and the time, 44px tall to take a tap, wrapping under the values
+   when they fill the row. The row holds the place of two lines of values, the gap and "Go to" with
+   no point too, packed to its top, so a finger's press on the relative retention plot below picks a
+   point and grows nothing above it: grown, the row slid the plot from under the finger before its
+   click (stillstats issue 576, attack 1). A value that wraps to a third line still shows whole. */
 .retention-point {
   display: grid;
   font-size: 0.9375rem;
@@ -3362,11 +3361,11 @@
   font-size: 0.875rem;
 }
 
-/* Retention's picks on a phone with release_phone_retention on (stillstats issue 576), in the
-   legend's place before the candidate list: the count, then each pick a row of its swatch, its title
-   over its read date, and its Remove button, 44px tall to take a tap. The place holds the count and
-   5 rows, each title on one line, so a pick or a removal moves nothing below it. The swatch
-   keeps its column with no curve drawn, so every title starts at the same edge. */
+/* Retention's picks on a phone (stillstats issue 576), in the legend's place before the candidate
+   list: the count, then each pick a row of its swatch, its title over its read date, and its Remove
+   button, 44px tall to take a tap. The place holds the count and 5 rows, each title on one line, so
+   a pick or a removal moves nothing below it. The swatch keeps its column with no curve drawn, so
+   every title starts at the same edge. */
 .comparison-picks-place {
   min-height: calc(1lh + 0.5rem + 5 * 2.75rem + 4 * 0.5rem);
 }
@@ -4381,12 +4380,12 @@
   height: calc(0.9375rem * 1.6);
 }
 
-/* The first chart's heading on a phone with `release_phone_controls` on (stillstats issue 572):
-   the heading, then the Chart options button at the row's end, centred on each other. The button
-   is a quiet button at the toggles' 0.9375rem and 2.75rem tall for a finger. It is never wider than
-   8.75rem, so its longest name, "Quarterly · Running total", wraps to two lines inside it ("Running
-   total" measured 91px in Switzer, of its 94px), and its 0.375rem block padding keeps one line and
-   two lines alike at 2.75rem. That leaves a 320px window's heading 132px, enough for "Engaged
+/* The first chart's heading on a phone (stillstats issue 572): the heading, then the Chart
+   options button at the row's end, centred on each other. The button is a quiet button at the
+   toggles' 0.9375rem and 2.75rem tall for a finger. It is never wider than 8.75rem, so its longest
+   name, "Quarterly · Running total", wraps to two lines inside it ("Running total" measured 91px in
+   Switzer, of its 94px), and its 0.375rem block padding keeps one line and two lines alike at
+   2.75rem. That leaves a 320px window's heading 132px, enough for "Engaged
    views" (110px) or "Subscribers" (93px) on a line, so a long heading wraps beside the button and
    never runs into it; the heading never shrinks below its longest word. Its place in the
    placeholder is as tall, so the row holds still whatever the button names. With no chart to head,

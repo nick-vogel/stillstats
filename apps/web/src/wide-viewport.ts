@@ -13,7 +13,7 @@ const subscribeToViewport = subscribeTo(twoMonthsQuery)
 
 /**
  * Whether the screen is at least `twoMonthsQuery` wide, 40rem: two Calendar months, the desktop
- * picker, and the layouts `release_phone_controls` leaves as they are (stillstats#570, #571).
+ * picker, and the controls bar that sticks (stillstats#570).
  */
 export function useWideViewport(): boolean {
   return useSyncExternalStore(
@@ -22,15 +22,6 @@ export function useWideViewport(): boolean {
     // Only the tests' server renderer reads this, as no server renders the app: desktop width.
     () => true,
   )
-}
-
-/**
- * Whether a screen takes its phone layout under `release_phone_controls` (stillstats#568): the flag
- * on, which App reads, and the screen below 40rem.
- */
-export function usePhoneLayout(phoneControls: boolean): boolean {
-  const wide = useWideViewport()
-  return phoneControls && !wide
 }
 
 /**
@@ -45,7 +36,7 @@ const subscribeToPickerPanel = subscribeTo(pickerPanelQuery)
 
 /**
  * Whether the date range picker opens its desktop panel (`pickerPanelQuery`), read apart from
- * `useWideViewport`, so the screens `release_phone_controls` lays out by width keep their rule.
+ * `useWideViewport`, so the screens laid out by width keep their rule.
  */
 export function usePickerPanel(): boolean {
   return useSyncExternalStore(

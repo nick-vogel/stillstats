@@ -33,21 +33,6 @@ afterEach(() => {
   document.documentElement.removeAttribute('data-theme')
 })
 
-function phoneApi(
-  phoneControls: boolean,
-  bounds: { lastProcessedDay: string; creationDay: string | null } = {
-    lastProcessedDay: '2026-12-12',
-    creationDay: '2019-02-28',
-  },
-) {
-  const api = pickerApi(bounds)
-  api.clientSettings = {
-    ...api.clientSettings,
-    flags: { ...api.clientSettings.flags, release_phone_controls: phoneControls },
-  }
-  return api
-}
-
 function controlsBar(): HTMLElement {
   const bar = rendered?.container.querySelector<HTMLElement>('.controls-bar')
   if (!bar) throw new Error('No .controls-bar rendered')
@@ -89,11 +74,11 @@ async function chooseSelect(select: HTMLSelectElement, value: string): Promise<v
   await settle()
 }
 
-describe('the phone controls bar behind release_phone_controls (stillstats#570)', () => {
-  test('below 40rem with release_phone_controls on, renders a labelled Format select, Change switch, and own-line Data through in DOM order', async () => {
+describe('the phone controls bar (stillstats#570)', () => {
+  test('below 40rem, renders a labelled Format select, Change switch, and own-line Data through in DOM order', async () => {
     readerLocale('en-GB')
     setViewport({ width: 1440, height: 900 })
-    phoneApi(true)
+    pickerApi()
     rendered = await renderApp('?window=last28')
     const desktopRadioLabels = [
       ...(formatRadioGroupIn(controlsBar())?.querySelectorAll<HTMLElement>('[role="radio"]') ?? []),
@@ -102,7 +87,7 @@ describe('the phone controls bar behind release_phone_controls (stillstats#570)'
     rendered = null
 
     setViewport({ width: 375, height: 812 })
-    phoneApi(true)
+    pickerApi()
     rendered = await renderApp('?window=last28')
 
     const bar = controlsBar()
@@ -132,10 +117,10 @@ describe('the phone controls bar behind release_phone_controls (stillstats#570)'
     expect([...bar.children]).toEqual([range, formatLabel, changeSwitch, processedLine])
   })
 
-  test('below 40rem with release_phone_controls on, Audience renders a Format select that updates the route without sending an event', async () => {
+  test('below 40rem, Audience renders a Format select that updates the route without sending an event', async () => {
     readerLocale('en-GB')
     setViewport({ width: 375, height: 812 })
-    phoneApi(true)
+    pickerApi()
     rendered = await renderApp('audience?window=last28')
 
     const audienceBar = controlsBar()
@@ -151,10 +136,10 @@ describe('the phone controls bar behind release_phone_controls (stillstats#570)'
     expect(track).not.toHaveBeenCalled()
   })
 
-  test('below 40rem with release_phone_controls on, one video renders own-line Data through and no Format', async () => {
+  test('below 40rem, one video renders own-line Data through and no Format', async () => {
     readerLocale('en-GB')
     setViewport({ width: 375, height: 812 })
-    phoneApi(true)
+    pickerApi()
     rendered = await renderApp('videos/video-1?window=last28')
 
     const detailBar = controlsBar()
@@ -167,7 +152,7 @@ describe('the phone controls bar behind release_phone_controls (stillstats#570)'
   test('choosing a format in the phone select navigates to page 1 and sends video_format_changed alone', async () => {
     readerLocale('en-GB')
     setViewport({ width: 375, height: 812 })
-    phoneApi(true)
+    pickerApi()
     rendered = await renderApp('?window=last28&page=2')
     vi.mocked(track).mockClear()
 
@@ -181,10 +166,10 @@ describe('the phone controls bar behind release_phone_controls (stillstats#570)'
     expect(track).toHaveBeenCalledWith({ name: 'video_format_changed', format: 'short' })
   })
 
-  test('release_phone_controls applies below 40rem alone and leaves 40rem up and flag-off unchanged', async () => {
+  test('the phone bar applies below 40rem alone, and from 40rem up the bar keeps its segments and inline Data through', async () => {
     readerLocale('en-GB')
     setViewport({ width: 375, height: 812 })
-    phoneApi(true)
+    pickerApi()
     rendered = await renderApp('?window=last28')
     expect(controlsBar().classList.contains(phoneControlsBarClass)).toBe(true)
     expect(formatSelectIn(controlsBar())).not.toBeNull()
@@ -192,13 +177,12 @@ describe('the phone controls bar behind release_phone_controls (stillstats#570)'
     rendered.unmount()
     rendered = null
 
-    for (const [flagOn, size] of [
-      [true, { width: 640, height: 900 }],
-      [false, { width: 375, height: 812 }],
-      [false, { width: 1440, height: 900 }],
-    ] as const) {
+    for (const size of [
+      { width: 640, height: 900 },
+      { width: 1440, height: 900 },
+    ]) {
       setViewport(size)
-      phoneApi(flagOn)
+      pickerApi()
       rendered = await renderApp('?window=last28')
 
       const bar = controlsBar()
@@ -216,7 +200,7 @@ describe('the phone controls bar behind release_phone_controls (stillstats#570)'
   test('across a resize at 40rem, Format keeps its value and focus when focused, and leaves focus on the Change switch otherwise', async () => {
     readerLocale('en-GB')
     setViewport({ width: 720, height: 450 })
-    phoneApi(true)
+    pickerApi()
     rendered = await renderApp('?window=last28&format=short')
 
     const shortsRadio = radioNamed(formatRadioGroupIn(controlsBar()), 'Shorts')
@@ -272,7 +256,7 @@ describe('the phone controls bar behind release_phone_controls (stillstats#570)'
   test('the Data through info button keeps focus when the window crosses 40rem in either direction', async () => {
     readerLocale('en-GB')
     setViewport({ width: 720, height: 450 })
-    phoneApi(true)
+    pickerApi()
     rendered = await renderApp('?window=last28')
 
     const infoButton = () =>
@@ -304,7 +288,7 @@ describe('the phone controls bar behind release_phone_controls (stillstats#570)'
   test('focus in the open Data through toggletip goes to its info button when the window crosses 40rem in either direction', async () => {
     readerLocale('en-GB')
     setViewport({ width: 720, height: 450 })
-    phoneApi(true)
+    pickerApi()
     rendered = await renderApp('?window=last28')
 
     const infoButton = () =>
@@ -344,7 +328,7 @@ describe('the phone controls bar behind release_phone_controls (stillstats#570)'
     async function loadHeld(address: string, wide = false) {
       readerLocale('en-GB')
       setViewport(wide ? { width: 1440, height: 900 } : { width: 375, height: 812 })
-      const api = phoneApi(true)
+      const api = pickerApi()
       const channel = `/api/channels/${api.channels[0]?.id}`
       // StrictMode sends each read twice.
       const reads = ['videos/video-1', 'videos', 'summary'].flatMap((path) => [

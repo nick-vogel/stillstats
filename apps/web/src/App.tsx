@@ -51,6 +51,7 @@ import {
 import { SidebarProvider, useSidebarColumn } from '@/components/ui/sidebar'
 import { Toaster } from '@/components/ui/toast'
 import { track } from './analytics.ts'
+import type { BlockRefusalTextsOf } from './block-refusals.ts'
 import { ChangeSwitch } from './ChangeSwitch.tsx'
 import {
   ChannelSummaryFigures,
@@ -169,13 +170,9 @@ import {
   blockKeptText,
   blockRemovedEvent,
   blockRemovedTextOf,
-  blocksChangedText,
   checkoutStartedEvent,
-  paymentDeclinedText,
   portalOpenedEvent,
-  previewExpiredText,
   proSectionOf,
-  removalRefusalTexts,
   totalBlocksOf,
 } from './subscribe.ts'
 import {
@@ -318,7 +315,7 @@ async function openPortal(): Promise<void> {
 
 /**
  * What one more block costs, read from Stripe by the API, or the refusal of a user with no live
- * paid subscription.
+ * paid subscription, or with a change of the blocks pending.
  */
 async function readBlockPreview(): Promise<BlockPreviewAnswer | RefusalAnswer> {
   const response = await fetch('/api/me/block-preview')
@@ -347,8 +344,11 @@ async function postBlock({
   return (await response.json()) as BlockAddAnswer
 }
 
-/** What `Alert.from` names a failed add of a block by. */
-const addBlockAlert = 'add-block'
+/**
+ * What `Alert.from` names a failed add, removal or keep of a block by. The three share it, since
+ * one that goes through ends what the alert of another said: keeping the block, the advice to.
+ */
+const blockAlert = 'block'
 
 /**
  * What one block less means, read by the API from Stripe and the user's picks, or the refusal of
@@ -385,9 +385,6 @@ async function deleteBlockRemoval(): Promise<EntitlementsAnswer | RefusalAnswer>
   assertAnswered(response)
   return (await response.json()) as EntitlementsAnswer
 }
-
-/** What `Alert.from` names a failed removal of a block, or its undo, by. */
-const removeBlockAlert = 'remove-block'
 
 /**
  * Picks the channel for one of the user's Pro slots, or with DELETE takes it out, and answers the
@@ -729,6 +726,49 @@ export function App({
       if (sessionNumber.current === started) setError({ text: String(reason), from })
     }
   }, [])
+  // The turns the reads and changes of the user's Pro state took, and the state on view with the turn
+  // it came from, so a read that lands after a later state, or after a change, is dropped.
+  const proTurns = useRef<{ taken: number; shown: number; answer: EntitlementsAnswer | null }>({
+    taken: 0,
+    shown: 0,
+    answer: null,
+  })
+  /** Marks a change to the user's Pro state, which every read already under way is older than. */
+  const proChanged = () => {
+    proTurns.current.taken += 1
+    proTurns.current.shown = proTurns.current.taken
+  }
+  /** Shows the Pro state a change answered. */
+  const showEntitlements = (answer: EntitlementsAnswer) => {
+    proChanged()
+    proTurns.current.answer = answer
+    setEntitlements(answer)
+  }
+  /**
+   * Reads the Pro state and shows it, unless a later one is shown or the session has ended.
+   * Answers the later of the two.
+   */
+  const refreshEntitlements = useCallback(async () => {
+    const turns = proTurns.current
+    turns.taken += 1
+    const turn = turns.taken
+    const started = sessionNumber.current
+    const answer = await readEntitlements()
+    if (turn < turns.shown) return turns.answer ?? answer
+    if (sessionNumber.current === started) {
+      turns.shown = turn
+      turns.answer = answer
+      setEntitlements(answer)
+    }
+    return answer
+  }, [])
+  // The last add, removal or keep of a block to go through or be refused, whose alert alone shows.
+  const blockOutcome = useRef(0)
+  /** Clears the alert of an earlier refusal, one still waiting for its read included. */
+  const blockChangeAccepted = () => {
+    blockOutcome.current += 1
+    clearAlertFrom(blockAlert)
+  }
   /** Starts an action, whose failure shows in the alert while the session that started it lasts. */
   function start(action: () => Promise<void>, from: string | null = null) {
     const showError = alertOnFailure(from)
@@ -743,10 +783,6 @@ export function App({
     setBlockChanging(true)
     start(() => action().finally(() => setBlockChanging(false)), from)
   }
-  // Whether Retention's phone layout is on (stillstats#576), below 40rem alone.
-  const phoneRetention = flagOf(clientSettings, 'release_phone_retention')
-  // Whether the phone controls bar layout is on (stillstats#570).
-  const phoneControls = flagOf(clientSettings, 'release_phone_controls')
   // Before useRoute, whose read of the address drops the parameter, so a reload thanks no one twice.
   const [supportThanks] = useState(() => supportThanksOf(window.location.search))
   const [route, navigate] = useRoute()
@@ -866,7 +902,7 @@ export function App({
       showError(reason)
     })
     readSupport().then(setSupport, () => setSupport(null))
-    readEntitlements().then(setEntitlements, () => setEntitlements(null))
+    refreshEntitlements().catch(() => setEntitlements(null))
     readSavedLayouts().then(setSavedLayouts, (reason: unknown) => {
       showError(reason)
       setSavedLayouts([])
@@ -886,7 +922,7 @@ export function App({
         setPreferencesRead(true)
       },
     )
-  }, [session.state, alertOnFailure, signedInBootstrap])
+  }, [session.state, alertOnFailure, refreshEntitlements, signedInBootstrap])
 
   // The change shows at once; the save goes on behind it. A failed save puts the values it changed
   // back, in the saved preferences and the address, so the screen never shows a choice the server
@@ -975,7 +1011,6 @@ export function App({
   async function disconnect(channelId: string) {
     track({ name: 'disconnect_channel_clicked' })
     if (!window.confirm(disconnectWarning)) return
-    const started = sessionNumber.current
     const answer = await disconnectChannel(channelId).catch((reason: unknown) => {
       if (disconnected.current.has(channelId)) return null
       throw reason
@@ -987,12 +1022,7 @@ export function App({
     }
     setChannels(await readChannels())
     setRemovalPreview(null)
-    await readEntitlements().then(
-      (next) => {
-        if (sessionNumber.current === started) setEntitlements(next)
-      },
-      () => {},
-    )
+    await refreshEntitlements().catch(() => {})
     // Any failure that passed the set check before the add has written its alert by now.
     clearAlertFrom(disconnectAlertOf(channelId))
   }
@@ -1010,7 +1040,7 @@ export function App({
       return
     }
     clearAlertFrom(proPickAlertOf(channelId))
-    setEntitlements(answer)
+    showEntitlements(answer)
     track(proChannelSelectedEvent(totalBlocksOf(answer)))
   }
 
@@ -1023,7 +1053,7 @@ export function App({
     const answer = await changeProPick(channelId, 'DELETE')
     if ('refusal' in answer) throw new Error(`The API refused the unpick: ${answer.refusal}`)
     clearAlertFrom(proPickAlertOf(channelId))
-    setEntitlements(answer)
+    showEntitlements(answer)
     track({ name: 'pro_channel_unselected', blocks: totalBlocksOf(answer) })
   }
 
@@ -1039,12 +1069,30 @@ export function App({
     let opened = false
     try {
       opened = await startCheckout(plan)
-      if (!opened) setEntitlements(await readEntitlements())
+      if (!opened) await refreshEntitlements()
     } finally {
       // As the page is left, since Back can restore it from the back/forward cache as it was then.
       if (opened) window.addEventListener('pagehide', enable, { once: true })
       else enable()
     }
+  }
+
+  /**
+   * Redraws Settings from a fresh read once a block's add, removal or keep is refused, since what
+   * refused it often happened in another tab, and shows why in the alert, in the text that fits what
+   * the user holds now. A read that fails leaves the screen as it is. A later add, removal or keep
+   * that lands during the read has its own outcome to show, so this one's reason is dropped.
+   */
+  async function refuseBlockChange(
+    answer: RefusalAnswer,
+    textsOf: BlockRefusalTextsOf,
+    showError: (reason: unknown) => void,
+  ) {
+    blockOutcome.current += 1
+    const outcome = blockOutcome.current
+    const held = await refreshEntitlements().catch(() => null)
+    if (blockOutcome.current !== outcome) return
+    showError(refusalMessageOf(answer, 'Pro', textsOf(held)))
   }
 
   /**
@@ -1054,20 +1102,16 @@ export function App({
    * after it. A payment the bank asks the user to authenticate sends
    * `block_add_needs_authentication` and goes to Stripe's page for it, as Checkout does, and the
    * block arrives once they pay. A declined card sends `block_add_declined`; both carry the blocks
-   * the add tried to reach. A cancel, or any other refusal, which the alert explains, sends nothing.
+   * the add tried to reach. A cancel, or any other refusal, which the alert explains
+   * (`refuseBlockChange`), sends nothing.
    */
-  async function addBlock(questionOf: (preview: BlockPreviewAnswer) => string) {
-    const showError = alertOnFailure(addBlockAlert)
-    const refusalTexts = {
-      blocks_changed: blocksChangedText,
-      preview_expired: previewExpiredText,
-      payment_declined: paymentDeclinedText,
-    }
+  async function addBlock(
+    questionOf: (preview: BlockPreviewAnswer) => string,
+    textsOf: BlockRefusalTextsOf,
+  ) {
+    const showError = alertOnFailure(blockAlert)
     const preview = await readBlockPreview()
-    if ('refusal' in preview) {
-      showError(refusalMessageOf(preview, 'Pro', refusalTexts))
-      return
-    }
+    if ('refusal' in preview) return refuseBlockChange(preview, textsOf, showError)
     if (!window.confirm(questionOf(preview))) return
     const added = await postBlock(preview)
     if ('url' in added) {
@@ -1077,27 +1121,24 @@ export function App({
     }
     if ('refusal' in added) {
       if (added.refusal === 'payment_declined') track(blockAddDeclinedEvent(preview.blocks))
-      showError(refusalMessageOf(added, 'Pro', refusalTexts))
-      setEntitlements(await readEntitlements())
-      return
+      return refuseBlockChange(added, textsOf, showError)
     }
-    clearAlertFrom(addBlockAlert)
+    blockChangeAccepted()
+    proChanged()
     track(blockAddedEvent(added.blocks))
-    const answer = await readEntitlements()
-    setEntitlements(answer)
+    const answer = await refreshEntitlements()
     // The toast says the slots the user now holds, a grant's included; the event, the paid blocks.
     showSuccess(blockAddedTextOf(totalBlocksOf(answer)))
   }
 
   /** Reads what one block less means and opens its chooser; a refusal shows why in the alert. */
-  async function removeBlock() {
-    const showError = alertOnFailure(removeBlockAlert)
+  async function removeBlock(textsOf: BlockRefusalTextsOf) {
+    const showError = alertOnFailure(blockAlert)
+    const outcome = blockOutcome.current
     const preview = await readBlockRemoval()
-    if ('refusal' in preview) {
-      showError(refusalMessageOf(preview, 'Pro', removalRefusalTexts))
-      return
-    }
-    clearAlertFrom(removeBlockAlert)
+    if ('refusal' in preview) return refuseBlockChange(preview, textsOf, showError)
+    // An add refused meanwhile, for a declined card say, keeps its alert beside the chooser.
+    if (blockOutcome.current === outcome) blockChangeAccepted()
     setRemovalPreview(preview)
   }
 
@@ -1107,19 +1148,15 @@ export function App({
    * effect. A refusal shows why in the alert, closes the chooser, redraws from a fresh read and
    * sends nothing.
    */
-  async function confirmRemoval(leaving: string[]) {
+  async function confirmRemoval(leaving: string[], textsOf: BlockRefusalTextsOf) {
     const preview = removalPreview
     if (!preview) return
-    const showError = alertOnFailure(removeBlockAlert)
+    const showError = alertOnFailure(blockAlert)
     const answer = await postBlockRemoval(preview.blocks, leaving)
     setRemovalPreview(null)
-    if ('refusal' in answer) {
-      showError(refusalMessageOf(answer, 'Pro', removalRefusalTexts))
-      setEntitlements(await readEntitlements())
-      return
-    }
-    clearAlertFrom(removeBlockAlert)
-    setEntitlements(answer)
+    if ('refusal' in answer) return refuseBlockChange(answer, textsOf, showError)
+    blockChangeAccepted()
+    showEntitlements(answer)
     track(blockRemovedEvent(preview.blocks))
     showSuccess(blockRemovedTextOf(preview.periodEnd))
   }
@@ -1128,16 +1165,12 @@ export function App({
    * Undoes the pending removal, redraws Settings from the answer, raises a toast and sends
    * `block_removal_kept` with the paid blocks the user keeps. A refusal sends nothing.
    */
-  async function keepBlock() {
-    const showError = alertOnFailure(removeBlockAlert)
+  async function keepBlock(textsOf: BlockRefusalTextsOf) {
+    const showError = alertOnFailure(blockAlert)
     const answer = await deleteBlockRemoval()
-    if ('refusal' in answer) {
-      showError(refusalMessageOf(answer, 'Pro', removalRefusalTexts))
-      setEntitlements(await readEntitlements())
-      return
-    }
-    clearAlertFrom(removeBlockAlert)
-    setEntitlements(answer)
+    if ('refusal' in answer) return refuseBlockChange(answer, textsOf, showError)
+    blockChangeAccepted()
+    showEntitlements(answer)
     track({ name: 'block_removal_kept', blocks: answer.blocks })
     showSuccess(blockKeptText)
   }
@@ -1808,6 +1841,10 @@ export function App({
                           supportLink={support?.link ?? null}
                           supportThanks={supportThanks}
                           pro={proSectionOf(entitlements)}
+                          cancelsAt={
+                            flagOf(clientSettings, 'release_subscription_ending') &&
+                            entitlements?.cancelsAt
+                          }
                           theme={theme}
                           onDisconnect={(channelId) =>
                             start(() => disconnect(channelId), disconnectAlertOf(channelId))
@@ -1816,17 +1853,19 @@ export function App({
                           onSubscribe={(plan) => start(() => subscribe(plan))}
                           openingCheckout={openingCheckout}
                           onManage={() => start(openPortal)}
-                          onAddBlock={(questionOf) =>
-                            startBlockChange(() => addBlock(questionOf), addBlockAlert)
+                          onAddBlock={(questionOf, textsOf) =>
+                            startBlockChange(() => addBlock(questionOf, textsOf), blockAlert)
                           }
                           blockChanging={blockChanging}
                           removal={removalPreview}
-                          onRemoveBlock={() => start(removeBlock, removeBlockAlert)}
-                          onConfirmRemoval={(leaving) =>
-                            startBlockChange(() => confirmRemoval(leaving), removeBlockAlert)
+                          onRemoveBlock={(textsOf) => start(() => removeBlock(textsOf), blockAlert)}
+                          onConfirmRemoval={(leaving, textsOf) =>
+                            startBlockChange(() => confirmRemoval(leaving, textsOf), blockAlert)
                           }
                           onCancelRemoval={() => setRemovalPreview(null)}
-                          onKeepBlock={() => startBlockChange(keepBlock, removeBlockAlert)}
+                          onKeepBlock={(textsOf) =>
+                            startBlockChange(() => keepBlock(textsOf), blockAlert)
+                          }
                           onPick={(channelId) =>
                             start(() => pickChannel(channelId), proPickAlertOf(channelId))
                           }
@@ -1910,11 +1949,9 @@ export function App({
                           route={route}
                           navigate={navigate}
                           onGiveRevenueConsent={giveShownChannelRevenueConsent}
-                          phoneControls={phoneControls}
                           channelBounds={channelBounds}
                           onBounds={takeListBounds}
                           historyReadable={historyReadableOf(entitlements, shownChannelId)}
-                          phoneRetention={phoneRetention}
                         />
                       </Suspense>
                     ) : screenShown && route.retention ? (
@@ -1923,7 +1960,6 @@ export function App({
                           channelId={shownChannelId}
                           route={route}
                           navigate={navigate}
-                          phoneRetention={phoneRetention}
                         />
                       </Suspense>
                     ) : screenShown && route.audience ? (
@@ -1934,7 +1970,6 @@ export function App({
                           navigate={navigate}
                           bounds={channelBounds}
                           onBounds={takeListBounds}
-                          phoneControls={phoneControls}
                         />
                       </Suspense>
                     ) : screenShown && route.yearReport ? (
@@ -1946,7 +1981,6 @@ export function App({
                           navigate={navigate}
                           bounds={channelBounds}
                           onBounds={takeListBounds}
-                          phoneControls={phoneControls}
                           onGiveRevenueConsent={giveShownChannelRevenueConsent}
                         />
                       </Suspense>
@@ -1967,7 +2001,6 @@ export function App({
                             ref={controlsBar}
                             metrics={metrics}
                             processedLine
-                            phoneControls={phoneControls}
                             reading={boundsReading}
                           >
                             <ChangeSwitch
@@ -2017,7 +2050,6 @@ export function App({
                               bounds={channelBounds}
                               onBounds={takeListBounds}
                               historyReadable={historyReadableOf(entitlements, shownChannelId)}
-                              phoneControls={phoneControls}
                             />
                             <VideoList
                               channel={channelOnView}
@@ -2029,7 +2061,6 @@ export function App({
                               onBounds={takeListBounds}
                               controlsBar={controlsBar}
                               paid={channelPaidOf(entitlements, shownChannelId)}
-                              phoneControls={phoneControls}
                             />
                           </div>
                         </>
