@@ -114,3 +114,19 @@ Keep the behavior centralized there. The consumers are `apps/api/src/video-list.
 ## Verdict
 
 Two MEDIUM merge blockers. Zero CRITICAL, HIGH or LOW findings. Both require the preserved repro to pass before merge.
+
+## Remediation — 2026-12-28
+
+| Finding    | Commit                                                                                                                                | Proof                                                                                                                                                                                                                                            | Comments added                                                                          | Verify verdict      |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- | ------------------- |
+| 1 (MEDIUM) | `a7251421` rows answered again beside new ones no longer make a short list look whole                                                 | red→green: `pnpm exec vitest run --config docs/reviews/stillstats-858/repro/vitest.config.ts --root . -t overlap` (2 cases), and 8 new cases in `packages/youtube-gateway/src/reads/uploads.test.ts` and `apps/api/src/kept-uploads.test.ts`      | 0 in the code, whose doc comment was reworded. 5 in the tests, for fixtures and totals. | proved by execution |
+| 2 (MEDIUM) | `f2d5824f` the fifth page with no new upload fails the read even when it would end the list                                           | red→green: `pnpm exec vitest run --config docs/reviews/stillstats-858/repro/vitest.config.ts --root . -t fifth` (2 cases), and 6 new cases in the same two test files. 2 more, green before and after, hold a fourth such page to a normal end. | 0 in the code, whose doc comment was reworded. 1 in the tests, for a fixture.           | proved by execution |
+
+After both commits: the full suite in three shards (364 files, 8,377 passed, 2 expected failures), `pnpm typecheck` and `pnpm check:private` with its range check passed.
+
+No regressions are deferred, and neither fix was reworked.
+
+## Approach decisions
+
+- **Rows at a repeated token:** a row counts by its `snippet.position`, once across pages. A video with a missing position counts its rows on the first page that has it. The larger of a video's two counts stands, so they never add up. This is the count finding 1 recommends, kept inside the walk, with no pagination check in any caller.
+- **Five pages with no new upload:** the check runs as soon as the page is counted, before the token or the total is read, so it takes precedence over both ways a list ends and over the repeated-token error.
