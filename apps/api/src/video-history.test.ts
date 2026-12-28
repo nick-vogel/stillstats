@@ -156,6 +156,22 @@ describe('the history arithmetic', () => {
       historyPartialOf({ startDate: '2026-10-05', endDate: '2026-10-05' }, '2026-10-04', history),
     ).toEqual({ days: 0, of: 1 })
   })
+
+  // The video list asks this of every upload, so its cost follows the history's days, never the
+  // counted days': a list of a long window on a channel of many uploads waited on it (stillstats#831).
+  test("counted days of any length cost what the history's days cost", () => {
+    const history = new Set(daysFrom('2026-10-02', 3))
+    const started = performance.now()
+
+    const partial = historyPartialOf(
+      { startDate: '1000-01-01', endDate: '9999-12-30' },
+      '2026-10-04',
+      history,
+    )
+
+    expect(partial).toEqual({ days: 3, of: 3_287_181 })
+    expect(performance.now() - started).toBeLessThan(500)
+  })
 })
 
 describe("the newest uploads' average impressions and CTR", () => {
