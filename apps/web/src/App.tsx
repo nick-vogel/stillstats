@@ -344,8 +344,11 @@ async function postBlock({
   return (await response.json()) as BlockAddAnswer
 }
 
-/** What `Alert.from` names a failed add of a block by. */
-const addBlockAlert = 'add-block'
+/**
+ * What `Alert.from` names a failed add, removal or keep of a block by. The three share it, since
+ * one that goes through ends what the alert of another said: keeping the block, the advice to.
+ */
+const blockAlert = 'block'
 
 /**
  * What one block less means, read by the API from Stripe and the user's picks, or the refusal of
@@ -382,9 +385,6 @@ async function deleteBlockRemoval(): Promise<EntitlementsAnswer | RefusalAnswer>
   assertAnswered(response)
   return (await response.json()) as EntitlementsAnswer
 }
-
-/** What `Alert.from` names a failed removal of a block, or its undo, by. */
-const removeBlockAlert = 'remove-block'
 
 /**
  * Picks the channel for one of the user's Pro slots, or with DELETE takes it out, and answers the
@@ -1073,7 +1073,7 @@ export function App({
     questionOf: (preview: BlockPreviewAnswer) => string,
     textsOf: BlockRefusalTextsOf,
   ) {
-    const showError = alertOnFailure(addBlockAlert)
+    const showError = alertOnFailure(blockAlert)
     const preview = await readBlockPreview()
     if ('refusal' in preview) return refuseBlockChange(preview, textsOf, showError)
     if (!window.confirm(questionOf(preview))) return
@@ -1087,7 +1087,7 @@ export function App({
       if (added.refusal === 'payment_declined') track(blockAddDeclinedEvent(preview.blocks))
       return refuseBlockChange(added, textsOf, showError)
     }
-    clearAlertFrom(addBlockAlert)
+    clearAlertFrom(blockAlert)
     track(blockAddedEvent(added.blocks))
     const answer = await readEntitlements()
     setEntitlements(answer)
@@ -1097,10 +1097,10 @@ export function App({
 
   /** Reads what one block less means and opens its chooser; a refusal shows why in the alert. */
   async function removeBlock(textsOf: BlockRefusalTextsOf) {
-    const showError = alertOnFailure(removeBlockAlert)
+    const showError = alertOnFailure(blockAlert)
     const preview = await readBlockRemoval()
     if ('refusal' in preview) return refuseBlockChange(preview, textsOf, showError)
-    clearAlertFrom(removeBlockAlert)
+    clearAlertFrom(blockAlert)
     setRemovalPreview(preview)
   }
 
@@ -1113,11 +1113,11 @@ export function App({
   async function confirmRemoval(leaving: string[], textsOf: BlockRefusalTextsOf) {
     const preview = removalPreview
     if (!preview) return
-    const showError = alertOnFailure(removeBlockAlert)
+    const showError = alertOnFailure(blockAlert)
     const answer = await postBlockRemoval(preview.blocks, leaving)
     setRemovalPreview(null)
     if ('refusal' in answer) return refuseBlockChange(answer, textsOf, showError)
-    clearAlertFrom(removeBlockAlert)
+    clearAlertFrom(blockAlert)
     setEntitlements(answer)
     track(blockRemovedEvent(preview.blocks))
     showSuccess(blockRemovedTextOf(preview.periodEnd))
@@ -1128,10 +1128,10 @@ export function App({
    * `block_removal_kept` with the paid blocks the user keeps. A refusal sends nothing.
    */
   async function keepBlock(textsOf: BlockRefusalTextsOf) {
-    const showError = alertOnFailure(removeBlockAlert)
+    const showError = alertOnFailure(blockAlert)
     const answer = await deleteBlockRemoval()
     if ('refusal' in answer) return refuseBlockChange(answer, textsOf, showError)
-    clearAlertFrom(removeBlockAlert)
+    clearAlertFrom(blockAlert)
     setEntitlements(answer)
     track({ name: 'block_removal_kept', blocks: answer.blocks })
     showSuccess(blockKeptText)
@@ -1812,22 +1812,17 @@ export function App({
                           openingCheckout={openingCheckout}
                           onManage={() => start(openPortal)}
                           onAddBlock={(questionOf, textsOf) =>
-                            startBlockChange(() => addBlock(questionOf, textsOf), addBlockAlert)
+                            startBlockChange(() => addBlock(questionOf, textsOf), blockAlert)
                           }
                           blockChanging={blockChanging}
                           removal={removalPreview}
-                          onRemoveBlock={(textsOf) =>
-                            start(() => removeBlock(textsOf), removeBlockAlert)
-                          }
+                          onRemoveBlock={(textsOf) => start(() => removeBlock(textsOf), blockAlert)}
                           onConfirmRemoval={(leaving, textsOf) =>
-                            startBlockChange(
-                              () => confirmRemoval(leaving, textsOf),
-                              removeBlockAlert,
-                            )
+                            startBlockChange(() => confirmRemoval(leaving, textsOf), blockAlert)
                           }
                           onCancelRemoval={() => setRemovalPreview(null)}
                           onKeepBlock={(textsOf) =>
-                            startBlockChange(() => keepBlock(textsOf), removeBlockAlert)
+                            startBlockChange(() => keepBlock(textsOf), blockAlert)
                           }
                           onPick={(channelId) =>
                             start(() => pickChannel(channelId), proPickAlertOf(channelId))

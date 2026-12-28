@@ -2610,6 +2610,26 @@ describe('a block change refused for what changed since Settings was drawn (stil
   })
 
   test.for([
+    { step: 'its price', meanwhile: false },
+    { step: 'its confirm', meanwhile: true },
+  ])(
+    'keeping the block clears the advice to keep it, which refused an add at $step',
+    async ({ meanwhile }) => {
+      const { api, container } = await ownerOnSettings()
+      if (meanwhile) whileAsked(() => removeInAnotherTab(api))
+      else removeInAnotherTab(api)
+      await press(container, addBlockText)
+      expect(alertOf(container)).toBe(keepBeforeAddText)
+
+      await press(container, keepBlockText)
+
+      expect(toastText()).toBe(blockKeptText)
+      expect(alertOf(container)).toBeNull()
+      expect(buttonsNamed(container, addBlockText)).toHaveLength(1)
+    },
+  )
+
+  test.for([
     { holds: 'no grant', grants: [], text: lastBlockText },
     { holds: 'a grant', grants: [{ blocks: 1, endsAt: null }], text: lastPaidBlockText },
   ])(
