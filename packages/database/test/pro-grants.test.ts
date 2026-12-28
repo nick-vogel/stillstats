@@ -1,19 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { eq, sql } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
-import {
-  channels,
-  memberships,
-  proEnds,
-  proGrants,
-  proPicks,
-  userSubscriptions,
-  users,
-} from '../src/schema.ts'
+import { proEnds, proGrants, proPicks, userSubscriptions, users } from '../src/schema.ts'
 import type { Scoped, ScopeKind, WebDatabase, WorkerDatabase } from '../src/scopes.ts'
 import { test } from './harness.ts'
 import { endGrant, grantBlocks, pickChannel, recordUserSubscription, unpickChannel } from './pro.ts'
-import { seedUser } from './seed.ts'
+import { proStatesOf, refusalOf } from './scope-answers.ts'
+import { ownedChannel, seedUser } from './seed.ts'
 
 // stillstats#24: a Pro grant gives a user blocks without a purchase, through create_pro_grant in
 // the admin scope, and its end, end_pro_grant, in the admin scope (a removal) or the system scope
@@ -29,18 +22,8 @@ const connected = (n: number) => new Date(connectedAt.getTime() + n * 60 * 1000)
 
 /** The user's channels, owned and connected a minute apart in the order given. */
 async function ownedChannels(web: WebDatabase, worker: WorkerDatabase, count: number) {
-  await seedUser(web, userId)
   const ids: string[] = []
-  for (let n = 1; n <= count; n++) {
-    const channelId = randomUUID()
-    await worker.forChannel(channelId, async (scope) => {
-      await scope.sql.insert(channels).values({ id: channelId, youtubeChannelId: `UC${channelId}` })
-      await scope.sql
-        .insert(memberships)
-        .values({ channelId, userId, role: 'owner', createdAt: connected(n) })
-    })
-    ids.push(channelId)
-  }
+  for (let n = 1; n <= count; n++) ids.push(await ownedChannel(web, worker, userId, connected(n)))
   return ids
 }
 
@@ -62,19 +45,6 @@ function subscribe(
       eventCreated: at,
     }),
   )
-}
-
-function proStatesOf(web: WebDatabase, ids: string[]) {
-  return web.asUser(userId, async (scope) => {
-    const states: boolean[] = []
-    for (const id of ids) {
-      const { rows } = await scope.sql.execute<{ pro: boolean }>(
-        sql`select pro_state(${id}::uuid) as pro`,
-      )
-      states.push(rows[0]?.pro === true)
-    }
-    return states
-  })
 }
 
 function purgesOf(web: WebDatabase, ids: string[]) {
@@ -121,18 +91,6 @@ function listOf(web: WebDatabase) {
   })
 }
 
-/** The error a statement fails with, run in a savepoint so a refusal leaves the scope usable. */
-function refusalOf(scope: Scoped<ScopeKind>, statement: (scope: Scoped<ScopeKind>) => unknown) {
-  return scope.sql
-    .transaction(async (attempt) => {
-      await statement({ ...scope, sql: attempt })
-    })
-    .then(
-      () => undefined,
-      (error: unknown) => error,
-    )
-}
-
 describe('create_pro_grant, the admin scope gives a user blocks of Pro (stillstats#24)', () => {
   test('a grant of 1 block to a user with no subscription fills their 4 oldest owned channels, and the 5th stays free', async ({
     web,
@@ -149,7 +107,7 @@ describe('create_pro_grant, the admin scope gives a user blocks of Pro (stillsta
       grantId: expect.any(String),
       turnedPro: ids.slice(0, 4),
     })
-    expect(await proStatesOf(web, ids)).toEqual([true, true, true, true, false])
+    expect(await proStatesOf(web, userId, ids)).toEqual([true, true, true, true, false])
   })
 
   test('a grant beside a paid block gives 8 slots, and names only the channels it turned Pro', async ({
@@ -165,7 +123,7 @@ describe('create_pro_grant, the admin scope gives a user blocks of Pro (stillsta
     const answer = await grantBlocks(web, { email, blocks: 1 })
 
     expect(answer.turnedPro).toEqual(ids.slice(4, 8))
-    expect(await proStatesOf(web, ids)).toEqual([...Array(8).fill(true), false])
+    expect(await proStatesOf(web, userId, ids)).toEqual([...Array(8).fill(true), false])
   })
 
   test('a grant turns Pro again the picks an ended subscription left with a purge date, and clears it', async ({
@@ -184,7 +142,7 @@ describe('create_pro_grant, the admin scope gives a user blocks of Pro (stillsta
     const answer = await grantBlocks(web, { email, blocks: 1 })
 
     expect(answer.turnedPro).toEqual(ids.slice(0, 4))
-    expect(await proStatesOf(web, ids)).toEqual([true, true, true, true, false])
+    expect(await proStatesOf(web, userId, ids)).toEqual([true, true, true, true, false])
     expect(await purgesOf(web, ids.slice(0, 4))).toEqual([null, null, null, null])
   })
 
@@ -214,7 +172,7 @@ describe('create_pro_grant, the admin scope gives a user blocks of Pro (stillsta
     const answer = await grantBlocks(web, { email: email.toUpperCase(), blocks: 1 })
 
     expect(answer.outcome).toBe('granted')
-    expect(await proStatesOf(web, ids)).toEqual([true])
+    expect(await proStatesOf(web, userId, ids)).toEqual([true])
   })
 
   test('an email no user holds answers no_user and writes nothing', async ({ web, worker }) => {
@@ -315,7 +273,7 @@ describe('end_pro_grant, a removal or the end date takes the newest picks out (s
     await subscribe(web)
     clock.set(connected(200))
     const { grantId } = await grantBlocks(web, { email, blocks: 1 })
-    expect(await proStatesOf(web, ids)).toEqual(Array(6).fill(true))
+    expect(await proStatesOf(web, userId, ids)).toEqual(Array(6).fill(true))
     const purgeAfter = new Date(connected(300).getTime() + 30 * dayMs)
 
     const outcome = await web.asAdmin('grants-admin', (scope) =>
@@ -323,7 +281,7 @@ describe('end_pro_grant, a removal or the end date takes the newest picks out (s
     )
 
     expect(outcome).toBe('ended')
-    expect(await proStatesOf(web, ids)).toEqual([true, true, true, true, false, false])
+    expect(await proStatesOf(web, userId, ids)).toEqual([true, true, true, true, false, false])
     expect(await purgesOf(web, ids)).toEqual([null, null, null, null, purgeAfter, purgeAfter])
     const ended = await web.asUser(userId, (scope) =>
       scope.sql.select({ endedAt: proEnds.endedAt }).from(proEnds).orderBy(proEnds.channelId),
@@ -376,7 +334,7 @@ describe('end_pro_grant, a removal or the end date takes the newest picks out (s
 
     expect(unpicked).toEqual({ outcome: 'unpicked', turnedPro: [] })
     expect(picked).toEqual({ outcome: 'picked', turnedPro: [ids[5]] })
-    expect(await proStatesOf(web, ids)).toEqual([false, true, true, true, false, true])
+    expect(await proStatesOf(web, userId, ids)).toEqual([false, true, true, true, false, true])
     expect(await purgesOf(web, ids)).toEqual([purgeAfter, null, null, null, purgeAfter, null])
   })
 
@@ -395,7 +353,7 @@ describe('end_pro_grant, a removal or the end date takes the newest picks out (s
 
     await subscribe(web, { at: connected(200) })
 
-    expect(await proStatesOf(web, ids)).toEqual([false, true, true, true, true])
+    expect(await proStatesOf(web, userId, ids)).toEqual([false, true, true, true, true])
   })
 
   test('the newest picks leave first whichever block picked them: a grant before a subscription keeps the oldest 4 when it ends', async ({
@@ -412,7 +370,7 @@ describe('end_pro_grant, a removal or the end date takes the newest picks out (s
 
     await worker.asSystem((scope) => endGrant(scope, grantId ?? '', purgeAfter))
 
-    expect(await proStatesOf(web, ids)).toEqual([true, true, true, true, false, false])
+    expect(await proStatesOf(web, userId, ids)).toEqual([true, true, true, true, false, false])
     expect(await purgesOf(web, ids.slice(4))).toEqual([purgeAfter, purgeAfter])
   })
 
@@ -447,7 +405,7 @@ describe('end_pro_grant, a removal or the end date takes the newest picks out (s
 
     await web.asAdmin('grants-admin', (scope) => endGrant(scope, grantId ?? '', connected(100_000)))
 
-    expect(await proStatesOf(web, ids)).toEqual([true, true, true])
+    expect(await proStatesOf(web, userId, ids)).toEqual([true, true, true])
     expect(await purgesOf(web, ids)).toEqual([null, null, null])
   })
 

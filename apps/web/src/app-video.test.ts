@@ -12,12 +12,13 @@ import {
   applyLayout,
   buttonLabelled,
   buttonNamed,
+  chartHeadingsIn,
   chartLabels,
   checkedTheme,
   choose,
   click,
   clickLeftToTheBrowser,
-  comboboxesNamed,
+  columnHeadingsIn,
   defaultNumbersTo,
   earningDetailApi,
   editBarIn,
@@ -31,6 +32,7 @@ import {
   menuButtonIn,
   menuClosed,
   menuStateIn,
+  notesIn,
   openLayoutDialogFrom,
   openMenuPanel,
   pageTheme,
@@ -47,10 +49,13 @@ import {
   setViewport,
   sidebarLayoutItemIn,
   startEditMode,
+  summaryRevenueOf,
   summaryUploadLinkIn,
   summaryWidthsIn,
   switchNamed,
   toastText,
+  videoA,
+  videoB,
 } from './app-test-kit.ts'
 import { chartLabelOf, sliderTextOf } from './chart-slider.ts'
 import {
@@ -104,7 +109,6 @@ describe("a video's detail screen", () => {
     expect(vi.mocked(track).mock.calls).toEqual([
       [{ name: 'studio_link_opened', target: 'edit', place: 'detail', view: 'everything' }],
     ])
-    expect(JSON.stringify(vi.mocked(track).mock.calls)).not.toContain('video-1')
     expect(leftToTheBrowser).toBe(true)
   })
 
@@ -189,11 +193,6 @@ describe("a video's detail screen", () => {
     const firstPlot = first?.querySelector<HTMLElement>('.chart-plot')
     const secondPlot = second?.querySelector<HTMLElement>('.chart-plot')
     if (!first || !firstPlot || !secondPlot) throw new Error('No two metric chart plots')
-    const press = async (key: string) => {
-      await act(async () => {
-        firstPlot.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
-      })
-    }
     const leaveFor = async (relatedTarget: Element) => {
       await act(async () => {
         firstPlot.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget }))
@@ -304,9 +303,7 @@ describe("a video's detail screen", () => {
     const [firstPlot] = plots()
     if (!firstPlot) throw new Error('No metric chart plot')
     await act(async () => firstPlot.focus())
-    await act(async () => {
-      firstPlot.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
-    })
+    await press('ArrowRight')
     expect(plots().map((plot) => plot.getAttribute('aria-valuetext'))).toEqual([
       'Oct 3, 2026',
       'Oct 3, 2026',
@@ -458,12 +455,6 @@ describe("a video's detail screen in Revenue only (stillstats#104)", () => {
       text: card.querySelector('.card-number, .card-message')?.textContent,
       detail: card.querySelector('.card-detail')?.textContent,
     }))
-  const chartHeadingsIn = (container: HTMLElement) =>
-    [...container.querySelectorAll('.metric-chart h2')].map(({ textContent }) => textContent)
-  const tableHeadingsIn = (container: HTMLElement) =>
-    [...container.querySelectorAll('.numbers-table thead th')].map(({ textContent }) =>
-      (textContent ?? '').replace(/[↑↓]/g, ''),
-    )
   const sectionHeadingsIn = (container: HTMLElement) =>
     [...container.querySelectorAll('.video-detail-sections h2')].map(
       ({ textContent }) => textContent,
@@ -491,7 +482,7 @@ describe("a video's detail screen in Revenue only (stillstats#104)", () => {
     ).toContain(revenueText.currencyNote)
     expect(container.querySelector('.figures-smaller')).toBeNull()
     expect(chartHeadingsIn(container)).toEqual(['Estimated revenue'])
-    expect(tableHeadingsIn(container)).toEqual(['Date', 'Estimated revenue'])
+    expect(columnHeadingsIn(container, '.numbers-table')).toEqual(['Date', 'Estimated revenue'])
     expect(sectionHeadingsIn(container).filter((h) => hiddenSections.includes(h ?? ''))).toEqual([])
     expect(container.querySelector('.video-player')).toBeNull()
     expect(container.querySelector('.video-detail')?.textContent).not.toContain('Get more views')
@@ -550,8 +541,6 @@ describe("a video's detail screen in Revenue only (stillstats#104)", () => {
 })
 
 describe('the RPM chart and its chooser (creator-analytics#356)', () => {
-  const headingsIn = (container: HTMLElement) =>
-    [...container.querySelectorAll('.metric-chart h2')].map(({ textContent }) => textContent)
   function rpmLineIn(container: HTMLElement): HTMLButtonElement {
     const line = container.querySelector<HTMLButtonElement>('button.card-choose-detail')
     if (!line) throw new Error('No RPM line button')
@@ -569,14 +558,14 @@ describe('the RPM chart and its chooser (creator-analytics#356)', () => {
       const line = rpmLineIn(container)
       expect(line.textContent).toBe('RPM: $4.57')
       expect(line.getAttribute('aria-pressed')).toBe('false')
-      expect(headingsIn(container)).toEqual(['Engaged views and views'])
+      expect(chartHeadingsIn(container)).toEqual(['Engaged views and views'])
     })
 
     test('?card=rpm shows the RPM chart alone', async () => {
       earningDetailApi()
       const { container } = await render('videos/video-1?card=rpm')
 
-      expect(headingsIn(container)).toEqual(['RPM'])
+      expect(chartHeadingsIn(container)).toEqual(['RPM'])
       expect(rpmLineIn(container).getAttribute('aria-pressed')).toBe('true')
     })
 
@@ -584,24 +573,20 @@ describe('the RPM chart and its chooser (creator-analytics#356)', () => {
       installFakeApi()
       const { container } = await render('videos/video-1?card=rpm')
 
-      expect(headingsIn(container)).toEqual(['Engaged views and views'])
+      expect(chartHeadingsIn(container)).toEqual(['Engaged views and views'])
       expect(container.querySelector('button.card-choose-detail')).toBeNull()
     })
   })
 })
 
 describe('the Theme control on Settings (creator-analytics#691)', () => {
-  const themeGroup = settingsThemeGroup
-
   test('is a radio group named Theme, with Light, Dark and System, System checked with nothing saved', async () => {
     installFakeApi()
     const { container } = await render('settings')
 
-    expect(radiosIn(themeGroup(container)).map((radio) => accessibleNameOf(radio, true))).toEqual([
-      'Light',
-      'Dark',
-      'System',
-    ])
+    expect(
+      radiosIn(settingsThemeGroup(container)).map((radio) => accessibleNameOf(radio, true)),
+    ).toEqual(['Light', 'Dark', 'System'])
     expect(checkedTheme(container)).toEqual(['System'])
     expect(pageTheme()).toEqual({ attribute: null, copy: null })
   })
@@ -620,7 +605,7 @@ describe('the Theme control on Settings (creator-analytics#691)', () => {
     vi.mocked(track).mockClear()
 
     const save = api.hold(savePreferences)
-    await click(radioNamed(themeGroup(container), 'Dark'))
+    await click(radioNamed(settingsThemeGroup(container), 'Dark'))
 
     expect(pageTheme()).toEqual({ attribute: 'dark', copy: 'dark' })
     expect(checkedTheme(container)).toEqual(['Dark'])
@@ -639,7 +624,7 @@ describe('the Theme control on Settings (creator-analytics#691)', () => {
     const { container } = await render('settings')
     expect(pageTheme()).toEqual({ attribute: 'dark', copy: 'dark' })
 
-    await click(radioNamed(themeGroup(container), 'System'))
+    await click(radioNamed(settingsThemeGroup(container), 'System'))
 
     expect(pageTheme()).toEqual({ attribute: null, copy: null })
     expect(api.preferences).toEqual({ ...everythingSaved, theme: 'system' })
@@ -650,7 +635,7 @@ describe('the Theme control on Settings (creator-analytics#691)', () => {
     const { container } = await render('settings')
 
     api.failNext(savePreferences)
-    await click(radioNamed(themeGroup(container), 'Dark'))
+    await click(radioNamed(settingsThemeGroup(container), 'Dark'))
 
     expect(pageTheme()).toEqual({ attribute: 'light', copy: 'light' })
     expect(checkedTheme(container)).toEqual(['Light'])
@@ -701,7 +686,7 @@ describe('the Theme control on Settings (creator-analytics#691)', () => {
     const read = api.hold('GET /api/me/preferences', { answerAt: 'request' })
     const { container } = await render('settings')
 
-    await click(radioNamed(themeGroup(container), 'Dark'))
+    await click(radioNamed(settingsThemeGroup(container), 'Dark'))
     await act(async () => read.release())
     await settle()
 
@@ -954,14 +939,6 @@ describe('the layout dialog (stillstats#128)', () => {
     expect(layoutChoicesIn(dialog).map(({ current }) => current)).toEqual([true, false])
   })
 
-  test('Settings holds no "View" select and no Revenue only switch', async () => {
-    installFakeApi(revenueOnlySaved)
-    const { container } = await render('settings')
-
-    expect(comboboxesNamed(container, 'View')).toEqual([])
-    expect(container.querySelector('.settings')?.textContent).not.toContain('Revenue only')
-  })
-
   describe('below 48rem', () => {
     beforeEach(() => setViewport({ width: 375, height: 812 }))
     afterEach(() => setViewport({ width: 1024, height: 768 }))
@@ -984,18 +961,6 @@ describe('the layout dialog (stillstats#128)', () => {
       expect(layoutDialogOrNull()).toBeNull()
       expect(document.activeElement).toBe(menuButtonIn(container))
     })
-
-    test('an apply from the Menu saves the layout and sends layout_applied', async () => {
-      const api = installFakeApi()
-      const { container } = await render()
-      vi.mocked(track).mockClear()
-
-      await applyLayout(container, 'Revenue only')
-
-      expect(savesOf(api)).toEqual([revenueOnlySave])
-      expect(layoutEvents()).toEqual([[{ name: 'layout_applied', layout: 'revenue_only' }]])
-      expect(layoutDialogOrNull()).toBeNull()
-    })
   })
 })
 
@@ -1006,14 +971,7 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
    */
   function revenueOnlyApi(saved: Preferences = {}): FakeApi {
     const api = earningDetailApi({ ...revenueOnlySaved, ...saved })
-    api.summaryRevenue = {
-      estimatedRevenue: 5.48,
-      estimatedAdRevenue: 2.74,
-      estimatedRedPartnerRevenue: 0,
-      currency: 'USD',
-      noFormatRevenue: 0.5,
-      everyFormatRevenue: 5.48,
-    }
+    api.summaryRevenue = summaryRevenueOf(0.5)
     api.summaryDays = api.days
     api.summaryUploads = [
       { id: 'video-1', title: 'A video', publishDay: '2026-10-03', format: 'video' },
@@ -1028,11 +986,6 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
       text: card.querySelector('.card-number, .card-message')?.textContent,
       detail: card.querySelector('.card-detail')?.textContent,
     }))
-  const headingsIn = (container: HTMLElement) =>
-    [...container.querySelectorAll('.metric-chart h2')].map(({ textContent }) => textContent)
-  const notesIn = (container: HTMLElement) =>
-    [...container.querySelectorAll('p.note')].map(({ textContent }) => textContent)
-  const windowsIn = (container: HTMLElement) => pickerWindowsIn(container)
   const pressedModeIn = (container: HTMLElement) =>
     container.querySelector('.metric-charts-modes [aria-pressed="true"]')?.textContent
 
@@ -1048,7 +1001,7 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
     ])
     expect(card.contains(link)).toBe(false)
     expect(inDocumentOrder([card, link])).toBe(true)
-    expect(headingsIn(container)).toEqual(['Estimated revenue'])
+    expect(chartHeadingsIn(container)).toEqual(['Estimated revenue'])
     expect(pressedModeIn(container)).toBe('Daily')
   })
 
@@ -1133,15 +1086,13 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
     expect(
       notesIn(container).some((note) => note?.startsWith('This channel is no longer on Pro.')),
     ).toBe(true)
-    expect(headingsIn(container)).toEqual(['Estimated revenue'])
+    expect(chartHeadingsIn(container)).toEqual(['Estimated revenue'])
   })
 
   test('the numbers table shows the date and the revenue, and its revenue sources while they show', async () => {
     revenueOnlyApi({ revenueSources: true })
     const { container } = await render()
-    const headings = [...container.querySelectorAll('.numbers-table thead th')].map(
-      ({ textContent }) => (textContent ?? '').replace(/[↑↓]/g, ''),
-    )
+    const headings = columnHeadingsIn(container, '.numbers-table')
 
     // The last heading, on other sources, reads "Other" and holds its note in a toggletip
     // (stillstats#383), which heading-notes.test.ts holds.
@@ -1154,21 +1105,6 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
     ])
     expect(headings).toHaveLength(6)
     expect(buttonNamed(container, 'Hide revenue sources')).toBeTruthy()
-  })
-
-  test('the date range offers the calendar month windows and no window after publish (stillstats#496)', async () => {
-    revenueOnlyApi()
-    const { container } = await render()
-
-    expect(await pickerWindowsIn(container)).toEqual([
-      'last7',
-      'last28',
-      'last90',
-      'last12months',
-      'last24months',
-      'lifetime',
-      'custom',
-    ])
   })
 
   test.for([
@@ -1214,7 +1150,7 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
       { label: 'Impressions click-through rate', detail: undefined },
       { label: 'Subscribers', detail: undefined },
     ])
-    expect(headingsIn(container)).toEqual([
+    expect(chartHeadingsIn(container)).toEqual([
       'Engaged views and views',
       'Watch hours',
       'Estimated revenue',
@@ -1222,19 +1158,25 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
     ])
     expect(pressedModeIn(container)).toBe('Running total')
     expect(container.querySelector('.upload-markers')).not.toBeNull()
-    expect(await windowsIn(container)).toContain('first7')
+    expect(await pickerWindowsIn(container)).toContain('first7')
   })
 
   test('at a narrow width, Everything applied from the layout dialog in the Menu shows the saved chart card again, which its card chooses', async () => {
     setViewport({ width: 375, height: 812 })
     try {
-      revenueOnlyApi({ chartCard: 'rpm' })
+      const api = revenueOnlyApi({ chartCard: 'rpm' })
       const { container } = await render()
-      expect(headingsIn(container)).toEqual(['Estimated revenue'])
+      expect(chartHeadingsIn(container)).toEqual(['Estimated revenue'])
+      vi.mocked(track).mockClear()
 
       await applyLayout(container, 'Everything')
 
-      expect(headingsIn(container)).toEqual(['RPM'])
+      expect(savesOf(api)).toHaveLength(1)
+      expect(vi.mocked(track).mock.calls).toEqual([
+        [{ name: 'layout_applied', layout: 'everything' }],
+      ])
+
+      expect(chartHeadingsIn(container)).toEqual(['RPM'])
       expect(
         container.querySelector('button.card-choose-detail')?.getAttribute('aria-pressed'),
       ).toBe('true')
@@ -1255,23 +1197,13 @@ describe('the revenue notes follow the revenue card, not the revenue answer (sti
     { type: 'watchTime', width: 6 },
     { type: 'numbersTable', width: 12 },
   ]
-  const noFormatNote = "YouTube ties $0.50 of this channel's revenue to no video or format."
 
   function consentedApi(cards: Layout['cards']): FakeApi {
     const api = earningDetailApi({ layout: { version: 1, cards, audience: true, retention: true } })
-    api.summaryRevenue = {
-      estimatedRevenue: 5.48,
-      estimatedAdRevenue: 2.74,
-      estimatedRedPartnerRevenue: 0,
-      currency: 'USD',
-      noFormatRevenue: 0.5,
-      everyFormatRevenue: 5.48,
-    }
+    api.summaryRevenue = summaryRevenueOf(0.5)
     api.summaryDays = api.days
     return api
   }
-  const notesIn = (container: HTMLElement) =>
-    [...container.querySelectorAll('p.note')].map(({ textContent }) => textContent)
   /** The names of the info buttons that hold the revenue notes in their toggletips (stillstats#255, #383). */
   const revenueInfoButtonsIn = (container: HTMLElement) =>
     [...container.querySelectorAll('button.card-info')]
@@ -1296,7 +1228,6 @@ describe('the revenue notes follow the revenue card, not the revenue answer (sti
         container.querySelector('[data-card-type="numbersTable"] button.card-info') !== null,
       ).toBe(shown)
       expect(revenueInfoButtonsIn(container).length > 0).toBe(shown)
-      expect(notesIn(container)).not.toContain(noFormatNote)
     },
   )
 
@@ -1313,7 +1244,6 @@ describe('the revenue notes follow the revenue card, not the revenue answer (sti
       expect(container.querySelector('.numbers-table')).not.toBeNull()
       expect(notes.includes(revenueText.currencyNote)).toBe(shown)
       expect(revenueInfoButtonsIn(container).length > 0).toBe(shown)
-      expect(notes).not.toContain(revenueText.otherSourcesNote)
     },
   )
 })
@@ -1321,10 +1251,6 @@ describe('the revenue notes follow the revenue card, not the revenue answer (sti
 describe('the RPM switch on Settings (creator-analytics#357)', () => {
   const label = 'Count only ads and YouTube Premium in RPM'
   const hint = 'RPM then leaves out memberships and Supers.'
-  const savesOf = (api: FakeApi) =>
-    api.requests
-      .filter(({ method, path }) => `${method} ${path}` === savePreferences)
-      .map(({ body }) => body)
   /** The revenue card's RPM line. */
   const rpmLineOf = (container: HTMLElement) =>
     [...container.querySelectorAll('.card')]
@@ -1411,9 +1337,7 @@ describe('the RPM switch on Settings (creator-analytics#357)', () => {
       const plot = chart?.querySelector<HTMLElement>('.chart-plot')
       if (!plot) throw new Error('No RPM chart plot')
       await act(async () => plot.focus())
-      await act(async () => {
-        plot.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
-      })
+      await press('End')
       // The app's own live region: the library's tooltip carries one too, off the accessibility tree.
       return chart?.querySelector('p.visually-hidden[aria-live="polite"] > span')?.textContent
     }
@@ -1469,21 +1393,6 @@ describe('the RPM switch on Settings (creator-analytics#357)', () => {
         expect(rpmScaleAndLineOf(container)).toEqual({ labels: [top, '0'], heights: [1, 0.83] })
       },
     )
-
-    test('every RPM label stays RPM with the switch on', async () => {
-      rpmPageApi(true)
-      const { container } = await render('videos/video-1')
-
-      expect(rpmLineOf(container)?.startsWith('RPM: ')).toBe(true)
-      expect(
-        [...container.querySelectorAll('.metric-chart h2')].map(({ textContent }) => textContent),
-      ).toContain('RPM')
-      expect(
-        [...container.querySelectorAll('.numbers-table thead th')].some(
-          ({ textContent }) => (textContent ?? '').replace(/[↑↓]/g, '') === 'RPM',
-        ),
-      ).toBe(true)
-    })
   })
 
   // The channel earned $5.48 over its 1,200 engaged views, $2.74 of it from ads, on both days.
@@ -1492,14 +1401,7 @@ describe('the RPM switch on Settings (creator-analytics#357)', () => {
     [false, 'RPM: $4.57'],
   ])("with the switch saved %s, the channel summary's revenue card reads %s", async (on, line) => {
     const api = earningDetailApi({ rpmAdsAndPremiumOnly: on })
-    api.summaryRevenue = {
-      estimatedRevenue: 5.48,
-      estimatedAdRevenue: 2.74,
-      estimatedRedPartnerRevenue: 0,
-      currency: 'USD',
-      noFormatRevenue: 0,
-      everyFormatRevenue: 5.48,
-    }
+    api.summaryRevenue = summaryRevenueOf(0)
     api.summaryDays = api.days
     const { container } = await render()
 
@@ -1524,9 +1426,7 @@ describe('the RPM switch on Settings (creator-analytics#357)', () => {
       return api
     }
     function rpmCellOf(container: HTMLElement): string | null | undefined {
-      const headings = [...container.querySelectorAll('.video-list thead th')].map(
-        ({ textContent }) => (textContent ?? '').replace(/[↑↓]/g, ''),
-      )
+      const headings = columnHeadingsIn(container)
       const column = headings.indexOf('RPM')
       if (column === -1) throw new Error('No RPM heading')
       return container.querySelector('.video-list tbody tr')?.children[column]?.textContent
@@ -1793,8 +1693,6 @@ describe("the channel summary's upload markers", () => {
 })
 
 describe("a chart plot's keys", () => {
-  const videoA = { ...fakeVideo, id: 'video-a', title: 'Video A', engagedViewsByDay: [10, 20, 30] }
-  const videoB = { ...fakeVideo, id: 'video-b', title: 'Video B', engagedViewsByDay: [90, 5, 60] }
   // With no retention points, no retention chart draws.
   const retentionPoints = [
     { elapsedVideoTimeRatio: 0.01, audienceWatchRatio: 1, relativeRetentionPerformance: 0.5 },

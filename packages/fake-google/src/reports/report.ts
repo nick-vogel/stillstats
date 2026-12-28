@@ -2,9 +2,9 @@ import { pacificDayOf } from '@creator-analytics/api-types'
 import {
   type Asked,
   type ChannelNumbers,
+  type ChannelOrFormatNumbers,
   channelOf,
   type FakeChannel,
-  type FakeFormatNumbers,
   type FakeUpload,
   type FilterContentType,
   filterContentTypes,
@@ -62,20 +62,7 @@ export function acceptsContentTypeFilter(query: URLSearchParams): boolean {
 export function channelNumbersOf(
   asked: Asked,
   contentType: FilterContentType | null,
-):
-  | Pick<
-      FakeFormatNumbers,
-      | 'totals'
-      | 'totalsByRange'
-      | 'days'
-      | 'countries'
-      | 'devices'
-      | 'operatingSystems'
-      | 'subscribedStatuses'
-      | 'ageGroups'
-      | 'genders'
-    >
-  | undefined {
+): ChannelOrFormatNumbers | undefined {
   const channel = channelOf(asked)
   return contentType ? channel?.formats?.[contentType] : channel
 }
@@ -157,15 +144,6 @@ export const videoMetricNames: (keyof VideoNumbers)[] = [
   'estimatedMinutesWatched',
 ]
 
-/** The query's metrics, when each is one of the video numbers the fake holds. */
-export function videoMetricNamesOf(query: URLSearchParams): (keyof VideoNumbers)[] | undefined {
-  const metrics = (query.get('metrics') ?? '').split(',')
-  const known = metrics.filter((metric): metric is keyof VideoNumbers =>
-    (videoMetricNames as string[]).includes(metric),
-  )
-  return known.length > 0 && known.length === metrics.length ? known : undefined
-}
-
 export function metricHeader(metric: Metric) {
   return { name: metric, columnType: 'METRIC', dataType: dataTypes[metric] }
 }
@@ -185,7 +163,7 @@ export function videoReportMetricsOf<M extends Metric>(
 }
 
 /** The query's metrics, when each is one of these names. */
-function metricsAmong<N extends string>(
+export function metricsAmong<N extends string>(
   query: URLSearchParams,
   names: readonly N[],
 ): N[] | undefined {

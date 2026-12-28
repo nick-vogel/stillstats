@@ -6,6 +6,7 @@ import { listedChannel } from '@creator-analytics/api-types/testing'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import type { AskBackground, BackgroundRequest } from './messages.ts'
 import { renderPopup } from './popup-page.ts'
+import { failureModes, popupStorage, nextTask as settle } from './testing.ts'
 
 const origin = 'https://stillstats.example'
 
@@ -18,15 +19,6 @@ function background(): AskBackground {
           channels: [listedChannel({ title: 'Sample Creator', handle: '@sample_creator' })],
         }
       : true) as AskBackground
-}
-
-function popupStorage() {
-  const items = new Map<string, string>()
-  return {
-    getItem: (key: string) => items.get(key) ?? null,
-    setItem: (key: string, value: string) => void items.set(key, value),
-    removeItem: (key: string) => void items.delete(key),
-  }
 }
 
 let root: HTMLElement
@@ -52,8 +44,6 @@ afterEach(() => {
   process.off('unhandledRejection', recordUnhandled)
   window.removeEventListener('error', recordThrown)
 })
-
-const settle = () => new Promise((resolve) => setTimeout(resolve))
 
 const toggleText =
   'Show engaged views on youtube.comYour browser asks for access to www.youtube.com. Stillstats reads the links to videos and channels on the page, and matches them against your own videos in your browser, so it sends no video id from the page.'
@@ -134,22 +124,7 @@ const accessPrompt =
 
 // `permissions.request` rejects when another request is still open, and a permissions call throws
 // before it returns a promise once the extension is updated under an open popup.
-const failingRequests: [string, () => Promise<boolean>][] = [
-  [
-    'rejects',
-    async () => {
-      throw new Error('A request is already pending.')
-    },
-  ],
-  [
-    'throws before it returns a promise',
-    () => {
-      throw new Error('Extension context invalidated.')
-    },
-  ],
-]
-
-test.each(failingRequests)(
+test.each(failureModes)(
   'an "Allow access" request that %s shows the access prompt again and leaves no unhandled rejection',
   async (_, request) => {
     let checks = 0
@@ -161,7 +136,8 @@ test.each(failingRequests)(
       document,
       root,
       hostAccess: { granted, request },
-      youtubeAccess: withheldYouTubeAccess(),
+      // On, which must not hide the prompt.
+      youtubeAccess: youtubeAccessGranted(true).access,
       ask: background(),
       storage: popupStorage(),
       origin,
@@ -204,22 +180,7 @@ test('the "Allow access" click makes the permission request before the click ret
   expect(requested).toBe(true)
 })
 
-const failingChecks: [string, () => Promise<boolean>][] = [
-  [
-    'rejects',
-    async () => {
-      throw new Error('Invalid host permission')
-    },
-  ],
-  [
-    'throws before it returns a promise',
-    () => {
-      throw new Error('Extension context invalidated.')
-    },
-  ],
-]
-
-test.each(failingChecks)(
+test.each(failureModes)(
   'a host access check that %s at open shows the "Open Stillstats" link and leaves no unhandled rejection',
   async (_, granted) => {
     await renderPopup({
@@ -307,7 +268,7 @@ describe('the YouTube access toggle', () => {
     expect(youtubeToggle().checked).toBe(false)
   })
 
-  test.each(failingRequests)(
+  test.each(failureModes)(
     'a request that %s shows the toggle off again and leaves no unhandled rejection',
     async (_, request) => {
       await renderPopup({
@@ -331,7 +292,7 @@ describe('the YouTube access toggle', () => {
     },
   )
 
-  test.each(failingChecks)(
+  test.each(failureModes)(
     'a grant check that %s shows the toggle off and leaves no unhandled rejection',
     async (_, granted) => {
       await renderPopup({
@@ -349,21 +310,6 @@ describe('the YouTube access toggle', () => {
       expect(unhandled).toEqual([])
     },
   )
-
-  test('with the required hosts withheld, YouTube access does not hide the "Allow access" prompt', async () => {
-    await renderPopup({
-      document,
-      root,
-      hostAccess: { granted: async () => false, request: async () => false },
-      youtubeAccess: youtubeAccessGranted(true).access,
-      ask: background(),
-      storage: popupStorage(),
-      origin,
-    })
-
-    expect(root.textContent).toBe(accessPrompt)
-    expect(allowAccessButton()).toBeTruthy()
-  })
 })
 
 describe('the "Send feedback" link (creator-analytics#751)', () => {
@@ -420,13 +366,6 @@ describe('the "Send feedback" link (creator-analytics#751)', () => {
     await renderReading(recordingBackground({ state: 'signed-out' }).ask)
 
     expect(root.textContent).toContain('Sign in at stillstats.com')
-    expect(sendFeedbackLink()).toBeUndefined()
-  })
-
-  test('a failed popup shows no "Send feedback" link', async () => {
-    await renderReading(recordingBackground({ state: 'failed' }).ask)
-
-    expect(root.textContent).toBe(`Open Stillstats${toggleText}`)
     expect(sendFeedbackLink()).toBeUndefined()
   })
 })

@@ -1,5 +1,6 @@
 import type { InstallHold } from './held-install.ts'
 import type { FlagKeep, KeptFlag } from './kept-flag.ts'
+import type { AskBackground, BackgroundRequest } from './messages.ts'
 import type { ChannelsRead } from './product-api.ts'
 
 /**
@@ -28,6 +29,26 @@ export function memoryFlagKeep(): FlagKeep {
       kept = flag
     },
   }
+}
+
+/** The popup's localStorage, which outlives a popup open. */
+export function popupStorage() {
+  const items = new Map<string, string>()
+  return {
+    getItem: (key: string) => items.get(key) ?? null,
+    setItem: (key: string, value: string) => void items.set(key, value),
+    removeItem: (key: string) => void items.delete(key),
+  }
+}
+
+/** An ask that records each request and answers every usage event settled. */
+export function recordingAsk() {
+  const asked: BackgroundRequest[] = []
+  const ask = (async (request: BackgroundRequest) => {
+    asked.push(request)
+    return true
+  }) as AskBackground
+  return { asked, ask }
 }
 
 export const signedIn: ChannelsRead = { state: 'signed-in', channels: [] }

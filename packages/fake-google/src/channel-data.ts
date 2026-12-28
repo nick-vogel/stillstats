@@ -156,17 +156,56 @@ export interface RevenueNumbers {
   estimatedRedPartnerRevenue?: number
 }
 
-/** One format's numbers, as the Analytics API reports them to a `creatorContentType==` filter. */
-export interface FakeFormatNumbers extends Partial<RevenueNumbers> {
-  /** The format's totals over any date range. Google omits the row when it has none. */
+/** The numbers a channel-wide report reads of the whole channel, or of one format. */
+export interface ChannelOrFormatNumbers {
+  /** The totals over any date range. Google omits the row when it has none. */
   totals?: ChannelNumbers
   /**
-   * The format's totals over one date range, keyed `<startDate>..<endDate>`, which a totals report
+   * The totals over one date range, keyed `<startDate>..<endDate>`, which a totals report
    * over exactly that range answers in place of `totals`.
    */
   totalsByRange?: Record<string, ChannelNumbers>
-  /** The format's numbers by day, YYYY-MM-DD. A filtered report answers these days only. */
+  /**
+   * The numbers by day, YYYY-MM-DD. When set, a `dimensions=day` report answers these
+   * days only, as Google leaves out a day it has no row for, each metric a day leaves unset zero.
+   * When unset, the channel answers every day, each zero, and a format answers none.
+   */
   days?: Record<string, ChannelNumbers>
+  /**
+   * The engaged views and views by `country`, ISO 3166-1 alpha-2, `ZZ` for a country
+   * YouTube could not identify, over any date range. A report answers every row held, a row of 0
+   * engaged views and 0 views included.
+   */
+  countries?: Record<string, EngagedViewsAndViews>
+  /**
+   * The engaged views and views by Google's `deviceType`, such as `MOBILE`, over any date
+   * range. A report answers every row held, a row of 0 engaged views and 0 views included.
+   */
+  devices?: Record<string, EngagedViewsAndViews>
+  /**
+   * The engaged views and views by Google's `operatingSystem`, such as `IOS`, over any
+   * date range. A report answers every row held, a row of 0 engaged views and 0 views included.
+   */
+  operatingSystems?: Record<string, EngagedViewsAndViews>
+  /**
+   * The engaged views and views by Google's `subscribedStatus`, `SUBSCRIBED` or
+   * `UNSUBSCRIBED`, over any date range. A report answers every row held.
+   */
+  subscribedStatuses?: Record<string, EngagedViewsAndViews>
+  /**
+   * The `viewerPercentage`, the share of signed-in viewers' views, by Google's
+   * `ageGroup`, such as `age18-24`, over any date range. A report answers the rows as held.
+   */
+  ageGroups?: Record<string, number>
+  /**
+   * The `viewerPercentage`, the share of signed-in viewers' views, by Google's `gender`,
+   * such as `user_specified`, over any date range. A report answers the rows as held.
+   */
+  genders?: Record<string, number>
+}
+
+/** One format's numbers, as the Analytics API reports them to a `creatorContentType==` filter. */
+export interface FakeFormatNumbers extends ChannelOrFormatNumbers, Partial<RevenueNumbers> {
   /**
    * The format's revenue by day, YYYY-MM-DD. A filtered `dimensions=day` revenue report answers
    * these days only. The revenue fields beside it are over any date range.
@@ -177,37 +216,6 @@ export interface FakeFormatNumbers extends Partial<RevenueNumbers> {
    * revenue report over exactly that range answers in place of the revenue fields beside it.
    */
   revenueByRange?: Record<string, RevenueNumbers>
-  /**
-   * The format's engaged views and views by `country`, ISO 3166-1 alpha-2, `ZZ` for a country
-   * YouTube could not identify, over any date range. A report answers every row held, a row of 0
-   * engaged views and 0 views included.
-   */
-  countries?: Record<string, EngagedViewsAndViews>
-  /**
-   * The format's engaged views and views by Google's `deviceType`, such as `MOBILE`, over any date
-   * range. A report answers every row held, a row of 0 engaged views and 0 views included.
-   */
-  devices?: Record<string, EngagedViewsAndViews>
-  /**
-   * The format's engaged views and views by Google's `operatingSystem`, such as `IOS`, over any
-   * date range. A report answers every row held, a row of 0 engaged views and 0 views included.
-   */
-  operatingSystems?: Record<string, EngagedViewsAndViews>
-  /**
-   * The format's engaged views and views by Google's `subscribedStatus`, `SUBSCRIBED` or
-   * `UNSUBSCRIBED`, over any date range. A report answers every row held.
-   */
-  subscribedStatuses?: Record<string, EngagedViewsAndViews>
-  /**
-   * The format's `viewerPercentage` by Google's `ageGroup`, such as `age18-24`, over any date
-   * range. A report answers the rows as held.
-   */
-  ageGroups?: Record<string, number>
-  /**
-   * The format's `viewerPercentage` by Google's `gender`, such as `user_specified`, over any date
-   * range. A report answers the rows as held.
-   */
-  genders?: Record<string, number>
 }
 
 /** A channel's revenue, in the currency a report asks for, over any date range. */
@@ -226,7 +234,7 @@ export interface FakeRevenue extends RevenueNumbers {
   noFormatRevenue?: number
 }
 
-export interface FakeChannel {
+export interface FakeChannel extends ChannelOrFormatNumbers {
   /** ISO 8601, the channel's `snippet.publishedAt`. */
   createdAt: string
   /** The channel's `snippet.title`. Google always answers one; the fake omits it when unset. */
@@ -240,25 +248,6 @@ export interface FakeChannel {
   subscriberCount?: number | string
   /** In the uploads playlist's own order. */
   uploads: FakeUpload[]
-  /** The channel's totals over any date range. Google omits the row when the channel has none. */
-  totals?: ChannelNumbers
-  /**
-   * The channel's totals over one date range, keyed `<startDate>..<endDate>`, which a totals report
-   * over exactly that range answers in place of `totals`.
-   */
-  totalsByRange?: Record<string, ChannelNumbers>
-  /**
-   * The channel's numbers by day, YYYY-MM-DD. When set, a `dimensions=day` report answers these
-   * days only, as Google leaves out a day it has no row for, each metric a day leaves unset zero.
-   * When unset, it answers every day, each zero.
-   */
-  days?: Record<string, ChannelNumbers>
-  /**
-   * The channel's engaged views and views by `country`, ISO 3166-1 alpha-2, `ZZ` for a country
-   * YouTube could not identify, over any date range. A report answers every row held, a row of 0
-   * engaged views and 0 views included.
-   */
-  countries?: Record<string, EngagedViewsAndViews>
   /**
    * The channel's engaged views and views by `province`, ISO 3166-2 such as `US-CA`, `US-ZZ` for a
    * state YouTube could not identify, over any date range and every format. A report answers every
@@ -271,31 +260,6 @@ export interface FakeChannel {
    * included, by most views.
    */
   cities?: Record<string, EngagedViewsAndViews>
-  /**
-   * The channel's engaged views and views by Google's `deviceType`, such as `MOBILE`, over any date
-   * range. A report answers every row held, a row of 0 engaged views and 0 views included.
-   */
-  devices?: Record<string, EngagedViewsAndViews>
-  /**
-   * The channel's engaged views and views by Google's `operatingSystem`, such as `IOS`, over any
-   * date range. A report answers every row held, a row of 0 engaged views and 0 views included.
-   */
-  operatingSystems?: Record<string, EngagedViewsAndViews>
-  /**
-   * The channel's engaged views and views by Google's `subscribedStatus`, `SUBSCRIBED` or
-   * `UNSUBSCRIBED`, over any date range. A report answers every row held.
-   */
-  subscribedStatuses?: Record<string, EngagedViewsAndViews>
-  /**
-   * The channel's `viewerPercentage`, the share of signed-in viewers' views, by Google's
-   * `ageGroup`, such as `age18-24`, over any date range. A report answers the rows as held.
-   */
-  ageGroups?: Record<string, number>
-  /**
-   * The channel's `viewerPercentage`, the share of signed-in viewers' views, by Google's `gender`,
-   * such as `user_specified`, over any date range. A report answers the rows as held.
-   */
-  genders?: Record<string, number>
   /**
    * The channel's numbers for one format, which a report filtered to its content type answers in
    * place of the channel's own. A filtered report on a format with no entry answers no row.
@@ -345,16 +309,9 @@ export interface FakeReachReport {
 /** What the fake Google server holds about the channels it serves. */
 export interface ChannelData {
   revenue: Map<string, FakeRevenue>
-  /**
-   * The channels outside the YouTube Partner Program, which the fake answers a 403 to every revenue
-   * report of. Google answers such a channel with zeros as often as with a 403 (Nick's walk of
-   * 2026-10-10, #119 W21), which a test models with `setRevenue` zeros.
-   */
+  /** The channels outside the YouTube Partner Program, set with `setPartnerProgram`. */
   outsidePartnerProgram: Set<string>
-  /**
-   * The channels whose revenue reports Google answers with 200 and no rows, as it answered a channel
-   * outside the YouTube Partner Program in #119's walk (W21).
-   */
+  /** The channels whose revenue reports answer 200 and no rows, set with `setRevenueRows`. */
   revenueWithoutRows: Set<string>
   channels: Map<string, FakeChannel>
   /** Null: every day up to a report's endDate is processed. */

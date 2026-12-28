@@ -16,10 +16,10 @@ import {
   type WorkerDatabase,
 } from '@creator-analytics/database'
 import {
-  test as databaseTest,
   seedChannel,
   subscribeOwner,
   type TestClock,
+  test,
 } from '@creator-analytics/database/testing'
 import {
   entitlementOf,
@@ -31,7 +31,6 @@ import { eq } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
 import { enqueueHistoryPurges, historyPurgeJobData, purgeEndedHistory } from './history-purge.ts'
 
-const test = databaseTest
 const dayMs = 24 * 60 * 60 * 1000
 const endedAt = new Date('2026-11-02T12:00:00.000Z')
 const dayAfterEnd = (days: number) => new Date(endedAt.getTime() + days * dayMs)

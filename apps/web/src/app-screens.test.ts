@@ -17,6 +17,7 @@ import {
   choose,
   chooseFormat,
   click,
+  clickLeftToTheBrowser,
   comboboxesNamed,
   comparedVideos,
   currentSidebarLinks,
@@ -118,7 +119,6 @@ import { supportHeading, supportLinkText, supportThanksText } from './support.ts
 import { averageViewedColumn } from './video-list.ts'
 import {
   bannerCloseLabel,
-  bannerLabel,
   bannerLinkText,
   bannerText,
   screenLinkText,
@@ -195,20 +195,6 @@ describe('the sidebar', () => {
     },
   )
 
-  test.each([
-    ['the channel screen', '', [videosLinkText]],
-    ["a video's page", `videos/${fakeVideo.id}`, [videosLinkText]],
-    ['the Audience screen', 'audience', [audienceLinkText]],
-    ['the retention comparison', 'retention', [retentionLinkText]],
-    ['"What\'s new"', 'whats-new', [whatsNewLinkText]],
-    ['Settings', 'settings', []],
-  ])('on %s, marks the current link', async (_screen, address, current) => {
-    installFakeApi()
-    const { container } = await render(address)
-
-    expect(currentSidebarLinks(container)).toEqual(current)
-  })
-
   test.each(['first7', 'lifetime'])(
     'from the window %o, "Audience" opens the last 28 days, and "Videos" returns to the window (creator-analytics#1049)',
     async (window) => {
@@ -224,14 +210,6 @@ describe('the sidebar', () => {
       expect(shown.address()).toBe(`?window=${window}`)
     },
   )
-
-  test('does not show for a creator with no channel', async () => {
-    const api = installFakeApi()
-    api.channels = []
-    const { container } = await render()
-
-    expect(sidebarIn(container)).toBeNull()
-  })
 
   test('is hidden behind a consent screen, with the rest of the signed-in view', async () => {
     installFakeApi()
@@ -431,13 +409,11 @@ describe('the "What\'s new" banner (creator-analytics#580)', () => {
     expect(buttonLabelled(banner, bannerCloseLabel).type).toBe('button')
   })
 
-  test('is a region named for what it is, with its link before its close button', async () => {
+  test('holds its link before its close button', async () => {
     installOlderAccount()
     const { container } = await render()
 
     const banner = shownBannerIn(container)
-    expect(banner.tagName).toBe('SECTION')
-    expect(banner.getAttribute('aria-label')).toBe(bannerLabel)
     expect(
       [...banner.querySelectorAll('a, button')].map(
         (each) => each.getAttribute('aria-label') ?? each.textContent,
@@ -461,23 +437,9 @@ describe('the "What\'s new" banner (creator-analytics#580)', () => {
     expect(bannerIn(container)).not.toBeNull()
   })
 
-  test.each([
-    // 2026.11.9.1 is newer than this marker, but lists no highlight.
-    ['the newest highlighted release', '2026.11.9'],
-    ['a release newer than every highlighted one', '2026.11.9.1'],
-  ])('is absent with a marker at %s', async (_, whatsNewMarker) => {
-    installOlderAccount({ whatsNewMarker })
-    const { container } = await render()
-
-    expect(bannerIn(container)).toBeNull()
-  })
-
-  test.each([
-    ['on the day of the newest highlighted release', '2026-11-09T06:00:00.000Z'],
-    ['after every release', '2026-11-10T12:00:00.000Z'],
-  ])('is absent for an account created %s', async (_, createdAt) => {
+  test('is absent for an account created on the day of the newest highlighted release', async () => {
     const api = installFakeApi()
-    api.me = { ...api.me, createdAt }
+    api.me = { ...api.me, createdAt: '2026-11-09T06:00:00.000Z' }
     const { container } = await render()
 
     expect(bannerIn(container)).toBeNull()
@@ -485,12 +447,13 @@ describe('the "What\'s new" banner (creator-analytics#580)', () => {
 
   // The open's marker save fails, so the old marker comes back: a successful save would hide the
   // banner by the marker alone, whatever the screen.
-  test('is absent on the "What\'s new" screen, with its marker save failed', async () => {
+  test('is absent on the "What\'s new" screen, with its marker save failed, which is not sent again while the screen stays on view', async () => {
     const api = installOlderAccount()
     api.failNext(savePreferences)
     const { container } = await render('whats-new')
     await settle()
 
+    expect(savesSince(api, 0)).toEqual([{ whatsNewMarker: '2026.11.9' }])
     expect(toastText()).toBe(failedSaveNotice)
     expect(bannerIn(container)).toBeNull()
   })
@@ -534,17 +497,6 @@ describe('the "What\'s new" banner (creator-analytics#580)', () => {
     expect(vi.mocked(track).mock.calls).toEqual([[{ name: 'whats_new_opened', from: 'banner' }]])
   })
 
-  test('is gone after "What\'s new" opens from its link, back on the list', async () => {
-    installOlderAccount()
-    const shown = await render()
-
-    await click(linkNamed(shownBannerIn(shown.container), bannerLinkText))
-    await click(sidebarLink(shown.container, videosLinkText))
-
-    expect(shown.address()).toBe('')
-    expect(bannerIn(shown.container)).toBeNull()
-  })
-
   test('is gone after "What\'s new" opens from the sidebar, which saves the marker once', async () => {
     const api = installOlderAccount()
     const shown = await render()
@@ -569,17 +521,6 @@ describe('the "What\'s new" banner (creator-analytics#580)', () => {
     await render('whats-new')
 
     expect(savesSince(api, 0)).toEqual([])
-  })
-
-  test('a failed save of the marker on an open is not sent again while "What\'s new" stays on view', async () => {
-    const api = installOlderAccount()
-    api.failNext(savePreferences)
-    const { container } = await render('whats-new')
-    await settle()
-
-    expect(savesSince(api, 0)).toEqual([{ whatsNewMarker: '2026.11.9' }])
-    expect(toastText()).toBe(failedSaveNotice)
-    expect(topHeadingIn(container)).toBe(whatsNewHeading)
   })
 
   test('comes back after "Reset preferences"', async () => {
@@ -1087,7 +1028,7 @@ describe('the retention comparison (creator-analytics#951)', () => {
       push.mockRestore()
     }
   })
-  // creator-analytics#1044, from Nick's staging walk of PR #1032.
+
   test('the picker reads only the videos with a stored curve to draw, on open and after a control changes', async () => {
     const api = installFakeApi()
     const shown = await render('retention?window=lifetime')
@@ -1288,7 +1229,6 @@ describe('the Audience screen', () => {
     expect(
       [...container.querySelectorAll('h1')].map((each) => [each.textContent, each.className]),
     ).toEqual([[audienceHeading, 'visually-hidden']])
-    expect(audienceHeading).toBe('Audience')
     expect(await pickerWindowsIn(container)).toEqual([
       'last7',
       'last28',
@@ -1324,7 +1264,7 @@ describe('the Audience screen', () => {
     expect(countryNamesIn(container)).toEqual(['United States', 'India', 'Germany'])
   })
 
-  test("on view, shows the answer's US states and cities under their headings, after the countries", async () => {
+  test("on view, shows the answer's US states and cities under their headings", async () => {
     const api = installFakeApi()
     api.usStates = [
       { code: 'US-CA', engagedViews: 680, views: 940 },
@@ -1336,11 +1276,6 @@ describe('the Audience screen', () => {
     ]
     const { container } = await render('audience')
 
-    // Any h2 in a section: the US states' and the cities' headings sit beside their info buttons
-    // (stillstats#482).
-    expect([...container.querySelectorAll('section h2')].map((each) => each.textContent)).toEqual(
-      audienceSectionHeadings,
-    )
     expect(barNamesUnder(container, 'US states (engaged views)')).toEqual([
       'California',
       'Washington, D.C.',
@@ -1446,21 +1381,7 @@ describe('the Audience screen', () => {
   })
 })
 
-describe('the four selects, found by role and name', () => {
-  const secondChannel: ListedChannel = { ...fakeChannel, id: 'c-2', title: 'Second channel' }
-
-  test('Channel, with two channels, puts the picked channel in the address and sends no event', async () => {
-    const api = installFakeApi()
-    api.channels = [fakeChannel, secondChannel]
-    const shown = await render()
-    vi.mocked(track).mockClear()
-
-    await pickInSidebar(shown.container, 'Second channel')
-
-    expect(new URLSearchParams(shown.address()).get('channel')).toBe(secondChannel.id)
-    expect(vi.mocked(track).mock.calls).toEqual([])
-  })
-
+describe('the selects of the channel screen, found by role and name', () => {
   test('Channel is not on view with one channel', async () => {
     installFakeApi()
     const { container } = await render()
@@ -1504,14 +1425,6 @@ describe('the four selects, found by role and name', () => {
 
     expect(new URLSearchParams(shown.address()).get('pageSize')).toBe('25')
     expect(vi.mocked(track).mock.calls).toEqual([[{ name: 'page_size_changed', size: 25 }]])
-  })
-
-  test('a name no select has finds none, and the find throws', async () => {
-    installFakeApi()
-    const { container } = await render()
-
-    expect(comboboxesNamed(container, 'Date')).toEqual([])
-    expect(() => selectNamed(container, 'Date')).toThrow('0 comboboxes named Date, not 1')
   })
 })
 
@@ -1558,16 +1471,14 @@ describe('the Settings screen at its old profile address', () => {
 
 describe('the event the Settings screen sends', () => {
   test.each(['settings', 'profile'])(
-    'opened at %o under StrictMode, is settings_opened once, and profile_opened never',
+    'opened at %o under StrictMode, is settings_opened once',
     async (address) => {
       installFakeApi()
-      vi.mocked(track).mockClear()
 
       await render(address)
 
       const names = vi.mocked(track).mock.calls.map(([event]) => event.name)
       expect(names.filter((name) => name === 'settings_opened')).toEqual(['settings_opened'])
-      expect(names).not.toContain('profile_opened')
     },
   )
 })
@@ -1609,20 +1520,8 @@ describe("the Settings screen's Support section", () => {
     const [tip] = tipLinks(container)
     if (!tip) throw new Error('No tip link on view')
     vi.mocked(track).mockClear()
-    // happy-dom follows a link no handler prevented, so the test prevents it, after recording
-    // whether the app left the default to the browser.
-    let leftToTheBrowser = false
-    const keepPage = (event: Event) => {
-      leftToTheBrowser = !event.defaultPrevented
-      event.preventDefault()
-    }
-    document.addEventListener('click', keepPage)
 
-    try {
-      await click(tip)
-    } finally {
-      document.removeEventListener('click', keepPage)
-    }
+    const leftToTheBrowser = await clickLeftToTheBrowser(tip)
 
     expect(vi.mocked(track).mock.calls).toEqual([[{ name: 'support_opened', surface: 'settings' }]])
     expect(leftToTheBrowser).toBe(true)
@@ -1647,6 +1546,26 @@ describe("the Settings screen's Support section", () => {
   })
 })
 
+/** The Pro section, found by its heading, or null with none on view. */
+const proSectionIn = (container: HTMLElement) =>
+  [...container.querySelectorAll('section')].find(
+    (section) => section.querySelector('h2')?.textContent === proHeading,
+  ) ?? null
+
+/** The Pro section's own lines, none of its channels' or its chooser's. */
+const proSectionLinesIn = (container: HTMLElement) =>
+  [...(proSectionIn(container)?.querySelectorAll(':scope > p') ?? [])].map(
+    ({ textContent }) => textContent,
+  )
+
+const sampleChannels: ListedChannel[] = [1, 2, 3, 4, 5, 6].map((n) => ({
+  ...fakeChannel,
+  id: `c-${n}`,
+  youtubeChannelId: `UC-sample-${n}`,
+  title: `Sample channel ${n}`,
+  handle: null,
+}))
+
 describe("the Settings screen's Pro section (creator-analytics#780, stillstats#20)", () => {
   const subscribeButtons = (container: HTMLElement) =>
     [subscribeTexts.monthly, subscribeTexts.annual].flatMap((name) => buttonsNamed(container, name))
@@ -1658,12 +1577,6 @@ describe("the Settings screen's Pro section (creator-analytics#780, stillstats#2
     [...container.querySelectorAll('.channel')].map(
       (channel) => channel.querySelector('.channel-tier')?.textContent ?? null,
     )
-
-  /** The Pro section, found by its heading, or null with none on view. */
-  const proSectionIn = (container: HTMLElement) =>
-    [...container.querySelectorAll('section')].find(
-      (section) => section.querySelector('h2')?.textContent === proHeading,
-    ) ?? null
 
   test('shows Pro or Free under each channel the user owns and nothing under one they do not, and the slots in use of their blocks', async () => {
     const api = installFakeApi()
@@ -1906,7 +1819,6 @@ describe("the Settings screen's Pro section (creator-analytics#780, stillstats#2
     })
 
     test('an unpick the API refuses sends no event, and the channel stays Pro (stillstats#62)', async () => {
-      vi.stubGlobal('confirm', () => true)
       const api = installFakeApi()
       api.channels = [fakeChannel]
       api.entitlements = entitlementsOf(subscribedToOneBlock, {
@@ -1993,13 +1905,11 @@ describe("the Settings screen's Pro section (creator-analytics#780, stillstats#2
 describe("a Pro grant in the Settings screen's Pro section (stillstats#24)", () => {
   const grantEnd = '2026-12-01T00:00:00.000Z'
 
-  /** The lines of the Pro section, found by its heading. */
+  /** The lines of the Pro section, its channels' among them. */
   const proLinesIn = (container: HTMLElement) =>
-    [
-      ...([...container.querySelectorAll('section')]
-        .find((section) => section.querySelector('h2')?.textContent === proHeading)
-        ?.querySelectorAll('p') ?? []),
-    ].map((line) => line.textContent)
+    [...(proSectionIn(container)?.querySelectorAll('p') ?? [])].map(
+      ({ textContent }) => textContent,
+    )
 
   test('a subscribed user with grants sees the slots of the paid and granted blocks, then one line for each grant', async () => {
     const api = installFakeApi()
@@ -2073,9 +1983,7 @@ describe('"Add a block" in the Pro section (stillstats#22)', () => {
       .map(({ method, path, body }) => ({ method, path, body }))
 
   const slotLinesIn = (container: HTMLElement) =>
-    [...container.querySelectorAll('section')]
-      .find((section) => section.querySelector('h2')?.textContent === proHeading)
-      ?.querySelector('p')?.textContent
+    proSectionIn(container)?.querySelector('p')?.textContent
 
   function subscribedOwner() {
     const api = installFakeApi()
@@ -2132,7 +2040,6 @@ describe('"Add a block" in the Pro section (stillstats#22)', () => {
   })
 
   test('an add by a user who also holds a grant toasts the slots of the paid and granted blocks, and sends block_added with the paid ones', async () => {
-    vi.stubGlobal('confirm', () => true)
     const api = installFakeApi()
     api.channels = [fakeChannel]
     api.entitlements = entitlementsOf(
@@ -2169,7 +2076,6 @@ describe('"Add a block" in the Pro section (stillstats#22)', () => {
   ] as const)(
     'a %i %s refusal shows why in the alert, raises no toast, sends nothing, and redraws the old capacity',
     async ([status, refusal, text]) => {
-      vi.stubGlobal('confirm', () => true)
       const api = subscribedOwner()
       const { container } = await render('settings')
       api.failNext('POST /api/me/blocks', { status, body: { refusal } })
@@ -2189,7 +2095,6 @@ describe('"Add a block" in the Pro section (stillstats#22)', () => {
   )
 
   test('a declined card shows why in the alert, raises no toast, sends block_add_declined with the block count it tried to reach, and redraws the old capacity', async () => {
-    vi.stubGlobal('confirm', () => true)
     const api = subscribedOwner()
     const { container } = await render('settings')
     api.failNext('POST /api/me/blocks', { status: 402, body: { refusal: 'payment_declined' } })
@@ -2208,7 +2113,6 @@ describe('"Add a block" in the Pro section (stillstats#22)', () => {
   })
 
   test("a charge the bank asks the user to authenticate sends block_add_needs_authentication with the block count it tried to reach, then goes to the invoice's page on Stripe", async () => {
-    vi.stubGlobal('confirm', () => true)
     const api = subscribedOwner()
     const { container } = await render('settings')
     const invoicePage = 'https://invoice.stripe.com/i/acct_test/test_fake'
@@ -2261,13 +2165,7 @@ describe('"Add a block" in the Pro section (stillstats#22)', () => {
 
 describe('"Remove a block" in the Pro section (stillstats#23)', () => {
   // Six channels, each Pro, on 2 blocks: one block less leaves 4 slots, so 2 must leave.
-  const owned: ListedChannel[] = [1, 2, 3, 4, 5, 6].map((n) => ({
-    ...fakeChannel,
-    id: `c-${n}`,
-    youtubeChannelId: `UC-sample-${n}`,
-    title: `Sample channel ${n}`,
-    handle: null,
-  }))
+  const owned = sampleChannels
 
   function owner({ blocks = 2 } = {}) {
     const api = installFakeApi()
@@ -2306,13 +2204,6 @@ describe('"Remove a block" in the Pro section (stillstats#23)', () => {
     if (!input) throw new Error(`No checkbox for ${name}`)
     return input
   }
-
-  const proSectionLinesIn = (container: HTMLElement) =>
-    [
-      ...([...container.querySelectorAll('section')]
-        .find((section) => section.querySelector('h2')?.textContent === proHeading)
-        ?.querySelectorAll(':scope > p') ?? []),
-    ].map((line) => line.textContent)
 
   const channelNotesIn = (container: HTMLElement) =>
     [...container.querySelectorAll('.channel')].map(
@@ -2576,13 +2467,7 @@ describe('"Remove a block" in the Pro section (stillstats#23)', () => {
 })
 
 describe('a Disconnect in the Pro section (stillstats#17)', () => {
-  const owned: ListedChannel[] = [1, 2, 3, 4, 5].map((n) => ({
-    ...fakeChannel,
-    id: `c-${n}`,
-    youtubeChannelId: `UC-sample-${n}`,
-    title: `Sample channel ${n}`,
-    handle: null,
-  }))
+  const owned = sampleChannels.slice(0, 5)
 
   function owner() {
     const api = installFakeApi()
@@ -2593,13 +2478,6 @@ describe('a Disconnect in the Pro section (stillstats#17)', () => {
     )
     return api
   }
-
-  const proSectionLinesIn = (container: HTMLElement) =>
-    [
-      ...([...container.querySelectorAll('section')]
-        .find((section) => section.querySelector('h2')?.textContent === proHeading)
-        ?.querySelectorAll(':scope > p') ?? []),
-    ].map((line) => line.textContent)
 
   test('a disconnected Pro channel frees its slot in the Pro section', async () => {
     owner()

@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Readable, Writable } from 'node:stream'
 
-export const chromePath =
+const chromePath =
   process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 
 /** A protocol event, such as `Fetch.requestPaused`, with the session it came from. */
@@ -87,7 +87,7 @@ export async function launchChrome(): Promise<Chrome> {
   }
 }
 
-export interface InterceptedRequest {
+interface InterceptedRequest {
   url: string
   method: string
   postData?: string

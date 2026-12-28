@@ -1,13 +1,6 @@
 import type { VideoFormat } from '@creator-analytics/api-types'
 
-// The surfaces' text is approved word for word in creator-analytics#93, #94, #96, #133, #207, #220,
-// #225, #229, which shows "engaged views" above the analytics page's figure, #121, which brings
-// the access line, and #120, which brings the public page pill's hover. The comparison
-// row's window words ("Publish day", "First N days") are proposed in #218, and the analytics page's
-// line without its day ("Data from Stillstats.") in #225, for Nick's approval in their pull
-// requests. The Content list's line under Studio's page title takes the analytics page's words, from
-// the layout Nick approved from a mockup on 2026-10-15 for #230.
-// Change it only with Nick.
+// The surfaces' text is approved word for word. Change it only with Nick.
 export const surfaceText = {
   /**
    * Ends the engaged views pill, after the figure when there is one, and is the visible line above

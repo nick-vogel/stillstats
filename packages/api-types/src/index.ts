@@ -13,8 +13,6 @@ export {
 export type {
   AdminRequestTiming,
   AdminRequestTimingsAnswer,
-  RequestTimingCacheResult,
-  RequestTimingRead,
 } from './admin-request-timings.ts'
 export type {
   AgeGroup,
@@ -35,10 +33,8 @@ export {
   type BlockAddRequest,
   type BlockPreviewAnswer,
   type BlockRemovalPreviewAnswer,
-  type BlockRemovalRequest,
   billingPlans,
   type ChannelEntitlement,
-  type CheckoutRequest,
   type CheckoutStartAnswer,
   type EntitlementGrant,
   type EntitlementsAnswer,
@@ -57,8 +53,6 @@ export {
   type ChannelSummaryQuery,
   type EarlierHistory,
   type EarlierHistoryRefusal,
-  type EarlierRefusal,
-  type EarlierRevenue,
   type EarlierTotals,
   otherSourcesOf,
   type RevenueAmounts,
@@ -104,7 +98,6 @@ export {
 } from './days.ts'
 export { retentionAndSharingLines } from './disclosure.ts'
 export {
-  awaitsFirstDay,
   type ComparisonBounds,
   comparisonOf,
   type EarlierMatch,
@@ -140,8 +133,6 @@ export {
   type FlagDefinition,
   type FlagName,
   flags,
-  type OpsFlag,
-  type ReleaseFlag,
 } from './flags.ts'
 export type { Freshness } from './freshness.ts'
 export {
@@ -152,7 +143,6 @@ export {
   builtInSourceOf,
   type CardGroup,
   type CardType,
-  type CardTypeDefinition,
   cardGroups,
   cardTypes,
   gridColumns,
@@ -161,11 +151,9 @@ export {
   isPlainObject,
   type Layout,
   type LayoutCard,
-  type LayoutSource,
   layoutFormatVersion,
   type Metric,
   type MetricCardType,
-  maxLayoutCards,
   savedSourceOf,
 } from './layouts.ts'
 export type { DeleteMeAnswer, MeAnswer } from './me.ts'
@@ -183,7 +171,6 @@ export {
   type PreferencesUpdate,
   pageSizes,
   preferencesAnswerOf,
-  type SingleChartCard,
   singleChartCards,
   type Theme,
   themes,
@@ -209,7 +196,6 @@ export {
 } from './retention-curves.ts'
 export {
   cleanLayoutName,
-  layoutNameLengthOf,
   type SavedLayout,
   type SavedLayoutCreate,
   type SavedLayoutsAnswer,
@@ -220,8 +206,6 @@ export {
 export {
   type SponsorChoiceAnswer,
   type SponsorFigure,
-  type SponsorFiguresFault,
-  type SponsorHistoryFigure,
   type SponsorReportAnswer,
   type SponsorReportFigure,
   type SponsorWindow,
@@ -263,7 +247,6 @@ export {
   type RangeBounds,
   type ReachTrafficSourceType,
   reachTrafficSourceTypes,
-  revenueSortKeys,
   revenueSourceSortKeys,
   type ThumbnailSize,
   type VideoFormat,
@@ -285,10 +268,8 @@ export {
 } from './videos.ts'
 export {
   type EarlierYear,
-  maxYearsOnView,
   openingYearOf,
   type YearDays,
-  type YearReadRefusal,
   type YearReportAnswer,
   type YearReportQuery,
   type YearRevenue,

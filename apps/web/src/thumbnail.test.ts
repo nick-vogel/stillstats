@@ -53,6 +53,10 @@ describe("a video's length on its thumbnail", () => {
     expect(lengthTextOf(754, 'en-US')).toBe('12:34')
   })
 
+  test("is in the reader's digits, hours included", () => {
+    expect(lengthTextOf(3723, 'ar-EG')).toBe('١:٠٢:٠٣')
+  })
+
   /** The thumbnail's markup, with `url` as its image. */
   function markupOf(url: string | null, durationSeconds: number | null): string {
     return renderToStaticMarkup(

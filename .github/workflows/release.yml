@@ -2,7 +2,7 @@ name: Release
 
 # A published GitHub release deploys production. The release is published from the release
 # note's merge commit, tagged with the bare version, after that commit's CI run pushed its sha
-# images. docs/deploy.md describes the steps and what to do when one fails.
+# images and migrated staging. docs/deploy.md describes the steps and what to do when one fails.
 on:
   release:
     types: [published]
@@ -21,16 +21,17 @@ env:
   WORKER_IMAGE: ghcr.io/${{ github.repository }}-worker
 
 jobs:
-  # No environment: the tag check, the image check and the release body need no production
-  # secret, so production's secrets reach only the jobs after the tag check passes. A refused tag
-  # fails this job, and nothing after it runs. An extension tag ends here, green, with no deploy.
-  # A pre-release deploys nothing.
+  # No environment: the tag check, the image check, the staging migration check and the release
+  # body need no production secret, so production's secrets reach only the jobs after the checks
+  # pass. A refused check fails this job, and nothing after it runs. An extension tag ends here,
+  # green, with no deploy. A pre-release deploys nothing.
   prepare:
-    name: Check the tag and the images, and write the release body
+    name: Check the tag, images and staging migration, and write the release body
     if: ${{ !github.event.release.prerelease }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      checks: read
       contents: write
       packages: read
     outputs:
@@ -67,6 +68,23 @@ jobs:
               exit 1
             fi
           done
+      - name: Check that the staging migration passed
+        if: steps.tag.outputs.deploy == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          STAGING_MIGRATION_CHECK: Migrate the staging database
+        run: |
+          set -o pipefail
+          if ! answer="$(gh api --method GET "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs" \
+            -f "check_name=$STAGING_MIGRATION_CHECK" -F per_page=100)"; then
+            echo "::error::Could not read the staging migration check runs from GitHub. Re-run the failed jobs of this release run."
+            exit 1
+          fi
+          if ! message="$(printf '%s' "$answer" | pnpm --silent --filter @creator-analytics/releases staging-migration-check --check-name "$STAGING_MIGRATION_CHECK" 2>&1)"; then
+            echo "::error::${message:-The staging migration check failed.}"
+            exit 1
+          fi
+          echo "$message"
       - name: Replace the release body with the release note
         if: steps.tag.outputs.deploy == 'true'
         env:
@@ -115,7 +133,7 @@ jobs:
     if: needs.prepare.outputs.deploy == 'true'
     environment: production
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: read
       packages: write
@@ -144,8 +162,8 @@ jobs:
           DOKPLOY_WEBHOOK_WORKER: ${{ secrets.DOKPLOY_WEBHOOK_WORKER }}
         run: curl --fail --silent --show-error -X POST "$DOKPLOY_WEBHOOK_WORKER"
       # Dokploy #5496: a redeploy on latest can pull the new image and leave the old container
-      # running. The API answers its version and commit, so this waits for the new ones. It checks
-      # the API only; the worker answers nothing over HTTP.
+      # running. The API answers its version and commit, so this waits for the new ones. The worker
+      # answers nothing over HTTP, so its own check comes after.
       - name: Check that the API runs the new image
         run: |
           commit="${GITHUB_SHA:0:7}"
@@ -162,3 +180,20 @@ jobs:
           done
           echo "::error::After 5 minutes the API at https://stillstats.com still does not run $VERSION at $commit. Dokploy #5496 can leave the old container running: redeploy the API application in Dokploy, then check https://stillstats.com/api/client-settings by hand."
           exit 1
+      # The worker answers nothing over HTTP, but its database connections carry its version, so this
+      # waits up to 5 minutes until the version's worker is connected and no other is. It reads as the
+      # migration role, over an ephemeral Tailscale node, as the release step does. A job of its own
+      # would ask for one more approval.
+      - name: Connect to the tailnet
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+      - name: Check that the worker runs the new image
+        env:
+          MIGRATION_DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
+        run: >-
+          docker run --rm --network host -e MIGRATION_DATABASE_URL
+          "$API_IMAGE:sha-$GITHUB_SHA" pnpm --silent --filter @creator-analytics/database
+          running-worker-check --version "$VERSION"

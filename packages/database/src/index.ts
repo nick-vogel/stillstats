@@ -1,10 +1,10 @@
+export { isInternalId } from '@creator-analytics/reporter/scrub'
 export { setting } from './access.ts'
 export { channelOwned } from './channel-owned.ts'
 export { connectionRoster, enqueueForRoster, type RosterEntry } from './connections.ts'
 export { feedbackCountToday } from './feedback.ts'
 export {
   type EnqueueOptions,
-  isInternalId,
   type JobData,
   type JobName,
   type JobQueue,
@@ -27,3 +27,4 @@ export {
   webDatabase,
   workerDatabase,
 } from './scopes.ts'
+export { workerSession } from './worker-session.ts'

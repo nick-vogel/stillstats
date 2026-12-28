@@ -1,4 +1,4 @@
-import { channelOf, type FakeUpload } from '../channel-data.ts'
+import { channelOf } from '../channel-data.ts'
 import {
   asksChannel,
   asksRevenue,
@@ -10,6 +10,8 @@ import {
   videoMetricNames,
   videoReportMetricsOf,
 } from './report.ts'
+import { rowsOf } from './rows.ts'
+import { numbersOverRange } from './video-numbers.ts'
 
 /** A video's numbers, or its revenue and its sources, the way the video list reads them. */
 function metricNamesOf(query: URLSearchParams) {
@@ -32,12 +34,8 @@ export const videoTotals: Report = {
     const [startDate, endDate] = [query.get('startDate') ?? '', query.get('endDate') ?? '']
     const channel = channelOf(asked)
     const lifetime = !!channel && coversLifetime(query, channel)
-    const numbersOf = (upload: FakeUpload) =>
-      upload.rangeMetrics?.find(
-        (range) => range.startDate === startDate && range.endDate === endDate,
-      )?.metrics ?? (lifetime ? upload.metrics : undefined)
     const rows = (channel?.uploads ?? []).flatMap((upload) => {
-      const numbers = numbersOf(upload)
+      const numbers = numbersOverRange(upload, startDate, endDate, lifetime)
       return ids.has(upload.videoId) && numbers
         ? [[upload.videoId, ...metrics.map((metric) => numbers[metric] ?? 0)]]
         : []
@@ -48,7 +46,7 @@ export const videoTotals: Report = {
         { name: 'video', columnType: 'DIMENSION', dataType: 'STRING' },
         ...metrics.map(metricHeader),
       ],
-      ...(rows.length > 0 ? { rows } : {}),
+      ...rowsOf(rows),
     }
   },
 }

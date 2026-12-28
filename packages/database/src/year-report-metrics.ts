@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { check, text, timestamp } from 'drizzle-orm/pg-core'
+import { oneOf } from './access.ts'
 import { channelOwned } from './channel-owned.ts'
 
 // The set is written out here because this package does not depend on the API types. The API's
@@ -36,9 +37,7 @@ export const yearReportMetricChoices = channelOwned(
     extraConfig: (t) => [
       check(
         'year_report_metrics_metrics',
-        sql`cardinality(${t.metrics}) > 0 and ${t.metrics} <@ array[${sql.raw(
-          yearReportMetrics.map((metric) => `'${metric}'`).join(', '),
-        )}]::text[]`,
+        sql`cardinality(${t.metrics}) > 0 and ${t.metrics} <@ array[${oneOf(yearReportMetrics)}]::text[]`,
       ),
     ],
   },

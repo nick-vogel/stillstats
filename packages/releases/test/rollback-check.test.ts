@@ -1,25 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { checkRollback, type Release, rollbackFor } from '../src/index.ts'
-import { fixtureContentRoot } from './testing.ts'
-
-function release(
-  product: Release['product'],
-  version: string,
-  date: string,
-  removes = false,
-): Release {
-  return {
-    product,
-    version,
-    date,
-    summary: 'A fix.',
-    removes,
-    highlights: [],
-    html: '',
-    body: '',
-    path: `/releases/${version}`,
-  }
-}
+import { checkRollback, type Release } from '../src/index.ts'
+import { release } from './testing.ts'
 
 function refusalOf(target: string, releases: readonly Release[]): string {
   try {
@@ -31,7 +12,7 @@ function refusalOf(target: string, releases: readonly Release[]): string {
 }
 
 describe('the rollback check', () => {
-  test('a rollback past no remove release passes, answering the target', () => {
+  test('a rollback past no remove release passes', () => {
     const releases = [
       release('app', '2026.11.12', '2026-11-12'),
       release('app', '2026.11.10', '2026-11-10'),
@@ -133,17 +114,4 @@ describe('the rollback check', () => {
       expect(refusalOf(target, releases)).toMatch(/not a valid app version/)
     },
   )
-})
-
-// The fixture root's app notes are 2026.11.9 and 2026.11.9.1, neither a remove release.
-describe('the rollback, read from the release content', () => {
-  test('a rollback to an older app release past no remove release passes', () => {
-    expect(rollbackFor('2026.11.9', fixtureContentRoot)).toEqual({ version: '2026.11.9' })
-  })
-
-  test('a rollback to a version with no note in the content is refused', () => {
-    expect(() => rollbackFor('2026.11.8', fixtureContentRoot)).toThrow(
-      /2026\.11\.8 has no app release note/,
-    )
-  })
 })

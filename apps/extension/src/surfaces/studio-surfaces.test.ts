@@ -3,35 +3,14 @@
 // these tests cannot show that WXT reports Studio's real in-page navigation from the dashboard to the
 // Content list, or that the content script keeps one holder for the tab's life in Chrome and Firefox.
 // creator-analytics#99 walks real Studio in Chrome and Firefox.
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import type { VideoListAnswer } from '@creator-analytics/api-types'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { AskBackground, BackgroundRequest } from '../messages.ts'
 import type { VideosRead } from '../product-api.ts'
 import { giveUpAfterMs, reportThrough, watchPage } from './page-watcher.ts'
+import { loadStudioPage, studioPageUrl } from './saved-pages.ts'
 import { studioSurfaces } from './studio-surfaces.ts'
 import { clicks, clicksIn } from './testing.ts'
-
-const fixtureOf = (name: string) =>
-  readFileSync(join(import.meta.dirname, `../../test/fixtures/studio/${name}`), 'utf8')
-/** The first line of each fixture records the Studio URL it was saved from. */
-const urlOf = (fixture: string) => /^<!-- (\S+) /.exec(fixture)?.[1] ?? ''
-
-const dashboard = fixtureOf('dashboard.html')
-const contentListPage = fixtureOf('content-list.html')
-
-const parsedStudioFixtures = new Map<string, HTMLElement>()
-
-/** Puts a saved Studio page in the jsdom document, as Chrome drew it. */
-function load(fixture: string): void {
-  let root = parsedStudioFixtures.get(fixture)
-  if (!root) {
-    root = new DOMParser().parseFromString(fixture, 'text/html').documentElement
-    parsedStudioFixtures.set(fixture, root)
-  }
-  document.replaceChild(document.importNode(root, true), document.documentElement)
-}
 
 /** A signed-in read of a channel whose videos the API has no figures for yet. */
 const signedIn: VideosRead = {
@@ -55,7 +34,7 @@ let stop: () => void
 
 beforeEach(() => {
   vi.useFakeTimers()
-  load(dashboard)
+  loadStudioPage('dashboard')
 })
 
 afterEach(() => {
@@ -80,7 +59,7 @@ test.each(clicks)(
       asked.push(request)
       return request.type === 'read-videos' ? read : true
     }) as AskBackground
-    let url = urlOf(dashboard)
+    let url = studioPageUrl('dashboard')
     const watcher = watchPage({
       document,
       url: () => url,
@@ -93,8 +72,7 @@ test.each(clicks)(
     expect(clicksIn(asked)).toEqual([])
 
     read = signedIn
-    load(contentListPage)
-    url = urlOf(contentListPage)
+    url = loadStudioPage('content-list')
     watcher.navigated(url)
     await vi.advanceTimersByTimeAsync(giveUpAfterMs)
 
@@ -102,13 +80,11 @@ test.each(clicks)(
   },
 )
 
-test.each(['dashboard.html', 'content-list.html', 'video-analytics.html'])(
+test.each(['dashboard', 'content-list', 'video-analytics'] as const)(
   "the surface on the saved %s page's URL says its element is there, and none says so once the page shows nothing",
   (name) => {
     stop = () => {}
-    const fixture = fixtureOf(name)
-    load(fixture)
-    const url = urlOf(fixture)
+    const url = loadStudioPage(name)
     const ask = (async () => true) as AskBackground
     const surfaces = studioSurfaces({ ask, origin: 'https://stillstats.example', locale: 'en-GB' })
     const on = surfaces.filter((surface) => surface.isOn(url))

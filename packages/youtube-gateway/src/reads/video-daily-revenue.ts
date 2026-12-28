@@ -13,8 +13,7 @@ export interface VideoDayRevenue extends Revenue {
 /**
  * One video's revenue and its ad and YouTube Premium sources for each day of the range, in the
  * request's currency, in no set order. Google omits a day with no revenue, and every day after the
- * last processed day. Needs the monetary scope; Google answers a channel outside the YouTube
- * Partner Program with zeros as often as with a 403 (Nick's walk of 2026-10-10).
+ * last processed day. Needs the monetary scope.
  */
 export const videoDailyRevenue = oneVideoRead<VideoDayRevenue[], OneVideoRevenueRequest>({
   cacheKeyPrefix: 'videoDailyRevenue',

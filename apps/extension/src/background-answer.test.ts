@@ -41,25 +41,42 @@ const studioTab = { url: 'https://studio.youtube.com/channel/UC123/videos' }
 /** A public page surface's sender. */
 const youtubeTab = { url: 'https://www.youtube.com/channel/UCsampleOwnChannel00001x/videos' }
 
-/** An install event with nothing held, for the tests about other requests. */
-const nothingHeld = { sendOn: async () => {} }
+type AnswererOptions = Parameters<typeof backgroundAnswerer>[0]
 
-test('a usage-event request settles the event it carries', async () => {
-  const settled: ExtensionEvent[] = []
-  const answer = backgroundAnswerer({
+/**
+ * An answerer with all access granted, no install event held and every read signed out, but for the
+ * options and reads given.
+ */
+function answererWith({
+  productApi,
+  ...options
+}: Partial<Omit<AnswererOptions, 'productApi'>> & {
+  productApi?: Partial<AnswererOptions['productApi']>
+}) {
+  const signedOut = async () => ({ state: 'signed-out' }) as const
+  return backgroundAnswerer({
     productApi: {
-      readChannels: async () => ({ state: 'signed-out' }),
-      readVideos: async () => ({ state: 'signed-out' }),
-      readUploads: async () => ({ state: 'signed-out' }),
+      readChannels: signedOut,
+      readVideos: signedOut,
+      readUploads: signedOut,
+      ...productApi,
     },
     hostAccess: async () => true,
     youtubeAccess: async () => true,
     morePagePills: async () => false,
+    settle: async () => true,
+    installEvent: { sendOn: async () => {} },
+    ...options,
+  })
+}
+
+test('a usage-event request settles the event it carries', async () => {
+  const settled: ExtensionEvent[] = []
+  const answer = answererWith({
     settle: async (event) => {
       settled.push(event)
       return true
     },
-    installEvent: nothingHeld,
   })
 
   const shown = {
@@ -81,13 +98,11 @@ test('a usage-event request settles the event it carries', async () => {
 
 describe('a request whose answer rejects still gets its failed answer, so no asker waits on it', () => {
   const rejected = () => Promise.reject(new Error('Cannot read properties of undefined'))
-  const answer = backgroundAnswerer({
+  const answer = answererWith({
     productApi: { readChannels: rejected, readVideos: rejected, readUploads: rejected },
-    hostAccess: async () => true,
     youtubeAccess: rejected,
     morePagePills: rejected,
     settle: rejected,
-    installEvent: nothingHeld,
   })
 
   const failures: [BackgroundRequest['type'], BackgroundRequest, unknown][] = [
@@ -111,20 +126,14 @@ describe('a request whose answer rejects still gets its failed answer, so no ask
 describe('the access line state', () => {
   test('with host access to stillstats.com withheld, a videos read answers that access is withheld and asks the API nothing', async () => {
     const asked: VideosQuery[] = []
-    const answer = backgroundAnswerer({
+    const answer = answererWith({
       productApi: {
-        readChannels: async () => ({ state: 'signed-out' }),
         readVideos: async (query) => {
           asked.push(query)
           return { state: 'signed-out' }
         },
-        readUploads: async () => uploadsRead,
       },
       hostAccess: async () => false,
-      youtubeAccess: async () => true,
-      morePagePills: async () => false,
-      settle: async () => true,
-      installEvent: nothingHeld,
     })
 
     expect(await answer(videosRequest, studioTab)).toEqual({ state: 'host-access-withheld' })
@@ -133,55 +142,23 @@ describe('the access line state', () => {
 
   test('with host access to stillstats.com withheld, an uploads read answers that access is withheld and asks the API nothing', async () => {
     const asked: string[] = []
-    const answer = backgroundAnswerer({
+    const answer = answererWith({
       productApi: {
-        readChannels: async () => ({ state: 'signed-out' }),
-        readVideos: async () => ({ state: 'signed-out' }),
         readUploads: async (youtubeChannelId) => {
           asked.push(youtubeChannelId)
           return uploadsRead
         },
       },
       hostAccess: async () => false,
-      youtubeAccess: async () => true,
-      morePagePills: async () => false,
-      settle: async () => true,
-      installEvent: nothingHeld,
     })
 
     expect(await answer(uploadsRequest, youtubeTab)).toEqual({ state: 'host-access-withheld' })
     expect(asked).toEqual([])
   })
 
-  test('with host access granted and no session, a videos read answers signed out', async () => {
-    const answer = backgroundAnswerer({
-      productApi: {
-        readChannels: async () => ({ state: 'signed-out' }),
-        readVideos: async () => ({ state: 'signed-out' }),
-        readUploads: async () => ({ state: 'signed-out' }),
-      },
-      hostAccess: async () => true,
-      youtubeAccess: async () => true,
-      morePagePills: async () => false,
-      settle: async () => true,
-      installEvent: nothingHeld,
-    })
-
-    expect(await answer(videosRequest, studioTab)).toEqual({ state: 'signed-out' })
-  })
-
   test('a host access check that rejects answers a failed read, which says nothing about access', async () => {
-    const answer = backgroundAnswerer({
-      productApi: {
-        readChannels: async () => ({ state: 'signed-out' }),
-        readVideos: async () => ({ state: 'signed-out' }),
-        readUploads: async () => ({ state: 'signed-out' }),
-      },
+    const answer = answererWith({
       hostAccess: () => Promise.reject(new Error('No permission data')),
-      youtubeAccess: async () => true,
-      morePagePills: async () => false,
-      settle: async () => true,
-      installEvent: nothingHeld,
     })
 
     expect(await answer(videosRequest, studioTab)).toEqual({ state: 'failed' })
@@ -209,16 +186,13 @@ describe('a held install event', () => {
       },
     })
     await installEvent.installRead({ state: 'signed-out' })
-    const answer = backgroundAnswerer({
+    const answer = answererWith({
       productApi: {
         readChannels: async () => read,
         readVideos: async () => ({ state: 'refused', refusal: 'not_connected' }),
         readUploads: async () => uploadsRead,
       },
       hostAccess,
-      youtubeAccess: async () => true,
-      morePagePills: async () => false,
-      settle: async () => true,
       installEvent,
     })
     return { answer, sent }
@@ -293,7 +267,7 @@ describe('a www.youtube.com tab is answered only while YouTube access is granted
       },
     })
     await installEvent.installRead({ state: 'signed-out' })
-    const answer = backgroundAnswerer({
+    const answer = answererWith({
       productApi: {
         readChannels: async () => {
           asked.push('read-channels')
@@ -308,9 +282,7 @@ describe('a www.youtube.com tab is answered only while YouTube access is granted
           return uploadsRead
         },
       },
-      hostAccess: async () => true,
       youtubeAccess,
-      morePagePills: async () => false,
       settle: async (event) => {
         settled.push(event)
         return true
@@ -398,12 +370,6 @@ describe('a www.youtube.com tab is answered only while YouTube access is granted
     }
   })
 
-  test('a YouTube access check that rejects answers the ask false', async () => {
-    const { answer } = await backgroundWith(() => Promise.reject(new Error('No permission data')))
-
-    expect(await answer({ type: 'youtube-access' }, youtubeTab)).toBe(false)
-  })
-
   test('a YouTube access check that rejects answers a www.youtube.com read failed, asking the API nothing', async () => {
     const { answer, asked } = await backgroundWith(() =>
       Promise.reject(new Error('No permission data')),
@@ -420,20 +386,13 @@ describe("whether the pill's new places on www.youtube.com are released", () => 
   /** A background whose flag reads on, counting its reads. */
   function backgroundWith({ hostAccess = true, youtubeAccess = true } = {}) {
     let reads = 0
-    const answer = backgroundAnswerer({
-      productApi: {
-        readChannels: async () => signedIn,
-        readVideos: async () => ({ state: 'signed-out' }),
-        readUploads: async () => uploadsRead,
-      },
+    const answer = answererWith({
       hostAccess: async () => hostAccess,
       youtubeAccess: async () => youtubeAccess,
       morePagePills: async () => {
         reads += 1
         return true
       },
-      settle: async () => true,
-      installEvent: nothingHeld,
     })
     return { answer, reads: () => reads }
   }

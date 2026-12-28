@@ -2,9 +2,9 @@ import type { ListedChannel } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
 import {
   channelOfLink,
-  channelTabOf,
   heldChannelOf,
-  shortsTabOf,
+  isChannelTab,
+  isShortsTab,
   shortsVideoOf,
   videoIdOfLink,
   watchVideoOf,
@@ -115,8 +115,8 @@ describe("the channel tab a page's URL is on", () => {
     `https://www.youtube.com/channel/${channelId}/videos/`,
     `https://www.youtube.com/channel/${channelId}/streams`,
     `https://www.youtube.com/channel/${channelId}/streams/`,
-  ])('%s is the channel by id', (url) => {
-    expect(channelTabOf(url)).toEqual({ youtubeChannelId: channelId })
+  ])('%s, by channel id, is a Videos, Live or Home tab', (url) => {
+    expect(isChannelTab(url)).toBe(true)
   })
 
   test.each([
@@ -125,8 +125,8 @@ describe("the channel tab a page's URL is on", () => {
     'https://www.youtube.com/@sample_creator/featured',
     'https://www.youtube.com/@sample_creator/videos',
     'https://www.youtube.com/@sample_creator/streams',
-  ])('%s is the channel by handle', (url) => {
-    expect(channelTabOf(url)).toEqual({ handle: '@sample_creator' })
+  ])('%s, by handle, is a Videos, Live or Home tab', (url) => {
+    expect(isChannelTab(url)).toBe(true)
   })
 
   test.each([
@@ -137,7 +137,7 @@ describe("the channel tab a page's URL is on", () => {
     'https://www.youtube.com/',
     'https://www.youtube.com/c/SampleCreator',
   ])('%s is no Videos, Live or Home tab', (url) => {
-    expect(channelTabOf(url)).toBeUndefined()
+    expect(isChannelTab(url)).toBe(false)
   })
 })
 
@@ -166,11 +166,11 @@ describe("the video a watch page's URL plays", () => {
 
 describe("the channel Shorts tab a page's URL is on", () => {
   test.each([
-    [`https://www.youtube.com/channel/${channelId}/shorts`, { youtubeChannelId: channelId }],
-    [`https://www.youtube.com/channel/${channelId}/shorts/`, { youtubeChannelId: channelId }],
-    ['https://www.youtube.com/@sample_creator/shorts', { handle: '@sample_creator' }],
-  ])('%s is the channel %o', (url, found) => {
-    expect(shortsTabOf(url)).toEqual(found)
+    `https://www.youtube.com/channel/${channelId}/shorts`,
+    `https://www.youtube.com/channel/${channelId}/shorts/`,
+    'https://www.youtube.com/@sample_creator/shorts',
+  ])('%s is a Shorts tab', (url) => {
+    expect(isShortsTab(url)).toBe(true)
   })
 
   test.each([
@@ -181,7 +181,7 @@ describe("the channel Shorts tab a page's URL is on", () => {
     ['a watch page', 'https://www.youtube.com/watch?v=ownvideo001'],
     ['a Shorts tab on another host', 'https://example.com/@sample_creator/shorts'],
   ])('%s is no Shorts tab', (_, url) => {
-    expect(shortsTabOf(url)).toBeUndefined()
+    expect(isShortsTab(url)).toBe(false)
   })
 })
 

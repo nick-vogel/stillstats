@@ -6,7 +6,7 @@ export function chunkGateOf() {
   let pending = true
   let release = () => {}
   let blocker = Promise.resolve()
-  return {
+  const gate = {
     isPending: () => pending,
     promise: () => blocker,
     reset() {
@@ -20,4 +20,6 @@ export function chunkGateOf() {
       release()
     },
   }
+  gate.reset()
+  return gate
 }

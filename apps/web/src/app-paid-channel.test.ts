@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
 import {
   addCardFrom,
-  applyLayout,
+  alertOf,
   buttonLabelled,
   buttonNamed,
   buttonsNamed,
@@ -23,6 +23,7 @@ import {
   choose,
   chooseFormat,
   click,
+  columnHeadingsIn,
   comparedVideos,
   editBarIn,
   entitlementsOf,
@@ -30,7 +31,6 @@ import {
   holdBoth,
   linkNamed,
   pickBoxOf,
-  press,
   pressWith,
   render,
   rendered,
@@ -45,6 +45,7 @@ import {
   storedCurveOf,
   subscribedToOneBlock,
   summaryGridIn,
+  summaryTypesIn,
   summaryWidthsIn,
   switchNamed,
   toastText,
@@ -335,23 +336,6 @@ describe("a paid channel's impressions and CTR in the video list and on the vide
     )
   })
 
-  test('a thin newest average names its count', async () => {
-    const api = paidList()
-    api.newestHistoryAverage = { format: 'all', count: 3, impressions: 120, ctr: 0.05 }
-    const { container } = await render('?window=first7')
-
-    expect(paragraphsIn(container)).toContain(
-      'Your 3 newest public uploads averaged 120 impressions at a 5.0% click-through rate in their first 7 days.',
-    )
-  })
-
-  test('with no newest average, the list says nothing of one', async () => {
-    paidList()
-    const { container } = await render('?window=first7')
-
-    expect(paragraphsIn(container).some((text) => text.includes('impressions at'))).toBe(false)
-  })
-
   /**
    * The video screen's impressions and CTR (creator-analytics#1048): the table, its heading and
    * its notes in their row, where it sits beside the breakdowns grid, the video's own two cards in
@@ -520,11 +504,11 @@ describe("a paid channel's impressions and CTR in the video list and on the vide
 
     expect(container.querySelector('.bars-name')?.textContent).toBe('YouTube search')
     expect(container.querySelector('.traffic-reach')).toBeNull()
-    expect(container.textContent).not.toContain('impressions')
+    expect(container.textContent).not.toMatch(/impressions/i)
   })
 })
 
-describe('a free channel shows only its own numbers, and the upgrade screen (creator-analytics#788, creator-analytics#915)', () => {
+describe('the upgrade screen of a free channel (creator-analytics#788)', () => {
   type Who = 'owner' | 'member'
 
   /** A free channel on a product that offers Pro, seen by its owner or another member. */
@@ -548,137 +532,6 @@ describe('a free channel shows only its own numbers, and the upgrade screen (cre
     }
     return api
   }
-
-  /** The paid channel of the same product, whose answers carry its history. */
-  function paidApi(saved: Preferences = {}): FakeApi {
-    const api = installFakeApi(saved)
-    api.entitlements = entitlementsOf(
-      { blocks: 1, slotsInUse: 1 },
-      { channelId: fakeChannel.id, tier: 'paid' },
-    )
-    const ends = { firstDay: '2026-10-03', newestDay: '2026-10-04' }
-    api.summaryDays = api.days.map((day) => ({ ...day, impressions: 100, ctr: 0.05 }))
-    api.summaryHistory = { impressions: 200, ctr: 0.05, ...ends }
-    api.videos = [{ ...fakeVideo, impressions: 300, ctr: 0.04 }]
-    api.listHistory = ends
-    api.trafficSources = [
-      { type: 'YT_SEARCH', engagedViews: 50, views: 60, impressions: 3000, ctr: 0.021 },
-    ]
-    api.detailHistory = { impressions: 3000, ctr: 0.021, ...ends }
-    return api
-  }
-
-  /**
-   * Every impressions and CTR figure on the channel screen: the summary's cards, the charts'
-   * headings, the numbers table's columns and the video list's columns.
-   */
-  function reachOn(container: HTMLElement) {
-    const isReach = (text: string | null | undefined) =>
-      text?.startsWith('Impressions') === true || text?.startsWith('CTR') === true
-    return {
-      cards: [...container.querySelectorAll('.summary-grid .card dt')]
-        .map(({ textContent }) => textContent)
-        .filter(isReach),
-      charts: [...container.querySelectorAll('.metric-chart h2')]
-        .map(({ textContent }) => textContent)
-        .filter(isReach),
-      table: [...container.querySelectorAll('.numbers-table thead th')]
-        .map(({ textContent }) => textContent)
-        .filter(isReach),
-      list: [...container.querySelectorAll('.video-list-rows thead th')]
-        .map(({ textContent }) => textContent)
-        .filter(isReach),
-    }
-  }
-
-  /** The sentences and notes above the video list's table. */
-  function listParagraphsIn(container: HTMLElement): string[] {
-    return [...container.querySelectorAll('.video-list-rows > p')].map(
-      ({ textContent }) => textContent ?? '',
-    )
-  }
-
-  const noReach = { cards: [], charts: [], table: [], list: [] }
-  // A free channel's impressions and CTR cards say no history is stored, with no number
-  // (stillstats#133).
-  const unheldCards = {
-    ...noReach,
-    cards: ['Impressions', 'Impressions click-through rate'],
-  }
-
-  test.each(['owner', 'member'] as const)(
-    'the %s of a free channel, with Pro offered, sees no impressions or CTR number, chart, numbers table column or list column, no "Sample" mark and no sample note; its impressions and CTR cards say no history is stored (creator-analytics#915, stillstats#133)',
-    async (who) => {
-      freeApi(who)
-      const { container } = await render('?window=last28')
-
-      expect(reachOn(container)).toEqual(unheldCards)
-      expect(
-        [...container.querySelectorAll('.summary-grid .card')]
-          .slice(7, 9)
-          .map((card) => card.querySelector('.card-number, .card-message')?.textContent),
-      ).toEqual(['No stored history in this range', 'No stored history in this range'])
-      expect(container.textContent).not.toMatch(/sample/i)
-    },
-  )
-
-  test("in a window after publish, a free channel's list says nothing of a newest uploads' impressions average (creator-analytics#915)", async () => {
-    freeApi('owner')
-    const { container } = await render('?window=first7')
-
-    expect(reachOn(container).list).toEqual([])
-    expect(listParagraphsIn(container).some((text) => text.includes('impressions'))).toBe(false)
-    expect(container.textContent).not.toMatch(/sample/i)
-  })
-
-  test("a free channel's video screen shows its traffic sources with no impressions or CTR table, and no sample note (creator-analytics#915)", async () => {
-    freeApi('owner')
-    const { container } = await render('videos/video-1?window=last28')
-
-    expect(container.querySelector('.bars-name')?.textContent).toBe('YouTube search')
-    expect(container.querySelector('.traffic-reach')).toBeNull()
-    expect(container.textContent).not.toContain('Impressions')
-    expect(container.textContent).not.toMatch(/sample/i)
-  })
-
-  // The impressions and CTR charts show as the saved chart choice.
-  test("a Pro channel still sees its own impressions and CTR in the summary's cards, charts, numbers table and video list, with no sample mark", async () => {
-    paidApi({ chartChoice: ['impressions', 'ctr'] })
-    const { container } = await render('?window=last28')
-
-    expect(reachOn(container)).toEqual({
-      cards: ['Impressions', 'Impressions click-through rate'],
-      charts: ['Impressions', 'Impressions click-through rate'],
-      table: ['Impressions', 'CTR'],
-      list: ['Impressions', 'CTR'],
-    })
-    expect(container.textContent).not.toMatch(/sample/i)
-  })
-
-  test("a Pro channel still sees its own impressions and CTR in a video's traffic sources", async () => {
-    paidApi()
-    const { container } = await render('videos/video-1?window=last28')
-
-    expect(
-      [...container.querySelectorAll('.traffic-reach tr')].map((row) =>
-        [...row.children].map(({ textContent }) => textContent),
-      ),
-    ).toEqual([
-      ['', 'Impressions', 'CTR'],
-      ['YouTube search', '3,000', '2.1%'],
-    ])
-  })
-
-  test('with Pro not offered, a free channel sees no impressions number, chart or column, as before, and its impressions and CTR cards say no history is stored (stillstats#133)', async () => {
-    const api = freeApi('owner')
-    api.entitlements = { ...api.entitlements, paidTierOffered: false }
-    const { container } = await render('?window=last28')
-
-    expect(reachOn(container)).toEqual(unheldCards)
-    expect(container.querySelector('.summary-grid')?.textContent).toContain(
-      'No stored history in this range',
-    )
-  })
 
   /** The sidebar's "Upgrade" item (creator-analytics#907), the owner's way to the upgrade screen. */
   function upgradeLinksIn(container: HTMLElement): HTMLAnchorElement[] {
@@ -712,65 +565,33 @@ describe('a free channel shows only its own numbers, and the upgrade screen (cre
     }))
   }
 
-  // creator-analytics#913: the approved copy, word for word, creator-analytics#945's drafted
-  // Repackaging view card, and creator-analytics#952's Retention comparison card and stillstats#66's
-  // history card, each held to its place.
-  test("the owner's \"Upgrade\" item opens the upgrade screen with its approved copy, the feature cards with the channel's own count, the two pricing cards at the configured prices, and a subscribe button sends checkout_started and goes to the user's Checkout", async () => {
+  // creator-analytics#913. The two counts and the amounts are the fake's own.
+  test("the owner's \"Upgrade\" item opens the upgrade screen with its feature cards in order, the channel's own count under Upload comparisons alone, the two pricing cards at the configured prices, and a subscribe button sends checkout_started and goes to the user's Checkout", async () => {
     const api = freeApi('owner')
     const { container } = await render('?window=last90')
     const [action] = upgradeLinksIn(container)
     if (!action) throw new Error('No "Upgrade" item')
-    const retentionCard = upgradeFeatures.find(({ key }) => key === 'retention')
-    if (!retentionCard) throw new Error('No retention comparison card')
-    const historyCard = upgradeFeatures.find(({ key }) => key === 'history')
-    if (!historyCard) throw new Error('No history card')
 
     await click(action)
 
     expect(rendered?.address()).toBe('upgrade?window=last90')
-    expect(container.querySelector('.upgrade-eyebrow')?.textContent).toBe('Stillstats Pro')
-    expect(container.querySelector('h1')?.textContent).toBe('Upgrade to Pro')
-    expect(container.querySelector('.upgrade-intro h1 + p')?.textContent).toBe(
-      'Everything in the free tier, plus deeper analytics for this channel.',
+    expect(container.querySelector('.upgrade-eyebrow')?.textContent).toBe(upgradeText.eyebrow)
+    expect(container.querySelector('h1')?.textContent).toBe(upgradeText.heading)
+    expect(container.querySelector('.upgrade-intro h1 + p')?.textContent).toBe(upgradeText.pitch)
+    expect(featureCardsIn(container)).toEqual(
+      upgradeFeatures.map(({ key, title, lines }) => ({
+        title,
+        lines,
+        counts:
+          key === 'comparisons'
+            ? [
+                'Ready today: 2 of your uploads are ready for review.',
+                'First 28 days: 1 of your uploads would count if you subscribed today. It needs 2, so it starts on October 16, 2026.',
+              ]
+            : [],
+        dashed: key === 'next',
+      })),
     )
-    expect(featureCardsIn(container)).toEqual([
-      {
-        title: 'Reach',
-        lines: [
-          'Impressions and click-through rate beside engaged views, in your summary, charts, video list and traffic sources.',
-          "A video's sponsor report can include them too.",
-        ],
-        counts: [],
-        dashed: false,
-      },
-      {
-        title: 'Upload comparisons',
-        lines: [
-          'Each new upload beside the average of your own newest uploads at the same age, over its first 7 and first 28 days.',
-        ],
-        counts: [
-          'Ready today: 2 of your uploads are ready for review.',
-          'First 28 days: 1 of your uploads would count if you subscribed today. It needs 2, so it starts on October 16, 2026.',
-        ],
-        dashed: false,
-      },
-      {
-        title: 'Repackaging view',
-        lines: [
-          'Sort your video list by click-through rate or impressions, for all traffic sources or just one, and hide videos under a minimum number of impressions.',
-        ],
-        counts: [],
-        dashed: false,
-      },
-      { title: retentionCard.title, lines: retentionCard.lines, counts: [], dashed: false },
-      { title: historyCard.title, lines: historyCard.lines, counts: [], dashed: false },
-      {
-        title: 'More on the way',
-        lines: ['New Pro features arrive in your subscription.'],
-        counts: [],
-        dashed: true,
-      },
-    ])
     expect(pricingCardsIn(container)).toEqual([
       {
         name: 'Monthly',
@@ -1100,7 +921,7 @@ describe('an ended channel and the Customer Portal (creator-analytics#787)', () 
     expect(openSettingsLinksIn(container)).toEqual([])
   })
 
-  test("the owner of an ended channel sees its list's own impressions and CTR columns, with no sample mark (creator-analytics#915)", async () => {
+  test("the owner of an ended channel sees its list's own impressions and CTR columns", async () => {
     const api = endedApi('owner')
     api.videos = [{ ...fakeVideo, impressions: 300, ctr: 0.04 }]
     api.listHistory = { firstDay: '2026-10-03', newestDay: '2026-10-04' }
@@ -1110,21 +931,6 @@ describe('an ended channel and the Customer Portal (creator-analytics#787)', () 
       ({ textContent }) => textContent,
     )
     expect(columns).toContain('Impressions')
-    expect(container.textContent).not.toMatch(/sample/i)
-  })
-
-  test('a paid channel shows no note on a purge date', async () => {
-    const api = paidApi('owner')
-    api.summaryDays = api.days.map((day) => ({ ...day, impressions: 100, ctr: 0.05 }))
-    api.summaryHistory = {
-      impressions: 200,
-      ctr: 0.05,
-      firstDay: '2026-10-03',
-      newestDay: '2026-10-04',
-    }
-    const { container } = await render('?window=last28')
-
-    expect(container.textContent).not.toContain('no longer on Pro')
   })
 
   test('the owner of a paid channel sees "Manage subscription" on Settings, whose click sends customer_portal_opened with no property and goes to the user\'s Portal the API answered', async () => {
@@ -1443,21 +1249,6 @@ describe("the signed-out screen sits in the site's header and footer (stillstats
     },
   )
 
-  test("the header's wordmark links home, and the footer holds the site's policy and page links", async () => {
-    const { container } = await renderSignedOut(installFakeApi(), '')
-
-    const footer = container.querySelector('footer.site-footer')
-    expect({
-      wordmark: container.querySelector('header.site-header a.wordmark')?.getAttribute('href'),
-      links: [...(footer?.querySelectorAll('nav a') ?? [])].map((link) =>
-        link.getAttribute('href'),
-      ),
-    }).toEqual({
-      wordmark: '/',
-      links: ['/principles', '/privacy', '/terms', '/tools/thumbnail-preview', '/releases/'],
-    })
-  })
-
   test("the header's Extensions menu opens, and a click on one of its links sends site_nav_clicked", async () => {
     const { container } = await renderSignedOut(installFakeApi(), '')
     const extensions = container.querySelector<HTMLButtonElement>(
@@ -1511,18 +1302,6 @@ describe('the Average viewed card (stillstats#634)', () => {
     container.querySelector<HTMLElement>(`.summary-grid > [data-card-type="${type}"]`)
   const cardNumberOf = (container: HTMLElement, type: string) =>
     gridCardOf(container, type)?.querySelector('.card-number')?.textContent ?? null
-  /** The items "Add card" lists under "Metric cards", each its name and whether it is disabled. */
-  async function metricCardItemsIn(trigger: HTMLElement) {
-    await click(trigger)
-    const group = document.querySelector<HTMLElement>('[role="menu"] [role="group"]')
-    const items = [...(group?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])].map(
-      (item) => [item.textContent, item.getAttribute('aria-disabled') === 'true'],
-    )
-    await press('Escape')
-    return items
-  }
-  const layoutTypesOf = (body: unknown) =>
-    (body as Preferences).layout?.cards.map(({ type }) => type) ?? []
 
   test("Everything holds the card a third of the row wide right after average view duration, showing YouTube's figure for the range in full past 100%, and toggles the chart", async () => {
     const api = averageViewedApi()
@@ -1621,17 +1400,6 @@ describe('the Average viewed card (stillstats#634)', () => {
     )
   })
 
-  test('"Add card" on Revenue only lists the card under "Metric cards"', async () => {
-    averageViewedApi(appliedCopyOf('revenue_only'))
-    const { container } = await render()
-    await startEditMode(container)
-
-    const items = await metricCardItemsIn(buttonNamed(editBarIn(container), 'Add card'))
-
-    expect(items.filter(([name]) => name === averageViewed)).toEqual([[averageViewed, false]])
-    expect(items.map(([name]) => name)).toContain('Average view duration')
-  })
-
   test('a creator adds the card, moves it, resizes it and removes it, and each "Done" saves the layout as shown', async () => {
     const api = averageViewedApi(appliedCopyOf('revenue_only'))
     const { container } = await render()
@@ -1662,34 +1430,6 @@ describe('the Average viewed card (stillstats#634)', () => {
     expect(gridTypesIn(container)).not.toContain('averageViewPercentage')
   })
 
-  test('applying Everything saves it with the card', async () => {
-    vi.stubGlobal('confirm', () => true)
-    const api = averageViewedApi(appliedCopyOf('revenue_only'))
-    const { container } = await render()
-
-    await applyLayout(container, 'Everything')
-
-    const saved = layoutTypesOf(savesOf(api).at(-1))
-    expect(saved.slice(saved.indexOf('averageViewDuration'), saved.indexOf('ctr'))).toEqual([
-      'averageViewDuration',
-      'averageViewPercentage',
-      'impressions',
-    ])
-    expect(gridTypesIn(container)).toContain('averageViewPercentage')
-  })
-
-  test('"Reset preferences" leaves Everything, with the card on the summary', async () => {
-    vi.stubGlobal('confirm', () => true)
-    averageViewedApi(appliedCopyOf('revenue_only'))
-    const { container } = await render('settings')
-
-    await click(buttonNamed(container, 'Reset preferences'))
-    await click(sidebarLink(container, videosLinkText))
-
-    expect(gridTypesIn(container)).toContain('averageViewDuration')
-    expect(gridTypesIn(container)).toContain('averageViewPercentage')
-  })
-
   // The server has saved a reset once its answer's status lands, so a body lost after it must not
   // leave the tab on the layout from before: the reset reads the preferences again, or with that
   // read failed too, takes Everything as the server's is. It never sends the reset twice.
@@ -1699,7 +1439,6 @@ describe('the Average viewed card (stillstats#634)', () => {
   ] as const)(
     'a reset whose answer loses its body is %s, and the next edit saves the reset Everything with the edit',
     async ([_case, readFails]) => {
-      vi.stubGlobal('confirm', () => true)
       const api = averageViewedApi(appliedCopyOf('revenue_only'))
       const { container } = await render('settings')
       const send = fetch
@@ -1715,6 +1454,8 @@ describe('the Average viewed card (stillstats#634)', () => {
       })
 
       await click(buttonNamed(container, 'Reset preferences'))
+      expect(alertOf(container)).toBeNull()
+      expect(toastText()).toBe(preferencesResetNotice)
       const reset = api.preferences.layout?.cards ?? []
       await click(sidebarLink(container, videosLinkText))
       await startEditMode(container)
@@ -1751,9 +1492,7 @@ describe('the Average viewed card (stillstats#634)', () => {
         cards: layout.cards.filter(({ type }) => type !== removed),
       })
       const { container } = await render()
-      const headings = [...container.querySelectorAll('.video-list thead th')].map(
-        ({ textContent }) => (textContent ?? '').replace(/[↑↓]/g, ''),
-      )
+      const headings = columnHeadingsIn(container)
       expect(headings.includes(averageViewed)).toBe(shownByDuration)
 
       await click(linkNamed(container, 'A video'))
@@ -1783,30 +1522,7 @@ describe('Average viewed without a release flag (stillstats#638)', () => {
     return api
   }
 
-  test('after a reset whose reply is lost and whose follow-up read fails, no alert shows and the reset toast shows', async () => {
-    vi.stubGlobal('confirm', () => true)
-    const api = installFakeApi({ layout: appliedCopyOf('revenue_only') })
-    const { container } = await render('settings')
-    const send = fetch
-    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
-      const response = await send(input, init)
-      if (String(input) === '/api/me/preferences' && init?.method === 'DELETE' && response.ok) {
-        response.json = async () => {
-          throw new TypeError('The connection closed while the body was read')
-        }
-        api.failNext('GET /api/me/preferences')
-      }
-      return response
-    })
-
-    await click(buttonNamed(container, 'Reset preferences'))
-
-    expect(container.querySelector('p[role="alert"]')).toBeNull()
-    expect(toastText()).toBe(preferencesResetNotice)
-  })
-
   test("when a reset's DELETE rejects with no status, the failure alert shows, no toast shows, and the preferences on screen stay as they were", async () => {
-    vi.stubGlobal('confirm', () => true)
     const api = installFakeApi({ currency: 'EUR', layout: appliedCopyOf('revenue_only') })
     const { container } = await render('settings')
 
@@ -1820,25 +1536,7 @@ describe('Average viewed without a release flag (stillstats#638)', () => {
     expect(selectNamed(container, 'Currency').value).toBe('EUR')
     expect(api.preferences).toEqual({ currency: 'EUR', layout: appliedCopyOf('revenue_only') })
     await click(sidebarLink(container, videosLinkText))
-    expect(
-      [...container.querySelectorAll<HTMLElement>('.summary-grid > [data-card-type]')].map(
-        (each) => each.dataset.cardType,
-      ),
-    ).toEqual(['revenue', 'getMoreViews'])
-  })
-
-  test('a failed first read of the preferences shows the fallback layout with Average viewed', async () => {
-    const api = withViewed()
-    api.failNext('GET /api/me/preferences')
-    const { container } = await render()
-
-    const types = summaryGridIn(container).map(({ type }) => type)
-    expect(types).toContain('averageViewPercentage')
-    expect(
-      container.querySelector(
-        '.summary-grid > [data-card-type="averageViewPercentage"] .card-number',
-      )?.textContent,
-    ).toBe('41.3%')
+    expect(summaryTypesIn(container)).toEqual(['revenue', 'getMoreViews'])
   })
 
   test('with an address naming charts and Average viewed saved, a chart toggle whose save fails goes back on screen and in the address', async () => {

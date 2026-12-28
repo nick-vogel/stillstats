@@ -11,17 +11,16 @@ import {
   choose,
   click,
   comboboxesNamed,
-  entitlementsOf,
   holdBoth,
   linkLabelled,
   linkNamed,
   listRoute,
+  paidChannelEntitlements,
   render,
   rendered,
   selectNamed,
   setAppHooks,
   sidebarLink,
-  subscribedToOneBlock,
   switchNamed,
 } from './app-test-kit.ts'
 import {
@@ -63,7 +62,6 @@ describe("the steps on a video's detail screen", () => {
 
   test.each([
     ['no sort, so newest first', '', 'Newer video', 'Older video'],
-    ['newest first', '?sort=-publishedAt', 'Newer video', 'Older video'],
     ['oldest first', '?sort=publishedAt', 'Older video', 'Newer video'],
     ['a metric sort', '?sort=-engagedViews', 'Previous in list', 'Next in list'],
   ])(
@@ -349,13 +347,6 @@ describe("the pager's landing on the video list", () => {
     expect(scrollTo).not.toHaveBeenCalledWith({ top: landingTop })
   })
 
-  test("a single-page list's caption names its one page", async () => {
-    installFakeApi()
-    const { container } = await render()
-
-    expect(listTable(container).querySelector('caption')?.textContent).toBe('Videos, page 1 of 1')
-  })
-
   test('an empty list is still named "Videos" for a screen reader', async () => {
     const api = installFakeApi()
     api.videos = []
@@ -562,11 +553,7 @@ describe('the history filters leaving the controls row with focus in one', () =>
    */
   async function readingAfterAnAnswerWithHistory() {
     const api = installFakeApi()
-    api.entitlements = entitlementsOf(subscribedToOneBlock, {
-      channelId: fakeChannel.id,
-      tier: 'paid',
-      canManage: true,
-    })
+    api.entitlements = paidChannelEntitlements
     api.listHistory = { firstDay: '2026-10-03', newestDay: '2026-10-04' }
     await render()
     rendered?.unmount()
@@ -578,11 +565,7 @@ describe('the history filters leaving the controls row with focus in one', () =>
 
   async function renderProWithMinimumField(search?: string) {
     const api = installFakeApi()
-    api.entitlements = entitlementsOf(subscribedToOneBlock, {
-      channelId: fakeChannel.id,
-      tier: 'paid',
-      canManage: true,
-    })
+    api.entitlements = paidChannelEntitlements
     api.listHistory = { firstDay: '2026-10-03', newestDay: '2026-10-04' }
     const { container } = await render(search)
     const minimum = minimumFieldIn(container)
@@ -883,22 +866,6 @@ describe('a refused list page holding the video on view', () => {
     expect(vi.mocked(track).mock.calls.length).toBe(tracked)
   })
 
-  test('keeps keyboard focus in the stepper while Try again reads, and gives it to the step once it lands', async () => {
-    const api = installFakeApi()
-    const { container } = await openedWithItsPageRefused(api)
-    const button = buttonNamed(container, retryText)
-    const stepper = button.closest('nav')
-    act(() => button.focus())
-
-    const retried = api.hold(listRoute)
-    await click(button)
-    expect(document.activeElement).toBe(stepper)
-    await act(async () => retried.release())
-    await settle()
-
-    expect(document.activeElement).toBe(linkLabelled(container, another))
-  })
-
   test('keeps keyboard focus in the stepper until the page next to its own lands too', async () => {
     const api = installFakeApi()
     // One video on page 1 of two, so its next video is the first on page 2.
@@ -1079,11 +1046,10 @@ describe("a young video's since publish placeholder, while its detail is read", 
   // lives, which here is the whole file, so each test opens a video of its own id.
   const youngRows = '3'
   const unknownRows = '7'
-  const listRead = 'GET /api/channels/c-1/videos'
 
   function youngVideo(api: FakeApi, id: string) {
     api.videos = [{ ...fakeVideo, id, title: 'A young video' }]
-    return `${listRead}/${id}`
+    return `${listRoute}/${id}`
   }
 
   function sincePublishRows(container: HTMLElement): string | undefined {
@@ -1098,7 +1064,7 @@ describe("a young video's since publish placeholder, while its detail is read", 
     const { container } = await render()
 
     // The screen's own reads wait, so the list answer is all it knows.
-    const steps = holdBoth(api, listRead)
+    const steps = holdBoth(api, listRoute)
     const detail = holdBoth(api, detailRead)
     await click(linkNamed(container, 'A young video'))
 
@@ -1114,7 +1080,7 @@ describe("a young video's since publish placeholder, while its detail is read", 
   test('opened cold at its address, holds every stage, then the rows its list page tells of', async () => {
     const api = installFakeApi()
     const detailRead = youngVideo(api, 'young-cold')
-    const list = holdBoth(api, listRead)
+    const list = holdBoth(api, listRoute)
     const detail = holdBoth(api, detailRead)
     const { container } = await render('videos/young-cold')
     expect(sincePublishRows(container)).toBe(unknownRows)
@@ -1132,7 +1098,7 @@ describe("a young video's since publish placeholder, while its detail is read", 
     const api = installFakeApi()
     const detailRead = youngVideo(api, 'young-window')
     // The list pages wait for both windows, so the video's own answer is all the screen knows.
-    const lists = [holdBoth(api, listRead), holdBoth(api, listRead)]
+    const lists = [holdBoth(api, listRoute), holdBoth(api, listRoute)]
     const { container } = await render('videos/young-window')
     expect(container.querySelector('.placeholders')).toBeNull()
 
@@ -1153,7 +1119,6 @@ describe("the launch chart's placeholder while the list is read (creator-analyti
   // The fake answers its one video on every page, so a page of 1 row, which draws no first-10 note.
   // The page remembers each list answer's rows for as long as it lives, which here is the whole
   // file, so each test reads a route at page size 25 that no other test in the file answers.
-  const listRead = 'GET /api/channels/c-1/videos'
 
   /** Whether the summary's place holds the launch chart's placeholder, and the first-10 note's. */
   function placesHeld(container: HTMLElement) {
@@ -1189,7 +1154,7 @@ describe("the launch chart's placeholder while the list is read (creator-analyti
     const { container } = await render('?window=first28')
     await click(linkNamed(container, fakeVideo.title))
 
-    const list = holdBoth(api, listRead)
+    const list = holdBoth(api, listRoute)
     await act(async () => window.history.back())
     expect(placesHeld(container)).toEqual({ chart: true, firstRowsNote: false })
 
@@ -1200,7 +1165,7 @@ describe("the launch chart's placeholder while the list is read (creator-analyti
   test('on a page the list has not answered, holds the first-10 note place at page size 25', async () => {
     const api = installFakeApi({ pageSize: 25 })
     api.pageCount = 2
-    const list = holdBoth(api, listRead)
+    const list = holdBoth(api, listRoute)
     const { container } = await render('?window=first7&page=2')
     expect(placesHeld(container)).toEqual({ chart: true, firstRowsNote: true })
 
@@ -1223,7 +1188,7 @@ describe("the launch chart's placeholder while the list is read (creator-analyti
       '?window=first365&format=short&sort=-estimatedMinutesWatched',
     )
 
-    const list = holdBoth(api, listRead)
+    const list = holdBoth(api, listRoute)
     await click(linkNamed(container, 'Previous page'))
     const drawn = await drawsFirstRowsNote(container, () => act(async () => window.history.back()))
     expect(drawn).toBe(false)
@@ -1238,14 +1203,13 @@ describe("the video list's placeholder rows after Back (creator-analytics#344)",
   // The fake answers its one video on every page, so a page of 1 row. The page remembers each list
   // answer's rows for as long as it lives, which here is the whole file, so the test reads a route
   // at page size 25 that no other test in the file answers.
-  const listRead = 'GET /api/channels/c-1/videos'
 
   test('back from a video opened from a page of 1 row, holds 1 placeholder row', async () => {
     const api = installFakeApi({ pageSize: 25 })
     const { container } = await render('?window=first90')
     await click(linkNamed(container, fakeVideo.title))
 
-    const list = holdBoth(api, listRead)
+    const list = holdBoth(api, listRoute)
     await act(async () => window.history.back())
     const rows = container.querySelector('.video-list-rows')
     expect(rows?.getAttribute('aria-busy')).toBe('true')

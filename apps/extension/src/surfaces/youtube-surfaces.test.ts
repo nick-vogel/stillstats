@@ -7,7 +7,7 @@
 // What each surface draws is held by its own test file, and src/youtube-access-removed.test.ts runs
 // the content script itself; creator-analytics#143 walks real youtube.com.
 
-import type { ExtensionSurface, ListedChannel } from '@creator-analytics/api-types'
+import type { ExtensionSurface } from '@creator-analytics/api-types'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { UploadsRead } from '../product-api.ts'
 import { giveUpAfterMs, passEveryMs, reportThrough, shownFrom, watchPage } from './page-watcher.ts'
@@ -15,27 +15,14 @@ import { loadYouTubePage, savedVideoIds, savedYouTubeElement } from './saved-pag
 import {
   eventsIn,
   fakeYouTubeBackground,
+  nick,
   shownOn,
+  someoneElse,
   uploadsAskedIn,
   uploadsOf,
   videoIdsSentIn,
 } from './testing.ts'
 import { youtubeSurfaces } from './youtube-surfaces.ts'
-
-const nick: ListedChannel = {
-  id: 'channel-1',
-  youtubeChannelId: 'UCsampleOwnChannel00001x',
-  title: 'Sample Creator',
-  handle: '@sample_creator',
-  revenueConsentedAt: null,
-}
-const someoneElse: ListedChannel = {
-  id: 'channel-2',
-  youtubeChannelId: 'UCaaaaaaaaaaaaaaaaaaaaaa',
-  title: 'Someone else',
-  handle: '@someone_else',
-  revenueConsentedAt: null,
-}
 
 let stop: () => void = () => {}
 
@@ -59,14 +46,7 @@ test.each([
     uploads: { [nick.youtubeChannelId]: [...savedVideoIds(name), 'ownshort001'] },
   })
 
-  const watcher = watchPage({
-    document,
-    url: () => location.href,
-    surfaces: youtubeSurfaces({ ask, origin: '', locale: 'en-US' }),
-    report: reportThrough(ask),
-  })
-  stop = watcher.stop
-  await vi.advanceTimersByTimeAsync(giveUpAfterMs)
+  await watchRegistered(ask)
 
   expect(document.querySelectorAll('[data-stillstats-surface="shorts"]')).not.toHaveLength(0)
   expect(videoIdsSentIn(asked)).toEqual([])

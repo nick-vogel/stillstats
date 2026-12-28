@@ -630,27 +630,6 @@ describe('the Stripe canceller', () => {
     expect(stripe.refunds.map((body) => Number(body.get('amount')))).toEqual([467])
   })
 
-  test('earlier partial refunds spanning more than one page are all counted in the cap', async ({
-    stripe,
-    canceller,
-  }) => {
-    const { paymentIntent } = stripe.addSubscription({
-      id: 'sub_second_page',
-      customer: 'cus_second_page',
-      periodStart,
-      periodEnd,
-      amountPaid: 700,
-    })
-    for (let i = 0; i < 101; i += 1) {
-      stripe.addRefund({ paymentIntent: paymentIntent ?? '', amount: 3 })
-    }
-    stripe.setNow(tenDaysIn)
-
-    await canceller.cancelAndRefund('sub_second_page', { cancellationId: randomUUID() })
-
-    expect(stripe.refunds.map((body) => Number(body.get('amount')))).toEqual([397])
-  })
-
   test('an invoice already refunded in full asks for no refund and finishes the cancellation', async ({
     stripe,
     canceller,

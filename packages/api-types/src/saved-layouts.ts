@@ -1,6 +1,6 @@
 import type { Layout } from './layouts.ts'
 
-/** The most characters a saved layout's name holds, counted by `layoutNameLengthOf`. */
+/** The most characters a saved layout's name holds, counted by `feedbackLengthOf`. */
 export const savedLayoutNameLimit = 50
 
 /**
@@ -53,12 +53,4 @@ export interface SavedLayoutUpdate {
  */
 export function cleanLayoutName(text: string): string {
   return text.replace(/\p{Cc}/gu, '').trim()
-}
-
-/**
- * The name's length in code points, so an emoji counts as one, and the API's limit and the name
- * dialog never disagree.
- */
-export function layoutNameLengthOf(text: string): number {
-  return [...text].length
 }

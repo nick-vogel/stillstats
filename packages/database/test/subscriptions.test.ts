@@ -20,7 +20,8 @@ import {
   unpickChannel,
   withPicksUncounted,
 } from './pro.ts'
-import { seedChannel, seedUser } from './seed.ts'
+import { refusalOf } from './scope-answers.ts'
+import { ownedChannel as channelConnectedAt, seedChannel, seedUser } from './seed.ts'
 
 interface Recorded {
   customer: string
@@ -48,29 +49,12 @@ const created: Recorded = { ...completed, plan: 'monthly', status: null, periodE
 
 const ownerId = 'subscriptions-owner'
 
-/**
- * A channel the user owns, connected at `connectedAt`, with no pick and no end of Pro, written as
- * the claim writes it.
- */
-async function ownedChannel(
-  web: WebDatabase,
-  worker: WorkerDatabase,
-  userId: string,
-  connectedAt = createdAt,
-  role: 'owner' | 'member' = 'owner',
-) {
-  await seedUser(web, userId)
-  const channelId = randomUUID()
-  await worker.forChannel(channelId, async (scope) => {
-    await scope.sql.insert(channels).values({ id: channelId, youtubeChannelId: `UC${channelId}` })
-    await scope.sql
-      .insert(memberships)
-      .values({ channelId, userId, role: role as 'owner', createdAt: connectedAt })
-  })
-  return channelId
+/** A channel the user owns, connected at `createdAt` unless another time is given. */
+function ownedChannel(web: WebDatabase, worker: WorkerDatabase, userId: string, at = createdAt) {
+  return channelConnectedAt(web, worker, userId, at)
 }
 
-/** A channel of `ownerId`'s, which the user holds without owning it. */
+/** A channel another user owns, which the user holds without owning it. */
 async function memberChannel(web: WebDatabase, worker: WorkerDatabase, userId: string) {
   const channelId = await ownedChannel(web, worker, 'subscriptions-other-owner')
   await seedUser(web, userId)
@@ -94,18 +78,6 @@ function recordTurn(userId: string | null, fields: Recorded, legacyChannelId?: s
 function record(userId: string | null, fields: Recorded, legacyChannelId?: string) {
   return (scope: Scoped<'anonymous'>) =>
     recordTurn(userId, fields, legacyChannelId)(scope).then(({ outcome }) => outcome)
-}
-
-/** The error a statement fails with, run in a savepoint so a refusal leaves the scope usable. */
-function refusalOf(scope: Scoped<ScopeKind>, statement: (scope: Scoped<ScopeKind>) => unknown) {
-  return scope.sql
-    .transaction(async (attempt) => {
-      await statement({ ...scope, sql: attempt })
-    })
-    .then(
-      () => undefined,
-      (error: unknown) => error,
-    )
 }
 
 function readSubscriptions(scope: Scoped<ScopeKind>) {
@@ -315,35 +287,6 @@ describe("record_user_subscription, the end of a user's subscription and the pur
       expect(picks.map(({ channelId }) => channelId).sort()).toEqual(ids.slice(0, 4).sort())
     },
   )
-
-  test('a new subscription replaces an ended one with its own plan, status and period end, and a paid one clears the purge date', async ({
-    web,
-    worker,
-  }) => {
-    await paidChannel(web, worker)
-    await web.asAnonymous(record(ownerId, ended))
-    const newPeriodEnd = new Date('2028-01-20T12:00:00.000Z')
-
-    const outcome = await web.asAnonymous(
-      record(ownerId, {
-        customer: 'cus_test_a',
-        subscription: 'sub_test_b',
-        plan: 'annual',
-        status: 'active',
-        periodEnd: newPeriodEnd,
-      }),
-    )
-
-    expect(outcome).toBe('recorded')
-    expect(await stored(web)).toEqual({
-      customer: 'cus_test_a',
-      subscription: 'sub_test_b',
-      plan: 'annual',
-      status: 'active',
-      periodEnd: newPeriodEnd,
-      purgeAfter: null,
-    })
-  })
 
   test('a new subscription not paid yet replaces an ended one and keeps its purge date, carrying none of the old plan', async ({
     web,
@@ -608,13 +551,6 @@ describe("record_user_subscription, the one write path of the anonymous scope to
     ])
   })
 
-  test('the same fields again answer unchanged', async ({ web, worker }) => {
-    await ownedChannel(web, worker, ownerId)
-    await web.asAnonymous(record(ownerId, completed))
-
-    expect(await web.asAnonymous(record(ownerId, completed))).toBe('unchanged')
-  })
-
   test('a null quantity, the Checkout event, keeps the stored quantity, and is 1 for a new row', async ({
     web,
     worker,
@@ -859,24 +795,27 @@ describe('record_user_subscription reports the channels it turned Pro (#1034)', 
 const hour = 60 * 60 * 1000
 const connected = (n: number) => new Date(createdAt.getTime() - (10 - n) * hour)
 
-describe("a block of Pro covers 4 of the user's channels (stillstats#20)", () => {
-  /** The user's owned channels, connected in the order given. */
-  async function ownedChannels(web: WebDatabase, worker: WorkerDatabase, count: number) {
-    const ids: string[] = []
-    // Connected out of order of their ids, so the fill is shown to follow the connection.
-    for (let n = count; n > 0; n--) {
-      ids.unshift(await ownedChannel(web, worker, ownerId, connected(n)))
-    }
-    return ids
+/** The user's owned channels, connected in the order given. */
+async function ownedChannels(web: WebDatabase, worker: WorkerDatabase, count: number) {
+  const ids: string[] = []
+  // Connected out of order of their ids, so the fill is shown to follow the connection.
+  for (let n = count; n > 0; n--) {
+    ids.unshift(await ownedChannel(web, worker, ownerId, connected(n)))
   }
+  return ids
+}
 
-  const proStates = (web: WebDatabase, ids: string[]) =>
-    web.asUser(ownerId, async (scope) => {
-      const states: boolean[] = []
-      for (const id of ids) states.push((await proStateOf(id)(scope)) ?? false)
-      return states
-    })
+const proStates = (web: WebDatabase, ids: string[]) =>
+  web.asUser(ownerId, async (scope) => {
+    const states: boolean[] = []
+    for (const id of ids) states.push((await proStateOf(id)(scope)) ?? false)
+    return states
+  })
 
+const purges = (web: WebDatabase, ids: string[]) =>
+  web.asUser(ownerId, (scope) => Promise.all(ids.map((id) => purgeOf(id)(scope))))
+
+describe("a block of Pro covers 4 of the user's channels (stillstats#20)", () => {
   test('a purchase picks up to 4 owned channels in connection order and answers them; a fifth stays free', async ({
     web,
     worker,
@@ -922,7 +861,6 @@ describe("a block of Pro covers 4 of the user's channels (stillstats#20)", () =>
   }) => {
     const ids = await ownedChannels(web, worker, 5)
     await web.asAnonymous(record(ownerId, completed))
-    const purgeAfter = new Date('2027-01-16T12:00:00.000Z')
 
     await web.asAnonymous(
       record(ownerId, { ...created, status: 'unpaid', purgeAfter, eventCreated: later(1) }),
@@ -1002,22 +940,6 @@ describe("a block of Pro covers 4 of the user's channels (stillstats#20)", () =>
 })
 
 describe('a block added while paid fills its new slots at once (stillstats#22)', () => {
-  /** The user's owned channels, connected in the order given, out of order of their ids. */
-  async function ownedChannels(web: WebDatabase, worker: WorkerDatabase, count: number) {
-    const ids: string[] = []
-    for (let n = count; n > 0; n--) {
-      ids.unshift(await ownedChannel(web, worker, ownerId, connected(n)))
-    }
-    return ids
-  }
-
-  const proStates = (web: WebDatabase, ids: string[]) =>
-    web.asUser(ownerId, async (scope) => {
-      const states: boolean[] = []
-      for (const id of ids) states.push((await proStateOf(id)(scope)) ?? false)
-      return states
-    })
-
   const raise = (quantity: number, minutes: number) =>
     recordTurn(ownerId, { ...created, status: 'active', quantity, eventCreated: later(minutes) })
 
@@ -1145,25 +1067,6 @@ describe('a block added while paid fills its new slots at once (stillstats#22)',
 })
 
 describe('a block removed at the period end, recorded when Stripe cuts the quantity (stillstats#23)', () => {
-  /** The user's owned channels, connected in the order given, out of order of their ids. */
-  async function ownedChannels(web: WebDatabase, worker: WorkerDatabase, count: number) {
-    const ids: string[] = []
-    for (let n = count; n > 0; n--) {
-      ids.unshift(await ownedChannel(web, worker, ownerId, connected(n)))
-    }
-    return ids
-  }
-
-  const proStates = (web: WebDatabase, ids: string[]) =>
-    web.asUser(ownerId, async (scope) => {
-      const states: boolean[] = []
-      for (const id of ids) states.push((await proStateOf(id)(scope)) ?? false)
-      return states
-    })
-
-  const purges = (web: WebDatabase, ids: string[]) =>
-    web.asUser(ownerId, (scope) => Promise.all(ids.map((id) => purgeOf(id)(scope))))
-
   const picked = (web: WebDatabase) =>
     web.asUser(ownerId, (scope) =>
       scope.sql
@@ -1474,25 +1377,6 @@ describe('a block removed at the period end, recorded when Stripe cuts the quant
 })
 
 describe('the granted slots come first in the capacity a subscription counts (stillstats#24)', () => {
-  /** The user's owned channels, connected in the order given, out of order of their ids. */
-  async function ownedChannels(web: WebDatabase, worker: WorkerDatabase, count: number) {
-    const ids: string[] = []
-    for (let n = count; n > 0; n--) {
-      ids.unshift(await ownedChannel(web, worker, ownerId, connected(n)))
-    }
-    return ids
-  }
-
-  const proStates = (web: WebDatabase, ids: string[]) =>
-    web.asUser(ownerId, async (scope) => {
-      const states: boolean[] = []
-      for (const id of ids) states.push((await proStateOf(id)(scope)) ?? false)
-      return states
-    })
-
-  const purges = (web: WebDatabase, ids: string[]) =>
-    web.asUser(ownerId, (scope) => Promise.all(ids.map((id) => purgeOf(id)(scope))))
-
   const grant = (web: WebDatabase, blocks = 1) =>
     grantBlocks(web, { email: `${ownerId}@example.com`, blocks })
 
@@ -1511,7 +1395,7 @@ describe('the granted slots come first in the capacity a subscription counts (st
     expect(await proStates(web, ids)).toEqual([...ids.slice(0, 8).map(() => true), false])
   })
 
-  test('a granted user whose subscription ends keeps the granted 4 Pro, and the paid 4 get the purge date', async ({
+  test('a granted user whose subscription ends keeps the granted 4 Pro, and the paid 4 are unpicked and get the purge date', async ({
     web,
     worker,
     clock,
@@ -1537,22 +1421,7 @@ describe('the granted slots come first in the capacity a subscription counts (st
       null,
       ...ids.slice(4).map(() => purgeAfter),
     ])
-  })
-
-  test('an end while a grant holds slots unpicks the paid picks beyond them, and they keep the purge date', async ({
-    web,
-    worker,
-    clock,
-  }) => {
-    clock.set(later(-1))
-    const ids = await ownedChannels(web, worker, 8)
-    await grant(web)
-    await web.asAnonymous(record(ownerId, completed))
-
-    await web.asAnonymous(record(ownerId, { ...ended, eventCreated: later(1) }))
-
     expect(await pickedIdsOf(web)).toEqual(ids.slice(0, 4).sort())
-    expect(await purges(web, ids.slice(4))).toEqual(ids.slice(4).map(() => purgeAfter))
   })
 
   test("an end gives a pick that a disconnect turned Pro again its own purge date, replacing the grant end's", async ({

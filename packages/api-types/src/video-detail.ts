@@ -123,11 +123,7 @@ export interface SubscriberSplit {
 export interface VideoRevenue extends RevenueAmounts {
   /** The creator's saved currency, which every amount here and every day's revenue is in. */
   currency: RevenueCurrency
-  /**
-   * Never present, so `refusal` tells this from a `RevenueRefusal`: a plain union lets an answer
-   * carry a refusal and a currency together, as TypeScript checks a literal's extra properties
-   * against every member of a union with no discriminant.
-   */
+  /** Never present, as on `ChannelRevenue`, so `refusal` tells this from a `RevenueRefusal`. */
   refusal?: never
 }
 

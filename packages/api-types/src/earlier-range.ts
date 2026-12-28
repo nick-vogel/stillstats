@@ -1,4 +1,4 @@
-import { addDays, daysFrom } from './days.ts'
+import { addDays, dayOf, daysFrom, daysInMonth, monthsBefore, partsOf } from './days.ts'
 import {
   type CalendarWindow,
   type CustomRange,
@@ -22,39 +22,6 @@ type DatesShape = 'year' | 'month' | 'yearToDate' | 'monthStart'
 
 /** An **Earlier range** and how its days match the selected ones, none for equal days. */
 export type EarlierRange = CustomRange & { match?: EarlierMatch }
-
-/** A day's year, month (1 to 12) and day of the month. */
-function partsOf(day: string): [number, number, number] {
-  const [year = 0, month = 1, date = 1] = day.split('-').map(Number)
-  return [year, month, date]
-}
-
-/** How many days a month of a year has, the month 1 to 12. */
-function daysInMonth(year: number, month: number): number {
-  return new Date(Date.UTC(year, month, 0)).getUTCDate()
-}
-
-/** A YYYY-MM-DD day from its parts. */
-function dayOf(year: number, month: number, date: number): string {
-  return [
-    String(year).padStart(4, '0'),
-    String(month).padStart(2, '0'),
-    String(date).padStart(2, '0'),
-  ].join('-')
-}
-
-/**
- * The day `months` calendar months before `day`, on the same day of the month, or the month's last
- * day when it has fewer days: 28 February for 29 February a year back, 30 November for 31 December
- * a month back.
- */
-function monthsBefore(day: string, months: number): string {
-  const [year, month, date] = partsOf(day)
-  const total = year * 12 + (month - 1) - months
-  const targetYear = Math.floor(total / 12)
-  const targetMonth = (((total % 12) + 12) % 12) + 1
-  return dayOf(targetYear, targetMonth, Math.min(date, daysInMonth(targetYear, targetMonth)))
-}
 
 /** The same number of days just before the selected days (stillstats#248). */
 function equalDaysBefore({ from, to }: CustomRange): EarlierRange {
@@ -160,14 +127,7 @@ export function earlierDayMatching(
   const matching =
     match === undefined
       ? addDays(earlier.from, daysFrom(selected.from, day))
-      : monthsBefore(
-          day,
-          match.by === 'months'
-            ? match.months
-            : match.by === 'year' || match.by === 'yearToDate'
-              ? 12
-              : 1,
-        )
+      : monthsBefore(day, matchMonthsOf(match))
   if (matching < earlier.from) return earlier.from
   if (matching > earlier.to) return earlier.to
   return matching
