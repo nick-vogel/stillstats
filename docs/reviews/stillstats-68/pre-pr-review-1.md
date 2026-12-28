@@ -142,3 +142,21 @@ The branch adds one API test and 12 rendered web cases. It extends the schedule 
 ## Verdict
 
 **Not ready to open a PR.** 0 critical, 0 high, 3 medium, 1 low. Findings 1 to 3 block opening. Finding 4 can follow. All four original scenarios have substantive fixes, with no documentation-only closure. The additional failure and recovery paths above remain open.
+
+## Remediation — 2026-12-28
+
+| Finding                                  | Commit                 | Proof                                                                                                                                                                                                                                                                                                                                                                                   | Comments added | Verify verdict        |
+| ---------------------------------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | --------------------- |
+| 1. A late read reversed a newer update   | `a9a52620`             | Two of the three new tests in `app-screens.test.ts` ("while the read after a refusal is on its way") failed before the fix and pass after it. The third, a second refusal whose own read fails, passed before and holds the rule that only a state that landed replaces a read: it fails when a read is dropped for one that was only asked for. Both `a late refusal read` cases pass. | 6              | proved by execution   |
+| 2. Keep left the alert that says to keep | `8e79be60`             | "keeping the block clears the advice to keep it" failed for the price and the confirm, and passes.                                                                                                                                                                                                                                                                                      | 1              | proved by execution   |
+| 3. A failed read led to a guess          | `4dd71c81`             | Seven of the eight new cases failed before the fix and pass. The eighth, a declined card with a failed read, passed before and holds the decline alert. All four repro cases pass.                                                                                                                                                                                                      | 1              | proved by execution   |
+| 4. Comment hygiene (LOW)                 | `a9a52620`, `6209664e` | Prose. The owner helper's comment is gone, and the preview's comment names a pending change.                                                                                                                                                                                                                                                                                            | 0              | read against the code |
+
+The screen, settings and repro suites pass. The full checks ran after the last fix.
+
+### Approach decisions
+
+- **One order for every read and change of the Pro state.** Each read takes a turn when it is asked, and each change ends the turns before it. A read is shown only when nothing later is on screen, and a refusal picks its text from the later of the two. The first read, Disconnect, Checkout, picks and the block changes all go through it.
+- **One alert for the three block changes.** An add, a removal and a keep share one alert source, so any of them that goes through clears what an earlier one said. Before, Keep could not clear the alert of an add.
+- **A refusal still waiting for its read is dropped once a later block change has an outcome.** A channel picked or taken out meanwhile does not drop it.
+- **A failed read gets texts that name no control and no grant.** The texts are new and wait for Nick's word.

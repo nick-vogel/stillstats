@@ -172,3 +172,18 @@ return held === null || held.canSubscribe ? { not_subscribed: subscriptionEndedT
 ## Verdict
 
 Five MEDIUM merge blockers, zero CRITICAL, zero HIGH and zero LOW. Resolve 1 through 5 and rerun the six cases with `pnpm exec vitest run --config docs/reviews/stillstats-68/repro/late.config.mts --root .` before merge.
+
+## Remediation — 2026-12-28
+
+| Finding                                              | Commit     | Proof                                                                                                                                           | Comments added | Verify verdict      |
+| ---------------------------------------------------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ------------------- |
+| 1. A late refresh put a channel back in Pro          | `a9a52620` | Review 1 finding 1, the same defect. "a channel taken out of Pro stays out on screen" failed before the fix and passes, as does the repro case. | see review 1   | proved by execution |
+| 2. A failed read told a grant holder that Pro stops  | `4dd71c81` | The case of the last paid block failed before the fix and passes. Both repro cases pass.                                                        | see review 1   | proved by execution |
+| 3. An unrecorded schedule led to a missing Keep      | `4dd71c81` | The two cases of a block set to end failed before the fix and pass, as does the repro case.                                                     | see review 1   | proved by execution |
+| 4. A removal already undone led to a support request | `6209664e` | The repro case failed before the fix and passes. No suite test holds it: only the sentence changed, and the suite does not test wording.        | 2              | proved by execution |
+| 5. An unpaid subscriber was told to subscribe again  | `4dd71c81` | The two unpaid cases and the two failed-read cases failed before the fix and pass, as does the repro case.                                      | see review 1   | proved by execution |
+
+### Approach decisions
+
+- **One text for every change that Settings has no "Keep the block" for.** A removal another tab has ended, a schedule only Stripe knows of and a failed read look the same to the web app, and a second try tells them apart. So the text says to reload and try again, and names Send feedback only for a change that stays open. It replaces the two texts that said Stripe still holds a change.
+- See review 1 for the order of the reads, the shared alert and the texts of a failed read.
