@@ -25,6 +25,9 @@
 
 - Preserve #646's key for the original payment and amount across releases. Use the payment identity to distinguish additional payments and a stable record of prior cancellation refunds to distinguish a genuine additional installment on the same payment. An attempt counter would defeat the cached-error protection.
 - Reconcile all payments before writing. Keep the #671 manual payout reservation for failed cancellation refunds. A canceled manual refund carries no such reservation. Keep the existing single-payment duplicate guard.
+- The first PaymentIntent the embedded invoice lists keeps the key without a PaymentIntent, since the worker on main picked that one. Every other key names its own.
+- A payment refunded before is refunded again only for what a refund by hand on it gave back, after every payment not refunded yet. A refund of ours keeps its amount on its payment whatever its status.
+- This holds for an invoice one payment paid as well. The duplicate guard stays: every refund of ours lowers the unused part, and nothing more is sent when no refund by hand gave room back.
 
 ## Confirmed Issues
 
@@ -118,3 +121,14 @@ Seven tests added. Six ran against the base module and all six failed. The remai
 ## Verdict
 
 Not ready. Fix findings 1 and 2 before opening the PR. Zero critical, zero high, two medium, zero low.
+
+## Remediation — 2026-12-28
+
+| Finding    | Commit                                                                       | Proof                                                                                                                                                                                          | Comments added                                     | Verify verdict |
+| ---------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- | -------------- |
+| 1 (MEDIUM) | `39d2b621` a deployment bypasses the previous worker's cached refund failure | red to green: `node docs/reviews/stillstats-837/repro/across-release.mjs` and the new test on the canceller                                                                                    | 2 lines, on why one key names no PaymentIntent     | fixed          |
+| 2 (MEDIUM) | `995b5ace` a retry can finish short when a manual refund is canceled         | red to green: `node docs/reviews/stillstats-837/repro/reopened-balance.mjs` and three new tests. A fourth new test, on the amount a failed refund of ours keeps, fails when the fix drops that | 5 lines, on Stripe's statuses, the cap and the key | fixed          |
+
+### Known regressions, deferred
+
+None.
