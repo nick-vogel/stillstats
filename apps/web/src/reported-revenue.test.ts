@@ -106,10 +106,11 @@ async function revenueHeldThenLanded(api: FakeApi, address = '') {
       (each) => !each.closest('[inert]'),
     ),
   }
+  const heldChangeLines = place?.querySelectorAll('.card-change').length
   await act(async () => read.release())
   await settle()
   if (container.querySelector('.placeholders')) throw new Error('The summary never landed')
-  return { held, landed: revenuePlaceIn(container)?.textContent }
+  return { held, heldChangeLines, landed: revenuePlaceIn(container)?.textContent }
 }
 
 describe("the place of the revenue card's sentence on the summary (stillstats#309)", () => {
@@ -143,4 +144,40 @@ describe("the place of the revenue card's sentence on the summary (stillstats#30
     expect(landed).toMatch(/^Estimated revenueThis channel is not in the YouTube Partner Program/)
     expect(held.text).toBe(landed)
   })
+
+  test.each([
+    { landedWith: true, now: false },
+    { landedWith: true, now: true },
+    { landedWith: false, now: true },
+    { landedWith: false, now: false },
+  ])(
+    'the place holds a change line only while the change switch is on: on when the card landed $landedWith, on now $now (stillstats#817)',
+    async ({ landedWith, now }) => {
+      const api = installFakeApi()
+      api.channels = [consentedChannel(fakeChannel.id)]
+      api.summaryRevenue = noRevenue
+      // A landed card holds the empty line only where the answer carries an earlier range.
+      api.summaryEarlier = {
+        from: '2026-08-10',
+        to: '2026-09-06',
+        totals: {
+          engagedViews: 1000,
+          views: 1200,
+          estimatedMinutesWatched: 600,
+          subscribersGained: 40,
+          averageViewDuration: 200,
+          revenue: { estimatedRevenue: 0, currency: 'USD' },
+        },
+      }
+      api.preferences = { ...api.preferences, compareToEarlierRange: landedWith }
+      await revenueHeldThenLanded(api, '?window=last7')
+      api.preferences = { ...api.preferences, compareToEarlierRange: now }
+
+      const { held, heldChangeLines, landed } = await revenueHeldThenLanded(api, '?window=last90')
+
+      expect(landed).toMatch(/^Estimated revenueYouTube reports no revenue for this date range\./)
+      expect(held.text).toBe(landed)
+      expect(heldChangeLines).toBe(now ? 1 : 0)
+    },
+  )
 })
