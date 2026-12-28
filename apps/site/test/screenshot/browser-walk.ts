@@ -6023,6 +6023,45 @@ try {
   })
 
   /** The first control of this role whose accessible name starts with `start`, by object id. */
+  // stillstats#803: the app's own margin for paragraphs once won over three lines that sit by the
+  // element they belong to. At 1280px and 375px, signed out, the agreement line is 16px under
+  // "Sign in with Google", as on the homepage; in Settings, the hint of the RPM switch runs 6.4px
+  // into its label's padding.
+  await walk('state: the sign-in agreement and a switch hint sit by their controls', async () => {
+    const gapBetween = (above: string, below: string) =>
+      evaluate(`(() => {
+        const [above, below] = [${JSON.stringify(above)}, ${JSON.stringify(below)}].map(
+          (selector) => document.querySelector(selector)?.getBoundingClientRect(),
+        )
+        return above && below ? Math.round((below.top - above.bottom) * 10) / 10 : null
+      })()`)
+    const problems: string[] = []
+    try {
+      for (const metrics of [viewport, narrow]) {
+        await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+        stub.signedIn(false)
+        await send('Page.navigate', { url: `${stub.origin}/app/` })
+        const agreement = '.app-signed-out .notice'
+        await waitFor(`!!document.querySelector('${agreement}')`, 'The app did not sign out')
+        const signIn = await gapBetween('.app-signed-out > .button', agreement)
+        if (signIn !== 16) {
+          problems.push(`at ${metrics.width}px the agreement line is ${String(signIn)}px below`)
+        }
+        stub.signedIn(true)
+        await send('Page.navigate', { url: `${stub.origin}/app/settings` })
+        await waitFor(`!!document.querySelector('.switch-hint')`, 'Settings shows no switch hint')
+        const hint = await gapBetween('.hinted-switch label', '.switch-hint')
+        if (hint !== -6.4) {
+          problems.push(`at ${metrics.width}px the switch hint is ${String(hint)}px from its label`)
+        }
+      }
+    } finally {
+      stub.signedIn(true)
+      await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+    }
+    if (problems.length > 0) throw new Error(problems.join('; '))
+  })
+
   async function controlStarting(
     role: string,
     start: string,
@@ -10258,11 +10297,11 @@ try {
   )
 
   // stillstats#576: at 375 by 812 and 320 by 568, Retention with two picks draws the curve, then
-  // the count and the picks, each with its title, its read date and its Remove button at least 44
-  // pixels tall inside the window, and only then the candidate list's heading, with no sideways
-  // scroll. At 375 a real tap on the first pick's Remove takes it out of the address and the picks,
-  // draws one curve fewer, says "1 of 5 picked" and leaves the candidate list's heading where it
-  // was. On a video's page at 375 a real tap on the audience retention plot moves the fake player,
+  // the count and, 8 pixels under it, the picks, each with its title, its read date and its Remove
+  // button at least 44 pixels tall inside the window, and only then the candidate list's heading,
+  // with no sideways scroll. At 375 a real tap on the first pick's Remove takes it out of the address
+  // and the picks, draws one curve fewer, says "1 of 5 picked" and leaves the candidate list's
+  // heading where it was. On a video's page at 375 a real tap on the audience retention plot moves the fake player,
   // and the point's value and its "Go to" button, at least 44 pixels tall, sit between that plot
   // and the relative retention plot; a real tap on "Go to" moves the player back there after it
   // moved elsewhere.
@@ -10295,6 +10334,7 @@ try {
       chartBottom: bottom(chart),
       countTop: top(count),
       picksTop: top(picks),
+      countBottom: bottom(count),
       picksBottom: bottom(picks),
       headingTop: top(heading),
       sideways: document.documentElement.scrollWidth > width,
@@ -10318,6 +10358,7 @@ try {
     chartBottom: number
     countTop: number
     picksTop: number
+    countBottom: number
     picksBottom: number
     headingTop: number
     sideways: boolean
@@ -10346,7 +10387,7 @@ try {
           if (!layout) throw new Error('No chart, count, picks or candidate heading on Retention')
           const inOrder =
             layout.chartBottom <= layout.countTop + 0.5 &&
-            layout.countTop < layout.picksTop &&
+            Math.abs(layout.picksTop - layout.countBottom - 8) < 0.5 &&
             layout.picksBottom <= layout.headingTop + 0.5
           const rowsHold = layout.rows.every(
             (row) => row.title && row.date && row.removeHeight >= 44 && row.removeInside,

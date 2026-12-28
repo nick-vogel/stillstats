@@ -880,9 +880,12 @@ describe('the minimum impressions field (creator-analytics#944)', () => {
     expect(minImpressionsChangeOf('')).toEqual({ minImpressions: undefined })
   })
 
-  test.each(['0', '-3', '2.5', 'abc'])('%s changes nothing', (text) => {
-    expect(minImpressionsChangeOf(text)).toBeNull()
-  })
+  test.each(['0', '-3', '2.5', 'abc', '1000000000000000000000000'])(
+    '%s changes nothing',
+    (text) => {
+      expect(minImpressionsChangeOf(text)).toBeNull()
+    },
+  )
 })
 
 describe('the event a control change sends', () => {

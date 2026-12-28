@@ -82,6 +82,11 @@
   font-size: 1.1875rem;
 }
 
+/* The agreement line keeps the visual system's margin, which draws it to the sign-in button. */
+.app .notice {
+  margin: -0.5rem 0 0;
+}
+
 /* The signed-in view, which carries the header, puts its wordmark as far down as the site header's
    (apps/site/src/shell.css, .site-header's padding-block of 1.75rem), so the wordmark sits at the
    same place on both. The header centers the wordmark beside the 2.5rem avatar, which moves it down
@@ -1723,7 +1728,8 @@
   justify-self: start;
 }
 
-.switch-hint {
+.hinted-switch .switch-hint {
+  /* Into the label's own padding, so the hint reads as the label's. */
   margin: -0.4rem 0 0;
   /* The input's width and the label's gap, so the hint lines up with the label's text. */
   padding-inline-start: 1.6rem;
@@ -3280,7 +3286,7 @@
   min-height: calc(1lh + 0.5rem + 5 * 2.75rem + 4 * 0.5rem);
 }
 
-.comparison-picked {
+.app .comparison-picked {
   margin: 0 0 0.5rem;
   color: var(--ink-soft);
   font-size: 0.875rem;

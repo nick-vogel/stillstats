@@ -61,6 +61,7 @@ import {
   routeWithColumnOff,
   routeWithin,
   sortPartsOf,
+  wholeNumberOfText,
 } from './route.ts'
 import { type HeadingSort, headingSortOf, sortAnnouncementOf } from './tables.ts'
 import { watchHoursTextOf } from './watch-hours.ts'
@@ -784,14 +785,16 @@ export const minImpressionsLabel = 'Minimum impressions'
 
 /**
  * The control the minimum impressions field commits: a whole number from 1 sets the minimum, an
- * empty field clears it, and any other text commits nothing.
+ * empty field clears it, and any other text commits nothing, a number too long for the API
+ * included.
  */
 export function minImpressionsChangeOf(
   text: string,
 ): { minImpressions: number | undefined } | null {
   const trimmed = text.trim()
   if (trimmed === '') return { minImpressions: undefined }
-  return /^[1-9]\d*$/.test(trimmed) ? { minImpressions: Number(trimmed) } : null
+  const minImpressions = wholeNumberOfText(trimmed)
+  return minImpressions === undefined ? null : { minImpressions }
 }
 
 // Approved word for word in creator-analytics#339. Change it only with Nick.

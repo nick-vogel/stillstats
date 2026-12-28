@@ -844,6 +844,30 @@ describe('phone video sheets (stillstats#574)', () => {
     expect(reads().at(-1)?.query.has('minImpressions')).toBe(false)
   })
 
+  test('an invalid minimum leaves no error on the empty field that comes back after the history controls left', async () => {
+    setViewport({ width: 375, height: 812 })
+    const api = phoneApi({ paid: false })
+    rendered = await renderApp('?trafficSource=YT_SEARCH')
+    await waitForPhoneList(videoListSection())
+    const dialog = await openSheet('Filters')
+    const minimumIn = () => dialog.querySelector<HTMLInputElement>('input[inputmode="numeric"]')
+    await act(async () => {
+      const field = required<HTMLInputElement>(dialog, 'input[inputmode="numeric"]')
+      field.value = '0'
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(minimumIn()?.getAttribute('aria-invalid')).toBe('true')
+
+    await chooseSelect(required<HTMLSelectElement>(dialog, 'select'), 'all')
+    expect(minimumIn()).toBeNull()
+    api.listHistory = { firstDay: '2026-09-01', newestDay: '2026-10-04' }
+    await click(required<HTMLInputElement>(dialog, 'input[role="switch"]'))
+
+    expect(minimumIn()?.value).toBe('')
+    expect(minimumIn()?.hasAttribute('aria-invalid')).toBe(false)
+    expect(dialog.querySelector('[role="alert"]')).toBeNull()
+  })
+
   test('Enter keeps focus in the minimum change field, on a refused draft and on one that changes the list, which clears the error', async () => {
     setViewport({ width: 375, height: 812 })
     phoneApi()

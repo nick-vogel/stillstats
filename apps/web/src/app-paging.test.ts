@@ -587,6 +587,20 @@ describe('the history filters leaving the controls row with focus in one', () =>
     expect(document.activeElement).toBe(minimumFieldIn(container))
   })
 
+  test('a minimum too long for the API to read changes nothing, and the field shows the minimum in force again', async () => {
+    const { container, minimum } = await renderProWithMinimumField('?minImpressions=500')
+    act(() => minimum.focus())
+
+    await act(async () => {
+      minimum.value = '1000000000000000000000000'
+      minimum.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+    await settle()
+
+    expect(window.location.search).toContain('minImpressions=500')
+    expect(minimumFieldIn(container)?.value).toBe('500')
+  })
+
   test('a change of the minimum in the address puts the new minimum in the field', async () => {
     const { container } = await renderProWithMinimumField('?minImpressions=500')
 
