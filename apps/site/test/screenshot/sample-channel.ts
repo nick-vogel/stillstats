@@ -195,7 +195,7 @@ function sampleVideo(
   const short = format === 'short'
   const durationSeconds = short ? Math.round(between(28, 58)) : Math.round(between(8.5, 17) * 60)
   // How well this video lands against the channel's usual: most near 1, none far off it.
-  const quality = Math.min(2.3, Math.max(0.45, Math.exp(between(-0.55, 0.55))))
+  const quality = Math.exp(between(-0.55, 0.55))
   const launch = (short ? 105 : 124) * growthOn(publishDay) * quality
   const engagedShare = short ? between(0.48, 0.6) : between(0.85, 0.92)
   const viewedShare = short ? between(0.74, 0.96) : between(0.36, 0.52)

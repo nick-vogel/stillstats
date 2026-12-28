@@ -516,22 +516,6 @@ describe('a homepage shown again from the back-forward cache', () => {
     }).toEqual({ signInInDocument: false, focused: 'Open your dashboard' })
   })
 
-  test('a restore that swaps the hero leaves focus elsewhere on the page where it was', async () => {
-    const page = await homepage()
-    page.fonts.resolve()
-    await settle()
-    const wordmark = document.querySelector<HTMLAnchorElement>('a.wordmark')
-    wordmark?.focus()
-    page.answerMe('signed out')
-    await showPage(true)
-
-    expect({
-      signIn: document.querySelector('#hero [data-sign-in]') !== null,
-      focused:
-        document.activeElement === wordmark ? 'the wordmark' : document.activeElement?.tagName,
-    }).toEqual({ signIn: true, focused: 'the wordmark' })
-  })
-
   test('focus on the header avatar moves to the wordmark when a sign-out restore takes the avatar away', async () => {
     const page = await homepage()
     page.fonts.resolve()

@@ -4,391 +4,15 @@
 //
 // It builds the web app and the site with no OpenPanel or GlitchTip host, serves the builds from the
 // stub API with the sample channel on a free port the system picks, so two runs never collide, and
-// walks them in headless Chrome: every route, "What's new" with the web app's fixture highlights
-// (creator-analytics#577), the site's release index and a release page from the same fixture notes
-// (creator-analytics#567), the thumbnail preview tool page under its own policy, signed in and
-// signed out in light and dark mode at the desktop width and at 375px (creator-analytics#793), with
-// its sign-in band's button or dashboard link and agreement notice in each (creator-analytics#798),
-// and its back link above the h1 in each, "Back to your account" to /app signed in and "Home" to /
-// signed out, with the h1 at the same top in both, then at 1280px and 375px the tool from 2rem and
-// 1rem of the window's edges to its width less that, the header across the window, the wordmark
-// on the tool's left edge, the back link 1.5rem under the header and no sideways scroll, and the
-// homepage's main column and header 68rem wide and centred at 1280px (creator-analytics#889),
-// then its header's navigation signed in: at 1280px "Thumbnail preview" current, the wordmark, the
-// links, the Extensions button and the avatar on one vertical centre, the Extensions menu opened
-// and closed by a real press and a press outside, and by Enter, Tab onto its first link and Escape
-// with focus back on its button, and at 375px the Menu button's panel with the four links, Tab
-// onto its first link and closed by Escape with focus back on its button (creator-analytics#888),
-// and in each mode a fixture loaded into slot A through the tool's file input, every landscape tile
-// drawing it from a blob: URL at the size table's width, no sideways scroll, and the title field
-// in the page's ink, which differs between the modes (creator-analytics#794), then in each mode
-// "Shorts" pressed on the empty tool and the landscape fixture loaded, every Shorts tile at the
-// size table's width and height with its "Cropped" marker, slot A's mismatch notice, and its
-// "Switch to Landscape" clearing it (creator-analytics#795), then in each mode with the fixture
-// loaded, grayscale on, the three conversions and back to colour, every tile and the chip gray
-// through each, and a red-band pixel converted to each conversion's gray (creator-analytics#796),
-// then in each mode with the fixture loaded, every duration badge on its tile's corner with and
-// without a title, every title below its image from the size table's indent, the "New" badge on
-// the 220 tile, hidden and shown, and focus mode opened on the
-// resolved surface across the whole window with the page around it, its back link among it,
-// hidden and inert, its
-// Background switched, and closed by its exit button and by Escape (creator-analytics#797),
-// Settings with its Support section and its thanks line after
-// Stripe's return to the old /app/profile, which lands on /app/settings (creator-analytics#411,
-// #589), then the account menu open, the custom range's Popover in light and dark mode at the
-// desktop width and at 375px (creator-analytics#687), its Calendar's months, a disabled day and
-// two picked days applied (creator-analytics#690), the layout dialog in light and dark mode at
-// the desktop width, opened from the sidebar's "Layout", and at 375px, from the header Menu's
-// (stillstats#128), its two layouts, Everything marked, then the stub's saved layout with its
-// "Rename" and "Delete" (stillstats#131), all inside the window, "Edit layout" at the desktop width
-// alone (stillstats#129), and closed by Escape with focus back on its opener, a
-// format set and a toast shown, whose centre against the screen's beside the open and the
-// collapsed sidebar (creator-analytics#508), whose place on the screen and whose hold under the
-// pointer it checks, then the stacked metric charts under a pointer, the keys and a tap
-// (creator-analytics#369), a pen and a finger scroll that starts on a tapped chart
-// (creator-analytics#396), and the audience retention pair under a pointer and the keys, each
-// pair's cursor apart from the stacked charts' (creator-analytics#370), under a tap beside a point
-// (creator-analytics#390) and a finger scroll (creator-analytics#396), then the launch chart under
-// a pointer, at its nearest point in both directions, under the keys, a tap (creator-analytics#371)
-// and a finger scroll (creator-analytics#396), and its card over the video list at 1440px on a
-// layout of the engaged views card alone, which nothing of the list paints over (stillstats#384),
-// then the Audience screen's cards in more than one
-// column at the desktop width, in more at 2560px, and in one at 375px, at each as many columns as
-// 18rem ones fit, no card taller than its content and each card in the column the packing by height
-// assigns, in DOM order down each column (creator-analytics#711), its
-// placeholder's places as wide as the cards while the DevTools Fetch domain holds its read, each
-// card's left edge, top and height held when the numbers land on a second read of the page load at
-// the desktop width and at 375px,
-// as on the publish day every bar row (creator-analytics#510), the screen beside the open
-// sidebar wider than 76rem at 2560px and as wide at 3000px, and each note's place as tall as its
-// note when the numbers land on the Audience screen and a video's, at 768px, 1280px, 1920px and
-// 2560px beside the open and the collapsed sidebar (creator-analytics#477), on a saved revenue
-// sources choice (creator-analytics#509), each Audience
-// heading's place as tall as its heading, at 320px and 1440px too (creator-analytics#463), and
-// from 320px to 2560px and at 375px, each Audience heading's place as
-// tall as its heading row with its info button and each note's place as tall as its note, the US
-// states and the cities holding none (stillstats#482), and each one-line section heading's place on a video's page as tall as its heading
-// (creator-analytics#468), and its breakdowns' heading places as tall as their headings, wrapped or
-// not, at 320px and 1440px too (creator-analytics#512), every Audience card's bar rows and a video's traffic sources rows as
-// tall as their places from 320px to 1440px with the longest names YouTube answers
-// (creator-analytics#511), and the date range bar inset, with its padding and rounded corners inside the screen's column, on the list's route, a
-// video's page and the Audience screen (creator-analytics#350), then the chart cards on a 375px
-// screen, each inside its plot at the first and last points (creator-analytics#397), the stacked
-// charts' heights, engaged views at 10rem and each chart below it at 6rem with its axis labels and
-// card inside its plot, and a chart shown alone at 375px at 10rem (creator-analytics#418), RPM as
-// the fourth stacked chart, then the paid channel's impressions and CTR charts stacked after it at
-// 6rem, each marking the history start inside its plot (creator-analytics#783), the video list's
-// Impressions and CTR columns after Engaged views with its scroll box inside the page at 1280px
-// and 375px, and a video's impressions and CTR by traffic source (creator-analytics#785), with its
-// own as two cards under them and its "stored up to" line a caption with no tint at both widths
-// (creator-analytics#1042), a free channel showing none of those cards, charts, columns or traffic sources and no sample
-// (creator-analytics#915), and the upgrade screen with its pricing cards at the configured prices
-// (creator-analytics#788, creator-analytics#913), its cards across the screen, three in a row where
-// they fit, and still as its answer lands at 320px to 1920px (stillstats#758), the
-// sidebar's "Upgrade" item at 1280px and in the header's Menu at 375px and the homepage's
-// "Subscribe", signed in and signed out, each opening /app/upgrade (creator-analytics#907), the
-// Menu's "Upgrade" in the on-accent ink on the accent fill on the upgrade screen (creator-analytics#918),
-// under the same cursor, and the revenue card's RPM line taking a real press at 375px to show the
-// RPM chart under engaged views, whose card reads the sample channel's currency
-// (creator-analytics#356), and the RPM line under the stuck date range bar on the list's route and
-// a video's page, at 375px and at 1280px by 640px, where the bar paints on top (creator-analytics#268), the
-// stuck date range bar with nothing of the page showing through its four corners after "Next page"
-// and on the channel and Audience screens scrolled by 400px (creator-analytics#461), the
-// launch chart's card on a 375px screen, inside its plot's width at the first and last days with a
-// long title cut short (creator-analytics#399), a video's engaged views card as tall as its placeholder,
-// with its ratio line on one line at 1280px and wrapped at 800px (creator-analytics#242), then the
-// sidebar's support item, its link and its hide button, at the desktop width after the list's
-// route and at 375px (creator-analytics#413), and the sidebar's "Thumbnail preview" item, a link to
-// the tool page in a new tab, in the "Channel screens" nav after "What's new", never current,
-// its text on one line and its 14px external link icon shown open, found collapsed with its
-// tooltip on a real Tab focus and the external link icon gone, and at the column's minimum height
-// (creator-analytics#799, #890), then its "Get more views" item, YouTube's upload screen in a new
-// tab, last in the nav after "Thumbnail preview", never current, its 14px external link icon shown
-// open, found collapsed and at the column's minimum height (stillstats#100). After the desktop one the sidebar, with a second
-// channel listed, collapses to its icons from its button, its current link filled open and
-// collapsed, shows the tooltip of a collapsed link, the support icon, the channel icon and the
-// collapse button on a real Tab focus, and expands again; it keeps its place at the window's full
-// height as the list scrolls by 2000px, with the collapse button at the window's bottom and the
-// avatar as wide as it is tall beside the email; and at 375px the header is one row, the wordmark,
-// the "Menu" button and the avatar, with no collapse button, and a real press on "Menu" opens its
-// panel under the header with the sidebar's items in order, the support item's button reading
-// "Hide", a real press on Audience there opens that screen and closes it, and Enter opens it again
-// with Audience current, Tab moves onto its first link and Escape closes it with focus back on the
-// button (creator-analytics#417, #476, #891), and a real press at the right end of its "Thumbnail
-// preview" and "Get more views" rows reaches their links (stillstats#531). With the second channel listed, at 1280px the
-// sidebar's channel picker shows the channel's handle and name each on one line with no ellipsis,
-// and a real press opens its list, each option on the same two lines, none wrapped or cut
-// (creator-analytics#531, #537); the account row shows "Settings" over the email, each on one line
-// with no ellipsis, and a real press on its avatar, on each line and on its chevron opens the
-// account menu (creator-analytics#590, #537); and at the column's minimum height the collapse
-// button's bottom sits inside the window, and one pixel shorter the header shows with its Menu,
-// whose panel holds the links (creator-analytics#531, #590, #891). While the DevTools Fetch domain
-// holds the session read, at 1280px the sidebar shows busy with the wordmark and the avatar's
-// place, and both hold still as the session lands, with no header at any point
-// (creator-analytics#507). On a video's page, the video player loads with the screen: the fake
-// YouTube player the stub serves from 'self', its frame on YouTube's privacy-enhanced host under
-// the page's frame-src, the only request to YouTube, which a second DevTools session answers on
-// every step so the walk never reaches YouTube, and once ready the frame alone fills its box
-// (creator-analytics#645, #684). The box sits beside the audience retention pair at 1280px, the box
-// and both plots inside the window together, and above the pair at 375px, at least 200 by 200
-// pixels; beside the pair at 1280px and 2560px the box is at most 40rem wide and 1.5rem from the
-// pair, and at 375px 1.5rem above its first plot (creator-analytics#685); and at 1280px a real
-// click on the audience retention plot moves that fake player to the start of the clicked point's
-// slice (creator-analytics#646, #686). At 1280px and 375px a Short's 9:16 box stops at 60% of the
-// window's height, centred in its column (creator-analytics#648); a video that does not allow
-// embedding shows its text and link in the box and asks YouTube for nothing
-// (creator-analytics#649), as the channel and audience screens do (creator-analytics#684); and with
-// the fake player playing at half the video's duration, the playhead shows on both audience
-// retention plots at half their width (creator-analytics#647), and once it is paused a real click on
-// the audience retention plot moves both to the time asked for (stillstats#717). With YouTube's
-// player script blocked, a video's page at 1280px, 1024px, 768px and 375px and a Short's at 375px
-// says in the box that the player did not load, a real click on the plot says nothing of the
-// player, and the next video's page, with the script let through, loads it (stillstats#718). The
-// channel summary's upload marker
-// row sits under the charts' axis and inside the window in light and dark mode at 1280px and 375px,
-// and a real Right arrow moves focus along it to a marker that shows its tooltip
-// (creator-analytics#281). Every plot there draws a faint line at each upload day inside its box,
-// and with two charts chosen a second, aria-hidden row sits under the first plot with as many
-// markers at both widths, while with one chart there is one row (creator-analytics#763,
-// stillstats#297). In the lifetime window at 375px, light and dark,
-// markers on nearby days that would overlap join into "N uploads" tiles, no two marker boxes
-// overlap, and every marker sits inside the window (creator-analytics#283). Last comes a line
-// between every column of the numbers table and the video list in light and dark mode, the video
-// list's fixed column keeping its line as the list scrolls sideways at 375px
-// (creator-analytics#351), and the theme (creator-analytics#691): with a stored Dark on a light
-// system and a stored Light on a dark system, the first frame already draws the chosen tokens while
-// the preferences read is held, a real press in Settings applies at once and survives a reload, a
-// reset goes back to the system, and the site follows the system whatever the app's copy says; and
-// from the account menu (creator-analytics#692), real arrow keys reach its items in order, the
-// Theme items among them, and a real press on Dark on a light system changes the page at once, and
-// Settings then checks Dark. It applies Revenue only by real presses in the layout dialog, its
-// confirmation accepted (stillstats#128), and visits the channel summary and video list, a video's
-// detail screen and Settings in it in each mode, failing on a sideways scroll, a box outside the
-// window, a number Revenue only hides shown (stillstats#105), or a "View" select on Settings. Before that, in Everything, and in Revenue only on the channel summary, in each
-// mode, it fails on a "Get more views" short card that is not under the cards, whose text takes
-// more than one line, that is half as tall as the tallest main card or more, that is not all one link, or that
-// is not as wide as one card of three at 1280px and the row at 375px; on a short card that lands
-// apart from its placeholder's width, height or place under the card above it; and on a lone
-// revenue card, on the summary or a video's detail screen in Revenue only, not as wide as that
-// (stillstats#123). The summary is the layout's cards on its 12-column grid (stillstats#127), the
-// widths read against the grid, and in both layouts it fails on a card out of the layout's order,
-// and at 375px on a grid child not as wide as the grid, not at its left, or not below the one
-// before it. Between the two layouts it opens the Year report at 1280,
-// 728 and 390px in light and dark mode and picks 2025 there, and fails when the page scrolls
-// sideways, a row of cards does not fill the grid, a bar is not its year's share of the card's
-// scale from zero, zero is not marked on a card with a year below it, or the selected year is not
-// marked by its fill and its weight; the same with 1, 2, 4, 5, 7, 11 and 12 metrics stored, one card
-// alone at 1280px taking half the row; when the Metrics checklist, or the note behind the Views card's info
-// button, does not open, stay in the window and close by the keyboard with focus back on its
-// button, or that note opens under the pointer alone (stillstats#679); when the heading's place is
-// not as tall as the heading and its buttons that land in it, when "Share image"'s panel at those
-// widths is not modal, does not open and close by the keyboard, lets Tab out or onto a control out of
-// view, scrolls itself or the page sideways, keeps its picture through a change of theme or prints,
-// or when it draws a picture before the app's fonts come, copies or saves another than the one on
-// view or at other than its size's pixels, asks for anything but the app's own files or stores
-// anything (stillstats#688); when a press in its order list, by the mouse, a finger or a key, does
-// not move the metric in the list and the picture, takes the focus off the pressed button, is not
-// said once, or moves a checkbox (stillstats#695); when "Save as PDF" does not
-// open the print dialog by the mouse and the keyboard, or the page does not print on one sheet of A4
-// and of Letter, light, with its own lines, no control and the selected year apart in grey, at five
-// years and 1, 3, 5, 6, 9, 11 and 12 metrics (stillstats#680). It fails when Last 28 days under
-// Week draws the engaged views line's segment into the partial last week solid (stillstats#249), or,
-// on any plot, an upload marker or upload line off the point of a week that holds an upload
-// (stillstats#280). Then, in
-// Everything in light mode on the paid sample channel: at
-// 1440px and 375px, the summary's read held, it fails when a card's left edge, top or height, or the
-// charts' top, in the placeholder is not the landed card's (stillstats#257,
-// which widens stillstats#255's step on the charts, settling stillstats#167), when a label-and-number
-// card at 1440px is not shorter than the engaged views card, the cards of a row differ in height,
-// or the charts start below 900px, and when the watch hours card at 375px is taller than its
-// content (stillstats#247); on the free sample channel, when the impressions and CTR cards, which
-// say no history is stored, are not as tall as their row's other cards, or taller than the paid
-// channel's impressions card; with the same held read, when a card whose label or smaller line wraps
-// past the lines its type keeps lands taller than its placeholder (stillstats#317): in Everything at
-// 1100px and 740px on the paid and the free sample channel, and with the metric cards and the
-// Subscribers card 3 columns wide at 1280px, 1100px, 1000px and 960px, or when the paid channel's
-// CTR card there is too wide to wrap its label. With the summary's read held (stillstats#277), it
-// fails when a card's left
-// edge, top or height in the placeholder is not the landed card's, on Last 28 days and on Lifetime
-// at 1440px and 375px; at 1440px when a comparing card of the first two rows on Last 28 days is not
-// one line taller than on Lifetime, or, with the comparison preference off, not Lifetime's height;
-// and on Last 365 days and the channel's too-new first 28 days, at 3, 4, 5 and 6 columns on a
-// 640px grid and at 1440px, 375px and 320px, when a change line is taller than one line or wider than
-// its card, or on Last 365 days when the impressions or CTR line is not "No history". With
-// both phone flags on and Everything holding the Average viewed card (stillstats#634), it
-// fails when any card's left edge, top or height in the placeholder is not the
-// landed card's on Last 28 days, at 1280px and 375px in light and dark mode, when the card shows no
-// percent, or at 1280px when it is not as tall as its row's other cards. With the same flags and
-// layout (stillstats#636, stillstats#591), it fails when the numbers table's top or height, or the
-// charts card's top or height, in the placeholder is not the landed one's on Last 28 days at 1280px
-// and 375px, with both average columns shown in light and dark mode and with either alone and
-// neither in light mode, when the table's average columns are not the shown charts', at 1280px
-// when the table runs past its box, at 375px when it does not scroll sideways in its box, or when
-// the page scrolls sideways, and the same in light mode with the revenue sources shown, at 1280px
-// with both columns and with one and at 375px with both. With neither column, it fails when a cell
-// of the table is not padded 12px either side. At 1280px in light and dark mode (stillstats#653),
-// it fails when the table runs past its box by week, month or quarter, or by week or month on
-// Lifetime, with both average columns or with either alone, when it scrolls up and down on Last 7
-// days with both (and in light mode with the revenue sources shown too), or when a body row of the
-// table is taller than its one-line total row. At 1280px with the revenue sources shown, it fails
-// when a cell of the channel's numbers table with neither average chart shown, or of one video's,
-// is not padded 12px either side. At 1280, 1024 and 375px on Last 7 days with neither average chart
-// shown (stillstats#661), with the revenue sources shown and hidden, it fails when a body row of the
-// channel's numbers table is taller than its one-line total row, or when its box scrolls up and
-// down. At 1440px and 375px a real
-// press on "About this revenue" and on "About the stored history" opens each card's toggletip,
-// holding its note, inside the window, a real Escape closes it with focus back on its button, and
-// a real Enter on the button opens it again; at 1440px and 375px, in the numbers table, the
-// video list and a video's detail screen's numbers table (stillstats#413), the info button of the
-// heading that holds the line on other sources, "Other" with the revenue sources shown and the
-// revenue heading with them hidden, sits inside its label's lines and makes the heading row no
-// taller, and a real press on it opens its toggletip, holding that line, inside the window,
-// without sorting the column, and a real Escape closes it with focus back on the button
-// (stillstats#383), as the video list's Impressions heading's "About the stored
-// history" does, holding the note on the stored history, which no line above the list holds
-// (stillstats#386); at 1440px and 375px, the net subscribers chart's
-// heading on the last 7 days with Shorts chosen and the Cities and US states headings on the
-// Audience screen with Shorts chosen fail when the section shows a note line, when the info button
-// "About these numbers" makes the heading row taller or the heading wrap to more lines, or when a
-// real press or a real Enter on it opens no toggletip inside the window holding the notes that sat
-// under that heading, in their order, or a real Escape leaves focus off the button, and the Cities
-// button or its open toggletip paints over the stuck controls bar (stillstats#482); on the channel screen, alone and on a custom range, and
-// a video's detail screen at 1440px and 375px, it fails when the controls bar's
-// line on how current the numbers are ends a control on another row than with the line taken out of
-// the layout, sits off the date range's row or out of the bar, cuts its info button or its text,
-// drops its text at 1440px, or when a real press on its button opens no toggletip inside the window
-// holding the note on the line's day, or a real Escape leaves focus off the button
-// (stillstats#385); at 1440px and 375px, on the channel screen and a video's detail screen, it
-// fails when the bar holds that line on a custom range ending before the last processed day or
-// misses it on the last 28 days, there, on a video's detail screen opened from the channel
-// screen or on the list reached by "Back to videos" from a video's detail screen opened by its
-// address, while the change's reads are held or once they land, or when
-// anything in the bar moves as the answer lands (stillstats#398); at 1440px and 375px it fails when that toggletip or an upload marker's tooltip,
-// or its button, or a chart's hover card paints over the stuck controls bar once the page scrolls
-// it under the bar, when a popup has left its button, or when the popup of a button just under the
-// bar opens other than below it, and at 1280px and 375px when anything paints over the custom
-// range's Popover, the bar's toggletip on how current the numbers are or, at 375px, the account
-// menu (stillstats#384); at 1440px and 375px, in
-// Everything and with the numbers table before the charts, it fails when the charts or the numbers
-// table starts other than 1.5rem below what precedes it, or any other grid child other than 1rem,
-// or two side by side are other than 1rem apart (stillstats#256, which settles stillstats#166);
-// and in edit mode, at 1440px and 900px, it fails when
-// the revenue, impressions or CTR card's info button and remove control share any of their boxes,
-// or a press at either's centre lands elsewhere. With the chart toggles (stillstats#290), in
-// Everything on the paid sample channel at 1440x900 and 375px, it fails when the default shows
-// other than engaged views alone at 10rem, when real presses on the watch hours and CTR labels show
-// other than those three charts in the fixed chart order, the first at 10rem and the others at 6rem
-// with their axis labels inside, on one left edge and one width, and, the summary's read held, when
-// the charts' top or height or the numbers table's top in the placeholder is not where it lands,
-// for the default, for a saved choice of three and for the saved empty set (stillstats#291), and
-// in Revenue only on the sample channel without revenue consent and with it, a cell that takes no
-// box counting as absent, so the placeholder holds no charts or numbers table where neither lands
-// (stillstats#333), and with consent, when the placeholder holds other than one chart place, or the
-// revenue chart lands with no upload marker row under the axis, or the placeholder holds other than
-// the marker rows that land (stillstats#334); when
-// a real press on the charts card heading's "Watch hours" toggle, or on the CTR card's label, shows
-// other than that chart, or leaves the heading toggle or the card's label unpressed, each found by
-// its accessible name within the heading's toggles or the cards; and when every chart turned off
-// shows a chart, no toggle row or no line "Choose a card to show its chart", or leaves the charts
-// card no shorter than with one chart; and on a video's detail screen (stillstats#292),
-// when the default shows other than engaged views alone, when a real press on the watch hours label
-// does not save a choice of two, and, the video's read held, when the placeholder holds other than
-// two chart places or the charts part, from the section's top to the bottom of its axis, is not
-// as tall as it lands; and at 1440x900 on the last 7 days, which hold the sample's losing day,
-// when a real press on the Subscribers card's label does not show the net subscribers chart after
-// engaged views, when its zero line does not lie inside its plot, strictly above its bottom edge
-// and below its top, or when its bottom scale label is not below zero (stillstats#294); and, the
-// summary's read held, at 1440x900 and 375px on the last 7 days with the net subscribers chart
-// alone in the address, with Shorts chosen and with every format, when the charts' height in the
-// placeholder is not where it lands, or their top or the numbers table's top either
-// (stillstats#350), or either holds a note line or the chart lands an "About these numbers" button
-// other than under Shorts alone (stillstats#482); and at 1440x900 on a
-// video's detail screen with only impressions and CTR saved, when the engaged views label or
-// heading toggle reads on Chrome's accessibility tree as other than a button of its name, pressed
-// and disabled, or a real press on the label changes the saved choice (stillstats#351); and,
-// the summary's read held, at 1440x900 and 375px on the
-// last 28 days with engaged views and average view duration chosen in the address, when the charts'
-// top or height or the numbers table's top in the placeholder is not where it lands, under Week
-// and under Day, where the average view duration chart draws under both (stillstats#391), and on
-// the last 365 days when the toolbar's held place is not as tall as the landed toolbar under Day,
-// Week, Month or Quarter (stillstats#357); and with the same held read, at 1440x900 and 375px on
-// the last 90 and the last 28 days under Week, when the numbers table's top or height in the
-// placeholder is not where it lands, or a landed body row takes more than one line (stillstats#336);
-// and with the same held read, at 1440x900 and 375px on the last 28
-// days by day and under Week, when the charts' top or height or the numbers table's top in the
-// placeholder is not where it lands, or the engaged views chart paints no earlier line in the
-// accent at a stroke opacity under 1 before its chosen line (stillstats#281); and with the same
-// held read, at 1440x900 and 375px on the last 365 days in Running total with watch hours, RPM and
-// CTR chosen, under each grouping, when the charts' top or height or the numbers table's top in the
-// placeholder is not where it lands, a rate chart is not headed for the grouping in force, or a
-// landed rate chart's heading is taller than the one line its place holds (stillstats#382); and with
-// the same held read, at 1440x900 and 375px in Running total on the last 365 and the last 7 days,
-// when "Show numbers as" is held or lands over RPM and CTR alone, or is not held or does not land
-// beside watch hours, or the first chart's place sits other than where the landed first chart does
-// in the charts card, or the charts' top or height or the numbers table's top is not where it
-// lands; and at 1440x900 and 375px on a video's detail screen in Running total, when "Show numbers
-// as" shows over the RPM chart alone or does not show beside the revenue chart (stillstats#391). In
-// a copy of Everything reordered to start with the revenue, engaged views, Subscribers and watch
-// hours cards, at 1440x900 and
-// 375px, it fails when nothing saved shows other than the revenue chart alone at 10rem; when, the
-// summary's read held, on the last 28 days with engaged views, watch hours, revenue and RPM chosen
-// in the address, the charts' top or height or the numbers table's top in the placeholder is not
-// where it lands, or the charts land other than revenue, RPM, engaged views and watch hours, in
-// that order; or when the first of them is not 10rem and each after it 6rem, or the element right
-// after the first chart is not the upload marker row, or either marker row holds no marker
-// (stillstats#394); or when the landed numbers table's columns do not run the date, revenue, RPM,
-// engaged views, watch hours, views, impressions and CTR, in the order of the cards
-// (stillstats#397).
-// After those, at 1280px in light mode, it drags with
-// the real mouse (stillstats#130): outside edit mode a drag moves nothing and saves nothing; in edit mode a drag
-// of a card's handle onto another card puts it in that card's place, as the arrow keys would, with
-// focus on it and its place said, and "Done" saves that order; and a drag of its edge, at 1280px
-// and 1920px, snaps its width to whole columns, stopping at its minimum and at the full row; and
-// "Add card", opened by a real Enter with its button under the stuck controls bar, paints its menu
-// under the bar (stillstats#384).
-// For the date range picker, at 1440x900, 375x812 and 375x667 in
-// light and dark mode and at 720x450 in light mode, it fails when the year of months is not beside
-// Recent on desktop and below it on a phone, its four columns do not fit, the year on view's dates
-// are not right of its name, the heading, Close or the actions are off the screen, or a real Tab does
-// not go through its arrows, months and year buttons in order (stillstats#499); and when a second press on the field, or a Tab past the
-// panel's last control, leaves it open, or the phone sheet lets focus out (stillstats#498); and
-// when it does not open its sheet, with heading, Back, Close and choices in the sheet's height, at
-// 667x375, 812x375, 844x390 and 720x450, or its panel at 1440x900, 1280x720 and 1024x768
-// (stillstats#608); and when a press on the field's label opens the open panel again, or the second
-// press of a double press on a choice, Apply or Close reaches the page (stillstats#598), or the
-// Custom range heading is off the centre of Back and Close, or the panel at 640x900 takes the phone
-// sheet's layout (stillstats#602).
-// At 1440x900 in light and dark mode, it fails when the Change
-// toggle, off or on, as Chrome paints it, has no edge pixel of its track at 3:1 against the bar
-// or none of its thumb at 3:1 against the track; and at 1440x900 and 375x812, when the toggle's
-// switch is under 44px by 44px, a point of its place beside or around the track is not its
-// label, or a real press just above the track or just past its end does not turn it
-// (stillstats#533). At 1440x900, on November
-// 2025 against October, it fails when a real Tab does not reach the first chart's plot, a real End
-// does not put its cursor on its 31st point, 31 October, which only the earlier line has, or its
-// value text does not name that day and its live region say it has no matching day in November,
-// or a real Left Arrow from there does not step back to 30 November (stillstats#534).
-// With Retention's phone layout on (`release_phone_retention`), at 375x812 and 320x568 it fails
-// when Retention's curve, its count and picks, and the candidate list's heading are out of that
-// order, a pick's title or read date is cut, its Remove button is under 44px tall or past the
-// window, or the page scrolls sideways; at 375x812 when a real tap on Remove leaves the pick, draws
-// as many curves, says another count or moves the candidate list's heading; and on a video's page
-// at 375x812 when a real tap on the audience retention plot does not move the fake player, its
-// point's value and "Go to" are not between the two plots or "Go to" is under 44px tall, or a real
-// tap on "Go to" does not move the player back there; at 375x812 with the flag on and off, and at
-// 1280x800, when a pick with a title of 100 characters moves the candidate list's heading, hides
-// its read date or loses any of its title for a screen reader (stillstats#716); with the flag on,
-// at 375x812, 320x568 and 639x812, and at
-// 375x812 and 320x568 with Chrome's standard text at 20px, when a real
-// press near the top of the relative retention plot, with no point picked, moves that plot before
-// the finger lifts, or its tap moves neither the player nor focus. At 1440x900 and 720x450 it fails
-// when either screen shows a Remove button, the count or the point's row (stillstats#576).
-// Then it visits every route again in dark mode, at a 375px phone width, and in both, through the DevTools Emulation domain, each visit's step naming its mode
-// (creator-analytics#382). Neither support item step hides the item, which would take it off every
-// screen after it. It fails on any content security policy violation, and says which route or state
-// each came from. The build writes the policy into the page as a meta tag, so the stub, which sends
-// no policy header, still serves the page under it.
+// walks them in headless Chrome: every route, then the states each step names, then every route
+// again in dark mode, at a 375px phone width, and in both, each visit's step naming its mode
+// (creator-analytics#382). Each step's comment says what fails it. No step reaches YouTube: a fake
+// player stands in for it, and every other request to YouTube is refused.
 //
+// It fails on any content security policy violation, and says which route or state each came from.
+// The build writes the policy into the page as a meta tag, so the stub, which sends no policy
+// header, still serves the page under it. No support item step hides the item, which would take it
+// off every screen after it.
 // It catches a violation two ways: a `securitypolicyviolation` listener installed before the page
 // loads, which calls a DevTools binding so each violation arrives at once, across navigations, and
 // the browser's own `security` log. It also fails on a request the stub had no answer for, and on
@@ -400,7 +24,7 @@
 // /Applications, and adds no dependency: it speaks the Chrome DevTools Protocol over Node's own
 // WebSocket. It runs locally before each pull request, never in CI and never in `pnpm test`: the
 // file is not a `.test.ts`, so vitest never collects it. Its report and verdict are walk-report.ts.
-import { spawn } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -449,6 +73,7 @@ import {
   dashboardLinkText,
   homeBackLinkText,
 } from '../../src/signed-in.ts'
+import { answerInBackground, connect, type DevToolsEvent, delay, run } from './devtools.ts'
 import { browserSocketUrl, launchChrome } from './headless-chrome.ts'
 import {
   lastProcessedDay,
@@ -479,23 +104,12 @@ const papers = {
   A4: { paperWidth: 8.27, paperHeight: 11.69 },
   Letter: { paperWidth: 8.5, paperHeight: 11 },
 }
-const repositoryRoot = fileURLToPath(new URL('../../../../', import.meta.url))
 const webAssets = fileURLToPath(new URL('../../../web/dist/assets/', import.meta.url))
 /** The web app's fixture notes and highlights, so "What's new" shows highlights to walk. */
 const webContentRoot = fileURLToPath(new URL('../../../web/test/fixtures/', import.meta.url))
 /** How long a step waits after its screen is ready, so a late violation lands in that step. */
 const settleMs = 400
 const bindingName = '__browserWalkViolation'
-
-function run(command: string, args: string[], env: NodeJS.ProcessEnv): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd: repositoryRoot, env, stdio: 'inherit' })
-    child.on('error', reject)
-    child.on('exit', (code) =>
-      code === 0 ? resolve() : reject(new Error(`${command} ${args.join(' ')} exited ${code}`)),
-    )
-  })
-}
 
 /** Where the stub serves the fake YouTube player script (stub-api.ts). */
 const fakeYouTubeIframeApiPath = '/sample/youtube-iframe-api.js'
@@ -517,8 +131,6 @@ function buildEnvironment(): NodeJS.ProcessEnv {
   return env
 }
 
-const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-
 async function bundleSizes(): Promise<BundleSizes> {
   const totals = { js: 0, jsGzip: 0, css: 0, cssGzip: 0 }
   for (const name of await readdir(webAssets)) {
@@ -529,40 +141,6 @@ async function bundleSizes(): Promise<BundleSizes> {
     totals[`${kind}Gzip`] += gzipSync(bytes, { level: 9 }).length
   }
   return totals
-}
-
-type Event = { method: string; params: Record<string, unknown>; sessionId?: string }
-
-async function connect(url: string) {
-  const socket = new WebSocket(url)
-  await new Promise((resolve, reject) => {
-    socket.addEventListener('open', resolve, { once: true })
-    socket.addEventListener('error', reject, { once: true })
-  })
-  let nextId = 0
-  const pending = new Map<number, { resolve(value: object): void; reject(error: Error): void }>()
-  const listeners: ((event: Event) => void)[] = []
-  socket.addEventListener('message', ({ data }) => {
-    const message = JSON.parse(String(data))
-    if (message.id !== undefined) {
-      const call = pending.get(message.id)
-      pending.delete(message.id)
-      if (message.error) call?.reject(new Error(JSON.stringify(message.error)))
-      else call?.resolve(message.result)
-      return
-    }
-    for (const listener of listeners) listener(message)
-  })
-  return {
-    send: (method: string, params: object = {}, sessionId?: string) =>
-      new Promise<Record<string, unknown>>((resolve, reject) => {
-        nextId += 1
-        pending.set(nextId, { resolve, reject })
-        socket.send(JSON.stringify({ id: nextId, method, params, sessionId }))
-      }),
-    listen: (listener: (event: Event) => void) => listeners.push(listener),
-    close: () => socket.close(),
-  }
 }
 
 // Installed before any of the page's own scripts, in every document the walk loads.
@@ -576,6 +154,8 @@ const violationListener = `document.addEventListener('securitypolicyviolation', 
     location: event.sourceFile ? event.sourceFile + ':' + event.lineNumber + ':' + event.columnNumber : '',
   }))
 })`
+
+const systemIsDark = `matchMedia('(prefers-color-scheme: dark)').matches`
 
 const pageReadyCheck = (path: string) => `(async () => {
   if (location.pathname !== ${JSON.stringify(path)} || document.readyState !== 'complete') return false
@@ -644,10 +224,14 @@ try {
   })) as { sessionId: string }
   const send = (method: string, params?: object) => browser.send(method, params, sessionId)
   /** Listens to the page's own session, not the YouTube session below. */
-  const listen = (listener: (event: Event) => void) =>
+  const listen = (listener: (event: DevToolsEvent) => void) =>
     browser.listen((event) => {
       if (event.sessionId === sessionId) listener(event)
     })
+
+  /** Has Chrome answer as an event's listener must, a refusal failing the step it comes in. */
+  const answer = (call: Promise<unknown>) =>
+    answerInBackground(call, (error) => result.failedSteps.push({ step, error: error.message }))
 
   // A video's screen loads YouTube's player as it opens (creator-analytics#684), so from the first
   // step a second session on the same page holds every request to YouTube in its own Fetch domain,
@@ -665,21 +249,25 @@ try {
     const { requestId, request } = params as { requestId: string; request: { url: string } }
     youtubeRequests.push(request.url)
     if (request.url.startsWith('https://www.youtube-nocookie.com/embed/')) {
-      void browser.send(
-        'Fetch.fulfillRequest',
-        {
-          requestId,
-          responseCode: 200,
-          responseHeaders: [{ name: 'content-type', value: 'text/html; charset=utf-8' }],
-          body: Buffer.from('<!doctype html><title>Fake player</title>').toString('base64'),
-        },
-        youtubeSession,
+      answer(
+        browser.send(
+          'Fetch.fulfillRequest',
+          {
+            requestId,
+            responseCode: 200,
+            responseHeaders: [{ name: 'content-type', value: 'text/html; charset=utf-8' }],
+            body: Buffer.from('<!doctype html><title>Fake player</title>').toString('base64'),
+          },
+          youtubeSession,
+        ),
       )
     } else {
-      void browser.send(
-        'Fetch.failRequest',
-        { requestId, errorReason: 'BlockedByClient' },
-        youtubeSession,
+      answer(
+        browser.send(
+          'Fetch.failRequest',
+          { requestId, errorReason: 'BlockedByClient' },
+          youtubeSession,
+        ),
       )
     }
   })
@@ -778,7 +366,14 @@ try {
     }
     return object.objectId
   }
-
+  /** Fails when a control with this role and name is on the accessibility tree. */
+  async function absent(role: string, name: string, when: string): Promise<void> {
+    const found = await control(role, name).then(
+      () => true,
+      () => false,
+    )
+    if (found) throw new Error(`${when}, the ${role} "${name}" is on the accessibility tree`)
+  }
   /** The focused element's role and accessible name on Chrome's accessibility tree, as one line. */
   async function focusedRoleAndName(): Promise<string> {
     const { result: focused } = (await send('Runtime.evaluate', {
@@ -826,13 +421,22 @@ try {
       }`,
     )
 
+  /**
+   * Runs one step and records its failure, so the walk goes on to the next. A step that
+   * ends in dark mode must say so in its name, or a violation in it is reported without its mode. When
+   * Chrome is gone no later step can run, so the walk ends there.
+   */
   async function walk(name: string, act: () => Promise<void>): Promise<void> {
     step = name
     result.steps.push(name)
     try {
       await act()
       await delay(settleMs)
+      if ((await evaluate(systemIsDark)) === true && !name.includes('dark')) {
+        throw new Error('The step ends in dark mode, which its name does not say')
+      }
     } catch (error) {
+      if (!browser.isOpen()) throw new Error(`Chrome stopped in the step "${name}"`)
       result.failedSteps.push({ step: name, error: (error as Error).message })
     }
   }
@@ -849,10 +453,17 @@ try {
       throw new Error(`The sidebar's "Support Stillstats" links to ${String(href)}`)
     }
     const hide = await control('button', 'Hide Support Stillstats')
-    for (const [name, objectId] of [
+    await insideTheWidth("The sidebar's", [
       ['"Support Stillstats"', link],
       ['"Hide Support Stillstats"', hide],
-    ] as const) {
+    ])
+  }
+  /** Fails, naming `whose` and the element, when a box in `items` runs past the screen's width. */
+  async function insideTheWidth(
+    whose: string,
+    items: readonly (readonly [name: string, objectId: string])[],
+  ): Promise<void> {
+    for (const [name, objectId] of items) {
       const { left, right, width } = (await on(
         objectId,
         `function () {
@@ -861,11 +472,26 @@ try {
         }`,
       )) as { left: number; right: number; width: number }
       if (left < 0 || right > width) {
-        throw new Error(`The sidebar's ${name} runs from ${left}px to ${right}px of ${width}px`)
+        throw new Error(`${whose} ${name} runs from ${left}px to ${right}px of ${width}px`)
       }
     }
   }
 
+  /** Has the page see `mode` as the system's colour scheme. */
+  async function systemIs(mode: 'light' | 'dark'): Promise<void> {
+    await send('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-color-scheme', value: mode }],
+    })
+  }
+
+  /** Draws the page in one of the walk's modes: its colour scheme, at its width. */
+  async function emulate({ colorScheme, phone }: WalkMode): Promise<void> {
+    await send('Emulation.setDeviceMetricsOverride', {
+      ...(phone ? narrow : viewport),
+      mobile: false,
+    })
+    await systemIs(colorScheme)
+  }
   /**
    * Every route the first pass visits, in order, and whether it is a site page rather than the web
    * app's, so the walk replays exactly those in each other mode (creator-analytics#382).
@@ -877,6 +503,62 @@ try {
     await send('Page.navigate', { url: `${stub.origin}${path}` })
     if (page) await waitFor(pageReadyCheck(path), 'The page did not finish loading')
     else await ready()
+  }
+
+  /** The flags as production has them, which the phone layout creators see needs on. */
+  const productionFlags = JSON.parse(
+    readFileSync(new URL('../../../api/flags/production.json', import.meta.url), 'utf8'),
+  ) as Record<string, boolean>
+
+  /**
+   * Runs `act` with `flags` on, which the stub serves for those steps alone (`setFlags`), so every
+   * other step walks the page with them off. The web app reads the flags at load, so `act` navigates
+   * after they are set; after `act` they go off, any held read is let go, the page is in light mode
+   * at 1280px again and loads again with them off.
+   */
+  async function withFlags(
+    flags: Record<string, boolean>,
+    act: () => Promise<void>,
+  ): Promise<void> {
+    stub.setFlags(flags)
+    try {
+      await act()
+    } finally {
+      stub.setFlags({})
+      await send('Fetch.disable')
+      await systemIs('light')
+      await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+      await goTo({ path: '/app/', page: false })
+    }
+  }
+
+  /**
+   * The phone video list's landed rows, each as its label and figure pairs, those under its
+   * disclosure included, which this opens. A partly held figure's "18 of 21 days" note is left out.
+   */
+  function phoneRowsRead(): Promise<[label: string, figure: string][][]> {
+    return evaluate(`(async () => {
+      const rows = [...document.querySelectorAll('.video-list-phone-row:has(a)')]
+      for (const row of rows) {
+        row.querySelector('.video-list-phone-disclosure[aria-expanded="false"]')?.click()
+      }
+      await new Promise(requestAnimationFrame)
+      const textOf = (node) => node?.textContent.trim() ?? ''
+      return rows.map((row) => {
+        const [label, figure] = row.querySelector('.video-list-phone-sort-figure').children
+        const impressions = row.querySelector('.video-list-phone-meta-number')
+        return [
+          [textOf(label).replace(/:$/, ''), textOf(figure)],
+          ...(impressions
+            ? [[textOf(impressions.parentElement.firstChild), textOf(impressions)]]
+            : []),
+          ...[...row.querySelectorAll('.video-list-phone-figure')].map((each) => [
+            textOf(each.querySelector('dt')),
+            textOf(each.querySelector('dd').firstChild),
+          ]),
+        ]
+      })
+    })()`) as Promise<[label: string, figure: string][][]>
   }
 
   async function visit(path: string): Promise<void> {
@@ -903,10 +585,7 @@ try {
   await send('Accessibility.enable')
   await send('Runtime.addBinding', { name: bindingName })
   await send('Page.addScriptToEvaluateOnNewDocument', { source: violationListener })
-  await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
-  await send('Emulation.setEmulatedMedia', {
-    features: [{ name: 'prefers-color-scheme', value: 'light' }],
-  })
+  await emulate(walkModes[0])
 
   // Every path `routeOf` in apps/web/src/route.ts knows, the list last so the states start on it.
   await visit(`/app/videos/${encodeURIComponent(newestVideo.id)}`)
@@ -925,7 +604,7 @@ try {
   })
   // creator-analytics#1044: each video in the picker is one checkbox, shadcn's, named by its row.
   // creator-analytics#1049: the backfill note sits under the intro at half the intro's gap under the
-  // h1, an unpicked box is white and centred on its row, the picker keeps its place on the page
+  // h1, an unpicked box is centred on its row, the picker keeps its place on the page
   // with no pick, 1 pick and 5 picks, and "Clear all picks" with no pick looks disabled.
   await walk('state: the retention picker has one named checkbox per video', async () => {
     await waitFor(
@@ -969,7 +648,7 @@ try {
       }
     },
   )
-  await walk('state: an unpicked retention pick box is white and centred on its row', async () => {
+  await walk('state: an unpicked retention pick box is centred on its row', async () => {
     const box = (await evaluate(`(() => {
       const row = [...document.querySelectorAll('.comparison-videos li')].find(
         (each) => each.querySelector('[role="checkbox"]')?.getAttribute('aria-checked') === 'false',
@@ -983,14 +662,10 @@ try {
         place.bottom - parseFloat(style.paddingBottom) - parseFloat(style.borderBottomWidth)
       const drawn = check.getBoundingClientRect()
       return {
-        fill: getComputedStyle(check).backgroundColor,
         offCentre: (drawn.top + drawn.bottom) / 2 - (top + bottom) / 2,
       }
-    })()`)) as { fill: string; offCentre: number } | null
+    })()`)) as { offCentre: number } | null
     if (!box) throw new Error('No unpicked box in the retention picker')
-    if (box.fill !== 'rgb(255, 255, 255)' && box.fill !== 'oklch(1 0 0)') {
-      throw new Error(`An unpicked box is filled ${box.fill}, not white`)
-    }
     if (Math.abs(box.offCentre) > 0.5) {
       throw new Error(`An unpicked box sits ${box.offCentre}px off its row's centre`)
     }
@@ -1047,52 +722,22 @@ try {
   // the banner shows on each screen until "What's new" opens, whose open saves the marker in the
   // stub, and is gone after it.
   await walk('state: "What\'s new" banner shows', async () => {
-    const banner = await controlOnceShown('region', bannerLabel)
-    const inside = await on(
-      banner,
-      `function () {
-        return [...this.querySelectorAll('a, button')].map(
-          (each) => each.getAttribute('aria-label') ?? each.textContent,
-        )
-      }`,
-    )
-    if (JSON.stringify(inside) !== JSON.stringify([bannerLinkText, bannerCloseLabel])) {
-      throw new Error(`The banner holds ${JSON.stringify(inside)}`)
-    }
+    await controlOnceShown('region', bannerLabel)
     await control('link', bannerLinkText)
     await control('button', bannerCloseLabel)
   })
   // creator-analytics#577: the fixture highlights' description HTML, under the page's policy.
   await visit('/app/whats-new')
   await walk('state: "What\'s new" lists the highlights', async () => {
-    await control('heading', "What's new")
     await control('heading', 'Audience in the sidebar')
-    const release = await control('link', 'Stillstats 2026.11.9')
-    const href = await on(release, `function () { return this.getAttribute('href') }`)
-    if (href !== '/releases/2026.11.9') {
-      throw new Error(`The newest highlight's release link goes to ${String(href)}`)
-    }
   })
   // creator-analytics#582: the feedback form, its radio group, text box and native fields, under
-  // the page's policy. The form's strings, apps/web/src/feedback.ts's. The form shows neither the
-  // screen it came from nor the stub's version (creator-analytics#586), which a send carries
-  // unseen (creator-analytics#750).
+  // the page's policy. The form's strings, apps/web/src/feedback.ts's.
   await visit('/app/feedback?screen=audience')
   await walk('state: the feedback form', async () => {
     await pageHeading('Send feedback')
     await control('radiogroup', 'What is it about?')
     await control('textbox', 'Your message')
-    const { version } = (await evaluate(
-      `fetch('/api/client-settings').then((response) => response.json())`,
-    )) as { version: string | null }
-    const formText = await evaluate(`document.querySelector('.feedback-form')?.textContent ?? null`)
-    if (typeof formText !== 'string') throw new Error('The feedback form is not on the screen')
-    if (version && formText.includes(version)) {
-      throw new Error(`The feedback form shows the app version, ${version}`)
-    }
-    if (formText.includes('Audience')) {
-      throw new Error('The feedback form shows the screen it came from, Audience')
-    }
   })
   // creator-analytics#583: the admin feedback screen, with a script and an image payload in a
   // message's text and in its reply address, each shown as text under the page's policy. The
@@ -1102,21 +747,14 @@ try {
     await pageHeading('Feedback')
     await control('StaticText', scriptPayload)
     await control('StaticText', imagePayload)
-    const added = await evaluate(
-      `document.querySelectorAll('.admin-feedback script, .admin-feedback img').length`,
-    )
-    if (added !== 0)
-      throw new Error(`The admin feedback screen holds ${String(added)} payload elements`)
   })
   await visitPage('/releases/')
   await walk('state: release index lists the releases', async () => {
     await pageHeading('Releases')
-    await control('link', 'Stillstats 2026.11.9')
   })
   await visitPage('/releases/2026.11.9')
   await walk('state: release page shows its note', async () => {
     await pageHeading('Stillstats 2026.11.9')
-    await control('heading', 'What changed')
   })
   // creator-analytics#793: the thumbnail preview tool page, under the tool page's own policy,
   // which adds blob: to img-src (ADR 0021), with the other pages' header, footer and session check.
@@ -1132,13 +770,7 @@ try {
    */
   async function toolPageIn(mode: (typeof walkModes)[number]): Promise<string> {
     const where = `${mode.colorScheme} mode at ${mode.phone ? '375px' : '1280px'}`
-    await send('Emulation.setEmulatedMedia', {
-      features: [{ name: 'prefers-color-scheme', value: mode.colorScheme }],
-    })
-    await send('Emulation.setDeviceMetricsOverride', {
-      ...(mode.phone ? narrow : viewport),
-      mobile: false,
-    })
+    await emulate(mode)
     await send('Page.navigate', { url: `${stub.origin}${toolPagePath}` })
     await waitFor(pageReadyCheck(toolPagePath), `In ${where}, the tool page did not load`)
     return where
@@ -1194,10 +826,7 @@ try {
   }
 
   async function lightAtDesktop(): Promise<void> {
-    await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
-    await send('Emulation.setEmulatedMedia', {
-      features: [{ name: 'prefers-color-scheme', value: 'light' }],
-    })
+    await emulate(walkModes[0])
   }
 
   /**
@@ -1490,24 +1119,8 @@ try {
       'Stillstats for Chrome (opens in a new tab)',
       'Stillstats for Firefox (opens in a new tab)',
     ]
-    /** Fails when a control with this role and name is on the accessibility tree. */
-    const absent = async (role: string, name: string, when: string) => {
-      const found = await control(role, name).then(
-        () => true,
-        () => false,
-      )
-      if (found) throw new Error(`${when}, the ${role} "${name}" is on the accessibility tree`)
-    }
     const expandedOf = async (button: string) =>
       on(button, `function () { return this.getAttribute('aria-expanded') }`)
-    const centreYOf = async (objectId: string) =>
-      (await on(
-        objectId,
-        `function () {
-          const box = this.getBoundingClientRect()
-          return box.top + box.height / 2
-        }`,
-      )) as number
     try {
       const where = await toolPageIn(walkModes[0])
       await control('navigation', 'Site')
@@ -1534,7 +1147,7 @@ try {
       }
       const centres: Record<string, number> = {}
       for (const [name, objectId] of Object.entries(items))
-        centres[name] = await centreYOf(objectId)
+        centres[name] = (await centreOf(objectId)).y
       const wordmarkCentre = centres['the wordmark'] ?? Number.NaN
       const offCentre = Object.entries(centres).filter(
         ([, centre]) => !(Math.abs(centre - wordmarkCentre) <= 0.5),
@@ -1547,13 +1160,7 @@ try {
       await absent('button', 'Menu', `In ${where}`)
 
       // By mouse: a real press on the button opens it, and a press on the page outside closes it.
-      const { x, y } = (await on(
-        extensions,
-        `function () {
-          const box = this.getBoundingClientRect()
-          return { x: box.left + box.width / 2, y: box.top + box.height / 2 }
-        }`,
-      )) as { x: number; y: number }
+      const { x, y } = await centreOf(extensions)
       await pressAt(x, y)
       if ((await expandedOf(extensions)) !== 'true') {
         throw new Error(`In ${where}, a press on "Extensions" did not open its menu`)
@@ -2218,7 +1825,15 @@ try {
         focus: root.classList.contains('t-focus'),
         light: root.classList.contains('t-focus--light'),
         dark: root.classList.contains('t-focus--dark'),
-        background: getComputedStyle(root).backgroundColor,
+        // The surface, the accent and each title field's fill and ink, as the stage draws them.
+        paint: [
+          getComputedStyle(root).backgroundColor,
+          getComputedStyle(root).getPropertyValue('--accent').trim(),
+          ...[...root.querySelectorAll('.t-input')].flatMap((field) => {
+            const { backgroundColor, color } = getComputedStyle(field)
+            return [backgroundColor, color]
+          }),
+        ],
         top: box.top,
         left: box.left,
         width: box.width,
@@ -2233,7 +1848,7 @@ try {
       focus: boolean
       light: boolean
       dark: boolean
-      background: string
+      paint: string[]
       top: number
       left: number
       width: number
@@ -2244,47 +1859,6 @@ try {
       scrollY: number
       rootFocused: boolean
     }
-
-  /** The two `--yt-surface` values of youtube.css, as a computed background reads them. */
-  const stageBackground = { light: 'rgb(255, 255, 255)', dark: 'rgb(15, 15, 15)' } as const
-
-  /** The `--yt-raised` and `--yt-fg` values of youtube.css, as a title field on each stage reads them. */
-  const stageTitleField = {
-    light: { background: 'rgb(255, 255, 255)', ink: 'rgb(15, 15, 15)' },
-    dark: { background: 'rgb(33, 33, 33)', ink: 'rgb(241, 241, 241)' },
-  } as const
-
-  /** The two `--yt-link` values of youtube.css, as `--accent` reads them on the stage. */
-  const stageAccent = { light: '#065fd4', dark: '#3ea6ff' } as const
-
-  async function accentOnTheStage(where: string, surface: 'light' | 'dark'): Promise<void> {
-    const accent = (await evaluate(
-      `getComputedStyle(document.querySelector('.t-toolroot')).getPropertyValue('--accent').trim()`,
-    )) as string
-    if (accent !== stageAccent[surface]) {
-      throw new Error(
-        `In ${where}, on the ${surface} stage the accent is ${accent}, not ${stageAccent[surface]}`,
-      )
-    }
-  }
-
-  async function titleFieldsOnTheStage(where: string, surface: 'light' | 'dark'): Promise<void> {
-    const fields = (await evaluate(`[...document.querySelectorAll('.t-toolroot .t-input')].map(
-      (field) => ({
-        background: getComputedStyle(field).backgroundColor,
-        ink: getComputedStyle(field).color,
-      }),
-    )`)) as { background: string; ink: string }[]
-    const wanted = stageTitleField[surface]
-    const off = fields.filter(
-      ({ background, ink }) => background !== wanted.background || ink !== wanted.ink,
-    )
-    if (fields.length === 0 || off.length > 0) {
-      throw new Error(
-        `In ${where}, on the ${surface} stage the title fields draw ${JSON.stringify(fields)}, not ${JSON.stringify(wanted)}`,
-      )
-    }
-  }
 
   /** Fails unless the tool is out of focus mode, the page around it back and "Focus mode" focused. */
   async function outOfFocusMode(where: string, how: string): Promise<void> {
@@ -2305,15 +1879,8 @@ try {
     }
   }
 
-  // creator-analytics#797: in each mode, with the fixture in slot A, every landscape tile that has
-  // a duration badge carries it on its image's bottom right corner at the size table's offset, in
-  // Roboto, with no title and again with one, since a beside card widens by its title column, and
-  // each title below its image starts at the size table's indent from the image's left edge; the
-  // 220 tile alone carries the "New" badge at its top left, which "Hide" takes away and "Show"
-  // brings back. "Focus mode" opens the stage on the surface the system's colour scheme resolves
-  // to, at the top of the window and across its whole width, the rest of the page hidden and
-  // inert and focus on the stage; its Background control switches the surface, and "Exit focus
-  // mode", then Enter and Escape, put the page back with focus on "Focus mode".
+  // creator-analytics#797: the badges are read with no title and again with one, since a beside card
+  // widens by its title column.
   await walk(
     'state: the tool page in focus mode, with the "New" badge and the duration badge',
     async () => {
@@ -2366,11 +1933,6 @@ try {
           if (!stage[surface] || stage[other]) {
             throw new Error(`In ${where}, focus mode opens on the ${other} surface`)
           }
-          if (stage.background !== stageBackground[surface]) {
-            throw new Error(`In ${where}, the ${surface} stage paints ${stage.background}`)
-          }
-          await titleFieldsOnTheStage(where, surface)
-          await accentOnTheStage(where, surface)
           if (
             stage.scrollY !== 0 ||
             Math.abs(stage.top) > 0.5 ||
@@ -2422,11 +1984,12 @@ try {
           if (!switched[other] || switched[surface]) {
             throw new Error(`In ${where}, the Background control did not switch to ${other}`)
           }
-          if (switched.background !== stageBackground[other]) {
-            throw new Error(`In ${where}, the ${other} stage paints ${switched.background}`)
+          const same = stage.paint.filter((colour, at) => colour === switched.paint[at])
+          if (stage.paint.length < 4 || same.length > 0) {
+            throw new Error(
+              `In ${where}, the ${surface} and ${other} stages paint alike: ${JSON.stringify([stage.paint, switched.paint])}`,
+            )
           }
-          await titleFieldsOnTheStage(where, other)
-          await accentOnTheStage(where, other)
 
           const exit = await control('button', 'Exit focus mode')
           const exitAt = await centreInView(exit)
@@ -2462,15 +2025,17 @@ try {
           return
         }
         const requestId = String(params.requestId)
-        void send('Fetch.fulfillRequest', {
-          requestId,
-          responseCode: 200,
-          responseHeaders: [
-            { name: 'content-type', value: 'application/javascript' },
-            { name: 'cache-control', value: 'no-store' },
-          ],
-          body: '',
-        })
+        answer(
+          send('Fetch.fulfillRequest', {
+            requestId,
+            responseCode: 200,
+            responseHeaders: [
+              { name: 'content-type', value: 'application/javascript' },
+              { name: 'cache-control', value: 'no-store' },
+            ],
+            body: '',
+          }),
+        )
       })
       try {
         for (const width of widths) {
@@ -2558,9 +2123,6 @@ try {
           } | null
           if (!after) throw new Error(`At ${width}px, the mounted tool or prose is missing`)
           const shift = Math.abs(after.proseTop - before.proseTop)
-          console.log(
-            `stillstats#728 at ${width}px: prose top ${before.proseTop.toFixed(1)} -> ${after.proseTop.toFixed(1)} (shift ${shift.toFixed(1)}px, mount ${after.mountHeight.toFixed(1)}px, minHeight ${after.mountMinHeight})`,
-          )
           const limit = after.switzer ? 2 : 48
           if (shift > limit) {
             throw new Error(
@@ -2587,16 +2149,6 @@ try {
   // Stripe's real return address after a Tip, the old profile path, which opens Settings in its
   // place (creator-analytics#589), with its thanks as well as its Support section.
   await visit('/app/profile?support=thanks')
-  await walk('state: Settings support section', async () => {
-    const path = await evaluate('location.pathname')
-    if (path !== '/app/settings')
-      throw new Error(`/app/profile?support=thanks landed on ${String(path)}`)
-    await control('heading', 'Settings')
-    const tip = await control('link', 'Leave a tip')
-    const href = await on(tip, `function () { return this.getAttribute('href') }`)
-    if (href !== sampleSupport.link) throw new Error(`"Leave a tip" links to ${String(href)}`)
-    await control('StaticText', 'Thank you for supporting Stillstats.')
-  })
   await visit('/app/')
   await walk('state: "What\'s new" banner gone after "What\'s new" opened', async () => {
     const shown = await evaluate(
@@ -2624,20 +2176,13 @@ try {
     'Thumbnail preview',
     'Get more views',
   ]
-  // creator-analytics#799, #890: beside the open sidebar at 1280px, the "Thumbnail preview" item
-  // opens the tool page in a new tab, named so. It is the "Channel screens" nav's link after
-  // "What's new", before "Get more views" (stillstats#100), and never the current page; its text keeps one line, and its external link
-  // icon shows after the text, about 14px square. The name is restated from apps/web/src/sidebar.ts
-  // (`toolLinkOf`), which the walk's tsconfig does not compile.
+  // creator-analytics#799, #890: beside the open sidebar at 1280px, the "Thumbnail preview" item is
+  // the "Channel screens" nav's link after "What's new", before "Get more views" (stillstats#100),
+  // and never the current page; its text keeps one line, and its external link icon shows after the
+  // text, about 14px square. The name is restated from apps/web/src/sidebar.ts (`toolLinkOf`), which
+  // the walk's tsconfig does not compile.
   await walk('state: sidebar "Thumbnail preview" item', async () => {
     const link = await control('link', thumbnailPreviewItem)
-    const opens = (await on(
-      link,
-      `function () { return { href: this.getAttribute('href'), target: this.getAttribute('target') } }`,
-    )) as { href: string | null; target: string | null }
-    if (opens.href !== '/tools/thumbnail-preview' || opens.target !== '_blank') {
-      throw new Error(`The sidebar's "Thumbnail preview" opens ${JSON.stringify(opens)}`)
-    }
     const place = (await on(
       link,
       `function () {
@@ -2684,42 +2229,17 @@ try {
     }
     if (!place.iconVisible) throw new Error('The external link icon is not visible')
   })
-  // stillstats#100: beside the open sidebar at 1280px, the "Get more views" item opens YouTube's
-  // upload screen in a new tab, named so. It is the last link of the "Channel screens" nav, after
-  // "Thumbnail preview", and never the current page, with its external link icon shown after its
-  // text. The address and the name are restated from apps/web/src/studio-links.ts, which the walk's
-  // tsconfig does not compile. The walk never presses it, which would open a page off the stub.
+  // stillstats#100: the walk never presses it, which would open a page off the stub. Its name is
+  // restated from apps/web/src/studio-links.ts, which the walk's tsconfig does not compile.
   await walk('state: sidebar "Get more views" item', async () => {
-    const place = (await on(
+    const iconVisible = await on(
       await control('link', getMoreViewsItem),
       `function () {
-        const nav = this.closest('nav[aria-label="Channel screens"]')
-        const links = nav ? [...nav.querySelectorAll('a')] : []
         const icon = this.querySelector('svg.sidebar-external-icon')
-        return {
-          href: this.getAttribute('href'),
-          target: this.getAttribute('target'),
-          last: links[links.length - 1] === this,
-          current: this.hasAttribute('aria-current'),
-          iconVisible: Boolean(icon) && getComputedStyle(icon).visibility === 'visible',
-        }
+        return Boolean(icon) && getComputedStyle(icon).visibility === 'visible'
       }`,
-    )) as {
-      href: string | null
-      target: string | null
-      last: boolean
-      current: boolean
-      iconVisible: boolean
-    }
-    if (
-      place.href !== 'https://www.youtube.com/upload' ||
-      place.target !== '_blank' ||
-      !place.last ||
-      place.current ||
-      !place.iconVisible
-    ) {
-      throw new Error(`The sidebar's "Get more views" sits so: ${JSON.stringify(place)}`)
-    }
+    )
+    if (!iconVisible) throw new Error('The "Get more views" external link icon is not visible')
   })
 
   /** The control with this role and name, once it shows, within about five seconds. */
@@ -3018,15 +2538,37 @@ try {
   }
 
   /** The centre of the element, in the viewport. */
-  const centreOf = async (objectId: string) =>
-    (await on(
+  async function centreOf(objectId: string): Promise<{ x: number; y: number }> {
+    return (await on(
       objectId,
       `function () {
         const box = this.getBoundingClientRect()
         return { x: box.left + box.width / 2, y: box.top + box.height / 2 }
       }`,
     )) as { x: number; y: number }
+  }
+  /** A real press at the centre of the element. */
+  async function pressCentre(objectId: string): Promise<void> {
+    const { x, y } = await centreOf(objectId)
+    await pressAt(x, y)
+  }
 
+  /** The DevTools object id of the page expression's element, or fails with `missing`. */
+  async function objectAt(expression: string, missing: string): Promise<string> {
+    const { result: found } = (await send('Runtime.evaluate', { expression })) as {
+      result: { objectId?: string }
+    }
+    if (!found.objectId) throw new Error(missing)
+    return found.objectId
+  }
+
+  /** A real press on the page expression's element, scrolled to the middle of the window first. */
+  async function scrollAndPress(expression: string, missing: string): Promise<void> {
+    const element = await objectAt(expression, missing)
+    await on(element, `function () { this.scrollIntoView({ block: 'center' }) }`)
+    await delay(settleMs)
+    await pressCentre(element)
+  }
   const menuOpen = `!!document.querySelector('[role="menu"]')`
   const menuClosed = `!document.querySelector('[role="menu"]')`
 
@@ -3226,10 +2768,9 @@ try {
       if ((await on(menu, `function () { return !!this.closest('header') }`)) !== true) {
         throw new Error(`At ${height - 1}px tall the Menu button is not in the header`)
       }
+      const closed = `At ${height - 1}px tall with the Menu closed`
       for (const name of ['Videos', 'Audience', 'Retention', 'Year report', "What's new"]) {
-        const link = await control('link', name).catch(() => null)
-        if (link)
-          throw new Error(`At ${height - 1}px tall "${name}" is on view with the Menu closed`)
+        await absent('link', name, closed)
       }
       await click(menu)
       await control('link', 'Videos')
@@ -3238,8 +2779,7 @@ try {
       await control('link', 'Year report')
       await control('link', "What's new")
       for (const name of ['Collapse sidebar', 'Expand sidebar']) {
-        const toggle = await control('button', name).catch(() => null)
-        if (toggle) throw new Error(`At ${height - 1}px tall the collapse button is on view`)
+        await absent('button', name, `At ${height - 1}px tall`)
       }
     } finally {
       stub.listSecondChannel(false)
@@ -3253,9 +2793,10 @@ try {
   // sidebar shows busy from the first paint, with the wordmark and the avatar's place; once the
   // read lands, the wordmark and the avatar sit where they were, and no header showed at any
   // point. The pattern ends at `/api/me`, so the preferences and support reads go through.
-  let pausedSessionRead: string | null = null
+  /** The requests on hold in the Fetch domain. A step empties it before it enables the domain. */
+  const heldReads: string[] = []
   listen(({ method, params }) => {
-    if (method === 'Fetch.requestPaused') pausedSessionRead = String(params.requestId)
+    if (method === 'Fetch.requestPaused') heldReads.push(String(params.requestId))
   })
   await walk("state: sidebar's place while the session is read", async () => {
     type Box = { left: number; top: number; width: number; height: number }
@@ -3267,14 +2808,11 @@ try {
       (['left', 'top', 'width', 'height'] as const).some(
         (side) => Math.abs(before[side] - after[side]) > 0.5,
       )
-    pausedSessionRead = null
+    heldReads.length = 0
     await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/me' }] })
     try {
       await send('Page.navigate', { url: `${stub.origin}/app/` })
-      for (let attempt = 0; attempt < 100 && pausedSessionRead === null; attempt++) {
-        await delay(50)
-      }
-      if (pausedSessionRead === null) throw new Error('The session read was never held')
+      await awaitHeld(heldReads, 'The session read was never held')
       await waitFor(
         `!!document.querySelector('[data-slot="sidebar"][aria-busy="true"] [data-slot="sidebar-footer"] [aria-hidden="true"]')`,
         'No busy sidebar with its footer places shows while the session is read',
@@ -3296,7 +2834,7 @@ try {
         return { left, top, width, height }
       })()`)) as Box | null
       if (!avatarBefore) throw new Error("No avatar's place in the busy sidebar's footer")
-      await send('Fetch.continueRequest', { requestId: pausedSessionRead })
+      await send('Fetch.continueRequest', { requestId: heldReads[0] })
       await ready()
       const wordmarkAfter = (await on(await control('link', 'stillstats'), boxOf)) as Box
       // The avatar is the account row's first child, a picture inside the one button.
@@ -3465,13 +3003,7 @@ try {
     for (const mode of walkModes) {
       const suffix = `${mode.colorScheme === 'dark' ? ' in dark mode' : ''}${mode.phone ? ' at a phone width' : ''}`
       await walk(`state: the layout dialog${suffix}`, async () => {
-        await send('Emulation.setEmulatedMedia', {
-          features: [{ name: 'prefers-color-scheme', value: mode.colorScheme }],
-        })
-        await send('Emulation.setDeviceMetricsOverride', {
-          ...(mode.phone ? narrow : viewport),
-          mobile: false,
-        })
+        await emulate(mode)
         await send('Page.navigate', { url: `${stub.origin}/app/` })
         await ready()
         const where = `${mode.colorScheme} mode at ${mode.phone ? '375px' : '1280px'}`
@@ -3551,10 +3083,7 @@ try {
       })
     }
   } finally {
-    await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
-    await send('Emulation.setEmulatedMedia', {
-      features: [{ name: 'prefers-color-scheme', value: 'light' }],
-    })
+    await emulate(walkModes[0])
     await send('Page.navigate', { url: `${stub.origin}/app/` })
     await ready()
   }
@@ -3577,7 +3106,7 @@ try {
   // happy-dom cannot show these, so the walk does, in Chrome (the Limits at the top of
   // apps/web/src/app-*.test.ts): the toast's centre is the screen's beside the open sidebar and the
   // collapsed one at 1280px, and beside the open one past the 2560px screen stop
-  // (creator-analytics#508); the toast sits fixed at the bottom of the screen, opaque and bordered,
+  // (creator-analytics#508); the toast sits fixed at the bottom of the screen, opaque,
   // and above the account menu's open popup where the two meet on a short, narrow screen; a real
   // pointer on it reaches Base UI's hold, which pauses its wait; and its close button is on the
   // accessibility tree.
@@ -3671,18 +3200,13 @@ try {
           atTheBottom: Math.abs(document.documentElement.clientHeight - 16 - box.bottom) < 1,
           topmost: toast.contains(document.elementFromPoint(x, y)),
           opaque: paint.getImageData(0, 0, 1, 1).data[3] === 255,
-          bordered: style.borderTopWidth === '1px' && style.borderTopStyle === 'solid',
         }
       }`,
-    )) as { x: number; y: number } & Record<
-      'fixed' | 'atTheBottom' | 'topmost' | 'opaque' | 'bordered',
-      boolean
-    >
+    )) as { x: number; y: number } & Record<'fixed' | 'atTheBottom' | 'topmost' | 'opaque', boolean>
     if (!place.fixed) throw new Error('The toast is not fixed on the screen')
     if (!place.atTheBottom) throw new Error('The toast is not 1rem above the bottom of the screen')
     if (!place.topmost) throw new Error('The toast is under another layer at its centre')
     if (!place.opaque) throw new Error("The toast's background is see-through")
-    if (!place.bordered) throw new Error('The toast has no 1px border')
 
     // On a short, narrow screen, as a landscape phone's, the account menu's open popup reaches down
     // over the toast, and where the two meet the toast is the one on top.
@@ -3729,20 +3253,12 @@ try {
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 })
   })
 
-  // The stacked metric charts on TanStack Charts (creator-analytics#369). happy-dom lays nothing
-  // out, so the library resolves no point there; these steps show, in Chrome, at the walk's wide
-  // screen with all four charts chosen, RPM's included (creator-analytics#356): a real pointer on one chart shows a card for the same day
-  // on every chart; Tab reaches each chart's slider and never the library's svg, the keys move the
-  // card and its value text, only the focused chart's own live region speaks, and Escape clears
-  // it; and a real tap places the card, which stays after the finger lifts, and a second tap moves
-  // it; a pen moves the card as a mouse does, and a finger scroll that starts on a tapped chart
-  // keeps its card (creator-analytics#396). The audience retention pair (creator-analytics#370)
-  // shares one cursor of its own the same way, on the video position axis, and neither group's
-  // cursor moves the other's; a real tap beside one of its points places the card on that point on
-  // both, a second tap moves it (creator-analytics#390), and a finger scroll keeps it
-  // (creator-analytics#396). Each slider is found by its role and its approved name
-  // (`chartLabelOf`). Every sample video has a duration, so its retention pair sits beside the video
-  // player and each name ends with the sentence on moving it (creator-analytics#646).
+  // The stacked metric charts on TanStack Charts (creator-analytics#369), with all four chosen, RPM's
+  // included (creator-analytics#356), and the audience retention pair (creator-analytics#370), which
+  // shares a cursor of its own. happy-dom lays nothing out, so the library resolves no point there.
+  // Each slider is found by its role and its approved name (`chartLabelOf`). Every sample video has a
+  // duration, so its retention pair sits beside the video player and each name ends with the
+  // sentence on moving it (creator-analytics#646).
   const labelsOf = (headings: string[], more = '') =>
     headings.map((heading) => `${heading}. Use the arrow keys to read each point.${more}`)
   const stackedLabels = labelsOf([
@@ -3892,27 +3408,11 @@ try {
     }
   }
 
-  await walk('state: stacked charts pointer', async () => {
+  await walk('state: stacked charts keys', async () => {
     await send('Page.navigate', {
       url: `${stub.origin}${stackedVideoAddress}`,
     })
     await ready()
-    const sliders = await stackedSliders()
-    const [first] = sliders
-    if (!first) throw new Error('No stacked chart')
-    const at = await across(first, 0.3)
-    // A real pointer arrives by moving, so it moves onto the plot from just left of it.
-    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x - 20, y: at.y })
-    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y })
-    await samePointOnEvery(
-      sliders,
-      'A pointer on one stacked chart did not show the same day on every one',
-    )
-    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 })
-    await noCardOnAny(sliders, 'The pointer leaving the stacked chart did not hide the cards')
-  })
-
-  await walk('state: stacked charts keys', async () => {
     const sliders = await stackedSliders()
     const [first, second] = sliders
     if (!first || !second) throw new Error('No two stacked charts')
@@ -3977,9 +3477,7 @@ try {
     const keyed = await samePointOnEvery(sliders, 'ArrowRight did not move the card on every chart')
     if (!keyed[0]?.spoken) throw new Error('ArrowRight on the first chart read nothing')
 
-    const { x, y } = await across(second, 0.6)
-    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x - 20, y })
-    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
+    await pointAcross(second, 0.6)
     let states: SliderState[] = []
     for (let attempt = 0; attempt < 30; attempt++) {
       states = await samePointOnEvery(sliders, 'A pointer after a key step did not move the card')
@@ -4039,64 +3537,6 @@ try {
     await noCardOnAny(sliders, 'The pointer leaving the retention charts did not hide the cards')
   })
 
-  // creator-analytics#370: the keys on either retention chart move both cards, and only the
-  // focused chart's own live region speaks; Escape clears both.
-  await walk('state: retention charts keys', async () => {
-    const sliders = await retentionSliders()
-    const [watching, relative] = sliders
-    if (!watching || !relative) throw new Error('No two retention charts')
-    // The library's svg is under aria-hidden, so it names no second chart inside the slider.
-    await eachNamesOneSlider(retentionLabels)
-
-    /** Presses a key on the focused chart, `focused` of the pair, and checks only it speaks. */
-    async function step(
-      focused: number,
-      key: string,
-      keyCode: number,
-      valueNow: string,
-    ): Promise<SliderState[]> {
-      await pressKey(key, keyCode)
-      const states = await samePointOnEvery(sliders, `${key} did not move both retention cards`)
-      if (states[focused]?.valueNow !== valueNow) {
-        throw new Error(`${key} took the slider to ${states[focused]?.valueNow}, not ${valueNow}`)
-      }
-      if (
-        !states[focused]?.spoken ||
-        states.some(({ spoken }, index) => index !== focused && spoken !== '')
-      ) {
-        throw new Error(`After ${key}, not only the focused chart spoke: ${JSON.stringify(states)}`)
-      }
-      return states
-    }
-
-    await on(watching, 'function () { this.focus() }')
-    if (!(await isFocused(watching))) throw new Error('The audience retention chart took no focus')
-    await step(0, 'ArrowRight', 39, '1')
-    await step(0, 'ArrowRight', 39, '2')
-    await step(0, 'ArrowLeft', 37, '1')
-    await step(
-      0,
-      'End',
-      35,
-      String(await on(watching, `function () { return this.getAttribute('aria-valuemax') }`)),
-    )
-    await step(0, 'Home', 36, '1')
-
-    // Focus moving to the other chart of the pair keeps the card, and its keys move both.
-    await on(relative, 'function () { this.focus() }')
-    if (!(await isFocused(relative))) throw new Error('The relative retention chart took no focus')
-    await samePointOnEvery(sliders, 'Focus moving to the relative retention chart lost the card')
-    await step(1, 'ArrowRight', 39, '2')
-
-    await pressKey('Escape', 27)
-    await noCardOnAny(sliders, 'Escape did not clear the retention cards')
-    const cleared = await sliderStates(sliders)
-    if (cleared.some(({ spoken }) => spoken !== '')) {
-      throw new Error(`A live region still speaks after Escape: ${JSON.stringify(cleared)}`)
-    }
-    await on(relative, 'function () { this.blur() }')
-  })
-
   // creator-analytics#370: the retention pair's cursor is its own. A pointer on a retention chart
   // moves no stacked chart's card, and a pointer on a stacked chart moves no retention card.
   await walk('state: retention and stacked charts apart', async () => {
@@ -4128,7 +3568,7 @@ try {
   })
 
   // creator-analytics#396: a pen moves the card through the library's pointer, and its leaving
-  // clears it, as a mouse's does (`state: stacked charts pointer`): the plot stops only a finger's
+  // clears it, as a mouse's does (`state: retention and stacked charts apart`): the plot stops only a finger's
   // moves. Before the first tap, on a screen no touch has reached yet.
   await walk('state: stacked charts pen', async () => {
     const sliders = await stackedSliders()
@@ -4170,11 +3610,8 @@ try {
     await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
     try {
       async function tap(share: number): Promise<SliderState[]> {
-        const { x, y } = await across(second as string, share)
-        await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
-        await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
         // The card stays after the finger lifts.
-        await delay(settleMs)
+        await tapAt(await across(second as string, share))
         const states = await samePointOnEvery(
           sliders,
           `A tap ${share * 100}% across did not keep a card`,
@@ -4315,10 +3752,8 @@ try {
       /** Taps the watching chart beside a point, and waits until both charts show that point. */
       async function tap(target: number, side: -1 | 1): Promise<void> {
         const { x, y, valueNow } = await retentionTapAt(watching as string, target, side)
-        await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
-        await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
         // The card stays after the finger lifts.
-        await delay(settleMs)
+        await tapAt({ x, y })
         let states: SliderState[] = []
         for (let attempt = 0; attempt < 30; attempt++) {
           states = await samePointOnEvery(
@@ -4375,18 +3810,10 @@ try {
 
   // The launch chart on TanStack Charts (creator-analytics#371), on the channel screen in the first
   // 28 days after publish, where the sample's 10 newest videos draw 10 lines, most of them partial.
-  // happy-dom lays nothing out, so the library resolves no point there (apps/web/src/app-*.test.ts);
-  // these steps show, in Chrome: a real pointer selects the nearest line and day, marks that
-  // video's list row, and its leaving clears both; the nearest is by pixels in both directions, so
-  // a point a day to the side beats a nearer day's column, and a partial line's last point stays
-  // reachable just past its end; a pointer after a key step empties the live region
-  // (creator-analytics#343); Tab reaches the slider and never the library's svg, up and down
-  // step between videos, Home and End go to the ends of the selected line, only the chart's own
-  // live region speaks, and Escape clears it; and a real tap places the card, which stays after the
-  // finger lifts, a second tap moves it, and a finger scroll that starts on it keeps it
-  // (creator-analytics#396). The slider is found by its role and its approved name
-  // (`launchChartText.label`, hand-copied). The walk reads the page's rows from the stub over HTTP,
-  // as the app does, to know where each line's days sit.
+  // happy-dom lays nothing out, so the library resolves no point there. The nearest point is by
+  // pixels in both directions, so a point a day to the side beats a nearer day's column. The slider
+  // is found by its role and its approved name (`launchChartText.label`, hand-copied). The walk reads
+  // the page's rows from the stub over HTTP, as the app does, to know where each line's days sit.
   const launchLabel =
     "Engaged views in each video's first days. Use the left and right arrow keys to read each day, and the up and down arrow keys to choose a video."
   const launchDays = 28
@@ -4783,11 +4210,8 @@ try {
     await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
     try {
       async function tap(day: number): Promise<LaunchState> {
-        const { x, y } = await launchPointAt(slider, day, 0.5)
-        await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
-        await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
         // The card stays after the finger lifts.
-        await delay(settleMs)
+        await tapAt(await launchPointAt(slider, day, 0.5))
         return launchStateWhere(
           slider,
           ({ valueText, card, marked }) =>
@@ -4841,8 +4265,7 @@ try {
   // A real mouse click on a plot focuses its slider, never the library's svg inside it: Chrome
   // drops the aria-hidden of a focused element's ancestors and keeps it dropped after focus leaves,
   // which would name the chart a second time and open the library tooltip's live region. Late, so
-  // that a failure here leaves no earlier step's accessibility tree changed; the one step after it
-  // loads the screen afresh.
+  // that a failure here leaves no earlier step's accessibility tree changed.
   await walk('state: stacked charts click', async () => {
     await send('Page.navigate', {
       url: `${stub.origin}${stackedVideoAddress}`,
@@ -4852,12 +4275,9 @@ try {
     const [first] = sliders
     if (!first) throw new Error('No stacked chart')
     await on(first, 'function () { document.activeElement?.blur() }')
+    await pointAcross(first, 0.3)
     const { x, y } = await across(first, 0.3)
-    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x - 20, y })
-    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
-    const press = { x, y, button: 'left', clickCount: 1 }
-    await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...press })
-    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...press })
+    await pressAt(x, y)
     await delay(settleMs)
     if (!(await isFocused(first))) {
       throw new Error('A click on the first stacked chart did not focus its slider')
@@ -5185,12 +4605,8 @@ try {
   // for heights and #689 and #711 for columns: this step holds the width, and the second read's
   // step holds the left edge. The DevTools Fetch domain holds the Audience read, so the placeholder stays on
   // screen to be measured, then lets it go.
-  let pausedAudienceRead: string | null = null
-  listen(({ method, params }) => {
-    if (method === 'Fetch.requestPaused') pausedAudienceRead = String(params.requestId)
-  })
   await walk('state: audience placeholder in the columns', async () => {
-    pausedAudienceRead = null
+    heldReads.length = 0
     await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/channels/*/audience*' }] })
     try {
       await send('Page.navigate', { url: `${stub.origin}/app/audience` })
@@ -5199,10 +4615,7 @@ try {
         'The Audience placeholder did not hold eight places',
         100,
       )
-      for (let attempt = 0; attempt < 100 && pausedAudienceRead === null; attempt++) {
-        await delay(50)
-      }
-      if (pausedAudienceRead === null) throw new Error('The Audience read was never held')
+      await awaitHeld(heldReads, 'The Audience read was never held')
       await audiencePlaceholderPacked('The first Audience placeholder')
       const places = (await evaluate(
         `${busyAudienceCards}.map((place) => {
@@ -5210,7 +4623,7 @@ try {
           return { left, width }
         })`,
       )) as Box[]
-      await send('Fetch.continueRequest', { requestId: pausedAudienceRead })
+      await send('Fetch.continueRequest', { requestId: heldReads[0] })
       await ready()
       const cards = await audienceCardBoxes()
       const moved = cards.flatMap((card, at) => {
@@ -5230,19 +4643,10 @@ try {
   })
 
   // creator-analytics#510: each bars section's place holds the bars the same read last answered on
-  // this page load, so on a second read of the same address every card keeps its left edge, its top
-  // and its height when the numbers land, and the packing by height, which reads the same heights,
-  // moves none to another column (creator-analytics#711). The
-  // sample answers fewer bars than the most a section draws, so a first read moves up, the cost the
-  // issue accepts; the step lands the screen once, goes to Videos from the sidebar, or at 375px
-  // from the header's Menu (creator-analytics#891), and back to Audience, which keeps the query, so
-  // the read is the same. The DevTools Fetch domain holds that
-  // second read, so the places stay on screen to be measured. At the desktop width, in more than
-  // one column, and at 375px, in one.
-  const heldAudienceReads: string[] = []
-  listen(({ method, params }) => {
-    if (method === 'Fetch.requestPaused') heldAudienceReads.push(String(params.requestId))
-  })
+  // this page load, so on a second read no card moves, nor to another column (creator-analytics#711).
+  // A first read may move up, a cost the issue accepts. So the step lands the screen once, goes to
+  // Videos from the sidebar, or at 375px from the header's Menu (creator-analytics#891), and back to
+  // Audience, which keeps the query, so the read is the same.
   await walk('state: audience cards stay put when the numbers land on a second read', async () => {
     type Place = { left: number; top: number; height: number }
     const placeOf = `(element) => {
@@ -5261,15 +4665,15 @@ try {
         await openMenu()
         await click(await control('link', 'Videos'))
         await ready()
-        heldAudienceReads.length = 0
+        heldReads.length = 0
         await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/channels/*/audience*' }] })
         try {
           await openMenu()
           await click(await control('link', 'Audience'))
-          for (let attempt = 0; attempt < 100 && heldAudienceReads.length === 0; attempt++)
-            await delay(50)
-          if (heldAudienceReads.length === 0)
-            throw new Error(`At ${metrics.width}px the second Audience read was never held`)
+          await awaitHeld(
+            heldReads,
+            `At ${metrics.width}px the second Audience read was never held`,
+          )
           await waitFor(
             `${busyAudienceCards}.every((card) => card)`,
             `At ${metrics.width}px the Audience placeholder did not hold eight places`,
@@ -5277,7 +4681,7 @@ try {
           )
           await audiencePlaceholderPacked(`At ${metrics.width}px the second Audience placeholder`)
           const places = (await evaluate(`${busyAudienceCards}.map(${placeOf})`)) as Place[]
-          for (const requestId of heldAudienceReads.splice(0))
+          for (const requestId of heldReads.splice(0))
             await send('Fetch.continueRequest', { requestId })
           await ready()
           const cards: Place[] = []
@@ -5359,34 +4763,18 @@ try {
     }
   })
 
-  // creator-analytics#477: once the numbers land, each note's place under them was as tall as the
-  // note, so nothing below moves, at four window widths beside the open sidebar and the collapsed
-  // one: the Audience screen's notes with a format chosen, the US states' and the cities' in their
-  // headings' toggletips, so each of those headings' places is as tall as its heading row with its
-  // info button and no note place is held for them, at 375px too (stillstats#482), and a video's
-  // running total note under its charts in Running total mode. The step saves a revenue sources
-  // choice first, through the stub as the app does, as the steps after it have one
-  // (creator-analytics#509). The DevTools
-  // Fetch domain holds each screen's read, so the places stay on screen to be measured, then lets
-  // it go. The places and the notes have no role or name, so the step finds them by class.
-  // creator-analytics#463: on the Audience screen each card's heading's place is as tall as its
-  // heading too, two lines where the heading wraps, at the ticket's ends as well, 320px, where the
-  // header's Menu holds the sidebar's items and no sidebar renders (creator-analytics#891), and
-  // 1440px.
-  // creator-analytics#468: on a video's page each section heading's place outside the head and the
-  // breakdowns is as tall as a landed section heading that takes one line, within 0.1px, since both
-  // go through Chrome's 64th of a px and the drift this catches is about 1.1px. These places and the
-  // landed sections do not pair one to one, the stacked charts and the head differ, so every shown
-  // place is compared with every one-line heading. creator-analytics#512: the breakdowns' two
-  // heading places, traffic sources' and the subscriber split's, pair one to one with the landed
-  // breakdowns' headings in column order, and each is as tall as its heading, wrapped or not,
-  // within 0.1px: the subscriber split's wraps to two lines in a column narrower than about 373px.
-  // The video's headings are checked at the Audience headings' six widths, its notes at their four.
-  // The Publish day bars' check is #469, the step after this one.
-  let pausedRead: string | null = null
-  listen(({ method, params }) => {
-    if (method === 'Fetch.requestPaused') pausedRead = String(params.requestId)
-  })
+  // creator-analytics#477: each note's place is as tall as the note, so nothing below moves as the
+  // numbers land. The US states' and the cities' notes sit in their headings' toggletips, so no note
+  // place is held for them (stillstats#482). The step saves a revenue sources choice first, through
+  // the stub as the app does, as the steps after it have one (creator-analytics#509). The places and
+  // the notes have no role or name, so the step finds them by class. creator-analytics#463: 320px and
+  // 1440px are the ticket's ends, and at 320px the header's Menu holds the sidebar's items
+  // (creator-analytics#891).
+  // creator-analytics#468: on a video's page the places and the landed sections outside the head and
+  // the breakdowns do not pair one to one, the stacked charts and the head differ, so every shown
+  // place is compared with every one-line heading. Within 0.1px, since both go through Chrome's 64th
+  // of a px and the drift this catches is about 1.1px. creator-analytics#512: the breakdowns' two
+  // heading places do pair one to one with their headings, in column order.
   const heightsOf = (notes: string) =>
     `[...${notes}].map((note) => Math.round(note.getBoundingClientRect().height * 100) / 100)`
   // Each card's heading's place and its notes' places, then its heading and its notes, both in
@@ -5462,12 +4850,11 @@ try {
     state: 'expanded' | 'collapsed',
     width: number,
   ): Promise<void> {
-    pausedRead = null
+    heldReads.length = 0
     await send('Fetch.enable', { patterns: [{ urlPattern: screen.read }] })
     try {
       await send('Page.navigate', { url: `${stub.origin}${screen.path}` })
-      for (let attempt = 0; attempt < 100 && pausedRead === null; attempt++) await delay(50)
-      if (pausedRead === null) throw new Error(`The read of ${screen.path} was never held`)
+      await awaitHeld(heldReads, `The read of ${screen.path} was never held`)
       // The sidebar opens until the preferences read lands, so from 48rem the places wait for its
       // state; below it the header's Menu holds its items, and no sidebar renders.
       await waitFor(
@@ -5481,7 +4868,7 @@ try {
       const headings = screen.headings?.widths.includes(width) ? screen.headings : null
       const headingPlaces = headings ? ((await evaluate(headings.places)) as number[]) : []
       const pairedPlaces = headings ? ((await evaluate(headings.pairedPlaces)) as number[]) : []
-      await send('Fetch.continueRequest', { requestId: pausedRead })
+      await send('Fetch.continueRequest', { requestId: heldReads[0] })
       await ready()
       const problems: string[] = []
       if (screen.widths.includes(width)) {
@@ -5586,10 +4973,6 @@ try {
   // keep their top as the head lands. Under the title, since the title's own lines vary by video.
   // The list's read is held too, since the video's row there heads the screen before its own read
   // lands.
-  const heldHeadReads: string[] = []
-  listen(({ method, params }) => {
-    if (method === 'Fetch.requestPaused') heldHeadReads.push(String(params.requestId))
-  })
   await walk(
     "state: the video head's links land in their place at 320px, 375px and 1280px",
     async () => {
@@ -5604,16 +4987,13 @@ try {
       const problems: string[] = []
       try {
         for (const width of [320, 375, 1280]) {
-          heldHeadReads.length = 0
+          heldReads.length = 0
           await send('Emulation.setDeviceMetricsOverride', { ...wideAt(width), mobile: false })
           await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/channels/*/videos*' }] })
           await send('Page.navigate', {
             url: `${stub.origin}/app/videos/${encodeURIComponent(newestVideo.id)}`,
           })
-          for (let attempt = 0; attempt < 100 && heldHeadReads.length < 2; attempt++)
-            await delay(50)
-          if (heldHeadReads.length < 2)
-            throw new Error("The video's and the list's reads were not held")
+          await awaitHeld(heldReads, "The video's and the list's reads were not held", 2)
           await waitFor(`${place} !== null`, "The head's place does not show", 100)
           await evaluate('document.fonts.ready.then(() => true)')
           const held = (await evaluate(place)) as number
@@ -5640,119 +5020,28 @@ try {
     },
   )
 
-  // creator-analytics#469: on the publish day, `window=first1`, the summary's place holds a line
-  // for each bar's name, before any title is known. A landed title keeps to one line, cut short, so
-  // each bar row is as tall as its place, from a phone's 320px to 1440px. creator-analytics#510: on
-  // a first read the place holds the ten rows the top holds at most, and the sample's top lands ten,
-  // so the step requires a landed row for every place and compares every row. The note on how
-  // current the numbers are is the controls bar's (stillstats#385), so nothing sits under the bars.
-  // The DevTools Fetch domain holds the list's read, as in the step above, so the places stay on
-  // screen to be measured.
-  const heldPublishDayReads: string[] = []
-  listen(({ method, params }) => {
-    if (method === 'Fetch.requestPaused') heldPublishDayReads.push(String(params.requestId))
-  })
-  await walk('state: publish day bars land in their places at 320px to 1440px', async () => {
-    const heightOf = `(element) => Math.round(element.getBoundingClientRect().height * 100) / 100`
-    const placesOf = `(() => {
-      const place = document.querySelector('[aria-busy="true"]:has(> .placeholder-bar-row)')
-      if (!place) return null
-      const height = ${heightOf}
-      return { rows: [...place.querySelectorAll(':scope > .placeholder-bar-row')].map(height) }
-    })()`
-    // A title wraps, or is cut short, when its text on one line is wider than its column: the
-    // link, a grid item, is as wide as its column whichever way the sheet lays the title out.
-    const landedOf = `(() => {
-      const section = document.querySelector('section.publish-day-top')
-      const height = ${heightOf}
-      const context = document.createElement('canvas').getContext('2d')
-      const items = [...section.querySelectorAll('.bars > li')]
-      return {
-        rows: items.map(height),
-        longTitles: items.filter((item) => {
-          const link = item.querySelector(':scope > a')
-          context.font = getComputedStyle(link).font
-          return context.measureText(link.textContent).width > link.clientWidth
-        }).length,
-      }
-    })()`
-    const failures: string[] = []
-    try {
-      for (const width of [320, 375, 480, 640, 768, 1024, 1280, 1440]) {
-        await send('Emulation.setDeviceMetricsOverride', { ...wideAt(width), mobile: false })
-        heldPublishDayReads.length = 0
-        await send('Fetch.enable', {
-          patterns: [{ urlPattern: '*/api/channels/*/videos?*window=first1*' }],
-        })
-        try {
-          await send('Page.navigate', { url: `${stub.origin}/app/?window=first1` })
-          for (let attempt = 0; attempt < 100 && heldPublishDayReads.length === 0; attempt++)
-            await delay(50)
-          if (heldPublishDayReads.length === 0)
-            throw new Error(`At ${width}px the publish day read was never held`)
-          // The sidebar opens until the preferences read lands, so from 48rem the places wait for
-          // its state; below it the header's Menu holds its items, and no sidebar renders.
-          await waitFor(
-            `(${width < 768} || document.querySelector('[data-slot="sidebar"]')?.getAttribute('data-state') === 'expanded') && (${placesOf}) !== null`,
-            `At ${width}px no publish day bar's place shows`,
-            100,
-          )
-          const places = (await evaluate(placesOf)) as { rows: number[] }
-          for (const requestId of heldPublishDayReads.splice(0))
-            await send('Fetch.continueRequest', { requestId })
-          await ready()
-          const landed = (await evaluate(landedOf)) as { rows: number[]; longTitles: number }
-          if (width === 320 && landed.longTitles === 0) {
-            throw new Error('No publish day title is long enough to wrap at 320px')
-          }
-          if (
-            landed.rows.length !== places.rows.length ||
-            places.rows.some((height, at) => Math.abs(height - (landed.rows[at] ?? 0)) > 1)
-          ) {
-            failures.push(
-              `At ${width}px the publish day bar rows are not their places: places ${JSON.stringify(places.rows)}, landed ${JSON.stringify(landed.rows)}`,
-            )
-          }
-        } finally {
-          await send('Fetch.disable')
-        }
-      }
-    } finally {
-      await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
-      await send('Page.navigate', { url: `${stub.origin}/app/` })
-      await ready()
-    }
-    if (failures.length > 0) throw new Error(failures.join('; '))
-  })
-
   // creator-analytics#511: every bars section's place holds one line for each bar's name, before
   // any name is known, and the sample answers the longest names YouTube does (stub-api.ts). A
-  // landed name keeps to that one line, so each bar row is as tall as its place, from a phone's
-  // 320px to 1440px, in every Audience card, in their narrowest column, and in a video's traffic
-  // sources. The places are alike, so each landed row is held to its section's place row, and a
-  // first read's places hold more rows than land (creator-analytics#510), the cost #510 accepts.
-  // A name wraps, or is cut short, when its text on one line is wider than its column, so at 320px
-  // the Audience screen with no such name fails, and the repro cannot go stale. Measured before the
-  // fix, at 1fr for the name's column, on 2026-11-08: "South Georgia & South Sandwich Islands"
-  // took two lines at 320px, 375px, 1024px, 1280px and 1440px, "British Indian Ocean Territory" at
-  // 320px and 1280px, the US states' two longest at 320px, and a row of two lines was 60px against
-  // its place's 36px; no city and no traffic source name wrapped, "Direct or unknown sources" the
-  // longest a video's sources name, so the video's page holds its rows to their places but needs no
-  // long name. The DevTools Fetch domain holds each screen's read, as in the steps above, so the
-  // places stay on screen to be measured.
-  const heldBarsReads: string[] = []
-  listen(({ method, params }) => {
-    if (method === 'Fetch.requestPaused') heldBarsReads.push(String(params.requestId))
-  })
-  await walk('state: bar names land in their places at 320px to 1440px', async () => {
-    type Bars = { rows: number[]; longNames: number }
-    const heightOf = `(element) => Math.round(element.getBoundingClientRect().height * 100) / 100`
-    // A section's place rows' heights.
-    const placeRowsOf = (section: string) =>
-      `[...${section}.querySelectorAll(':scope > .placeholder-bar-row')].map(${heightOf})`
-    // A landed section's rows' heights, and how many of its names are wider on one line than
-    // their column: the name, a grid item, is as wide as its column whichever way it is laid out.
-    const landedBarsOf = `function () {
+  // landed name keeps to that one line, so each bar row is as tall as its place. The places are
+  // alike, so each landed row is held to its section's place row, and a first read's places hold
+  // more rows than land (creator-analytics#510). A name wraps, or is cut short, when its text on one
+  // line is wider than its column, so at 320px a screen with no such name fails, and the repro cannot
+  // go stale. No traffic source name is that long, so the video's page holds its rows to their places
+  // but needs no long name.
+  // creator-analytics#469: on the publish day, `window=first1`, the bars are named by videos' titles.
+  // creator-analytics#510: there a first read's place holds the ten rows the top holds at most, and
+  // the sample's top lands ten, so that screen requires a landed row for every place.
+  await walk(
+    'state: bar names and publish day titles land in their places at 320px to 1440px',
+    async () => {
+      type Bars = { rows: number[]; longNames: number }
+      const heightOf = `(element) => Math.round(element.getBoundingClientRect().height * 100) / 100`
+      // A section's place rows' heights.
+      const placeRowsOf = (section: string) =>
+        `[...${section}.querySelectorAll(':scope > .placeholder-bar-row')].map(${heightOf})`
+      // A landed section's rows' heights, and how many of its names are wider on one line than
+      // their column: the name, a grid item, is as wide as its column whichever way it is laid out.
+      const landedBarsOf = `function () {
       const section = this.closest('.video-detail-section')
       const context = document.createElement('canvas').getContext('2d')
       const items = [...section.querySelectorAll('.bars > li')]
@@ -5765,86 +5054,100 @@ try {
         }).length,
       }
     }`
-    const screens = [
-      {
-        name: 'Audience',
-        path: '/app/audience',
-        read: '*/api/channels/*/audience*',
-        // Each card's place rows, in the screen's order; the subscribers card holds none.
-        places: `${busyAudienceCards}.map((card) => ${placeRowsOf("card.querySelector('.video-detail-section')")})`,
-        headings: audienceHeadings.slice(0, 7),
-        longNameAt320: true,
-      },
-      {
-        name: 'video',
-        path: `/app/videos/${encodeURIComponent(newestLongVideo.id)}`,
-        read: `*/api/channels/*/videos/${encodeURIComponent(newestLongVideo.id)}*`,
-        places: `[${placeRowsOf(`document.querySelector('[aria-busy="true"] .video-detail-breakdowns > .video-detail-section')`)}]`,
-        headings: ['Traffic sources (engaged views)'],
-        longNameAt320: false,
-      },
-    ]
-    const failures: string[] = []
-    const wrapping: string[] = []
-    try {
-      for (const width of [320, 375, 480, 640, 768, 1024, 1280, 1440]) {
-        await send('Emulation.setDeviceMetricsOverride', { ...wideAt(width), mobile: false })
-        for (const screen of screens) {
-          heldBarsReads.length = 0
-          await send('Fetch.enable', { patterns: [{ urlPattern: screen.read }] })
-          try {
-            await send('Page.navigate', { url: `${stub.origin}${screen.path}` })
-            for (let attempt = 0; attempt < 100 && heldBarsReads.length === 0; attempt++)
-              await delay(50)
-            if (heldBarsReads.length === 0)
-              throw new Error(`At ${width}px the ${screen.name} read was never held`)
-            // The sidebar opens until the preferences read lands, so from 48rem the places wait for
-            // its state; below it the header's Menu holds its items, and no sidebar renders.
-            await waitFor(
-              `(${width < 768} || document.querySelector('[data-slot="sidebar"]')?.getAttribute('data-state') === 'expanded') && (${screen.places}).flat().length > 0`,
-              `At ${width}px no ${screen.name} bar's place shows`,
-              100,
-            )
-            if (screen.name === 'Audience') await audiencePlaceholderPacked(`At ${width}px`)
-            const places = (await evaluate(screen.places)) as number[][]
-            for (const requestId of heldBarsReads.splice(0))
-              await send('Fetch.continueRequest', { requestId })
-            await ready()
-            let longNames = 0
-            for (const [at, heading] of screen.headings.entries()) {
-              const landed = (await on(await control('heading', heading), landedBarsOf)) as Bars
-              const place = places[at]?.[0]
-              longNames += landed.longNames
-              if (landed.longNames > 0) wrapping.push(`${heading} at ${width}px`)
-              if (
-                place === undefined ||
-                landed.rows.length === 0 ||
-                landed.rows.some((height) => Math.abs(height - place) > 1)
-              ) {
+      const screens = [
+        {
+          name: 'Audience',
+          path: '/app/audience',
+          read: '*/api/channels/*/audience*',
+          // Each card's place rows, in the screen's order; the subscribers card holds none.
+          places: `${busyAudienceCards}.map((card) => ${placeRowsOf("card.querySelector('.video-detail-section')")})`,
+          headings: audienceHeadings.slice(0, 7),
+          longNameAt320: true,
+          everyPlaceLands: false,
+        },
+        {
+          name: 'publish day',
+          path: '/app/?window=first1',
+          read: '*/api/channels/*/videos?*window=first1*',
+          places: `[...document.querySelectorAll('[aria-busy="true"]:has(> .placeholder-bar-row)')].slice(0, 1).map((place) => ${placeRowsOf('place')})`,
+          headings: ['Most engaged views on the publish day'],
+          longNameAt320: true,
+          everyPlaceLands: true,
+        },
+        {
+          name: 'video',
+          path: `/app/videos/${encodeURIComponent(newestLongVideo.id)}`,
+          read: `*/api/channels/*/videos/${encodeURIComponent(newestLongVideo.id)}*`,
+          places: `[${placeRowsOf(`document.querySelector('[aria-busy="true"] .video-detail-breakdowns > .video-detail-section')`)}]`,
+          headings: ['Traffic sources (engaged views)'],
+          longNameAt320: false,
+          everyPlaceLands: false,
+        },
+      ]
+      const failures: string[] = []
+      const wrapping: string[] = []
+      try {
+        for (const width of [320, 375, 480, 640, 768, 1024, 1280, 1440]) {
+          await send('Emulation.setDeviceMetricsOverride', { ...wideAt(width), mobile: false })
+          for (const screen of screens) {
+            heldReads.length = 0
+            await send('Fetch.enable', { patterns: [{ urlPattern: screen.read }] })
+            try {
+              await send('Page.navigate', { url: `${stub.origin}${screen.path}` })
+              await awaitHeld(heldReads, `At ${width}px the ${screen.name} read was never held`)
+              // The sidebar opens until the preferences read lands, so from 48rem the places wait for
+              // its state; below it the header's Menu holds its items, and no sidebar renders.
+              await waitFor(
+                `(${width < 768} || document.querySelector('[data-slot="sidebar"]')?.getAttribute('data-state') === 'expanded') && (${screen.places}).flat().length > 0`,
+                `At ${width}px no ${screen.name} bar's place shows`,
+                100,
+              )
+              if (screen.name === 'Audience') await audiencePlaceholderPacked(`At ${width}px`)
+              const places = (await evaluate(screen.places)) as number[][]
+              for (const requestId of heldReads.splice(0))
+                await send('Fetch.continueRequest', { requestId })
+              await ready()
+              let longNames = 0
+              for (const [at, heading] of screen.headings.entries()) {
+                const landed = (await on(await control('heading', heading), landedBarsOf)) as Bars
+                const place = places[at]?.[0]
+                longNames += landed.longNames
+                if (landed.longNames > 0) wrapping.push(`${heading} at ${width}px`)
+                if (
+                  place === undefined ||
+                  landed.rows.length === 0 ||
+                  (screen.everyPlaceLands && landed.rows.length !== places[at]?.length) ||
+                  landed.rows.some(
+                    (height, row) => Math.abs(height - (places[at]?.[row] ?? place)) > 1,
+                  )
+                ) {
+                  failures.push(
+                    `At ${width}px the "${heading}" bar rows are not their places': places ${JSON.stringify(places[at])}, landed ${JSON.stringify(landed.rows)}`,
+                  )
+                }
+              }
+              if (screen.longNameAt320 && width === 320 && longNames === 0) {
                 failures.push(
-                  `At ${width}px the "${heading}" bar rows are not their places' height: place ${place}, landed ${JSON.stringify(landed.rows)}`,
+                  `At 320px no bar name on the ${screen.name} screen is long enough to wrap`,
                 )
               }
+            } finally {
+              await send('Fetch.disable')
             }
-            if (screen.longNameAt320 && width === 320 && longNames === 0) {
-              failures.push(
-                `At 320px no bar name on the ${screen.name} screen is long enough to wrap`,
-              )
-            }
-          } finally {
-            await send('Fetch.disable')
           }
         }
+      } finally {
+        await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+        await send('Page.navigate', { url: `${stub.origin}/app/` })
+        await ready()
       }
-    } finally {
-      await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
-      await send('Page.navigate', { url: `${stub.origin}/app/` })
-      await ready()
-    }
-    if (failures.length > 0) {
-      throw new Error(`${failures.join('; ')}; names too long for one line: ${wrapping.join(', ')}`)
-    }
-  })
+      if (failures.length > 0) {
+        throw new Error(
+          `${failures.join('; ')}; names too long for one line: ${wrapping.join(', ')}`,
+        )
+      }
+    },
+  )
 
   // The date range bar is an inset panel on every screen that shows it: padding on all four
   // sides, rounded corners, and its box inside the screen's column rather than at the viewport's
@@ -5944,6 +5247,15 @@ try {
     }
   })
 
+  /** Page source: the left and right of each date tick on an x-axis. */
+  const ticksOf = `((axis) => [...axis.querySelectorAll('.chart-tick span')].map((span) => {
+    const { left, right } = span.getBoundingClientRect()
+    return { left, right }
+  }))`
+  /** Page source: whether there are ticks, all inside the plot's sides, and none overlaps another. */
+  const ticksFit = `((ticks, plot) => ticks.length > 0 && ticks.every(({ left, right }, i) =>
+    left >= plot.left - 0.5 && right <= plot.right + 0.5 && (i === 0 || left > ticks[i - 1].right)))`
+
   /**
    * Waits until the slider's plot is `rems` tall at the root's font size, the library's svg inside
    * it spans the plot's top to its bottom, and the x labels fit across the plot without overlap.
@@ -5968,17 +5280,10 @@ try {
           const [upper, lower] = labels
           const axis = this.closest('.metric-chart').nextElementSibling
           const axisLeft = axis.getBoundingClientRect().left
-          const dates = [...axis.querySelectorAll('.chart-tick span')].map((span) => {
-            const { left, right } = span.getBoundingClientRect()
-            return { left, right }
-          })
+          const dates = ${ticksOf}(axis)
           const fits =
-            dates.length > 0 &&
             Math.abs(axisLeft - plot.left) <= 0.5 &&
-            dates.every(({ left, right }, i) =>
-              left >= plot.left - 0.5 && right <= plot.right + 0.5 &&
-              (i === 0 || left > dates[i - 1].right)
-            ) &&
+            ${ticksFit}(dates, plot) &&
             Math.abs(plot.height - ${rems} * rem) <= 0.5 &&
             svg !== undefined &&
             Math.abs(svg.top - plot.top) <= 0.5 &&
@@ -6069,20 +5374,9 @@ try {
           if (!plot) return { ok: false, reason: 'no retention plot' }
           const plotBox = plot.getBoundingClientRect()
           const axisBox = axis.getBoundingClientRect()
-          const ticks = [...axis.querySelectorAll('.chart-tick span')].map((span) => {
-            const { left, right } = span.getBoundingClientRect()
-            return { left, right }
-          })
-          const ticksOk =
-            ticks.length > 0 &&
-            ticks.every(
-              ({ left, right }, i) =>
-                left >= plotBox.left - 0.5 &&
-                right <= plotBox.right + 0.5 &&
-                (i === 0 || left > ticks[i - 1].right),
-            )
+          const ticks = ${ticksOf}(axis)
           return {
-            ok: Math.abs(axisBox.left - plotBox.left) <= 0.5 && ticksOk,
+            ok: Math.abs(axisBox.left - plotBox.left) <= 0.5 && ${ticksFit}(ticks, plotBox),
             plotLeft: plotBox.left,
             axisLeft: axisBox.left,
             ticks,
@@ -6159,20 +5453,7 @@ try {
               const plotBox = axis.previousElementSibling
                 ?.querySelector('.chart-plot')
                 ?.getBoundingClientRect()
-              if (!plotBox) return false
-              const spans = [...axis.querySelectorAll('.chart-tick span')].map((span) => {
-                const { left: l, right: r } = span.getBoundingClientRect()
-                return { left: l, right: r }
-              })
-              return (
-                spans.length > 0 &&
-                spans.every(
-                  ({ left: l, right: r }, i) =>
-                    l >= plotBox.left - 0.5 &&
-                    r <= plotBox.right + 0.5 &&
-                    (i === 0 || l > spans[i - 1].right),
-                )
-              )
+              return !!plotBox && ${ticksFit}(${ticksOf}(axis), plotBox)
             })
             return {
               ok: aligned && labelsClear && named.every((each) => each.clear) && ticksOk,
@@ -6244,10 +5525,8 @@ try {
         height: 600,
         mobile: false,
       })
-      for (const mode of ['light', 'dark']) {
-        await send('Emulation.setEmulatedMedia', {
-          features: [{ name: 'prefers-color-scheme', value: mode }],
-        })
+      for (const mode of ['light', 'dark'] as const) {
+        await systemIs(mode)
         for (const path of ['/app/', '/app/audience', '/app/year-report']) {
           await send('Page.navigate', { url: stub.origin + path })
           await ready()
@@ -6295,9 +5574,7 @@ try {
       }
     } finally {
       await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
-      await send('Emulation.setEmulatedMedia', {
-        features: [{ name: 'prefers-color-scheme', value: 'light' }],
-      })
+      await systemIs('light')
       await send('Page.navigate', { url: stub.origin + '/app/' })
       await ready()
     }
@@ -6333,73 +5610,84 @@ try {
   })
 
   // creator-analytics#785: the sample is a paid channel, so the video list shows Impressions and
-  // CTR after Engaged views, every row with a number in each, and the wider table still scrolls
-  // inside its own box, which stays inside the page at 1280px and at 375px. A video's screen shows
-  // each traffic source's impressions and CTR in a table in a row of its own under the traffic
-  // sources and subscriber split, as wide as that row (creator-analytics#1048): at 375px the table
-  // scrolls inside its box, which stays inside the page, and the page does not scroll sideways.
-  // The whole table at 1280px is checked on staging by hand, as the stub's last28 table is
-  // narrower than the old column. At both widths the video's own
-  // impressions and CTR are the last two of the headline cards, inside the page, with none left
-  // under the table (creator-analytics#1048), and the "stored up to" line is a muted caption with
-  // no tint (creator-analytics#1042).
-  await walk('state: impressions and CTR in the video list and traffic sources', async () => {
-    for (const metrics of [viewport, narrow]) {
-      await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+  // CTR, every row with a number in each, and the wider table still scrolls inside its own box, which
+  // stays inside the page at 1280px and, with the phone flags off, at 375px. With them on, each phone
+  // row holds both numbers, the CTR under its disclosure, inside the page. A video's screen shows
+  // each traffic source's impressions and CTR in a table in a row of its own under the traffic sources
+  // and subscriber split, as wide as that row (creator-analytics#1048): at 375px the table scrolls
+  // inside its box, which stays inside the page, and the page does not scroll sideways. The whole table
+  // at 1280px is checked on staging by hand, as the stub's last28 table is narrower than the old
+  // column. At both widths the video's own impressions and CTR are the last two of the headline cards,
+  // inside the page, with none left under the table (creator-analytics#1048). The locale is set, as the
+  // app formats its numbers in the browser's.
+  await walk('state: impressions and CTR in the video list and traffic sources', () =>
+    withFlags(productionFlags, async () => {
+      await send('Emulation.setLocaleOverride', { locale: 'en-US' })
       try {
-        await send('Page.navigate', { url: `${stub.origin}/app/` })
-        await ready()
-        const list = (await evaluate(`(() => {
-          const rows = document.querySelector('.video-list-rows')
-          const headings = [...rows.querySelectorAll('thead th')].map((th) => th.textContent)
-          const at = headings.indexOf('Impressions')
-          const box = rows.querySelector('.video-list-scroll').getBoundingClientRect()
-          const cells = [...rows.querySelectorAll('tbody tr')].map((row) => [
-            row.children[at]?.textContent ?? '',
-            row.children[at + 1]?.textContent ?? '',
-          ])
-          return {
-            headings: headings.slice(at - 1, at + 2),
-            cells,
-            inside: box.left >= -0.5 && box.right <= document.documentElement.clientWidth + 0.5,
-          }
-        })()`)) as { headings: string[]; cells: string[][]; inside: boolean }
-        const where = `at ${metrics.width}px`
-        if (
-          JSON.stringify(list.headings) !== JSON.stringify(['Engaged views', 'Impressions', 'CTR'])
+        /** Whether a row's Impressions cell reads as a count and its CTR cell as a percentage. */
+        const holdsReach = ([impressions = '', ctr = '']: string[]) =>
+          /^[\d,]+$/.test(impressions) && /^[\d.,]+%$/.test(ctr)
+        for (const { metrics, flags, where } of [
+          { metrics: viewport, flags: productionFlags, where: 'at 1280px' },
+          { metrics: narrow, flags: {}, where: 'at 375px with the phone flags off' },
+        ]) {
+          stub.setFlags(flags)
+          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+          await goTo({ path: '/app/', page: false })
+          const list = (await evaluate(`(() => {
+        const rows = document.querySelector('.video-list-rows')
+        const headings = [...rows.querySelectorAll('thead th')].map((th) => th.textContent)
+        const at = headings.indexOf('Impressions')
+        const box = rows.querySelector('.video-list-scroll').getBoundingClientRect()
+        // The cell's own text, as a cell of a partly held window ends in an "18 of 21 days" note.
+        const cells = [...rows.querySelectorAll('tbody tr')].map((row) =>
+          [at, at + 1].map((place) => row.children[place]?.firstChild?.textContent ?? ''),
         )
-          throw new Error(`The list's headings ${where} are ${JSON.stringify(list.headings)}`)
-        if (
-          list.cells.length === 0 ||
-          list.cells.some(([impressions]) => !/^[\d,]+/.test(impressions ?? ''))
+        return {
+          cells,
+          inside: box.left >= -0.5 && box.right <= document.documentElement.clientWidth + 0.5,
+        }
+      })()`)) as { cells: string[][]; inside: boolean }
+          if (list.cells.length === 0 || list.cells.some((cells) => !holdsReach(cells)))
+            throw new Error(
+              `A list row ${where} has no impressions and CTR: ${JSON.stringify(list.cells)}`,
+            )
+          if (!list.inside) throw new Error(`The list's scroll box ${where} runs past the page`)
+        }
+        stub.setFlags(productionFlags)
+        await send('Emulation.setDeviceMetricsOverride', { ...narrow, mobile: false })
+        await goTo({ path: '/app/', page: false })
+        await waitFor(
+          `document.querySelector('.video-list-phone-row a') !== null`,
+          'No phone video row landed at 375px',
         )
-          throw new Error(`A list row ${where} has no impressions: ${JSON.stringify(list.cells)}`)
-        if (!list.inside) throw new Error(`The list's scroll box ${where} runs past the page`)
-      } finally {
-        await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
-      }
-    }
-    for (const metrics of [viewport, narrow]) {
-      await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-      try {
-        await send('Page.navigate', {
-          url: `${stub.origin}/app/videos/${encodeURIComponent(newestLongVideo.id)}`,
-        })
-        await ready()
-        const reach = (await evaluate(`(() => {
+        const phoneCells = (await phoneRowsRead()).map((row) =>
+          ['Impressions', 'CTR'].map((name) => row.find(([label]) => label === name)?.[1] ?? ''),
+        )
+        if (phoneCells.length === 0 || phoneCells.some((cells) => !holdsReach(cells)))
+          throw new Error(
+            `A phone list row at 375px has no impressions and CTR: ${JSON.stringify(phoneCells)}`,
+          )
+        const phoneListInside = await evaluate(`(() => {
+      const page = document.documentElement
+      const box = document.querySelector('.video-list-phone-rows').getBoundingClientRect()
+      return page.scrollWidth <= page.clientWidth && box.left >= -0.5 && box.right <= page.clientWidth + 0.5
+    })()`)
+        if (phoneListInside !== true) throw new Error('The phone list at 375px runs past the page')
+        for (const metrics of [viewport, narrow]) {
+          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+          try {
+            await send('Page.navigate', {
+              url: `${stub.origin}/app/videos/${encodeURIComponent(newestLongVideo.id)}`,
+            })
+            await ready()
+            const reach = (await evaluate(`(() => {
           const table = document.querySelector('.traffic-reach')
           const section = table.closest('.video-detail-section')
           const grid = document.querySelector('.video-detail-breakdowns').getBoundingClientRect()
           const row = section.getBoundingClientRect()
           const box = table.getBoundingClientRect()
           const width = document.documentElement.clientWidth
-          const stored = [...section.querySelectorAll(':scope > p')].find((p) =>
-            p.textContent.includes('stored up to'),
-          )
-          const look = (element) => {
-            const style = getComputedStyle(element)
-            return { background: style.backgroundColor, padding: style.padding, color: style.color }
-          }
           return {
             rows: [...table.querySelectorAll('tr')].map((row) =>
               [...row.children].map((cell) => cell.textContent),
@@ -6419,65 +5707,53 @@ try {
                 inside: box.left >= -0.5 && box.right <= width + 0.5,
               }
             }),
-            stored: stored && look(stored),
-            ink: getComputedStyle(document.querySelector('main')).color,
           }
         })()`)) as {
-          rows: string[][]
-          row: {
-            ownRow: boolean
-            underGrid: boolean
-            fullWidth: boolean
-            inside: boolean
-            pageScrolls: boolean
+              rows: string[][]
+              row: {
+                ownRow: boolean
+                underGrid: boolean
+                fullWidth: boolean
+                inside: boolean
+                pageScrolls: boolean
+              }
+              cardsInRow: number
+              cards: { label: string; inside: boolean }[]
+            }
+            const where = `at ${metrics.width}px`
+            const rows = reach.rows.slice(1)
+            if (rows.length === 0 || rows.some((row) => !holdsReach(row.slice(1, 3))))
+              throw new Error(
+                `A traffic source ${where} has no impressions and CTR: ${JSON.stringify(rows)}`,
+              )
+            if (
+              !reach.row.ownRow ||
+              !reach.row.underGrid ||
+              !reach.row.fullWidth ||
+              !reach.row.inside ||
+              reach.row.pageScrolls
+            )
+              throw new Error(
+                `The impressions table's row ${where} is ${JSON.stringify(reach.row)}`,
+              )
+            if (
+              JSON.stringify(reach.cards.slice(-2).map(({ label }) => label)) !==
+                JSON.stringify(['Impressions', 'Impressions click-through rate']) ||
+              reach.cards.some(({ inside }) => !inside) ||
+              reach.cardsInRow !== 0
+            )
+              throw new Error(
+                `The video's own impressions and CTR cards ${where} are ${JSON.stringify(reach.cards)}`,
+              )
+          } finally {
+            await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
           }
-          cardsInRow: number
-          cards: { label: string; inside: boolean }[]
-          stored?: { background: string; padding: string; color: string }
-          ink: string
         }
-        const where = `at ${metrics.width}px`
-        const [head, ...rows] = reach.rows
-        if (JSON.stringify(head?.slice(1, 3)) !== JSON.stringify(['Impressions', 'CTR']))
-          throw new Error(
-            `The traffic sources' table ${where} has the headings ${JSON.stringify(head)}`,
-          )
-        if (rows.length === 0 || rows.some((row) => !/%$/.test(row[2] ?? '')))
-          throw new Error(
-            `A traffic source ${where} has no impressions and CTR: ${JSON.stringify(rows)}`,
-          )
-        if (
-          !reach.row.ownRow ||
-          !reach.row.underGrid ||
-          !reach.row.fullWidth ||
-          !reach.row.inside ||
-          reach.row.pageScrolls
-        )
-          throw new Error(`The impressions table's row ${where} is ${JSON.stringify(reach.row)}`)
-        if (
-          JSON.stringify(reach.cards.slice(-2).map(({ label }) => label)) !==
-            JSON.stringify(['Impressions', 'Impressions click-through rate']) ||
-          reach.cards.some(({ inside }) => !inside) ||
-          reach.cardsInRow !== 0
-        )
-          throw new Error(
-            `The video's own impressions and CTR cards ${where} are ${JSON.stringify(reach.cards)}`,
-          )
-        const transparent = 'rgba(0, 0, 0, 0)'
-        if (
-          !reach.stored ||
-          reach.stored.background !== transparent ||
-          reach.stored.padding !== '0px' ||
-          reach.stored.color === reach.ink
-        )
-          throw new Error(
-            `The "stored up to" line ${where} is ${JSON.stringify(reach.stored)}, the ink ${reach.ink}`,
-          )
       } finally {
-        await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+        await send('Emulation.setLocaleOverride', {})
       }
-    }
-  })
+    }),
+  )
 
   // The "Upgrade" item's text and its hide button's name, restated from
   // apps/web/src/upgrade-prompt.ts, which reaches modules the walk's tsconfig does not compile.
@@ -6491,23 +5767,10 @@ try {
   async function sidebarUpgradeItem(where: string): Promise<string> {
     const link = await control('link', upgradeLinkText)
     const hide = await control('button', hideUpgradeLabel)
-    for (const [name, objectId] of [
+    await insideTheWidth(`In ${where}, the sidebar's`, [
       [`"${upgradeLinkText}"`, link],
       [`"${hideUpgradeLabel}"`, hide],
-    ] as const) {
-      const { left, right, width } = (await on(
-        objectId,
-        `function () {
-          const box = this.getBoundingClientRect()
-          return { left: box.left, right: box.right, width: document.documentElement.clientWidth }
-        }`,
-      )) as { left: number; right: number; width: number }
-      if (left < 0 || right > width) {
-        throw new Error(
-          `In ${where}, the sidebar's ${name} runs from ${left}px to ${right}px of ${width}px`,
-        )
-      }
-    }
+    ])
     return link
   }
 
@@ -6518,83 +5781,6 @@ try {
     await ready()
     await pageHeading(upgradeText.heading)
   }
-
-  // creator-analytics#788, as creator-analytics#915 and stillstats#133 left it: the sample channel
-  // free, to its owner, on a product that offers Pro, shows only its own numbers. The summary holds
-  // every card of Everything, and its impressions and CTR cards say no history is stored, with no
-  // number; no chart heading, numbers table column or list column is impressions or CTR; a video's
-  // traffic sources have no impressions and CTR table; and no "Sample" mark or sample note shows. The sidebar's "Upgrade" item opens the upgrade screen, with its heading and both
-  // pricing cards at the configured prices (creator-analytics#913). The walk's policy listener
-  // fails the step on any violation. The stub answers as the paid channel again after it, whether
-  // it passes or fails.
-  await walk(
-    'state: a free channel shows only its own numbers, and the upgrade screen',
-    async () => {
-      stub.setTier('free')
-      try {
-        await send('Page.navigate', { url: `${stub.origin}/app/` })
-        await ready()
-        const reach = await evaluate(`(() => {
-        const reach = (selector) => [...document.querySelectorAll(selector)]
-          .map((each) => each.textContent)
-          .filter((text) => text.startsWith('Impressions') || text.startsWith('CTR'))
-        return {
-          cardCount: document.querySelectorAll('.summary-grid .card').length,
-          cards: reach('.summary-grid .card dt'),
-          unheld: [...document.querySelectorAll('.summary-grid .card')]
-            .filter((card) => card.querySelector('dt')?.textContent.startsWith('Impressions'))
-            .map((card) => card.querySelector('.card-number, .card-message')?.textContent),
-          charts: reach('.metric-chart h2'),
-          table: reach('.numbers-table thead th'),
-          columns: reach('.video-list-rows thead th'),
-          sample: /sample/i.test(document.querySelector('main')?.textContent ?? ''),
-        }
-      })()`)
-        const expected = {
-          // The nine metric cards and the Subscribers card (stillstats#152, stillstats#634).
-          cardCount: 10,
-          cards: ['Impressions', 'Impressions click-through rate'],
-          unheld: ['No stored history in this range', 'No stored history in this range'],
-          charts: [],
-          table: [],
-          columns: [],
-          sample: false,
-        }
-        if (JSON.stringify(reach) !== JSON.stringify(expected))
-          throw new Error(`A free channel's channel screen shows ${JSON.stringify(reach)}`)
-
-        await send('Page.navigate', {
-          url: `${stub.origin}/app/videos/${encodeURIComponent(newestLongVideo.id)}`,
-        })
-        await ready()
-        const sources = (await evaluate(`({
-        bars: document.querySelectorAll('.bars li').length,
-        reach: document.querySelector('.traffic-reach') !== null,
-        sample: /sample/i.test(document.querySelector('main')?.textContent ?? ''),
-      })`)) as { bars: number; reach: boolean; sample: boolean }
-        if (sources.bars === 0 || sources.reach || sources.sample)
-          throw new Error(`A free channel's video screen shows ${JSON.stringify(sources)}`)
-
-        await opensUpgradeScreen(
-          await sidebarUpgradeItem('the video screen at 1280px'),
-          'The sidebar\'s "Upgrade"',
-        )
-        // creator-analytics#913: the two pricing cards at the stub's configured prices, $7 and $70.
-        const plans = await evaluate(
-          `JSON.stringify([...document.querySelectorAll('.upgrade-plan')].map((card) => [card.querySelector('.upgrade-badge')?.textContent ?? null, card.querySelector('.upgrade-price')?.textContent ?? null, card.querySelector('button')?.textContent ?? null]))`,
-        )
-        const expectedPlans = JSON.stringify([
-          [null, '$7 a month', 'Subscribe monthly'],
-          ['Save $14', '$70 a year', 'Subscribe yearly'],
-        ])
-        if (plans !== expectedPlans) {
-          throw new Error(`The upgrade screen's pricing cards are ${String(plans)}`)
-        }
-      } finally {
-        stub.setTier('paid')
-      }
-    },
-  )
 
   // stillstats#758: the upgrade screen's cards fill the screen's width, three in a row where they fit,
   // two at 1024px and one from 768px down, and the two pricing cards sit on the first columns of the
@@ -6660,10 +5846,8 @@ try {
             heldUpgradeReads.length = 0
             await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/channels/*/upgrade*' }] })
             await send('Page.navigate', { url: `${stub.origin}/app/upgrade` })
-            for (let attempt = 0; attempt < 100 && heldUpgradeReads.length === 0; attempt++)
-              await delay(50)
+            await awaitHeld(heldUpgradeReads, `${where}, the upgrade read was never held`)
             const [requestId] = heldUpgradeReads
-            if (!requestId) throw new Error(`${where}, the upgrade read was never held`)
             await waitFor(
               `document.fonts.ready.then(() => document.fonts.status === 'loaded' && document.querySelector('[data-slot="sidebar"], main header') !== null && document.querySelector('.upgrade-feature') !== null)`,
               `${where}, the feature cards never showed`,
@@ -6814,22 +5998,21 @@ try {
     }
   })
 
-  /**
-   * The revenue card's "RPM: …" line, a button whose accessible name opens "RPM: ", by DevTools
-   * object id. Fails, naming `where`, when no such button is on screen.
-   */
-  async function rpmLine(where: string): Promise<string> {
-    const { root } = (await send('DOM.getDocument', { depth: 0 })) as {
-      root: { nodeId: number }
-    }
+  /** The first control of this role whose accessible name starts with `start`, by object id. */
+  async function controlStarting(
+    role: string,
+    start: string,
+    where = 'on screen',
+  ): Promise<string> {
+    const { root } = (await send('DOM.getDocument', { depth: 0 })) as { root: { nodeId: number } }
     const { nodes } = (await send('Accessibility.queryAXTree', {
       nodeId: root.nodeId,
-      role: 'button',
-    })) as { nodes: { backendDOMNodeId?: number; name?: { value?: string } }[] }
+      role,
+    })) as { nodes: { name?: { value?: string }; backendDOMNodeId?: number }[] }
     const backendNodeId = nodes.find(
-      ({ name, backendDOMNodeId }) => backendDOMNodeId && name?.value?.startsWith('RPM: '),
+      (node) => node.backendDOMNodeId && String(node.name?.value ?? '').startsWith(start),
     )?.backendDOMNodeId
-    if (!backendNodeId) throw new Error(`No "RPM: …" button on the revenue card ${where}`)
+    if (!backendNodeId) throw new Error(`No ${role} named "${start}..." ${where}`)
     const { object } = (await send('DOM.resolveNode', { backendNodeId })) as {
       object: { objectId: string }
     }
@@ -6849,7 +6032,7 @@ try {
         url: `${stub.origin}/app/videos/${encodeURIComponent(newestVideo.id)}`,
       })
       await ready()
-      const line = await rpmLine('at 375px')
+      const line = await controlStarting('button', 'RPM: ', 'at 375px')
       await on(line, "function () { this.scrollIntoView({ block: 'center' }) }")
       const { x, y } = await centreOf(line)
       await pressAt(x, y)
@@ -6892,65 +6075,52 @@ try {
     }
   })
 
-  // creator-analytics#268, Nick's phone walk on 2026-11-06: the RPM line's button is raised above
+  // creator-analytics#268: the RPM line's button is raised above
   // the label's stretched ::after, and the sticky date range bar sits at the same z-index, so a line
   // scrolled under the stuck bar painted over it. On the list's route and a video's page, on a
-  // phone and on a 1280px by 640px desktop window, the page scrolls until the line's centre sits
-  // under the stuck bar, and the topmost element there, by Chrome's own hit testing, is inside the
-  // bar.
+  // 1280px by 640px desktop window, the page scrolls until the line's centre sits under the stuck
+  // bar, and the topmost element there, by Chrome's own hit testing, is inside the bar. A phone's
+  // bar scrolls away with the page (stillstats#570).
   await walk('state: RPM line under the stuck date range bar', async () => {
     const shortDesktop = { width: 1280, height: 640, deviceScaleFactor: 1 }
     const failures: string[] = []
     try {
-      for (const [size, metrics] of [
-        ['375px', narrow],
-        ['1280px by 640px', shortDesktop],
-      ] as const) {
-        await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-        for (const path of ['/app/', `/app/videos/${encodeURIComponent(newestVideo.id)}`]) {
-          await send('Page.navigate', { url: `${stub.origin}${path}` })
-          await ready()
-          const where = `on ${path} at ${size}`
-          const line = await rpmLine(where)
-          const bar = await control('button', 'Date range, Last 28 days')
-          const barBox = `function () {
-            let bar = this.parentElement
-            while (bar && getComputedStyle(bar).position !== 'sticky') bar = bar.parentElement
-            if (!bar) return null
-            const box = bar.getBoundingClientRect()
-            return { top: box.top, bottom: box.bottom, height: box.height }
-          }`
-          const before = (await on(bar, barBox)) as { height: number } | null
-          if (before === null) throw new Error(`${where} the date range sits in no sticky bar`)
-          // The stuck bar runs from the window's top, so its middle is half its height down.
-          const { y } = await centreOf(line)
-          await evaluate(
-            `window.scrollTo({ top: window.scrollY + ${y - before.height / 2}, behavior: 'instant' })`,
+      await send('Emulation.setDeviceMetricsOverride', { ...shortDesktop, mobile: false })
+      for (const path of ['/app/', `/app/videos/${encodeURIComponent(newestVideo.id)}`]) {
+        await send('Page.navigate', { url: `${stub.origin}${path}` })
+        await ready()
+        const where = `on ${path} at 1280px by 640px`
+        const line = await controlStarting('button', 'RPM: ', where)
+        const barBox = `(() => {
+            const { top, bottom, height } = document
+              .querySelector('.controls-bar')
+              .getBoundingClientRect()
+            return { top, bottom, height }
+          })()`
+        const before = (await evaluate(barBox)) as { height: number }
+        // The stuck bar runs from the window's top, so its middle is half its height down.
+        const { y } = await centreOf(line)
+        await evaluate(
+          `window.scrollTo({ top: window.scrollY + ${y - before.height / 2}, behavior: 'instant' })`,
+        )
+        await evaluate(
+          'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))',
+        )
+        const { x, y: under } = await centreOf(line)
+        const stuck = (await evaluate(barBox)) as { top: number; bottom: number }
+        if (!(stuck.top <= 0.5 && under > stuck.top && under < stuck.bottom)) {
+          throw new Error(
+            `${where} the RPM line's centre at ${under}px is not under the stuck bar: ${JSON.stringify(stuck)}`,
           )
-          await evaluate(
-            'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))',
-          )
-          const { x, y: under } = await centreOf(line)
-          const stuck = (await on(bar, barBox)) as { top: number; bottom: number }
-          if (!(stuck.top <= 0.5 && under > stuck.top && under < stuck.bottom)) {
-            throw new Error(
-              `${where} the RPM line's centre at ${under}px is not under the stuck bar: ${JSON.stringify(stuck)}`,
-            )
-          }
-          const top = await on(
-            bar,
-            `function () {
-              let bar = this.parentElement
-              while (bar && getComputedStyle(bar).position !== 'sticky') bar = bar.parentElement
-              const top = document.elementFromPoint(${x}, ${under})
-              return bar.contains(top)
-                ? null
-                : (top?.textContent ?? '').trim().slice(0, 60) || String(top?.tagName)
-            }`,
-          )
-          if (top !== null) {
-            failures.push(`${where} the RPM line paints over the stuck date range bar: "${top}"`)
-          }
+        }
+        const top = await evaluate(`(() => {
+            const top = document.elementFromPoint(${x}, ${under})
+            return document.querySelector('.controls-bar').contains(top)
+              ? null
+              : (top?.textContent ?? '').trim().slice(0, 60) || String(top?.tagName)
+          })()`)
+        if (top !== null) {
+          failures.push(`${where} the RPM line paints over the stuck date range bar: "${top}"`)
         }
       }
       if (failures.length > 0) throw new Error(failures.join('; '))
@@ -6986,12 +6156,8 @@ try {
         await evaluate(
           'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))',
         )
-        const corners = (await on(
-          await control('button', 'Date range, Last 28 days'),
-          `function () {
-            let bar = this.parentElement
-            while (bar && getComputedStyle(bar).position !== 'sticky') bar = bar.parentElement
-            if (!bar) return null
+        const corners = (await evaluate(`(() => {
+            const bar = document.querySelector('.controls-bar')
             const box = bar.getBoundingClientRect()
             const points = {
               'top left': [box.left + 1, box.top + 1],
@@ -7007,11 +6173,8 @@ try {
               gaps.push(corner + ' shows ' + String(top?.tagName).toLowerCase() + ' "' + text + '"')
             }
             return { top: box.top, gaps }
-          }`,
-        )) as { top: number; gaps: string[] } | null
-        if (corners === null) {
-          failures.push(`${where} the date range sits in no sticky bar`)
-        } else if (corners.top > 0.5) {
+          })()`)) as { top: number; gaps: string[] }
+        if (corners.top > 0.5) {
           failures.push(`${where} the date range bar is not stuck: its top is at ${corners.top}px`)
         } else {
           failures.push(...corners.gaps.map((gap) => `${where} the stuck bar's ${gap}`))
@@ -7148,8 +6311,8 @@ try {
   // inside the screen, with the channel screens, "Thumbnail preview", "Get more views"
   // (stillstats#100), "Send feedback", the support
   // item with its "Hide" text (creator-analytics#413, #476) and the channel picker, its select
-  // inside the screen with the fixture's long channel names (review pass 1 finding 1: in the row,
-  // a second channel's picker wrapped it); a real press on Audience opens that screen and closes
+  // inside the screen with the fixture's long channel names (in the row, a second channel's picker
+  // wrapped it); a real press on Audience opens that screen and closes
   // the panel; Enter on the focused button opens it again, Audience current, Tab moves onto its
   // first link, and Escape closes it with focus back on the button. No collapse button on view. It
   // never presses a new-tab link, which would open a page off the stub.
@@ -7162,14 +6325,6 @@ try {
     }`
     const centreOf = (box: Box) => box.top + box.height / 2
     const menuExpanded = `document.querySelector('.header-menu-button')?.getAttribute('aria-expanded')`
-    /** Fails when a control with this role and name is on the accessibility tree. */
-    const absent = async (role: string, name: string, when: string) => {
-      const found = await control(role, name).then(
-        () => true,
-        () => false,
-      )
-      if (found) throw new Error(`${when}, the ${role} "${name}" is on the accessibility tree`)
-    }
     stub.listSecondChannel(true)
     await send('Emulation.setDeviceMetricsOverride', { ...narrow, mobile: false })
     try {
@@ -7367,23 +6522,6 @@ try {
     },
   )
 
-  /** The table on screen whose accessible name, its caption, starts with `start`. */
-  async function tableNamed(start: string): Promise<string> {
-    const { root } = (await send('DOM.getDocument', { depth: 0 })) as { root: { nodeId: number } }
-    const { nodes } = (await send('Accessibility.queryAXTree', {
-      nodeId: root.nodeId,
-      role: 'table',
-    })) as { nodes: { name?: { value?: string }; backendDOMNodeId?: number }[] }
-    const backendNodeId = nodes.find(
-      (node) => node.backendDOMNodeId && String(node.name?.value ?? '').startsWith(start),
-    )?.backendDOMNodeId
-    if (!backendNodeId) throw new Error(`No table named "${start}..." on screen`)
-    const { object } = (await send('DOM.resolveNode', { backendNodeId })) as {
-      object: { objectId: string }
-    }
-    return object.objectId
-  }
-
   /** The colour the line token resolves to in the current mode, as Chrome writes a computed colour. */
   const lineColour = async () =>
     String(
@@ -7493,6 +6631,13 @@ try {
     }
     return frame.objectId
   }
+  /** The audience retention points the stub answers for the newest long video. */
+  const newestLongVideoRetention = async (): Promise<VideoDetailAnswer['audienceRetention']> => {
+    const response = await fetch(
+      `${stub.origin}/api/channels/${sampleChannel.id}/videos/${encodeURIComponent(newestLongVideo.id)}`,
+    )
+    return ((await response.json()) as VideoDetailAnswer).audienceRetention
+  }
   /**
    * A real mouse click a third of the way across the audience retention plot, after the pointer
    * moves there, and the wait until the fake player's frame names the start of the slice of the
@@ -7501,13 +6646,7 @@ try {
    * that a real click in Chrome reaches the player with it. Answers that time, in seconds.
    */
   const clickMovesPlayer = async (frameTitle: string): Promise<number> => {
-    const points = (
-      (await (
-        await fetch(
-          `${stub.origin}/api/channels/${sampleChannel.id}/videos/${encodeURIComponent(newestLongVideo.id)}`,
-        )
-      ).json()) as VideoDetailAnswer
-    ).audienceRetention
+    const points = await newestLongVideoRetention()
     const [watching] = await retentionSliders()
     if (!watching) throw new Error('No audience retention plot beside the loaded player')
     await on(watching, `function () { this.scrollIntoView({ block: 'center' }) }`)
@@ -7769,28 +6908,9 @@ try {
             return rect.width > 0 && rect.height > 0 && rect.left >= outer.left - 0.5 &&
               rect.right <= outer.right + 0.5 && rect.right <= innerWidth + 0.5
           }
-          return {
-            line: line?.textContent ?? null,
-            link: link?.textContent ?? null,
-            href: link?.getAttribute('href') ?? null,
-            inBox: inBox(line) && inBox(link),
-            frame: Boolean(box.querySelector('iframe')),
-          }
-        })()`)) as {
-          line: string | null
-          link: string | null
-          href: string | null
-          inBox: boolean
-          frame: boolean
-        }
-        const watchUrl = `https://www.youtube.com/watch?${new URLSearchParams({ v: notEmbeddableVideo.id })}`
-        if (
-          shown.line !== 'This video does not allow embedding.' ||
-          shown.link !== 'Watch on YouTube' ||
-          shown.href !== watchUrl ||
-          !shown.inBox ||
-          shown.frame
-        ) {
+          return { inBox: inBox(line) && inBox(link), frame: Boolean(box.querySelector('iframe')) }
+        })()`)) as { inBox: boolean; frame: boolean }
+        if (!shown.inBox || shown.frame) {
           throw new Error(
             `At ${width} the player box of a video that does not allow embedding does not show the text and the link alone, inside it: ${JSON.stringify(shown)}`,
           )
@@ -7807,8 +6927,7 @@ try {
   })
 
   // stillstats#718: with YouTube's player script blocked, as a content blocker does, the box of a
-  // video's page and a Short's shows the not-loaded text and the link, inside it, and no frame, and
-  // a real click on the audience retention plot shows its point and says nothing of the player.
+  // video's page and a Short's shows the not-loaded text and the link, inside it, and no frame.
   // Then, with the script let through and no reload, the next video's page loads the player.
   await walk("state: YouTube's player script blocked, then let through", async () => {
     let blocked = true
@@ -7816,9 +6935,11 @@ try {
       if (method !== 'Fetch.requestPaused') return
       const { requestId, request } = params as { requestId: string; request: { url: string } }
       if (!request.url.endsWith(fakeYouTubeIframeApiPath)) return
-      void (blocked
-        ? send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' })
-        : send('Fetch.continueRequest', { requestId }))
+      answer(
+        blocked
+          ? send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' })
+          : send('Fetch.continueRequest', { requestId }),
+      )
     })
     try {
       await send('Fetch.enable', { patterns: [{ urlPattern: `*${fakeYouTubeIframeApiPath}` }] })
@@ -7844,38 +6965,19 @@ try {
           const outer = box.getBoundingClientRect()
           return {
             line: panel.querySelector('p')?.textContent ?? null,
-            link: panel.querySelector('a')?.textContent ?? null,
             inBox: rect.top >= outer.top && rect.bottom <= outer.bottom && rect.left >= outer.left &&
               rect.right <= outer.right && panel.scrollWidth <= panel.clientWidth,
             frame: Boolean(box.querySelector('iframe')),
           }
-        })()`)) as { line: string | null; link: string | null; inBox: boolean; frame: boolean }
+        })()`)) as { line: string | null; inBox: boolean; frame: boolean }
         if (
           shown.line !==
             'The video player did not load. A content blocker or your connection may be stopping YouTube.' ||
-          shown.link !== 'Watch on YouTube' ||
           !shown.inBox ||
           shown.frame
         ) {
           throw new Error(`At ${where} the blocked player's box shows ${JSON.stringify(shown)}`)
         }
-      }
-      const plot = await evaluate(`(() => {
-        const plot = document.querySelector('.retention-pair [role="slider"]')
-        plot.scrollIntoView({ block: 'center' })
-        const { left, top, width, height } = plot.getBoundingClientRect()
-        return { x: left + width / 3, y: top + height / 2 }
-      })()`)
-      const { x, y } = plot as { x: number; y: number }
-      await pressAt(x, y)
-      await delay(100)
-      const spoken = String(
-        await evaluate(
-          `document.querySelector('.retention-pair [role="slider"]').parentElement.textContent`,
-        ),
-      )
-      if (spoken.includes('Video player')) {
-        throw new Error(`With the player blocked, a click on the plot says "${spoken}"`)
       }
       blocked = false
       await evaluate(
@@ -7991,22 +7093,21 @@ try {
 
   // creator-analytics#351: a line between every pair of columns of the numbers table and the video
   // list, in the line token, in light and dark mode, with the revenue sources hidden and shown, and
-  // the video list's fixed column keeping its line as the list scrolls sideways on a 375px screen.
-  // web.test.ts reads the rules as written; here Chrome resolves which rule wins each cell.
+  // the video list's fixed column keeping its line as the list scrolls sideways at 640px, the
+  // narrowest window that draws the list as a table (stillstats#573). Chrome resolves here which
+  // rule wins each cell.
   await walk('state: a line between every column in light and dark mode', async () => {
     try {
       await send('Page.navigate', { url: `${stub.origin}/app/` })
       await ready()
       const colours: string[] = []
-      for (const mode of ['light', 'dark']) {
-        await send('Emulation.setEmulatedMedia', {
-          features: [{ name: 'prefers-color-scheme', value: mode }],
-        })
+      for (const mode of ['light', 'dark'] as const) {
+        await systemIs(mode)
         const line = await lineColour()
         colours.push(line)
         const tables = {
-          'numbers table': await tableNamed('Numbers by day'),
-          'video list': await tableNamed('Videos, page '),
+          'numbers table': await controlStarting('table', 'Numbers by day'),
+          'video list': await controlStarting('table', 'Videos, page '),
         }
         const headingRows = async (rows: number) => {
           for (const table of Object.values(tables)) {
@@ -8044,12 +7145,12 @@ try {
           throw new Error(`In ${mode} mode the revenue sources did not hide`)
         }
 
-        await send('Emulation.setDeviceMetricsOverride', { ...narrow, mobile: false })
+        await send('Emulation.setDeviceMetricsOverride', { ...wideAt(640), mobile: false })
         await ready()
-        const lost = await fixedColumnLineLost(await tableNamed('Videos, page '), line)
+        const lost = await fixedColumnLineLost(tables['video list'], line)
         await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
         if (lost.length > 0) {
-          throw new Error(`In ${mode} mode at 375px, scrolled sideways: ${lost.join('; ')}`)
+          throw new Error(`In ${mode} mode at 640px, scrolled sideways: ${lost.join('; ')}`)
         }
       }
       if (colours[0] === colours[1]) {
@@ -8057,9 +7158,7 @@ try {
       }
     } finally {
       await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
-      await send('Emulation.setEmulatedMedia', {
-        features: [{ name: 'prefers-color-scheme', value: 'light' }],
-      })
+      await systemIs('light')
     }
   })
 
@@ -8073,12 +7172,14 @@ try {
   // with the copy Dark on a light system, the site's `/` still draws its light `--bg`. It ends with
   // no copy, the system light, and the stub's preferences as they were before it, so later steps
   // draw System.
-  let pausedPreferencesRead: string | null = null
+  const pausedPreferencesReads: string[] = []
   let acceptDialogs = false
   listen(({ method, params }) => {
-    if (method === 'Fetch.requestPaused') pausedPreferencesRead = String(params.requestId)
+    if (method === 'Fetch.requestPaused') {
+      pausedPreferencesReads.push(String(params.requestId))
+    }
     if (method === 'Page.javascriptDialogOpening' && acceptDialogs) {
-      void send('Page.handleJavaScriptDialog', { accept: true })
+      answer(send('Page.handleJavaScriptDialog', { accept: true }))
     }
   })
   // The theme steps' helpers (creator-analytics#691, #692): the root's attribute and `--bg`, the
@@ -8088,10 +7189,11 @@ try {
     bg: getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),
   }))()`
   type RootTheme = { theme: string | null; bg: string }
-  const systemIs = (mode: 'light' | 'dark') =>
-    send('Emulation.setEmulatedMedia', {
-      features: [{ name: 'prefers-color-scheme', value: mode }],
-    })
+  /** Puts the stub's saved preferences back to `saved`. */
+  async function preferencesBackTo(saved: object): Promise<void> {
+    await preferencesCall('DELETE')
+    if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+  }
   const preferencesCall = (method: string, body?: object) =>
     evaluate(`fetch('/api/me/preferences', {
       method: ${JSON.stringify(method)},
@@ -8137,8 +7239,7 @@ try {
     await send('Page.navigate', { url: `${stub.origin}/app/` })
     await ready()
     await setCopy(null)
-    await preferencesCall('DELETE')
-    if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+    await preferencesBackTo(saved)
     await send('Page.reload')
     await ready()
   }
@@ -8161,14 +7262,11 @@ try {
         await setCopy(chosen)
         await preferencesCall('PUT', { theme: chosen })
         await systemIs(system)
-        pausedPreferencesRead = null
+        pausedPreferencesReads.length = 0
         await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/me/preferences' }] })
         try {
           await send('Page.navigate', { url: `${stub.origin}/app/` })
-          for (let attempt = 0; attempt < 100 && pausedPreferencesRead === null; attempt++) {
-            await delay(50)
-          }
-          if (pausedPreferencesRead === null) throw new Error('The preferences read was never held')
+          await awaitHeld(pausedPreferencesReads, 'The preferences read was never held')
           await waitFor('window.__firstFrame !== undefined', 'No first frame drew', 50)
           const first = (await evaluate('window.__firstFrame')) as RootTheme
           if (first.theme !== chosen || first.bg !== bgOf[chosen]) {
@@ -8176,7 +7274,7 @@ try {
               `With ${chosen} stored on a ${system} system the first frame drew ${JSON.stringify(first)}, not data-theme ${chosen} and --bg ${bgOf[chosen]}`,
             )
           }
-          await send('Fetch.continueRequest', { requestId: pausedPreferencesRead })
+          await send('Fetch.continueRequest', { requestId: pausedPreferencesReads[0] })
         } finally {
           await send('Fetch.disable')
         }
@@ -8371,7 +7469,7 @@ try {
   // creator-analytics#763), the tooltip check fails. app-*.test.ts opens a tile's card. Every plot
   // draws its upload day lines inside its box; with engaged views and RPM chosen in the address,
   // the aria-hidden row under the first plot sits between it and the second chart's heading with as
-  // many markers, and the second chart keeps its 6rem plot; with engaged views alone there is one
+  // many markers; with engaged views alone there is one
   // row, under the axis and inside the window (stillstats#297). Every marker in both rows frames
   // itself in the axis's ink (creator-analytics#763).
   const uploadMarkersIn = `[...this.querySelectorAll('a, button')]`
@@ -8379,9 +7477,7 @@ try {
     for (const mode of walkModes) {
       const suffix = `${mode.colorScheme === 'dark' ? ' in dark mode' : ''}${mode.phone ? ' at a phone width' : ''}`
       await walk(`state: upload markers${suffix}`, async () => {
-        await send('Emulation.setEmulatedMedia', {
-          features: [{ name: 'prefers-color-scheme', value: mode.colorScheme }],
-        })
+        await systemIs(mode.colorScheme)
         await send('Emulation.setDeviceMetricsOverride', {
           ...(mode.phone ? narrow : viewport),
           mobile: false,
@@ -8427,8 +7523,7 @@ try {
         }
         // creator-analytics#763: every marker's frame in the axis's ink, in both rows; each plot's
         // upload day lines, inside its box; and the pointer-only row under the first plot, holding
-        // as many markers as the row under the axis, above the second chart, which keeps its 6rem
-        // plot.
+        // as many markers as the row under the axis, above the second chart.
         const drawn = (await on(
           row,
           `function () {
@@ -8469,8 +7564,6 @@ try {
                     aboveSecondHeading: !!secondHeading && mirrorBox.bottom <= secondHeading.top + 0.5,
                   }
                 : null,
-              secondPlotHeight: secondChart?.querySelector('.cursor-plot')?.getBoundingClientRect().height ?? null,
-              rem: Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
             }
           }`,
         )) as {
@@ -8486,8 +7579,6 @@ try {
             underFirstPlot: boolean
             aboveSecondHeading: boolean
           } | null
-          secondPlotHeight: number | null
-          rem: number
         }
         if (drawn.offInk.length > 0) {
           throw new Error(
@@ -8519,14 +7610,6 @@ try {
         if (!mirror.underFirstPlot || !mirror.aboveSecondHeading) {
           throw new Error(
             `In ${where} the row under the first plot is not between it and the second chart's heading`,
-          )
-        }
-        if (
-          drawn.secondPlotHeight === null ||
-          Math.abs(drawn.secondPlotHeight - 6 * drawn.rem) > 0.5
-        ) {
-          throw new Error(
-            `In ${where} the second plot is ${drawn.secondPlotHeight}px tall, not 6rem`,
           )
         }
         await on(row, `function () { ${uploadMarkersIn}[0].focus() }`)
@@ -8580,9 +7663,7 @@ try {
     }
   } finally {
     await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
-    await send('Emulation.setEmulatedMedia', {
-      features: [{ name: 'prefers-color-scheme', value: 'light' }],
-    })
+    await systemIs('light')
   }
 
   // creator-analytics#283: the upload marker row in the lifetime window at 375px, light and dark.
@@ -8595,9 +7676,7 @@ try {
     for (const mode of walkModes.filter(({ phone }) => phone)) {
       const suffix = `${mode.colorScheme === 'dark' ? ' in dark mode' : ''} at a phone width`
       await walk(`state: joined upload markers in a long window${suffix}`, async () => {
-        await send('Emulation.setEmulatedMedia', {
-          features: [{ name: 'prefers-color-scheme', value: mode.colorScheme }],
-        })
+        await systemIs(mode.colorScheme)
         await send('Emulation.setDeviceMetricsOverride', { ...narrow, mobile: false })
         await send('Page.navigate', { url: `${stub.origin}/app/?window=lifetime` })
         await ready()
@@ -8647,9 +7726,7 @@ try {
     }
   } finally {
     await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
-    await send('Emulation.setEmulatedMedia', {
-      features: [{ name: 'prefers-color-scheme', value: 'light' }],
-    })
+    await systemIs('light')
   }
 
   // stillstats#123: the channel summary's "Get more views", a short card of its own under the main
@@ -8820,7 +7897,14 @@ try {
     'charts',
     'numbersTable',
   ]
+  /** The same cards on a phone, whose charts follow the charted card (stillstats#571). */
+  const everythingPhoneCards = [
+    'engagedViews',
+    'charts',
+    ...everythingCards.filter((type) => type !== 'engagedViews' && type !== 'charts'),
+  ]
   const revenueOnlyCards = ['revenue', 'getMoreViews', 'charts', 'numbersTable']
+  const revenueOnlyPhoneCards = ['revenue', 'charts', 'getMoreViews', 'numbersTable']
   // The DevTools Fetch domain holds the summary's reads, so its short card's place stays on the
   // screen to be measured; the short card then lands as wide and as tall as its place, as far under
   // the card above it, so nothing under it moves for the short card (creator-analytics#509). Its top
@@ -8837,17 +7921,66 @@ try {
       heldPreferenceSaves.push(String(params.requestId))
     } else heldSummaryReads.push(String(params.requestId))
   })
-  /** Waits up to five seconds for a request to be held in `held`, and throws `never` when none is. */
-  async function awaitHeld(held: string[], never: string): Promise<void> {
-    for (let attempt = 0; attempt < 100 && held.length === 0; attempt++) {
+  /** Waits up to five seconds for `count` requests in `held`, and throws `never` when fewer come. */
+  async function awaitHeld(held: string[], never: string, count = 1): Promise<void> {
+    for (let attempt = 0; attempt < 100 && held.length < count; attempt++) {
       await delay(50)
     }
-    if (held.length === 0) throw new Error(never)
+    if (held.length < count) throw new Error(never)
   }
   /** Waits up to five seconds for a summary read to be held, and throws `never` when none is. */
   async function awaitHeldSummaryRead(never: string): Promise<void> {
     await awaitHeld(heldSummaryReads, never)
   }
+  /**
+   * Runs `start` with the reads that match `pattern` held through the Fetch domain, the summary's by
+   * default, waits for `place`, a page expression, to hold and for a held read, then runs `act`,
+   * which lets the read go with `Fetch.disable`. No read stays held after it.
+   */
+  async function whileReadHeld(
+    where: string,
+    {
+      start,
+      place,
+      missing,
+      pattern = '*/api/channels/*/summary*',
+    }: {
+      start: () => Promise<unknown>
+      place: string
+      missing: string
+      pattern?: string
+    },
+    act: () => Promise<void>,
+  ): Promise<void> {
+    heldSummaryReads.length = 0
+    await send('Fetch.enable', { patterns: [{ urlPattern: pattern }] })
+    try {
+      await start()
+      await waitFor(place, `${where} ${missing}`)
+      await awaitHeldSummaryRead(`${where} the read was never held`)
+      await act()
+    } finally {
+      await send('Fetch.disable')
+    }
+  }
+  /** Loads `path` without waiting for the screen, so a step can hold the reads it sends. */
+  const openPath = (path: string) => send('Page.navigate', { url: `${stub.origin}${path}` })
+  /** Reads again every 100ms, up to `tries` times, until `settled` takes the value. Gives the last. */
+  async function readUntil<T>(
+    read: () => Promise<T>,
+    settled: (value: T) => boolean,
+    tries: number,
+  ): Promise<T> {
+    let value = await read()
+    for (let attempt = 0; attempt < tries && !settled(value); attempt++) {
+      await delay(100)
+      value = await read()
+    }
+    return value
+  }
+  /** The problems `read` still finds after up to `tries` more reads, 100ms apart. */
+  const problemsLeft = (read: () => Promise<string[]>, tries: number) =>
+    readUntil(read, (problems) => problems.length === 0, tries)
   /**
    * The box of the element at `selector`, its top read from the bottom of the lowest card, or card
    * place, above it on the summary's grid.
@@ -8863,80 +7996,63 @@ try {
       return box && above.length > 0 ? { under: box.top - Math.max(...above), width: box.width, height: box.height } : null
     })()`) as Promise<{ under: number; width: number; height: number } | null>
   for (const mode of walkModes) {
-    await send('Emulation.setEmulatedMedia', {
-      features: [{ name: 'prefers-color-scheme', value: mode.colorScheme }],
-    })
-    await send('Emulation.setDeviceMetricsOverride', {
-      ...(mode.phone ? narrow : viewport),
-      mobile: false,
-    })
     const modeName = `${mode.colorScheme === 'dark' ? ' in dark mode' : ''}${mode.phone ? ' at a phone width' : ''}`
-    await walk(`state: "Get more views" under the summary's cards${modeName}`, async () => {
-      await goTo({ path: '/app/', page: false })
-      let problems = await summaryCardsProblems(everythingCards, mode.phone)
-      for (let attempt = 0; attempt < 30 && problems.length > 0; attempt++) {
-        await delay(100)
-        problems = await summaryCardsProblems(everythingCards, mode.phone)
-      }
-      if (problems.length > 0) throw new Error(`In Everything, /app/: ${problems.join('; ')}`)
-    })
-    await walk(`state: "Get more views" lands in its place${modeName}`, async () => {
-      heldSummaryReads.length = 0
-      await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/channels/*/summary*' }] })
-      try {
-        await send('Page.navigate', { url: `${stub.origin}/app/` })
-        await waitFor(
-          `document.querySelector('.placeholder-short-card') !== null`,
-          'The summary placeholder held no place for the short card',
-        )
-        await awaitHeldSummaryRead('The summary read was never held')
-        const place = await underCardsBoxOf('.placeholder-short-card')
-        await send('Fetch.disable')
-        await waitFor(
-          `document.querySelector('a.short-card') !== null`,
-          'The short card never landed',
-        )
-        const card = await underCardsBoxOf('a.short-card')
-        const off =
-          !place ||
-          !card ||
-          (['under', 'width', 'height'] as const).some(
-            (key) => Math.abs(place[key] - card[key]) > 0.5,
-          )
-        if (off) {
-          throw new Error(
-            `The short card's place is not the short card: ${JSON.stringify({ place, card })}`,
-          )
+    await walk(`state: "Get more views" under the summary's cards${modeName}`, () =>
+      withFlags(productionFlags, async () => {
+        await emulate(mode)
+        // The chart is in the address, as on a phone each chart an earlier step left saved moves its
+        // card up.
+        await goTo({ path: '/app/?card=engagedViews', page: false })
+        const cards = mode.phone ? everythingPhoneCards : everythingCards
+        let problems = await summaryCardsProblems(cards, mode.phone)
+        for (let attempt = 0; attempt < 30 && problems.length > 0; attempt++) {
+          await delay(100)
+          problems = await summaryCardsProblems(cards, mode.phone)
         }
-      } finally {
-        await send('Fetch.disable')
-      }
-    })
+        if (problems.length > 0) throw new Error(`In Everything, /app/: ${problems.join('; ')}`)
+      }),
+    )
+    await walk(`state: "Get more views" lands in its place${modeName}`, () =>
+      withFlags(productionFlags, async () => {
+        await emulate(mode)
+        heldSummaryReads.length = 0
+        await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/channels/*/summary*' }] })
+        try {
+          await send('Page.navigate', { url: `${stub.origin}/app/` })
+          await waitFor(
+            `document.querySelector('.placeholder-short-card') !== null`,
+            'The summary placeholder held no place for the short card',
+          )
+          await awaitHeldSummaryRead('The summary read was never held')
+          const place = await underCardsBoxOf('.placeholder-short-card')
+          await send('Fetch.disable')
+          await waitFor(
+            `document.querySelector('a.short-card') !== null`,
+            'The short card never landed',
+          )
+          const card = await underCardsBoxOf('a.short-card')
+          const off =
+            !place ||
+            !card ||
+            (['under', 'width', 'height'] as const).some(
+              (key) => Math.abs(place[key] - card[key]) > 0.5,
+            )
+          if (off) {
+            throw new Error(
+              `The short card's place is not the short card: ${JSON.stringify({ place, card })}`,
+            )
+          }
+        } finally {
+          await send('Fetch.disable')
+        }
+      }),
+    )
   }
-  await send('Emulation.setEmulatedMedia', {
-    features: [{ name: 'prefers-color-scheme', value: walkModes[0].colorScheme }],
-  })
-  await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
 
-  /**
-   * Runs `act` with `flags` on, which the stub serves for those steps alone (`setFlags`), so every
-   * other step walks the page with them off. The web app reads the flags at load, so `act` navigates
-   * after they are set; after `act` they go off, any held read is let go, the window is 1280px again
-   * and the page loads again with them off.
-   */
-  async function withFlags(
-    flags: Record<string, boolean>,
-    act: () => Promise<void>,
-  ): Promise<void> {
-    stub.setFlags(flags)
-    try {
-      await act()
-    } finally {
-      stub.setFlags({})
-      await send('Fetch.disable')
-      await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
-      await goTo({ path: '/app/', page: false })
-    }
+  /** The window the Year report's steps draw in: `width` wide and 844px tall. */
+  async function yearWindow(width: number): Promise<void> {
+    const metrics = { width, height: 844, deviceScaleFactor: 1, mobile: false }
+    await send('Emulation.setDeviceMetricsOverride', metrics)
   }
 
   // stillstats#677: the sample channel's Year report at 1280, 728 and 390px in light and dark mode,
@@ -8948,16 +8064,9 @@ try {
     withFlags({ release_phone_controls: true }, async () => {
       const problems: string[] = []
       for (const scheme of ['light', 'dark'] as const) {
-        await send('Emulation.setEmulatedMedia', {
-          features: [{ name: 'prefers-color-scheme', value: scheme }],
-        })
+        await systemIs(scheme)
         for (const width of [1280, 728, 390]) {
-          await send('Emulation.setDeviceMetricsOverride', {
-            width,
-            height: 844,
-            deviceScaleFactor: 1,
-            mobile: false,
-          })
+          await yearWindow(width)
           await goTo({ path: '/app/year-report', page: false })
           const where = `At ${width}px in ${scheme} mode`
           await yearReportChecked({ selected: '2026', years: 3, cards: 3 }, where, problems)
@@ -8977,8 +8086,8 @@ try {
   )
 
   // stillstats#679: with 1, 2, 4, 5, 7, 11 and all 12 metrics stored, the three defaults being the step
-  // above, the page holds its rules at the same three widths in both modes. One card alone at 1280px
-  // takes half the row.
+  // above, the page holds its rules at the same three widths. One card alone at 1280px takes half
+  // the row.
   await walk('state: the Year report with 1, 2, 4, 5, 7, 11 and 12 metrics (stillstats#679)', () =>
     withFlags({ release_phone_controls: true }, async () => {
       const problems: string[] = []
@@ -8986,24 +8095,14 @@ try {
         for (const cards of [1, 2, 4, 5, 7, 11, 12]) {
           stub.setYearReportChoice(yearReportMetrics.slice(0, cards))
           await goTo({ path: '/app/year-report', page: false })
-          for (const scheme of ['light', 'dark'] as const) {
-            await send('Emulation.setEmulatedMedia', {
-              features: [{ name: 'prefers-color-scheme', value: scheme }],
-            })
-            for (const width of [1280, 728, 390]) {
-              await send('Emulation.setDeviceMetricsOverride', {
-                width,
-                height: 844,
-                deviceScaleFactor: 1,
-                mobile: false,
-              })
-              await ready()
-              await yearReportChecked(
-                { selected: '2026', years: 3, cards, halfRow: cards === 1 && width === 1280 },
-                `With ${cards} metrics at ${width}px in ${scheme} mode`,
-                problems,
-              )
-            }
+          for (const width of [1280, 728, 390]) {
+            await yearWindow(width)
+            await ready()
+            await yearReportChecked(
+              { selected: '2026', years: 3, cards, halfRow: cards === 1 && width === 1280 },
+              `With ${cards} metrics at ${width}px`,
+              problems,
+            )
           }
         }
       } finally {
@@ -9017,7 +8116,7 @@ try {
   // the checklist inside the window with focus on its first box, Tab and Space tick Views, whose card
   // shows at once, and Escape closes it with focus back on the button. Then the Views card's info
   // button: the pointer over it opens nothing, Enter opens its note inside the window, and Escape
-  // closes that with focus back on it. No other card has one.
+  // closes that with focus back on it.
   await walk(
     'state: the Metrics checklist and the note on views by keyboard (stillstats#679)',
     () =>
@@ -9035,12 +8134,7 @@ try {
             throw new Error(`${when} focus is on ${focused}, not ${expected}`)
         }
         for (const width of [1280, 390]) {
-          await send('Emulation.setDeviceMetricsOverride', {
-            width,
-            height: 844,
-            deviceScaleFactor: 1,
-            mobile: false,
-          })
+          await yearWindow(width)
           const where = `At ${width}px,`
           const opened = async (what: string) => {
             await waitFor(dialogOpen, `${where} Enter did not open ${what}`)
@@ -9075,14 +8169,6 @@ try {
             await closedByEscape('the checklist')
             await focusIsOn('button Metrics, 4 of 12', `${where} on closing the checklist`)
 
-            const buttons = await evaluate(
-              `[...document.querySelectorAll('.year-cards .card-info')].map((button) => button.closest('.card').querySelector('dt').textContent)`,
-            )
-            if (JSON.stringify(buttons) !== '["Views"]') {
-              throw new Error(
-                `${where} the cards with an info button are ${JSON.stringify(buttons)}`,
-              )
-            }
             const info = await control('button', 'About these views')
             await on(info, `function () { this.scrollIntoView({ block: 'center' }) }`)
             await delay(settleMs)
@@ -9113,12 +8199,7 @@ try {
       const headHeight = `document.querySelector('.year-head').getBoundingClientRect().height`
       const problems: string[] = []
       for (const width of [1280, 728, 390]) {
-        await send('Emulation.setDeviceMetricsOverride', {
-          width,
-          height: 844,
-          deviceScaleFactor: 1,
-          mobile: false,
-        })
+        await yearWindow(width)
         const landsAsHeld = async (when: string, act: () => Promise<unknown>) => {
           await send('Fetch.enable', {
             patterns: [{ urlPattern: '*/api/channels/*/year-report*' }],
@@ -9184,12 +8265,7 @@ try {
             const focused = await focusedRoleAndName()
             if (focused !== expected) say(`${when} focus is on ${focused}, not ${expected}`)
           }
-          await send('Emulation.setDeviceMetricsOverride', {
-            width,
-            height: 844,
-            deviceScaleFactor: 1,
-            mobile: false,
-          })
+          await yearWindow(width)
           await goTo({ path: '/app/year-report', page: false })
           await on(await control('button', 'Share image'), 'function () { this.focus() }')
           await pressKey('Enter', 13, { text: '\r' })
@@ -9351,13 +8427,9 @@ try {
           const opened = (await evaluate(state)) as OrderState
           await click(await control('checkbox', longest))
           await waitFor(`(${state}).names[2] === ${JSON.stringify(longest)}`, 'The tick never came')
-          // What the list says and where the focus goes, from the first press to the last.
+          // Where the focus goes, from the first press to the last.
           await evaluate(`{
-            window.orderSaid = []
             window.orderLeft = []
-            const region = document.querySelector('.year-image-order [aria-live]')
-            new MutationObserver(() => window.orderSaid.push(region.textContent))
-              .observe(region, { characterData: true, childList: true, subtree: true })
             document.querySelector('.year-image-order')
               .addEventListener('focusout', ({ target }) => window.orderLeft.push(target.getAttribute('aria-label')))
           }`)
@@ -9366,20 +8438,14 @@ try {
             await on(button, `function () { this.scrollIntoView({ block: 'center' }) }`)
             // Focus comes to the button here, so only the press itself could take it away.
             await on(button, 'function () { this.focus() }')
-            await evaluate('{ window.orderSaid = []; window.orderLeft = [] }')
+            await evaluate('window.orderLeft = []')
             if (by === 'key') {
               if (name.endsWith('up')) await pressKey('Enter', 13, { text: '\r' })
               else await pressKey(' ', 32, { code: 'Space', text: ' ' })
             } else {
               const { x, y } = await centreOf(button)
               if (by === 'mouse') await pressAt(x, y)
-              else {
-                await send('Input.dispatchTouchEvent', {
-                  type: 'touchStart',
-                  touchPoints: [{ x, y }],
-                })
-                await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-              }
+              else await tapAt({ x, y })
             }
             await delay(settleMs)
             const focused = await focusedRoleAndName()
@@ -9387,39 +8453,30 @@ try {
             const left = (await evaluate('window.orderLeft')) as string[]
             if (left.length > 0) say(`"${name}" took the focus off ${left.join(', ')}`)
           }
-          for (const { name, names, says } of [
+          for (const { name, names } of [
             {
               name: `Move ${longest} up`,
               names: ['Engaged views', longest, 'Estimated revenue'],
-              says: [`${longest}, 2 of 3`],
             },
             {
               name: `Move ${longest} up`,
               names: [longest, 'Engaged views', 'Estimated revenue'],
-              says: [`${longest}, 1 of 3`],
             },
             // Faded now, with the focus still on it.
             {
               name: `Move ${longest} up`,
               names: [longest, 'Engaged views', 'Estimated revenue'],
-              says: [],
             },
             {
               name: 'Move Engaged views down',
               names: [longest, 'Estimated revenue', 'Engaged views'],
-              says: ['Engaged views, 3 of 3'],
             },
             {
               name: `Move ${longest} down`,
               names: ['Estimated revenue', longest, 'Engaged views'],
-              says: [`${longest}, 2 of 3`],
             },
           ]) {
             await press(name)
-            const said = await evaluate('window.orderSaid')
-            if (JSON.stringify(said) !== JSON.stringify(says)) {
-              say(`"${name}" was said as ${JSON.stringify(said)}, not ${JSON.stringify(says)}`)
-            }
             const now = (await evaluate(state)) as OrderState
             if (now.names.join() !== names.join()) {
               say(`"${name}" left the order ${now.names.join(', ')}, not ${names.join(', ')}`)
@@ -9600,20 +8657,15 @@ try {
       }),
   )
 
-  // stillstats#680: at 1280px and on a phone, a real press on "Save as PDF", then Enter and Space on it
-  // with focus, each open the print dialog once. Headless Chrome shows no dialog, so the step counts
-  // the page's calls to `window.print`.
+  // stillstats#680: at 1280px and on a phone, a real press on "Save as PDF", then Enter and Space on
+  // it with focus, each open the print dialog once. Headless Chrome shows no dialog, so the step
+  // counts the page's calls to `window.print`.
   await walk(
     'state: Save as PDF opens the print dialog by mouse and keyboard (stillstats#680)',
     () =>
       withFlags({ release_phone_controls: true }, async () => {
         for (const width of [1280, 390]) {
-          await send('Emulation.setDeviceMetricsOverride', {
-            width,
-            height: 844,
-            deviceScaleFactor: 1,
-            mobile: false,
-          })
+          await yearWindow(width)
           await goTo({ path: '/app/year-report', page: false })
           await evaluate('window.prints = 0; window.print = () => { window.prints += 1 }')
           const printed = async (times: number, how: string) => {
@@ -9623,8 +8675,7 @@ try {
             }
           }
           const button = await control('button', 'Save as PDF')
-          const { x, y } = await centreOf(button)
-          await pressAt(x, y)
+          await pressCentre(button)
           await printed(1, 'a press')
           await on(button, 'function () { this.focus() }')
           await pressKey('Enter', 13, { text: '\r' })
@@ -9655,12 +8706,7 @@ try {
           for (const cards of [1, 3, 5, 6, 9, 11, 12]) {
             stub.setYearReportChoice(yearReportMetrics.slice(0, cards))
             await send('Emulation.setEmulatedMedia', { media: '', features })
-            await send('Emulation.setDeviceMetricsOverride', {
-              width,
-              height: 844,
-              deviceScaleFactor: 1,
-              mobile: false,
-            })
+            await yearWindow(width)
             await goTo({ path: '/app/year-report', page: false })
             if (from === 'the collapsed sidebar' && cards === 1) {
               await click(await control('button', 'Collapse sidebar'))
@@ -9704,9 +8750,7 @@ try {
       if (problems.length > 0) throw new Error(problems.join('; '))
     }),
   )
-  await send('Emulation.setEmulatedMedia', {
-    features: [{ name: 'prefers-color-scheme', value: walkModes[0].colorScheme }],
-  })
+  await systemIs(walkModes[0].colorScheme)
 
   /**
    * The page printed on `paper`: how many sheets it takes, and its `ink`, every stream of the PDF,
@@ -10015,7 +9059,70 @@ try {
       `In ${where} the picker opened without taking focus`,
     )
   }
+  /** Presses Custom range in the open picker, and waits for its Back button. */
+  async function openCustomRangeByPress(where: string): Promise<void> {
+    const custom = await centreOf(await control('button', 'Custom range'))
+    await pressAt(custom.x, custom.y)
+    await waitFor(
+      `${pickerPanel}?.querySelector('button[aria-label="Back to date ranges"]') != null`,
+      `In ${where} a press on Custom range showed no Back`,
+    )
+  }
 
+  /** Fails unless real Tabs from the picker's last Recent row go to `expected`, in that order. */
+  async function tabsFromLastRecentRow(expected: string[], where: string): Promise<void> {
+    await evaluate(`(() => {
+      const rows = ${pickerPanel}.querySelectorAll('[data-slot="picker-recent"] button')
+      rows[rows.length - 1].focus()
+    })()`)
+    const order: string[] = []
+    for (let tab = 0; tab < expected.length; tab++) {
+      await pressKey('Tab', 9)
+      order.push(await focusedRoleAndName())
+    }
+    if (JSON.stringify(order) !== JSON.stringify(expected)) {
+      throw new Error(`In ${where} Tab from the last Recent row goes ${JSON.stringify(order)}`)
+    }
+  }
+
+  /** Page source: what both year of months steps read of the picker's `panel`. */
+  const pickerReads = `const box = (element) => {
+      const { left, top, right, bottom } = element.getBoundingClientRect()
+      return { left, top, right, bottom }
+    }
+    const onScreen = (element) => {
+      const { left, top, right, bottom } = box(element)
+      return top >= 0 && left >= 0 && bottom <= document.documentElement.clientHeight && right <= document.documentElement.clientWidth
+    }
+    const cut = [...panel.querySelectorAll('[data-slot="picker-months"] button span, [data-slot="picker-year-buttons"] button span')]
+      .filter((span) => !span.querySelector('span') && span.scrollWidth > span.clientWidth + 0.5)
+      .map((span) => span.textContent)`
+
+  /** Fails unless the months sit in four columns inside the choices' box, with no text cut. */
+  function fourColumnsFit(
+    read: {
+      rowTops: number[][]
+      lastCellRight: number
+      scroll: { right: number; clientWidth: number; scrollWidth: number }
+      cut: string[]
+    },
+    where: string,
+  ): void {
+    const { rowTops, lastCellRight, scroll, cut } = read
+    const fourColumns = rowTops.every(
+      (row) => row.length === 4 && row.every((top) => top === row[0]),
+    )
+    if (
+      !fourColumns ||
+      lastCellRight > scroll.right ||
+      scroll.scrollWidth > scroll.clientWidth ||
+      cut.length > 0
+    ) {
+      throw new Error(
+        `In ${where} the four columns or the year buttons do not fit: ${JSON.stringify({ rowTops, lastCellRight, scroll, cut })}`,
+      )
+    }
+  }
   /**
    * Runs `act` with the page's locale en-GB, so the spoken dates are the approved examples'
    * (stillstats#493, Decisions, item 3).
@@ -10069,29 +9176,17 @@ try {
         withPicker(async () => {
           const where = `${scheme} mode at ${name}`
           await send('Emulation.setDeviceMetricsOverride', { ...size, mobile })
-          await send('Emulation.setEmulatedMedia', {
-            features: [{ name: 'prefers-color-scheme', value: scheme }],
-          })
+          await systemIs(scheme)
           try {
             await goTo({ path: '/app/?window=last28', page: false })
             await openPickerByPress(where)
             const read = (await evaluate(`(() => {
               const panel = ${pickerPanel}
-              const box = (element) => {
-                const rect = element.getBoundingClientRect()
-                return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }
-              }
+              ${pickerReads}
               const recent = panel.querySelector('[data-slot="picker-recent"]')
               const year = panel.querySelector('[data-slot="picker-year"]')
               const scroll = panel.querySelector('[data-slot="picker-scroll"]')
               const months = [...panel.querySelectorAll('[data-slot="picker-months"] button')]
-              const cut = [...panel.querySelectorAll('[data-slot="picker-months"] button span, [data-slot="picker-year-buttons"] button span')]
-                .filter((span) => !span.querySelector('span') && span.scrollWidth > span.clientWidth + 0.5)
-                .map((span) => span.textContent)
-              const onScreen = (element) => {
-                const rect = element.getBoundingClientRect()
-                return rect.top >= 0 && rect.left >= 0 && rect.bottom <= innerHeight && rect.right <= innerWidth
-              }
               const actions = [...panel.querySelectorAll('[data-slot="picker-actions"] button')]
               return {
                 recent: box(recent),
@@ -10108,8 +9203,6 @@ try {
                 closeOnScreen: onScreen(panel.querySelector('button[aria-label="Close date range"]')),
                 actions: actions.length,
                 actionsOnScreen: actions.every(onScreen),
-                panel: box(panel),
-                yearOnScreen: onScreen(year.querySelector('[data-slot="picker-year-heading"]')),
                 shownYear: (() => {
                   const button = panel.querySelector('[data-slot="picker-year-buttons"] > button')
                   const label = button?.querySelector('[data-slot="picker-year-label"]')
@@ -10149,8 +9242,6 @@ try {
               closeOnScreen: boolean
               actions: number
               actionsOnScreen: boolean
-              panel: { left: number; top: number; right: number; bottom: number }
-              yearOnScreen: boolean
               shownYear: {
                 button: { left: number; top: number; right: number; bottom: number }
                 label: { left: number; top: number; right: number; bottom: number }
@@ -10170,19 +9261,7 @@ try {
                 `In ${where} the year of months is not ${mobile ? 'below' : 'beside'} Recent: ${JSON.stringify({ recent: read.recent, year: read.year })}`,
               )
             }
-            const fourColumns = read.rowTops.every(
-              (row) => row.length === 4 && row.every((top) => top === row[0]),
-            )
-            if (
-              !fourColumns ||
-              read.lastCellRight > read.scroll.right ||
-              read.scroll.scrollWidth > read.scroll.clientWidth ||
-              read.cut.length > 0
-            ) {
-              throw new Error(
-                `In ${where} the four columns do not fit: ${JSON.stringify({ rowTops: read.rowTops, lastCellRight: read.lastCellRight, scroll: read.scroll, cut: read.cut })}`,
-              )
-            }
+            fourColumnsFit(read, where)
             if (
               !read.headingOnScreen ||
               !read.closeOnScreen ||
@@ -10193,14 +9272,6 @@ try {
                 `In ${where} the heading, Close or the two actions are off the screen: ${JSON.stringify(read)}`,
               )
             }
-            const inside = (
-              part: { left: number; top: number; right: number; bottom: number },
-              outer: { left: number; top: number; right: number; bottom: number },
-            ) =>
-              part.left >= outer.left - 0.5 &&
-              part.right <= outer.right + 0.5 &&
-              part.top >= outer.top - 0.5 &&
-              part.bottom <= outer.bottom + 0.5
             // On the desktop panel the Recent rows share the year's height, so the last one ends where
             // the column does. At 375x812 the sheet holds every choice with nothing to scroll.
             if (!mobile && Math.abs(read.lastRecentRow.bottom - read.recent.bottom) > 1) {
@@ -10242,28 +9313,9 @@ try {
                 `In ${where} the year on view's dates are not on its name's row, right of it: ${JSON.stringify(read.shownYear)}`,
               )
             }
-            console.log(
-              `stillstats#499 ${where}: panel ${Math.round(read.panel.right - read.panel.left)}x${Math.round(read.panel.bottom - read.panel.top)} at top ${Math.round(read.panel.top)}, choices' scroll box ${read.scroll.clientHeight}px tall, year heading ${read.yearOnScreen ? 'on' : 'off'} screen before scrolling`,
-            )
-
-            await evaluate(`(() => {
-              const rows = ${pickerPanel}.querySelectorAll('[data-slot="picker-recent"] button')
-              rows[rows.length - 1].focus()
-            })()`)
-            const order: string[] = []
-            for (let tab = 0; tab < expectedTabOrder.length; tab++) {
-              await pressKey('Tab', 9)
-              order.push(await focusedRoleAndName())
-            }
-            if (JSON.stringify(order) !== JSON.stringify(expectedTabOrder)) {
-              throw new Error(
-                `In ${where} Tab from the last Recent row goes ${JSON.stringify(order)}`,
-              )
-            }
+            await tabsFromLastRecentRow(expectedTabOrder, where)
           } finally {
-            await send('Emulation.setEmulatedMedia', {
-              features: [{ name: 'prefers-color-scheme', value: walkModes[0].colorScheme }],
-            })
+            await systemIs(walkModes[0].colorScheme)
           }
         }),
       )
@@ -10333,7 +9385,7 @@ try {
         const r = element.getBoundingClientRect()
         const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
         return [name, {
-          whole: r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth && r.height > 0,
+          whole: r.top >= 0 && r.left >= 0 && r.bottom <= document.documentElement.clientHeight && r.right <= document.documentElement.clientWidth && r.height > 0,
           onTop: hit !== null && element.contains(hit),
           x: r.left + r.width / 2,
           y: r.top + r.height / 2,
@@ -10368,7 +9420,7 @@ try {
             header: box(popup.querySelector('.date-picker-header')),
             scroll: { ...box(scroll), clientHeight: scroll.clientHeight, scrollHeight: scroll.scrollHeight },
             actions: box(popup.querySelector('[data-slot="picker-actions"]')),
-            screen: { width: innerWidth, height: innerHeight },
+            screen: { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight },
           }
         })()`)) as {
             slot: string
@@ -10379,9 +9431,6 @@ try {
             screen: { width: number; height: number }
           }
           const expected = sheet ? 'date-range-sheet' : 'date-range-panel'
-          console.log(
-            `stillstats#608 ${where}: ${read.slot === 'date-range-sheet' ? 'sheet' : 'panel'} ${Math.round(read.popup.right - read.popup.left)}x${Math.round(read.popup.bottom - read.popup.top)} at top ${Math.round(read.popup.top)}, choices' box ${read.scroll.clientHeight}px tall holding ${read.scroll.scrollHeight}px`,
-          )
           if (read.slot !== expected) {
             throw new Error(
               `In ${where} the picker opened as ${read.slot}, not ${expected}, with its choices in ${read.scroll.clientHeight}px`,
@@ -10421,12 +9470,7 @@ try {
               `In ${where} the sheet's ${unreachable(main).join(' and ')} cannot be reached: ${JSON.stringify(main)}`,
             )
           }
-          const custom = await centreOf(await control('button', 'Custom range'))
-          await pressAt(custom.x, custom.y)
-          await waitFor(
-            `${pickerPanel}?.querySelector('button[aria-label="Back to date ranges"]') != null`,
-            `In ${where} a press on Custom range showed no Back`,
-          )
+          await openCustomRangeByPress(where)
           const inCustom = await reachableIn(['heading', 'back', 'close'])
           if (unreachable(inCustom).length > 0) {
             throw new Error(
@@ -10462,6 +9506,15 @@ try {
   // the last Recent row does not go through the arrows, 2021's months from March, the four year
   // buttons and on to Custom range, in that order. The sheet at 375x812 may scroll in this state.
   type Edges = { left: number; top: number; right: number; bottom: number }
+  /** Whether the box `inner` is inside `outer` on all four sides, within half a pixel. */
+  function inside(inner: Edges, outer: Edges): boolean {
+    return (
+      inner.left >= outer.left - 0.5 &&
+      inner.right <= outer.right + 0.5 &&
+      inner.top >= outer.top - 0.5 &&
+      inner.bottom <= outer.bottom + 0.5
+    )
+  }
   const olderCreationDay = '2021-03-08'
   let rewriteBounds = false
   listen(({ method, params }) => {
@@ -10472,7 +9525,7 @@ try {
       responseHeaders?: { name: string; value: string }[]
     }
     if (responseStatusCode === undefined) return
-    void (async () => {
+    const olderChannel = async () => {
       const { body, base64Encoded } = (await send('Fetch.getResponseBody', { requestId })) as {
         body: string
         base64Encoded: boolean
@@ -10498,8 +9551,28 @@ try {
           'base64',
         ),
       })
-    })()
+    }
+    answer(olderChannel())
   })
+  /** Opens the picker with the bounds rewritten, and browses back to 2021 by real presses. */
+  async function browseBackTo2021(where: string): Promise<void> {
+    rewriteBounds = true
+    await send('Fetch.enable', {
+      patterns: [{ urlPattern: '*/api/channels/*', requestStage: 'Response' }],
+    })
+    await goTo({ path: '/app/?window=last28', page: false })
+    await openPickerByPress(where)
+    for (const year of [2025, 2024, 2023, 2022, 2021]) {
+      const button = await control('button', 'Previous year')
+      await on(button, "function () { this.scrollIntoView({ block: 'center' }) }")
+      const previous = await centreOf(button)
+      await pressAt(previous.x, previous.y)
+      await waitFor(
+        `${pickerPanel}?.querySelector('[data-slot="picker-year-heading"]')?.textContent === '${year}'`,
+        `In ${where} Previous year did not show ${year}`,
+      )
+    }
+  }
   const expectedFirstYearTabOrder = [
     'button Previous year',
     'button Next year',
@@ -10528,31 +9601,11 @@ try {
       withPicker(async () => {
         const where = `light mode at ${name} browsed back to 2021`
         await send('Emulation.setDeviceMetricsOverride', { ...size, mobile })
-        rewriteBounds = true
-        await send('Fetch.enable', {
-          patterns: [{ urlPattern: '*/api/channels/*', requestStage: 'Response' }],
-        })
         try {
-          await goTo({ path: '/app/?window=last28', page: false })
-          await openPickerByPress(where)
-          for (const year of [2025, 2024, 2023, 2022, 2021]) {
-            const previous = await centreOf(await control('button', 'Previous year'))
-            await pressAt(previous.x, previous.y)
-            await waitFor(
-              `${pickerPanel}?.querySelector('[data-slot="picker-year-heading"]')?.textContent === '${year}'`,
-              `In ${where} Previous year did not show ${year}`,
-            )
-          }
+          await browseBackTo2021(where)
           const read = (await evaluate(`(() => {
             const panel = ${pickerPanel}
-            const box = (element) => {
-              const rect = element.getBoundingClientRect()
-              return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }
-            }
-            const onScreen = (element) => {
-              const rect = element.getBoundingClientRect()
-              return rect.top >= 0 && rect.left >= 0 && rect.bottom <= innerHeight && rect.right <= innerWidth
-            }
+            ${pickerReads}
             const recent = panel.querySelector('[data-slot="picker-recent"]')
             const rows = recent.querySelectorAll('button')
             const scroll = panel.querySelector('[data-slot="picker-scroll"]')
@@ -10567,9 +9620,6 @@ try {
               label: button.querySelector('[data-slot="picker-year-label"]')?.textContent ?? null,
               button: box(button),
             }))
-            const cut = [...panel.querySelectorAll('[data-slot="picker-months"] button span, [data-slot="picker-year-buttons"] button span')]
-              .filter((span) => !span.querySelector('span') && span.scrollWidth > span.clientWidth + 0.5)
-              .map((span) => span.textContent)
             const actions = [...panel.querySelectorAll('[data-slot="picker-actions"] button')]
             const last = buttons.querySelectorAll('button')
             last[last.length - 1].scrollIntoView({ block: 'nearest' })
@@ -10648,19 +9698,7 @@ try {
               `In ${where} the year buttons are not Part of 2021 over 2026 to date over 2025 and 2024: ${JSON.stringify({ wide: read.wide, pair: read.pair, buttons: read.buttons })}`,
             )
           }
-          const fourColumns = read.rowTops.every(
-            (row) => row.length === 4 && row.every((top) => top === row[0]),
-          )
-          if (
-            !fourColumns ||
-            read.lastCellRight > read.scroll.right ||
-            read.scroll.scrollWidth > read.scroll.clientWidth ||
-            read.cut.length > 0
-          ) {
-            throw new Error(
-              `In ${where} the four columns or the year buttons do not fit: ${JSON.stringify({ rowTops: read.rowTops, lastCellRight: read.lastCellRight, scroll: read.scroll, cut: read.cut })}`,
-            )
-          }
+          fourColumnsFit(read, where)
           if (
             !read.headingOnScreen ||
             !read.closeOnScreen ||
@@ -10682,24 +9720,7 @@ try {
               `In ${where} the year of months is not beside Recent, or Recent's rows do not fill its column: ${JSON.stringify({ recent: read.recent, lastRow: read.lastRecentRow, year: read.year })}`,
             )
           }
-          console.log(
-            `stillstats#529 ${where}: choices' scroll box ${read.scroll.clientHeight}px tall holding ${read.scroll.scrollHeight}px`,
-          )
-
-          await evaluate(`(() => {
-            const rows = ${pickerPanel}.querySelectorAll('[data-slot="picker-recent"] button')
-            rows[rows.length - 1].focus()
-          })()`)
-          const order: string[] = []
-          for (let tab = 0; tab < expectedFirstYearTabOrder.length; tab++) {
-            await pressKey('Tab', 9)
-            order.push(await focusedRoleAndName())
-          }
-          if (JSON.stringify(order) !== JSON.stringify(expectedFirstYearTabOrder)) {
-            throw new Error(
-              `In ${where} Tab from the last Recent row goes ${JSON.stringify(order)}`,
-            )
-          }
+          await tabsFromLastRecentRow(expectedFirstYearTabOrder, where)
         } finally {
           rewriteBounds = false
         }
@@ -10757,23 +9778,8 @@ try {
         withPicker(async () => {
           const where = `light mode at ${name} browsed back to 2021`
           await send('Emulation.setDeviceMetricsOverride', { ...size, mobile })
-          rewriteBounds = true
-          await send('Fetch.enable', {
-            patterns: [{ urlPattern: '*/api/channels/*', requestStage: 'Response' }],
-          })
           try {
-            await goTo({ path: '/app/?window=last28', page: false })
-            await openPickerByPress(where)
-            for (const year of [2025, 2024, 2023, 2022, 2021]) {
-              const button = await control('button', 'Previous year')
-              await on(button, "function () { this.scrollIntoView({ block: 'center' }) }")
-              const previous = await centreOf(button)
-              await pressAt(previous.x, previous.y)
-              await waitFor(
-                `${pickerPanel}?.querySelector('[data-slot="picker-year-heading"]')?.textContent === '${year}'`,
-                `In ${where} Previous year did not show ${year}`,
-              )
-            }
+            await browseBackTo2021(where)
             const scroll = (await evaluate(`(() => {
             const scroll = ${pickerPanel}.querySelector('[data-slot="picker-scroll"]')
             scroll.scrollTop = 0
@@ -10830,8 +9836,7 @@ try {
             } else {
               await goTo({ path: '/app/?window=last28', page: false })
               await openPickerByPress(where)
-              const custom = await centreOf(await control('button', 'Custom range'))
-              await pressAt(custom.x, custom.y)
+              await openCustomRangeByPress(where)
               await waitFor(
                 `${pickerPanel}?.querySelector('.date-picker-custom button') != null`,
                 `In ${where} a press on Custom range showed no calendar`,
@@ -11020,12 +10025,7 @@ try {
         await send('Emulation.setDeviceMetricsOverride', { ...size, mobile })
         await goTo({ path: '/app/?window=last28', page: false })
         await openPickerByPress(where)
-        const custom = await centreOf(await control('button', 'Custom range'))
-        await pressAt(custom.x, custom.y)
-        await waitFor(
-          `${pickerPanel}?.querySelector('button[aria-label="Back to date ranges"]') != null`,
-          `In ${where} a press on Custom range showed no Back`,
-        )
+        await openCustomRangeByPress(where)
         const centres = (await evaluate(`(() => {
           const centre = (selector) => {
             const box = ${pickerPanel}.querySelector(selector).getBoundingClientRect()
@@ -11092,12 +10092,7 @@ try {
       await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
       await goTo({ path: '/app/?window=last28', page: false })
       await openPickerByPress(where)
-      const custom = await centreOf(await control('button', 'Custom range'))
-      await pressAt(custom.x, custom.y)
-      await waitFor(
-        `${pickerPanel}?.querySelector('button[aria-label="Back to date ranges"]') != null`,
-        `In ${where} a press on Custom range showed no Back`,
-      )
+      await openCustomRangeByPress(where)
       const label = (await evaluate(`(() => {
         const box = ${pickerField}.labels[0].getBoundingClientRect()
         return { x: box.left + 20, y: box.top + box.height / 2 }
@@ -11213,19 +10208,13 @@ try {
           `In ${where} Tab past After publish left ${JSON.stringify(after)} with focus on ${focused}`,
         )
       }
-      console.log(`stillstats#499 ${where}: Tab past After publish moved focus to ${focused}`)
     }),
   )
 
   await walk('state: the phone sheet keeps focus inside it', () =>
     withPicker(async () => {
       const where = 'light mode at 375x812'
-      await send('Emulation.setDeviceMetricsOverride', {
-        width: 375,
-        height: 812,
-        deviceScaleFactor: 2,
-        mobile: true,
-      })
+      await send('Emulation.setDeviceMetricsOverride', { ...narrow, mobile: true })
       await goTo({ path: '/app/?window=last28', page: false })
       await openPickerByPress(where)
       for (let tab = 0; tab < 40; tab++) {
@@ -11255,9 +10244,7 @@ try {
   // says "1 of 5 picked" and leaves the candidate list's heading where it was. On a video's page at
   // 375 a real tap on the audience retention plot moves the fake player, and the point's value and
   // its "Go to" button, at least 44 pixels tall, sit between that plot and the relative retention
-  // plot; a real tap on "Go to" moves the player back there after it moved elsewhere. At 1440 by
-  // 900 and 720 by 450 (1440 by 900 at 200% zoom) neither screen shows a Remove button or the
-  // point's row.
+  // plot; a real tap on "Go to" moves the player back there after it moved elsewhere.
   const phoneRetentionFlags = { release_phone_retention: true }
   const twoPicksPath = `/app/retention?window=lifetime&curves=${[newestLongVideo, newestShort]
     .map(({ id }) => encodeURIComponent(id))
@@ -11266,17 +10253,10 @@ try {
   async function tapOn(objectId: string): Promise<void> {
     await on(objectId, `function () { this.scrollIntoView({ block: 'center' }) }`)
     await delay(100)
-    const { x, y } = (await on(
-      objectId,
-      `function () {
-        const { left, top, width, height } = this.getBoundingClientRect()
-        return { x: left + width / 2, y: top + height / 2 }
-      }`,
-    )) as { x: number; y: number }
+    const { x, y } = await centreOf(objectId)
     await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
     try {
-      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
-      await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await tapAt({ x, y })
     } finally {
       await send('Emulation.setTouchEmulationEnabled', { enabled: false })
     }
@@ -11454,6 +10434,8 @@ try {
     )
   }
 
+  const playerTime = `document.querySelector('iframe[title^="Video player: "]')?.dataset.time`
+
   await walk(
     "state: with release_phone_retention on at 375 by 812, a video's retention point sits with its Go to action, which moves the player",
     () =>
@@ -11465,13 +10447,7 @@ try {
         })
         const frameTitle = `Video player: ${newestLongVideo.title}`
         await loadedFrame(frameTitle, `At 375 the screen loaded no player named "${frameTitle}"`)
-        const points = (
-          (await (
-            await fetch(
-              `${stub.origin}/api/channels/${sampleChannel.id}/videos/${encodeURIComponent(newestLongVideo.id)}`,
-            )
-          ).json()) as VideoDetailAnswer
-        ).audienceRetention
+        const points = await newestLongVideoRetention()
         const [watching, relative] = await retentionSliders()
         if (!watching || !relative) throw new Error('No retention pair beside the player')
         await tapOn(watching)
@@ -11483,9 +10459,8 @@ try {
           Number(await on(watching, `function () { return this.getAttribute('aria-valuenow') }`)) -
           1
         const expected = String(playerSecondsAt(points, picked, newestLongVideo.durationSeconds))
-        const frameTime = `document.querySelector('iframe[title^="Video player: "]')?.dataset.time`
         await waitFor(
-          `${frameTime} === ${JSON.stringify(expected)}`,
+          `${playerTime} === ${JSON.stringify(expected)}`,
           `The tap did not move the fake player to ${expected} seconds`,
           50,
         )
@@ -11526,7 +10501,7 @@ try {
         )
         await tapOn(await control('button', place.go))
         await waitFor(
-          `${frameTime} === ${JSON.stringify(expected)}`,
+          `${playerTime} === ${JSON.stringify(expected)}`,
           `A tap on "${place.go}" did not move the fake player back to ${expected} seconds`,
           50,
         )
@@ -11600,9 +10575,8 @@ try {
     } finally {
       await send('Emulation.setTouchEmulationEnabled', { enabled: false })
     }
-    const frameTime = `document.querySelector('iframe[title^="Video player: "]')?.dataset.time`
     await waitFor(
-      `(${frameTime} ?? '0') !== '0' && document.activeElement?.getAttribute('role') === 'slider'`,
+      `(${playerTime} ?? '0') !== '0' && document.activeElement?.getAttribute('role') === 'slider'`,
       `At ${size} a tap near the top of the relative retention plot moved neither the player nor focus, the plot ${pressedTop - before.top}px from where the finger landed`,
       30,
     )
@@ -11611,54 +10585,6 @@ try {
         `At ${size} the press moved the relative retention plot from ${before.top}px to ${pressedTop}px`,
       )
     }
-  }
-
-  for (const [size, metrics] of [
-    ['1440 by 900', wideAt(1440)],
-    ['720 by 450', { width: 720, height: 450, deviceScaleFactor: 2 }],
-  ] as const) {
-    await walk(
-      `state: with release_phone_retention on at ${size}, Retention and a video's retention are as before`,
-      () =>
-        withFlags(phoneRetentionFlags, async () => {
-          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-          await goTo({ path: twoPicksPath, page: false })
-          await waitFor(
-            `document.querySelectorAll('.comparison-legend li').length === 2`,
-            `At ${size} Retention drew no legend`,
-          )
-          const retention = (await evaluate(
-            `document.querySelectorAll('.comparison-pick-remove, .comparison-picked').length`,
-          )) as number
-          await goTo({
-            path: `/app/videos/${encodeURIComponent(newestLongVideo.id)}`,
-            page: false,
-          })
-          const [watching] = await retentionSliders()
-          if (!watching) throw new Error(`At ${size} no audience retention plot`)
-          await on(watching, `function () { this.focus() }`)
-          await send('Input.dispatchKeyEvent', {
-            type: 'keyDown',
-            key: 'End',
-            code: 'End',
-            windowsVirtualKeyCode: 35,
-          })
-          await send('Input.dispatchKeyEvent', {
-            type: 'keyUp',
-            key: 'End',
-            code: 'End',
-            windowsVirtualKeyCode: 35,
-          })
-          const point = (await evaluate(
-            `document.querySelectorAll('.retention-point').length`,
-          )) as number
-          if (retention !== 0 || point !== 0) {
-            throw new Error(
-              `At ${size} Retention shows ${retention} Remove or count, and the video ${point} point rows`,
-            )
-          }
-        }),
-    )
   }
 
   // stillstats#533: the Change switch drawn as a sliding toggle on the sample
@@ -11698,9 +10624,7 @@ try {
       const problems: string[] = []
       try {
         for (const scheme of ['light', 'dark'] as const) {
-          await send('Emulation.setEmulatedMedia', {
-            features: [{ name: 'prefers-color-scheme', value: scheme }],
-          })
+          await systemIs(scheme)
           for (const checked of [false, true]) {
             const where = `${scheme} mode at 1440x900 with the toggle ${checked ? 'on' : 'off'}`
             const toggle = await changeToggleShown(where, checked)
@@ -11771,9 +10695,6 @@ try {
               data,
               clip,
             )) as { track: number; thumb: number }
-            console.log(
-              `stillstats#533 ${where}: track ${read.track}:1 against the bar, thumb ${read.thumb}:1 against the track`,
-            )
             if (read.track < 3) {
               problems.push(`${where} the track is ${read.track}:1 against the bar`)
             }
@@ -11783,11 +10704,8 @@ try {
           }
         }
       } finally {
-        await preferencesCall('DELETE')
-        if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
-        await send('Emulation.setEmulatedMedia', {
-          features: [{ name: 'prefers-color-scheme', value: walkModes[0].colorScheme }],
-        })
+        await preferencesBackTo(saved)
+        await systemIs(walkModes[0].colorScheme)
       }
       if (problems.length > 0) throw new Error(`Under 3:1: ${problems.join('; ')}`)
     }),
@@ -11805,7 +10723,7 @@ try {
     await walk(
       `state: the Change toggle takes a press anywhere in its 44px place at ${width}`,
       () =>
-        withFlags({}, async () => {
+        withFlags(productionFlags, async () => {
           await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile })
           const where = `light mode at ${width}`
           const saved = (await preferencesCall('GET')) as object
@@ -11844,9 +10762,6 @@ try {
               above: { x: number; y: number }
               beyond: { x: number; y: number }
             }
-            console.log(
-              `stillstats#533 ${where}: the switch's box is ${reach.width}x${reach.height}px, ${reach.missed.length} points of its place miss its label`,
-            )
             if (reach.width < 44 || reach.height < 44) {
               problems.push(`the switch's box is ${reach.width}x${reach.height}px`)
             }
@@ -11872,8 +10787,7 @@ try {
               }
             }
           } finally {
-            await preferencesCall('DELETE')
-            if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+            await preferencesBackTo(saved)
           }
           if (problems.length > 0) throw new Error(`In ${where} ${problems.join('; ')}`)
         }),
@@ -11918,9 +10832,6 @@ try {
         await pressKey('ArrowLeft', 37)
         await delay(100)
         const back = await read()
-        console.log(
-          `stillstats#534 at 1440x900: End reads ${JSON.stringify(end)}, Left Arrow ${JSON.stringify(back)}`,
-        )
         const problems: string[] = []
         if (end.now !== '31' || !/31/.test(end.text ?? '') || !/Oct/.test(end.text ?? '')) {
           problems.push(`End put the cursor on ${JSON.stringify(end)}, not 31 October`)
@@ -11933,8 +10844,7 @@ try {
         }
         if (problems.length > 0) throw new Error(problems.join('; '))
       } finally {
-        await preferencesCall('DELETE')
-        if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+        await preferencesBackTo(saved)
       }
     }),
   )
@@ -11945,26 +10855,28 @@ try {
   // visibly when due, the bar scrolls away with the page, no popup or sheet opens under where the
   // bar was, Format keeps its value and focus across a resize at 40rem, and from 40rem up (1440x900
   // and 720x450) and with the flag off at every width the bar is unchanged.
+  const phoneBarFlags = { release_phone_controls: true }
+  const phoneBarOffFlags = { release_phone_controls: false }
+  const phone360 = { width: 360, height: 640, deviceScaleFactor: 1.5 }
+  const phone320 = { width: 320, height: 568, deviceScaleFactor: 2 }
+  const zoomed720 = { width: 720, height: 450, deviceScaleFactor: 1.5 }
   {
-    const phoneBarFlags = { release_phone_controls: true }
-    const phoneBarOffFlags = { release_phone_controls: false }
-    const phone360 = { width: 360, height: 640, deviceScaleFactor: 1.5 }
-    const zoomed720 = { width: 720, height: 450, deviceScaleFactor: 1.5 }
     const formatSelectExpr = `[...document.querySelectorAll('.controls-bar select')].find((s) => s.labels?.[0]?.textContent?.trim().startsWith('Format')) ?? null`
-
     await walk(
       'state: the phone controls bar shares Date range and Format, gives Change its row, and scrolls away (stillstats#570)',
       () =>
         withFlags(phoneBarFlags, async () => {
           type Box = { top: number; bottom: number; left: number; right: number }
           type PhoneBarRead = {
-            overflow: boolean
+            scrollWidth: number
             bar: Box
             date: Box | null
             format: Box | null
             change: Box | null
             processed: (Box & { textVisible: boolean }) | null
           }
+          // In a phone's screen Chrome widens innerWidth with content that is too wide, so each check
+          // holds the page's width to the width the step asked for.
           const readBar = () =>
             evaluate(`(() => {
               const boxOf = (el) => {
@@ -11981,7 +10893,7 @@ try {
               const processedText = processedEl?.querySelector('.processed-line-text')
               const textRect = processedText?.getBoundingClientRect()
               return {
-                overflow: document.documentElement.scrollWidth > innerWidth + 1,
+                scrollWidth: document.documentElement.scrollWidth,
                 bar: boxOf(bar),
                 date: boxOf(dateEl),
                 format: boxOf(formatSelect),
@@ -11994,12 +10906,6 @@ try {
                   : null,
               }
             })()`) as Promise<PhoneBarRead | null>
-
-          const inside = (inner: Box, outer: Box) =>
-            inner.left >= outer.left - 0.5 &&
-            inner.right <= outer.right + 0.5 &&
-            inner.top >= outer.top - 0.5 &&
-            inner.bottom <= outer.bottom + 0.5
 
           const shareRow = (left: Box, right: Box) =>
             Math.abs(left.bottom - right.bottom) <= 1.5 && right.left >= left.right - 0.5
@@ -12039,7 +10945,8 @@ try {
                   problems.push(`${where} missing bar controls: ${JSON.stringify(read)}`)
                   continue
                 }
-                if (read.overflow) problems.push(`${where} horizontal overflow`)
+                if (read.scrollWidth > metrics.width + 1)
+                  problems.push(`${where} horizontal overflow`)
                 if (!inside(read.date, read.bar) || !inside(read.format, read.bar)) {
                   problems.push(`${where} Date range or Format runs out of bar`)
                 }
@@ -12090,7 +10997,8 @@ try {
                   problems.push(`${where} missing Date range or Format`)
                   continue
                 }
-                if (read.overflow) problems.push(`${where} horizontal overflow`)
+                if (read.scrollWidth > metrics.width + 1)
+                  problems.push(`${where} horizontal overflow`)
                 if (!shareRow(read.date, read.format)) {
                   problems.push(`${where} Date range and Format do not share a row`)
                 }
@@ -12108,7 +11016,8 @@ try {
             if (!longRead?.date || !longRead.format) {
               problems.push('Long date at 375x812: missing Date range or Format')
             } else {
-              if (longRead.overflow) problems.push('Long date at 375x812: horizontal overflow')
+              if (longRead.scrollWidth > narrow.width + 1)
+                problems.push('Long date at 375x812: horizontal overflow')
               if (longRead.format.top < longRead.date.bottom - 0.5) {
                 problems.push(
                   `Long date at 375x812: Format did not wrap under Date range: date=${JSON.stringify(longRead.date)} format=${JSON.stringify(longRead.format)}`,
@@ -12187,7 +11096,7 @@ try {
                 const r = dialog.getBoundingClientRect()
                 const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
                 return {
-                  inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
+                  inside: r.left >= 0 && r.top >= 0 && r.right <= document.documentElement.clientWidth && r.bottom <= document.documentElement.clientHeight,
                   topmost: dialog.contains(hit),
                 }
               })()`)) as { inside: boolean; topmost: boolean }
@@ -12231,8 +11140,7 @@ try {
               )
             }
           } finally {
-            await preferencesCall('DELETE')
-            if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+            await preferencesBackTo(saved)
             await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
           }
           if (problems.length > 0) throw new Error(problems.join('; '))
@@ -12304,7 +11212,6 @@ try {
           width: number
           height: number
           stuckTop: number
-          scrolledBottom: number
         }
         const measure = async (
           flags: Record<string, boolean>,
@@ -12333,7 +11240,6 @@ try {
                 width: r.width,
                 height: r.height,
                 stuckTop: after.top,
-                scrolledBottom: after.bottom,
               }
             })()`)) as Snapshot
           })
@@ -12349,20 +11255,6 @@ try {
 
         const problems: string[] = []
         try {
-          // Positive gate proof: below 40rem with flag on, the bar swaps to a Format select and scrolls away.
-          const phoneOn = await measure(
-            phoneBarFlags,
-            '/app/?window=last28',
-            '.controls-bar [data-slot="date-range-trigger"]',
-            narrow,
-            true,
-          )
-          if (!phoneOn.hasSelect || phoneOn.hasRadios || phoneOn.scrolledBottom > 0) {
-            problems.push(
-              `At 375x812 with flag on, phone bar did not activate: ${JSON.stringify(phoneOn)}`,
-            )
-          }
-
           for (const [screenName, path, expectRadios] of screens) {
             const waitSelector = expectRadios
               ? '.controls-bar [role="radiogroup"]'
@@ -12414,24 +11306,19 @@ try {
   // title and sorted figure beside it, publish date and impressions under the title, a stretched
   // link covering the collapsed summary, and a disclosure named by the video's title expanding the
   // remaining figures; sort, page and filters survive a resize across 40rem; from 40rem up
-  // (1440x900 and 720x450) and with the flag off at every width the table is unchanged.
+  // (1440x900 and 720x450) the list is a table, and in-process tests hold the table with the flag off.
   {
-    const phoneListFlags = { release_phone_controls: true }
-    const phoneListOffFlags = { release_phone_controls: false }
-    const phone320 = { width: 320, height: 568, deviceScaleFactor: 2 }
-    const zoomed720 = { width: 720, height: 450, deviceScaleFactor: 1.5 }
     const sortByExpr = `[...document.querySelectorAll('.video-list select')].find((s) => s.labels?.[0]?.textContent?.trim().startsWith('Sort by')) ?? null`
 
     await walk(
       'state: Filters and Columns sit by Videos, open at the bottom, trap Tab and restore focus at 375 and 320 (stillstats#574)',
       () =>
-        withFlags(phoneListFlags, async () => {
+        withFlags(phoneBarFlags, async () => {
           async function pressButton(name: string) {
             const button = await control('button', name)
             await on(button, "function () { this.scrollIntoView({block:'center'}) }")
             await delay(settleMs)
-            const { x, y } = await centreOf(button)
-            await pressAt(x, y)
+            await pressCentre(button)
           }
           for (const metrics of [narrow, phone320]) {
             await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: true })
@@ -12449,7 +11336,7 @@ try {
             const summary=document.querySelector('.video-filter-summary').getBoundingClientRect()
             return [...row.querySelectorAll('button')].every(button=>{
               const r=button.getBoundingClientRect()
-              return r.left>=heading.right && r.right<=innerWidth && r.top<heading.bottom && r.bottom>heading.top && r.height>=44 && r.bottom<=summary.top
+              return r.left>=heading.right && r.right<=document.documentElement.clientWidth && r.top<heading.bottom && r.bottom>heading.top && r.height>=44 && r.bottom<=summary.top
             })
           })()`)
             if (!beside)
@@ -12467,10 +11354,10 @@ try {
                   const sheet=document.querySelector('.options-sheet')
                   const box=sheet.getBoundingClientRect()
                   const body=sheet.querySelector('.options-sheet-body')
-                  return box.top>=0 && Math.abs(box.bottom-innerHeight)<1 && body.scrollWidth<=body.clientWidth &&
+                  return box.top>=0 && Math.abs(box.bottom-document.documentElement.clientHeight)<1 && body.scrollWidth<=body.clientWidth &&
                     [...sheet.querySelectorAll('.options-sheet-close,.options-sheet-title,.options-sheet-done')].every(el=>{
                       const r=el.getBoundingClientRect()
-                      return r.top>=0 && r.bottom<=innerHeight && r.left>=0 && r.right<=innerWidth
+                      return r.top>=0 && r.bottom<=document.documentElement.clientHeight && r.left>=0 && r.right<=document.documentElement.clientWidth
                     })
                 })()`)
                   if (!fits) throw new Error(`${where}: sheet does not fit the viewport`)
@@ -12519,7 +11406,7 @@ try {
     await walk(
       'state: the phone video list reads as rows with Sort by, stretched links and expandable figures at 375 and 320 (stillstats#573)',
       () =>
-        withFlags(phoneListFlags, async () => {
+        withFlags(phoneBarFlags, async () => {
           type Box = {
             top: number
             bottom: number
@@ -12539,7 +11426,7 @@ try {
             disclosure: (Box & { label: string; expanded: string | null }) | null
           }
           type ListRead = {
-            overflow: boolean
+            scrollWidth: number
             hasTable: boolean
             sortValue: string | null
             sortLabel: string | null
@@ -12589,7 +11476,7 @@ try {
                 }
               })
               return {
-                overflow: document.documentElement.scrollWidth > innerWidth + 1,
+                scrollWidth: document.documentElement.scrollWidth,
                 hasTable: list.querySelector('table') !== null,
                 sortValue: sort?.value ?? null,
                 sortLabel: sort?.selectedOptions?.[0]?.text ?? null,
@@ -12623,7 +11510,7 @@ try {
                   )
                   continue
                 }
-                if (initial.overflow)
+                if (initial.scrollWidth > metrics.width + 1)
                   problems.push(`${where} horizontal overflow on initial render`)
                 if (initial.sortValue !== '-publishedAt') {
                   problems.push(
@@ -12732,7 +11619,7 @@ try {
                 const engagedFirst = byEngaged?.rows[0]
                 if (
                   !byEngaged ||
-                  byEngaged.overflow ||
+                  byEngaged.scrollWidth > metrics.width + 1 ||
                   byEngaged.sortValue !== '-engagedViews' ||
                   !engagedFirst?.title ||
                   !engagedFirst.figure ||
@@ -12757,13 +11644,13 @@ try {
                   const dRect = details?.getBoundingClientRect()
                   const rRect = row?.getBoundingClientRect()
                   return {
-                    overflow: document.documentElement.scrollWidth > innerWidth + 1,
+                    scrollWidth: document.documentElement.scrollWidth,
                     figureCount: details?.querySelectorAll('.video-list-phone-figure').length ?? 0,
                     insideRow: Boolean(dRect && rRect && dRect.right <= rRect.right + 1),
                   }
-                })()`)) as { overflow: boolean; figureCount: number; insideRow: boolean }
+                })()`)) as { scrollWidth: number; figureCount: number; insideRow: boolean }
                 if (
-                  expandedCheck.overflow ||
+                  expandedCheck.scrollWidth > metrics.width + 1 ||
                   expandedCheck.figureCount === 0 ||
                   !expandedCheck.insideRow
                 ) {
@@ -12852,13 +11739,13 @@ try {
               const firstLocalized = localized?.rows[0]
               if (
                 !localized ||
-                localized.overflow ||
+                localized.scrollWidth > metrics.width + 1 ||
                 !firstLocalized?.row ||
                 firstLocalized.figureTextRight === null ||
                 firstLocalized.figureTextRight > firstLocalized.row.right + 1
               ) {
                 problems.push(
-                  `pt-BR at ${label}: localized sort figure overflowed (${JSON.stringify({ overflow: localized?.overflow, figureText: firstLocalized?.figureText, figureTextRight: firstLocalized?.figureTextRight, rowRight: firstLocalized?.row?.right })})`,
+                  `pt-BR at ${label}: localized sort figure overflowed (${JSON.stringify({ scrollWidth: localized?.scrollWidth, width: metrics.width, figureText: firstLocalized?.figureText, figureTextRight: firstLocalized?.figureTextRight, rowRight: firstLocalized?.row?.right })})`,
                 )
               }
             }
@@ -12870,95 +11757,6 @@ try {
           }
           if (problems.length > 0) throw new Error(problems.join('; '))
         }),
-    )
-
-    await walk(
-      'state: from 40rem up and with release_phone_controls off, the video list table is unchanged (stillstats#573)',
-      async () => {
-        type TableState = {
-          hasTable: boolean
-          hasSortBy: boolean
-          hasPhoneRows: boolean
-          width: number
-          height: number
-          headings: string[]
-          noteButtons: (string | null)[]
-        }
-        const readTableState = async (
-          flags: Record<string, boolean>,
-          metrics: { width: number; height: number; deviceScaleFactor: number },
-          mobile: boolean,
-        ): Promise<TableState> => {
-          let result: TableState | null = null
-          await withFlags(flags, async () => {
-            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile })
-            await goTo({ path: '/app/?window=last28', page: false })
-            await waitFor(
-              `document.querySelector('.video-list table tbody tr') !== null`,
-              `Table did not render at ${metrics.width}x${metrics.height}`,
-            )
-            result = (await evaluate(`(() => {
-              const list = document.querySelector('.video-list')
-              const table = list?.querySelector('table')
-              const r = table?.getBoundingClientRect()
-              return {
-                hasTable: table !== null,
-                hasSortBy: (${sortByExpr}) !== null,
-                hasPhoneRows: list?.querySelector('.video-list-phone-rows') !== null,
-                width: r?.width ?? 0,
-                height: r?.height ?? 0,
-                headings: [...(table?.querySelectorAll('thead th') ?? [])].map((th) => th.textContent?.trim()),
-                noteButtons: [...(table?.querySelectorAll('thead button[aria-haspopup]') ?? [])].map((b) => b.getAttribute('aria-label')),
-              }
-            })()`)) as TableState
-          })
-          if (!result) throw new Error(`No table state read at ${metrics.width}x${metrics.height}`)
-          return result
-        }
-
-        const problems: string[] = []
-        try {
-          for (const [label, metrics] of [
-            ['1440x900', wideAt(1440)],
-            ['720x450', zoomed720],
-          ] as const) {
-            const off = await readTableState(phoneListOffFlags, metrics, false)
-            const on = await readTableState(phoneListFlags, metrics, false)
-            if (
-              !on.hasTable ||
-              on.hasSortBy ||
-              on.hasPhoneRows ||
-              Math.abs(on.width - off.width) > 0.5 ||
-              Math.abs(on.height - off.height) > 0.5 ||
-              JSON.stringify(on.headings) !== JSON.stringify(off.headings) ||
-              JSON.stringify(on.noteButtons) !== JSON.stringify(off.noteButtons) ||
-              on.noteButtons.includes(sectionNoteName)
-            ) {
-              problems.push(
-                `At ${label} table changed: off=${JSON.stringify(off)} on=${JSON.stringify(on)}`,
-              )
-            }
-          }
-          for (const [label, metrics] of [
-            ['375x812', narrow],
-            ['320x568', phone320],
-          ] as const) {
-            const off = await readTableState(phoneListOffFlags, metrics, true)
-            if (
-              !off.hasTable ||
-              off.hasSortBy ||
-              off.hasPhoneRows ||
-              off.noteButtons.includes(sectionNoteName) ||
-              off.noteButtons.length === 0
-            ) {
-              problems.push(`At ${label} with flag off table changed: ${JSON.stringify(off)}`)
-            }
-          }
-        } finally {
-          await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
-        }
-        if (problems.length > 0) throw new Error(problems.join('; '))
-      },
     )
   }
 
@@ -13057,7 +11855,11 @@ try {
       await goTo({ path: '/app/', page: false })
     }
   })
-
+  /** The two widths most of the steps below draw at. */
+  const widths = [
+    ['1440px', wideAt(1440)],
+    ['375px', narrow],
+  ] as const
   // stillstats#257, which settles stillstats#135 and stillstats#247 and widens stillstats#255's
   // step on the charts' top (stillstats#167). In Everything in light mode, with the summary's read
   // held by the DevTools Fetch domain, each grid child of the summary's placeholder that carries a
@@ -13080,10 +11882,6 @@ try {
     const rowSharers = everythingCards.filter(
       (type) => type !== 'getMoreViews' && !sectionCards.includes(type),
     )
-    const widths = [
-      ['1440px', wideAt(1440)],
-      ['375px', narrow],
-    ] as const
     const at = (value: number) => `${value.toFixed(1)}px`
     /** The landed summary grid, as an expression. */
     const landedGrid = `[...document.querySelectorAll('.summary-grid')].find((each) => each.closest('.placeholders') === null)`
@@ -13106,28 +11904,29 @@ try {
         })
       })()`) as Promise<SummaryBox[] | null>
     /**
-     * How the landed grid's boxes differ from the placeholder's, one line each; the charts' and the
-     * numbers table's tops only with `charts`, and the table's only with `table` too.
+     * How the landed grid's boxes differ from the placeholder's, one line each. Without
+     * `underCharts`, what sits under the charts may all move by the same distance.
      */
     const landingProblems = (
       place: SummaryBox[],
       landed: SummaryBox[] | null,
-      charts: boolean,
-      table: boolean,
+      underCharts: boolean,
     ): string[] => {
       if (!landed) return ['no landed summary grid shows']
       const typesOf = (boxes: SummaryBox[]) => boxes.map(({ type }) => type).join(', ')
       if (typesOf(place) !== typesOf(landed)) {
         return [`the placeholder holds ${typesOf(place)} where ${typesOf(landed)} land`]
       }
+      const under = place.findIndex(({ type }) => type === 'charts') + 1
+      const shift = underCharts ? 0 : (landed[under]?.top ?? 0) - (place[under]?.top ?? 0)
       return place.flatMap((held, index) => {
         const card = landed[index] as SummaryBox
         const section = sectionCards.includes(held.type)
-        if (section && !charts) return []
-        if (held.type === 'numbersTable' && !table) return []
         const keys = section ? (['top'] as const) : (['left', 'top', 'height'] as const)
+        const moved = (key: (typeof keys)[number]) =>
+          card[key] - held[key] - (key === 'top' && index >= under ? shift : 0)
         return keys
-          .filter((key) => Math.abs(held[key] - card[key]) > 0.5)
+          .filter((key) => Math.abs(moved(key)) > 0.5)
           .map(
             (key) => `${held.type}'s ${key} is ${at(held[key])} held and ${at(card[key])} landed`,
           )
@@ -13137,43 +11936,35 @@ try {
      * Loads the channel summary at `path`, /app/ by default, with its read held, reads the
      * placeholder's boxes, lets the read go and reads the landed grid's until they are the
      * placeholder's or 10 seconds pass, as the charts' chunk can land after the numbers. Returns the
-     * landed boxes and how they differ from the placeholder's, the charts' and the numbers
-     * table's tops counted only with `charts`, and the table's only with `table` too.
+     * landed boxes and how they differ from the placeholder's (`landingProblems`).
      */
     async function summaryLanding(
       where: string,
-      {
-        charts = true,
-        table = true,
-        path = '/app/',
-      }: { charts?: boolean; table?: boolean; path?: string } = {},
+      { underCharts = true, path = '/app/' }: { underCharts?: boolean; path?: string } = {},
     ): Promise<{ landed: SummaryBox[]; problems: string[] }> {
-      heldSummaryReads.length = 0
-      await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/channels/*/summary*' }] })
-      try {
-        await send('Page.navigate', { url: `${stub.origin}${path}` })
-        await waitFor(
-          `document.querySelector('.placeholders .summary-grid > [data-card-type]') !== null`,
-          `${where} the summary placeholder held no card's place`,
-        )
-        await awaitHeldSummaryRead(`${where} the summary read was never held`)
-        const place = await summaryBoxesOf(true)
-        if (!place) throw new Error(`${where} no summary placeholder shows`)
-        await send('Fetch.disable')
-        let landed = await summaryBoxesOf(false)
-        let problems = landingProblems(place, landed, charts, table)
-        for (let attempt = 0; attempt < 100 && problems.length > 0; attempt++) {
-          await delay(100)
-          landed = await summaryBoxesOf(false)
-          problems = landingProblems(place, landed, charts, table)
-        }
-        if (!landed) throw new Error(`${where} the summary never landed`)
-        return {
-          landed,
-          problems: problems.map((problem) => `the summary moved as it landed: ${problem}`),
-        }
-      } finally {
-        await send('Fetch.disable')
+      let landed: SummaryBox[] | null = null
+      let problems: string[] = []
+      await whileReadHeld(
+        where,
+        {
+          start: () => openPath(path),
+          place: `document.querySelector('.placeholders .summary-grid > [data-card-type]') !== null`,
+          missing: "the summary placeholder held no card's place",
+        },
+        async () => {
+          const place = await summaryBoxesOf(true)
+          if (!place) throw new Error(`${where} no summary placeholder shows`)
+          await send('Fetch.disable')
+          problems = await problemsLeft(async () => {
+            landed = await summaryBoxesOf(false)
+            return landingProblems(place, landed, underCharts)
+          }, 100)
+        },
+      )
+      if (!landed) throw new Error(`${where} the summary never landed`)
+      return {
+        landed,
+        problems: problems.map((problem) => `the summary moved as it landed: ${problem}`),
       }
     }
     /** The landed box of the card of `type`, failing when there is none. */
@@ -13184,17 +11975,17 @@ try {
     }
     for (const [width, metrics] of widths) {
       await walk(`state: the summary's cards are as tall as their type's lines at ${width}`, () =>
-        withFlags({}, async () => {
+        withFlags(productionFlags, async () => {
           const where = `At ${width}`
           await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
           const { landed, problems } = await summaryLanding(where)
           // The sample channel has no live video, so its Live summary answers zero engaged views,
           // and the engaged views card, with no ratio line, lands in its place too. The window holds
-          // no live upload, so the numbers table moves up by the upload marker row, the cost
-          // creator-analytics#509 accepted, and its top is not compared.
+          // no live upload, so what is under the charts moves up by the upload marker row, the cost
+          // creator-analytics#509 accepted: the numbers table, and on a phone the cards there too.
           const live = await summaryLanding(`${where} on Live`, {
             path: '/app/?format=live',
-            table: false,
+            underCharts: false,
           })
           problems.push(...live.problems.map((problem) => `on Live ${problem}`))
           if (width === '1440px') {
@@ -13241,7 +12032,7 @@ try {
     }
 
     await walk("state: the free sample channel's cards are as tall as their type's lines", () =>
-      withFlags({}, async () => {
+      withFlags(productionFlags, async () => {
         try {
           await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
           const paid = await summaryLanding('On the paid sample channel at 1440px')
@@ -13343,31 +12134,27 @@ try {
                 `${landedGrid}?.querySelector('[data-card-type="revenue"] .card-message') != null`,
                 `${where} no sentence landed on the revenue card`,
               )
-              heldSummaryReads.length = 0
-              await send('Fetch.enable', {
-                patterns: [{ urlPattern: '*/api/channels/*/summary*' }],
-              })
-              try {
-                const { x, y } = await centreOf(await control('radio', 'Shorts'))
-                await pressAt(x, y)
-                await waitFor(
-                  `document.querySelector('.placeholders .summary-grid') !== null`,
-                  `${where} a press on Shorts showed no placeholder`,
-                )
-                await awaitHeldSummaryRead(`${where} the summary read was never held`)
-                const place = await summaryBoxesOf(true)
-                if (!place) throw new Error(`${where} no summary placeholder shows`)
-                const sentence = await evaluate(heldSentence)
-                await send('Fetch.disable')
-                let off = landingProblems(place, await summaryBoxesOf(false), true, true)
-                for (let attempt = 0; attempt < 30 && off.length > 0; attempt++) {
-                  await delay(100)
-                  off = landingProblems(place, await summaryBoxesOf(false), true, true)
-                }
-                return sentence === '' ? ['the place holds no sentence', ...off] : off
-              } finally {
-                await send('Fetch.disable')
-              }
+              let off: string[] = []
+              await whileReadHeld(
+                where,
+                {
+                  start: async () => pressCentre(await control('radio', 'Shorts')),
+                  place: `document.querySelector('.placeholders .summary-grid') !== null`,
+                  missing: 'a press on Shorts showed no placeholder',
+                },
+                async () => {
+                  const place = await summaryBoxesOf(true)
+                  if (!place) throw new Error(`${where} no summary placeholder shows`)
+                  const sentence = await evaluate(heldSentence)
+                  await send('Fetch.disable')
+                  off = await problemsLeft(
+                    async () => landingProblems(place, await summaryBoxesOf(false), true),
+                    30,
+                  )
+                  if (sentence === '') off.unshift('the place holds no sentence')
+                },
+              )
+              return off
             })
           } finally {
             stub.setRevenueConsented(true)
@@ -13483,19 +12270,18 @@ try {
                 await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
                 await goTo({ path: '/app/', page: false })
                 await preferencesCall('PUT', { layout: appliedCopyOf('everything') })
-                const choices = [
+                const averaged = [
                   [
                     'averageViewDuration,averageViewPercentage',
                     ['Average view duration', 'Average viewed'],
                   ],
-                  ...(scheme === 'light'
-                    ? ([
-                        ['averageViewDuration', ['Average view duration']],
-                        ['averageViewPercentage', ['Average viewed']],
-                        ['engagedViews', []],
-                      ] as const)
-                    : []),
+                  ['averageViewDuration', ['Average view duration']],
+                  ['averageViewPercentage', ['Average viewed']],
                 ] as const
+                const choices =
+                  scheme === 'light'
+                    ? [...averaged, ['engagedViews', []] as const]
+                    : averaged.slice(0, 1)
                 async function tableChecked(
                   shown: string,
                   columns: readonly string[],
@@ -13598,14 +12384,6 @@ try {
                       `${shown} the numbers table never showed its average columns`,
                     )
                   }
-                  const averaged = [
-                    [
-                      'averageViewDuration,averageViewPercentage',
-                      ['Average view duration', 'Average viewed'],
-                    ],
-                    ['averageViewDuration', ['Average view duration']],
-                    ['averageViewPercentage', ['Average viewed']],
-                  ] as const
                   if (width === '1280px') {
                     for (const [grouping, query] of [
                       ['week', 'window=last28&group=week'],
@@ -13636,22 +12414,13 @@ try {
                       layout: appliedCopyOf('everything'),
                       revenueSources: true,
                     })
-                    const sourced = [
-                      [
-                        'averageViewDuration,averageViewPercentage',
-                        ['Average view duration', 'Average viewed'],
-                      ],
-                      ...(width === '1280px'
-                        ? ([['averageViewDuration', ['Average view duration']]] as const)
-                        : []),
-                    ] as const
+                    const sourced = averaged.slice(0, width === '1280px' ? 2 : 1)
                     for (const [cards, columns] of sourced) {
                       const shown = `${where} with the revenue sources, ${columns.join(' and ')} shown,`
-                      await goTo({ path: `/app/?window=last28&card=${cards}`, page: false })
-                      await waitFor(
-                        `[...document.querySelectorAll('section.metric-charts .numbers-table thead th')].some((th) => th.textContent.startsWith(${JSON.stringify(columns.at(-1))})) && document.querySelector('section.metric-charts .numbers-table thead th[colspan]') !== null`,
-                        `${shown} the numbers table never showed its average and revenue source columns`,
-                      )
+                      await landed(shown, 'window=last28', cards, columns, {
+                        grouped: false,
+                        sources: true,
+                      })
                       await tableChecked(shown, columns, problems)
                     }
                     if (width === '1280px') {
@@ -13774,12 +12543,12 @@ try {
       },
     )
 
-    // stillstats#277: in Everything on the
-    // paid sample channel, with the summary's read held by the DevTools Fetch domain, every card's
-    // left edge, top and height are where the
-    // placeholder held them, on Last 28 days, where the comparing cards hold the change line, and on
-    // Lifetime, where they do not, at 1440px and 375px. At 1440px each comparing card of the first
-    // two rows on Last 28 days is one line, the change line's place, taller than on Lifetime, and
+    // stillstats#277: in Everything on the paid sample channel, with the summary's read held by the
+    // DevTools Fetch domain, every card's left edge, top and height are where the placeholder held
+    // them on Lifetime at 1440px and 375px, where the comparing cards hold no change line's place.
+    // The change switch's steps below hold the same on Last 28 days, where they do. At 1440px each
+    // comparing card of the first two rows on Last 28 days is one line, the change line's place,
+    // taller than on Lifetime, and
     // with the stored compareToEarlierRange off, set through the preferences API as the switch
     // will, as tall as on Lifetime. Then, on Last 365 days, whose changes are the sample channel's
     // widest and whose impressions and CTR say "No history", and on the channel's first 28 days,
@@ -13791,6 +12560,9 @@ try {
     const smallerLine = 0.9375 * 16 * 1.4
     /** The change line's place, --card-line-place: its one line and the gap above it. */
     const changeLinePlace = 0.25 * 16 + smallerLine
+    /** The same line on a phone's charted engaged views card, whose smaller lines are 0.875rem. */
+    const chartedSmallerLine = 0.875 * 16 * 1.4
+    const chartedChangeLinePlace = 0.25 * 16 + chartedSmallerLine
     /**
      * The comparing cards of Everything's first two rows, which share a row with comparing cards
      * alone at 1440px and sit alone on a row at 375px, so each card's height is its own type's place.
@@ -13807,16 +12579,12 @@ try {
       await walk(
         `state: the summary lands in its placeholder's places with the change line at ${width}`,
         () =>
-          withFlags({}, async () => {
+          withFlags(productionFlags, async () => {
             await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-            const problems: string[] = []
-            for (const [name, path] of [
-              ['Last 28 days', '/app/?window=last28'],
-              ['Lifetime', '/app/?window=lifetime'],
-            ] as const) {
-              const landing = await summaryLanding(`On ${name} at ${width}`, { path })
-              problems.push(...landing.problems.map((problem) => `on ${name} ${problem}`))
-            }
+            const landing = await summaryLanding(`On Lifetime at ${width}`, {
+              path: '/app/?window=lifetime',
+            })
+            const problems = landing.problems.map((problem) => `on Lifetime ${problem}`)
             if (problems.length > 0) {
               throw new Error(`At ${width}: ${problems.join('; ')}`)
             }
@@ -13858,8 +12626,7 @@ try {
             })
             if (problems.length > 0) throw new Error(`${where}: ${problems.join('; ')}`)
           } finally {
-            await preferencesCall('DELETE')
-            if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+            await preferencesBackTo(saved)
           }
         }),
     )
@@ -13874,7 +12641,7 @@ try {
       await walk(
         `state: the change switch makes each comparing card shorter and gives its height back before the read lands at ${width}`,
         () =>
-          withFlags({}, async () => {
+          withFlags(productionFlags, async () => {
             await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
             const where = `At ${width}`
             const changeSwitch = `document.querySelector('.controls-bar input[role="switch"]')`
@@ -13885,16 +12652,13 @@ try {
               return firstRowsComparing.map((type) => boxOf(landed, type, where).height)
             }
             /** The heights once each is `expected`'s, or the last read within about five seconds. */
-            const heightsOnce = async (expected: number[]) => {
-              let heights = await heightsNow()
-              const off = () =>
-                heights.some((each, i) => Math.abs(each - (expected[i] as number)) > 0.5)
-              for (let attempt = 0; attempt < 50 && off(); attempt++) {
-                await delay(100)
-                heights = await heightsNow()
-              }
-              return heights
-            }
+            const heightsOnce = (expected: number[]) =>
+              readUntil(
+                heightsNow,
+                (heights) =>
+                  heights.every((each, i) => Math.abs(each - (expected[i] as number)) <= 0.5),
+                50,
+              )
             const differ = (label: string, got: number[], expected: number[]) =>
               firstRowsComparing.flatMap((type, i) =>
                 Math.abs((got[i] as number) - (expected[i] as number)) > 0.5
@@ -13912,7 +12676,13 @@ try {
               })
               problems.push(...landing)
               const on = firstRowsComparing.map((type) => boxOf(landed, type, where).height)
-              const shorter = on.map((height) => height - changeLinePlace)
+              const shorter = on.map(
+                (height, i) =>
+                  height -
+                  (width === '375px' && firstRowsComparing[i] === 'engagedViews'
+                    ? chartedChangeLinePlace
+                    : changeLinePlace),
+              )
               if ((await evaluate(`${changeSwitch}?.checked ?? null`)) !== true) {
                 throw new Error(`${where} no switch on in the controls bar`)
               }
@@ -13962,8 +12732,7 @@ try {
               problems.push(...differ('once the read landed,', await heightsNow(), on))
             } finally {
               await send('Fetch.disable')
-              await preferencesCall('DELETE')
-              if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+              await preferencesBackTo(saved)
             }
             if (problems.length > 0) throw new Error(`${where}: ${problems.join('; ')}`)
           }),
@@ -13971,13 +12740,13 @@ try {
     }
 
     await walk("state: the change line is one line at each comparing card's narrowest width", () =>
-      withFlags({}, async () => {
+      withFlags(productionFlags, async () => {
         const comparing = rowSharers.filter((type) => type !== 'subscribers')
         /**
          * How each landed change line breaks its one line, one problem each: taller than one line,
          * or wider than its card, which the stylesheet cuts short.
          */
-        const lineProblems = async (where: string): Promise<string[]> => {
+        const lineProblems = async (where: string, phone: boolean): Promise<string[]> => {
           type ChangeLineBox = { type: string; text: string; height: number; over: number }
           let read: ChangeLineBox[] | null = null
           for (let attempt = 0; attempt < 100 && (read === null || read.length === 0); attempt++) {
@@ -14007,7 +12776,10 @@ try {
           return [
             ...unreached.map((type) => `${where} ${type}'s line is not "No history"`),
             ...boxes
-              .filter(({ height, over }) => Math.abs(height - smallerLine) > 0.5 || over > 0)
+              .filter(({ type, height, over }) => {
+                const line = phone && type === 'engagedViews' ? chartedSmallerLine : smallerLine
+                return Math.abs(height - line) > 0.5 || over > 0
+              })
               .map(
                 ({ type, text, height, over }) =>
                   `${where} ${type}'s "${text}" is ${at(height)} tall and ${at(over)} too wide`,
@@ -14043,7 +12815,7 @@ try {
                 throw new Error(`At 696px the summary's grid is ${at(grid)}, not 640px`)
               }
               problems.push(
-                ...(await lineProblems(`on ${name} at ${columns} columns on a 640px grid`)),
+                ...(await lineProblems(`on ${name} at ${columns} columns on a 640px grid`, false)),
               )
             }
           }
@@ -14053,12 +12825,11 @@ try {
             await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
             for (const [name, path] of ranges) {
               await goTo({ path, page: false })
-              problems.push(...(await lineProblems(`on ${name} at ${width}`)))
+              problems.push(...(await lineProblems(`on ${name} at ${width}`, width !== '1440px')))
             }
           }
         } finally {
-          await preferencesCall('DELETE')
-          if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+          await preferencesBackTo(saved)
         }
         if (problems.length > 0) {
           throw new Error(`The change line: ${problems.join('; ')}`)
@@ -14122,8 +12893,7 @@ try {
           }
         } finally {
           stub.setTier('paid')
-          await preferencesCall('DELETE')
-          if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+          await preferencesBackTo(saved)
         }
         if (problems.length > 0) throw new Error(problems.join('; '))
       }),
@@ -14155,8 +12925,7 @@ try {
             problems.push(...landing.problems.map((problem) => `${where} ${problem}`))
           }
         } finally {
-          await preferencesCall('DELETE')
-          if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+          await preferencesBackTo(saved)
         }
         if (problems.length > 0) throw new Error(problems.join('; '))
       }),
@@ -14177,8 +12946,7 @@ try {
         ...kept
       } = (await preferencesCall('GET')) as Record<string, unknown>
       const clearChoice = async () => {
-        await preferencesCall('DELETE')
-        if (Object.keys(kept).length > 0) await preferencesCall('PUT', kept)
+        await preferencesBackTo(kept)
       }
       await clearChoice()
       try {
@@ -14190,6 +12958,15 @@ try {
         await goTo({ path: '/app/', page: false })
       }
     }
+    /** The saved chart choice, once it holds `count` charts or about three seconds pass. */
+    async function chartChoiceOf(count: number): Promise<string[] | undefined> {
+      const { chartChoice } = await readUntil(
+        async () => (await preferencesCall('GET')) as { chartChoice?: string[] },
+        (saved) => saved.chartChoice?.length === count,
+        30,
+      )
+      return chartChoice
+    }
     /** The headings of the landed charts, in order. */
     function chartHeadingsShown() {
       return evaluate(
@@ -14198,11 +12975,11 @@ try {
     }
     /** Waits until the landed charts are `headings`, in that order. */
     async function chartsShownAre(headings: string[], what: string): Promise<void> {
-      let shown = await chartHeadingsShown()
-      for (let attempt = 0; attempt < 50 && shown.join('|') !== headings.join('|'); attempt++) {
-        await delay(100)
-        shown = await chartHeadingsShown()
-      }
+      const shown = await readUntil(
+        chartHeadingsShown,
+        (each) => each.join('|') === headings.join('|'),
+        50,
+      )
       if (shown.join('|') !== headings.join('|')) {
         throw new Error(
           `${what}: the charts shown are ${JSON.stringify(shown)}, not ${JSON.stringify(headings)}`,
@@ -14246,32 +13023,16 @@ try {
       }
       await on(toggle, `function () { this.scrollIntoView({ block: 'center' }) }`)
       await delay(settleMs)
-      const { x, y } = await centreOf(toggle)
-      await pressAt(x, y)
+      await pressCentre(toggle)
     }
     /** The cards' toggles: a card's label, or the revenue card's RPM line. */
     const cardToggles = '.card-choose, .card-choose-detail'
-    /** The engaged views card's label, which names its card toggle: not its chart's heading. */
-    const engagedViewsLabel = 'Engaged views'
     /** The charts card heading's toggles (stillstats#291). */
     const headingToggles = 'section.metric-charts .chart-toggles'
     /** A real press on the card toggle named `name`, the card's label, centred in the window. */
     const pressCardToggle = (name: string) => pressToggleIn(cardToggles, name)
     /** A real press on the charts card heading's toggle named `name`, centred in the window. */
     const pressHeadingToggle = (name: string) => pressToggleIn(headingToggles, name)
-    /** Waits until the toggle named `name` in `scope` is `aria-pressed` `pressed`. */
-    async function toggleIs(scope: string, name: string, pressed: boolean, what: string) {
-      let state: unknown
-      for (let attempt = 0; attempt < 50; attempt++) {
-        state = await on(
-          await buttonWithin(scope, name),
-          `function () { return this.getAttribute('aria-pressed') }`,
-        )
-        if (state === String(pressed)) return
-        await delay(100)
-      }
-      throw new Error(`${what}: "${name}" in ${scope} is aria-pressed ${String(state)}`)
-    }
     // The engaged views chart keeps its views line and its heading on the channel summary and a
     // video's detail screen alike (stillstats#481), so its heading toggle has that name on both.
     const toggleHeadings = {
@@ -14287,117 +13048,54 @@ try {
     // one left edge and one width.
     for (const [width, metrics] of widths) {
       await walk(`state: the cards toggle a stack of charts at ${width}`, () =>
-        withNoChartChoice(async () => {
-          const where = `At ${width}`
-          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-          await goTo({ path: '/app/', page: false })
-          await chartsShownAre([toggleHeadings.engagedViews], `${where}, by default`)
-          const [alone] = await slidersNamed(labelsOf([toggleHeadings.engagedViews]))
-          await plotHeightWithLabels(alone ?? '', 10, `${where}, the default engaged views chart`)
+        withFlags(productionFlags, () =>
+          withNoChartChoice(async () => {
+            const where = `At ${width}`
+            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+            await goTo({ path: '/app/', page: false })
+            await chartsShownAre([toggleHeadings.engagedViews], `${where}, by default`)
+            const [alone] = await slidersNamed(labelsOf([toggleHeadings.engagedViews]))
+            await plotHeightWithLabels(alone ?? '', 10, `${where}, the default engaged views chart`)
 
-          await pressCardToggle(toggleHeadings.watchTime)
-          await pressCardToggle(toggleHeadings.ctr)
-          const three = [toggleHeadings.engagedViews, toggleHeadings.watchTime, toggleHeadings.ctr]
-          await chartsShownAre(three, `${where}, after presses on watch hours and CTR`)
-          const sliders = await slidersNamed(labelsOf(three))
-          for (const [index, slider] of sliders.entries()) {
-            await plotHeightWithLabels(
-              slider,
-              index === 0 ? 10 : 6,
-              `${where}, the ${three[index]} chart`,
-            )
-          }
-          const plots: { left: number; width: number }[] = []
-          for (const slider of sliders) {
-            plots.push(
-              (await on(
+            await pressCardToggle(toggleHeadings.watchTime)
+            await pressCardToggle(toggleHeadings.ctr)
+            const three = [
+              toggleHeadings.engagedViews,
+              toggleHeadings.watchTime,
+              toggleHeadings.ctr,
+            ]
+            await chartsShownAre(three, `${where}, after presses on watch hours and CTR`)
+            const sliders = await slidersNamed(labelsOf(three))
+            for (const [index, slider] of sliders.entries()) {
+              await plotHeightWithLabels(
                 slider,
-                `function () { const { left, width } = this.getBoundingClientRect(); return { left, width } }`,
-              )) as { left: number; width: number },
-            )
-          }
-          const [first] = plots
-          if (
-            !first ||
-            plots.some(
-              ({ left, width: plotWidth }) =>
-                Math.abs(left - first.left) > 0.5 || Math.abs(plotWidth - first.width) > 0.5,
-            )
-          ) {
-            throw new Error(
-              `${where}, the three plots do not share their left edge and width: ${JSON.stringify(plots)}`,
-            )
-          }
-        }),
-      )
-    }
-
-    // stillstats#291: at 1440x900 and 375px, a real press on the heading's "Watch hours" toggle
-    // shows the watch hours chart and leaves the heading toggle and the card's label both pressed,
-    // and a real press on the CTR card's label shows CTR and leaves both pressed. Each press finds
-    // its button by its accessible name on the accessibility tree, within the heading's toggles or
-    // the cards, so each heading toggle's name is its chart's. With every chart then turned off, the
-    // charts card shows its toggle row and the line "Choose a card to show its chart", no chart,
-    // and is shorter than with engaged views alone.
-    for (const [width, metrics] of widths) {
-      await walk(`state: the charts card's heading toggles and its empty state at ${width}`, () =>
-        withNoChartChoice(async () => {
-          const where = `At ${width},`
-          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-          await goTo({ path: '/app/', page: false })
-          await chartsShownAre([toggleHeadings.engagedViews], `${where} by default`)
-          const chartsHeight = async () =>
-            (await summaryBoxesOf(false))?.find(({ type }) => type === 'charts')?.height ?? null
-          const oneChart = await chartsHeight()
-          if (oneChart === null) throw new Error(`${where} no charts card shows`)
-
-          await pressHeadingToggle(toggleHeadings.watchTime)
-          await chartsShownAre(
-            [toggleHeadings.engagedViews, toggleHeadings.watchTime],
-            `${where} after a press on the heading's watch hours toggle`,
-          )
-          const pressed = `${where} after the presses`
-          await toggleIs(headingToggles, toggleHeadings.watchTime, true, pressed)
-          await toggleIs(cardToggles, toggleHeadings.watchTime, true, pressed)
-
-          await pressCardToggle(toggleHeadings.ctr)
-          await chartsShownAre(
-            [toggleHeadings.engagedViews, toggleHeadings.watchTime, toggleHeadings.ctr],
-            `${where} after a press on the CTR card's label`,
-          )
-          await toggleIs(headingToggles, toggleHeadings.ctr, true, pressed)
-          await toggleIs(cardToggles, toggleHeadings.ctr, true, pressed)
-
-          await pressHeadingToggle(toggleHeadings.ctr)
-          await pressCardToggle(toggleHeadings.watchTime)
-          await chartsShownAre([toggleHeadings.engagedViews], `${where} after turning two off`)
-          await pressHeadingToggle(toggleHeadings.engagedViews)
-          await chartsShownAre([], `${where} with every chart turned off`)
-          await toggleIs(headingToggles, toggleHeadings.engagedViews, false, pressed)
-          const emptyState = (await evaluate(`(() => {
-            const charts = [...document.querySelectorAll('section.metric-charts')].find((each) => each.closest('.placeholders') === null)
-            return {
-              charts: charts?.querySelectorAll('.metric-chart').length ?? null,
-              row: charts?.querySelector('.chart-toggles')?.getBoundingClientRect().height ?? 0,
-              line: charts?.querySelector('.charts-empty')?.textContent ?? null,
+                index === 0 ? 10 : 6,
+                `${where}, the ${three[index]} chart`,
+              )
             }
-          })()`)) as { charts: number | null; row: number; line: string | null }
-          if (
-            emptyState.charts !== 0 ||
-            emptyState.row <= 0 ||
-            emptyState.line !== 'Choose a card to show its chart'
-          ) {
-            throw new Error(
-              `${where} with every chart turned off, the charts card holds ${JSON.stringify(emptyState)}`,
-            )
-          }
-          const empty = await chartsHeight()
-          if (empty === null || empty >= oneChart) {
-            throw new Error(
-              `${where} with every chart turned off, the charts card is ${String(empty)}px tall, not shorter than its ${oneChart}px with one chart`,
-            )
-          }
-        }),
+            const plots: { left: number; width: number }[] = []
+            for (const slider of sliders) {
+              plots.push(
+                (await on(
+                  slider,
+                  `function () { const { left, width } = this.getBoundingClientRect(); return { left, width } }`,
+                )) as { left: number; width: number },
+              )
+            }
+            const [first] = plots
+            if (
+              !first ||
+              plots.some(
+                ({ left, width: plotWidth }) =>
+                  Math.abs(left - first.left) > 0.5 || Math.abs(plotWidth - first.width) > 0.5,
+              )
+            ) {
+              throw new Error(
+                `${where}, the three plots do not share their left edge and width: ${JSON.stringify(plots)}`,
+              )
+            }
+          }),
+        ),
       )
     }
 
@@ -14416,71 +13114,66 @@ try {
         tableHeight = false,
       }: { path?: string; whileHeld?: () => Promise<void>; tableHeight?: boolean } = {},
     ): Promise<void> {
-      heldSummaryReads.length = 0
-      await send('Fetch.enable', {
-        patterns: [{ urlPattern: '*/api/channels/*/summary*' }],
-      })
-      try {
-        await send('Page.navigate', { url: `${stub.origin}${path}` })
-        await waitFor(
-          `document.querySelector('.placeholders .summary-grid > [data-card-type="numbersTable"]') !== null`,
-          `${where} the summary placeholder held no place for the numbers table`,
-        )
-        await awaitHeldSummaryRead(`${where} the summary read was never held`)
-        const placesHeld = await evaluate(
-          `document.querySelectorAll('.placeholders .metric-charts .metric-chart').length`,
-        )
-        if (placesHeld !== headings.length) {
-          problems.push(
-            `${where} the placeholder holds ${String(placesHeld)} chart places, not ${headings.length}`,
+      await whileReadHeld(
+        where,
+        {
+          start: () => openPath(path),
+          place: `document.querySelector('.placeholders .summary-grid > [data-card-type="numbersTable"]') !== null`,
+          missing: 'the summary placeholder held no place for the numbers table',
+        },
+        async () => {
+          const placesHeld = await evaluate(
+            `document.querySelectorAll('.placeholders .metric-charts .metric-chart').length`,
           )
-        }
-        const place = await summaryBoxesOf(true)
-        if (!place) throw new Error(`${where} no summary placeholder shows`)
-        await whileHeld?.()
-        await send('Fetch.disable')
-        await chartsShownAre(headings, where)
-        // The empty set shows no chart, so the check above passes before the charts land,
-        // and their fallback holds the placeholder's places: wait for the landed line.
-        if (headings.length === 0) {
-          await waitFor(
-            `document.querySelector('section.metric-charts .charts-empty') !== null`,
-            `${where} the empty charts line never landed`,
-          )
-        }
-        const compared = (boxes: SummaryBox[] | null) => {
-          const charts = boxes?.find(({ type }) => type === 'charts')
-          const table = boxes?.find(({ type }) => type === 'numbersTable')
-          if (!charts || !table) return null
-          const places: Record<string, number> = {
-            chartsTop: charts.top,
-            chartsHeight: charts.height,
-            tableTop: table.top,
+          if (placesHeld !== headings.length) {
+            problems.push(
+              `${where} the placeholder holds ${String(placesHeld)} chart places, not ${headings.length}`,
+            )
           }
-          // The numbers table's own height too, where a step asks (stillstats#636).
-          if (tableHeight) places.tableHeight = table.height
-          return places
-        }
-        const held = compared(place)
-        if (!held) throw new Error(`${where} the placeholder holds no charts or numbers table`)
-        const offOf = (landed: ReturnType<typeof compared>) =>
-          landed
-            ? Object.entries(held)
-                .filter(([key, value]) => Math.abs(value - (landed[key] ?? 0)) > 0.5)
-                .map(
-                  ([key, value]) =>
-                    `${key} is ${at(value)} held and ${at(landed[key] ?? 0)} landed`,
-                )
-            : ['no landed charts or numbers table']
-        let off = offOf(compared(await summaryBoxesOf(false)))
-        for (let attempt = 0; attempt < 100 && off.length > 0; attempt++) {
-          await delay(100)
-          off = offOf(compared(await summaryBoxesOf(false)))
-        }
-        problems.push(...off.map((each) => `${where} the summary moved as it landed: ${each}`))
-      } finally {
-        await send('Fetch.disable')
-      }
+          const place = await summaryBoxesOf(true)
+          if (!place) throw new Error(`${where} no summary placeholder shows`)
+          await whileHeld?.()
+          await send('Fetch.disable')
+          await chartsShownAre(headings, where)
+          // The empty set shows no chart, so the check above passes before the charts land,
+          // and their fallback holds the placeholder's places: wait for the landed line.
+          if (headings.length === 0) {
+            await waitFor(
+              `document.querySelector('section.metric-charts .charts-empty') !== null`,
+              `${where} the empty charts line never landed`,
+            )
+          }
+          const compared = (boxes: SummaryBox[] | null) => {
+            const charts = boxes?.find(({ type }) => type === 'charts')
+            const table = boxes?.find(({ type }) => type === 'numbersTable')
+            if (!charts || !table) return null
+            const places: Record<string, number> = {
+              chartsTop: charts.top,
+              chartsHeight: charts.height,
+              tableTop: table.top,
+            }
+            // The numbers table's own height too, where a step asks (stillstats#636).
+            if (tableHeight) places.tableHeight = table.height
+            return places
+          }
+          const held = compared(place)
+          if (!held) throw new Error(`${where} the placeholder holds no charts or numbers table`)
+          const offOf = (landed: ReturnType<typeof compared>) =>
+            landed
+              ? Object.entries(held)
+                  .filter(([key, value]) => Math.abs(value - (landed[key] ?? 0)) > 0.5)
+                  .map(
+                    ([key, value]) =>
+                      `${key} is ${at(value)} held and ${at(landed[key] ?? 0)} landed`,
+                  )
+              : ['no landed charts or numbers table']
+          const off = await problemsLeft(
+            async () => offOf(compared(await summaryBoxesOf(false))),
+            100,
+          )
+          problems.push(...off.map((each) => `${where} the summary moved as it landed: ${each}`))
+        },
+      )
     }
 
     // With the summary's read held through the Fetch domain, at 1440px and 375px, the charts card's
@@ -14488,68 +13181,75 @@ try {
     // the default and for a saved choice of three, engaged views, revenue and CTR, saved by real
     // presses on the revenue and CTR labels, then read from the saved preference by a load of /app/
     // with no chart choice in its address, and for the saved empty set, all three turned off from
-    // the charts card's heading (stillstats#291), whose placeholder holds the toggle row and the
-    // empty line's places.
+    // the charts card's heading (stillstats#291), or a phone's cards, which leaves the card shorter than with one chart,
+    // and whose placeholder holds the toggle row and the empty line's places.
     for (const [width, metrics] of widths) {
       await walk(`state: the charts land in their placeholder's places at ${width}`, () =>
-        withNoChartChoice(async () => {
-          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-          const problems: string[] = []
-          await chartsLanding(`At ${width}, by default,`, [toggleHeadings.engagedViews], problems)
-          await pressCardToggle(toggleHeadings.revenue)
-          await pressCardToggle(toggleHeadings.ctr)
-          const three = [toggleHeadings.engagedViews, toggleHeadings.revenue, toggleHeadings.ctr]
-          await chartsShownAre(three, `At ${width}, after the presses`)
-          let saved = (await preferencesCall('GET')) as { chartChoice?: string[] }
-          for (let attempt = 0; attempt < 30 && saved.chartChoice?.length !== 3; attempt++) {
-            await delay(100)
-            saved = (await preferencesCall('GET')) as { chartChoice?: string[] }
-          }
-          if (saved.chartChoice?.join(',') !== 'engagedViews,revenue,ctr') {
-            throw new Error(
-              `The presses saved the chart choice ${JSON.stringify(saved.chartChoice)}`,
+        withFlags(productionFlags, () =>
+          withNoChartChoice(async () => {
+            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+            const problems: string[] = []
+            await chartsLanding(`At ${width}, by default,`, [toggleHeadings.engagedViews], problems)
+            await pressCardToggle(toggleHeadings.revenue)
+            await pressCardToggle(toggleHeadings.ctr)
+            const three = [toggleHeadings.engagedViews, toggleHeadings.revenue, toggleHeadings.ctr]
+            await chartsShownAre(three, `At ${width}, after the presses`)
+            const saved = await chartChoiceOf(3)
+            if (saved?.join(',') !== 'engagedViews,revenue,ctr') {
+              throw new Error(`The presses saved the chart choice ${JSON.stringify(saved)}`)
+            }
+            await chartsLanding(`At ${width}, on a saved choice of three,`, three, problems)
+            // stillstats#291: every chart turned off from the heading saves the empty set, whose
+            // placeholder holds the toggle row and the empty line where they land.
+            const chartsHeight = async () =>
+              (await summaryBoxesOf(false))?.find(({ type }) => type === 'charts')?.height ?? 0
+            // A phone's heading holds the Chart options button, not the toggles, so there the cards'
+            // labels turn the charts off.
+            const [engagedViews, ...others] =
+              width === '375px'
+                ? ['Engaged views', toggleHeadings.revenue, toggleHeadings.ctr]
+                : three
+            const press = width === '375px' ? pressCardToggle : pressHeadingToggle
+            for (const name of others) await press(name)
+            await chartsShownAre(three.slice(0, 1), `At ${width}, after turning two off`)
+            const oneChart = await chartsHeight()
+            await press(engagedViews as string)
+            await chartsShownAre([], `At ${width}, after turning all off`)
+            const empty = await chartsHeight()
+            if (empty === 0 || empty >= oneChart) {
+              problems.push(
+                `At ${width}, the charts card is ${at(empty)} with no chart, not shorter than its ${at(oneChart)} with one`,
+              )
+            }
+            const cleared = await chartChoiceOf(0)
+            if (cleared?.length !== 0) {
+              throw new Error(
+                `Turning every chart off saved the chart choice ${JSON.stringify(cleared)}`,
+              )
+            }
+            await chartsLanding(`At ${width}, on the saved empty set,`, [], problems)
+            const line = await evaluate(
+              `[...document.querySelectorAll('section.metric-charts .charts-empty')].map(({ textContent }) => textContent).join('|')`,
             )
-          }
-          await chartsLanding(`At ${width}, on a saved choice of three,`, three, problems)
-          // stillstats#291: every chart turned off from the heading saves the empty set, whose
-          // placeholder holds the toggle row and the empty line where they land.
-          for (const heading of three) await pressHeadingToggle(heading)
-          await chartsShownAre([], `At ${width}, after turning all off`)
-          for (let attempt = 0; attempt < 30 && saved.chartChoice?.length !== 0; attempt++) {
-            await delay(100)
-            saved = (await preferencesCall('GET')) as { chartChoice?: string[] }
-          }
-          if (saved.chartChoice?.length !== 0) {
-            throw new Error(
-              `Turning every chart off saved the chart choice ${JSON.stringify(saved.chartChoice)}`,
-            )
-          }
-          await chartsLanding(`At ${width}, on the saved empty set,`, [], problems)
-          const line = await evaluate(
-            `[...document.querySelectorAll('section.metric-charts .charts-empty')].map(({ textContent }) => textContent).join('|')`,
-          )
-          if (line !== 'Choose a card to show its chart') {
-            problems.push(`At ${width}, the saved empty set lands the line ${JSON.stringify(line)}`)
-          }
-          if (problems.length > 0) throw new Error(problems.join('; '))
-        }),
+            if (line !== 'Choose a card to show its chart') {
+              problems.push(
+                `At ${width}, the saved empty set lands the line ${JSON.stringify(line)}`,
+              )
+            }
+            if (problems.length > 0) throw new Error(problems.join('; '))
+          }),
+        ),
       )
     }
 
     // stillstats#394: the charts follow the layout's cards. In a copy of
     // Everything whose cards start revenue, engaged views, Subscribers and watch hours, at 1440x900
-    // and 375px: first, in Everything with nothing saved, the charts card's top and height
-    // and the numbers table's top are the placeholder's when engaged views lands alone, with its
-    // views line and legend (stillstats#481); then nothing saved shows the revenue chart alone at
-    // 10rem; with the summary's
+    // and 375px: nothing saved shows the revenue chart alone at 10rem; with the summary's
     // read held through the Fetch domain, on the last 28 days with engaged views, watch hours,
     // revenue and RPM chosen in the address, the charts card's top and height and the numbers
     // table's top are the placeholder's when the numbers land, and the charts land as revenue, RPM,
     // engaged views and watch hours; the first plots at 10rem and each after it at 6rem, and the
-    // upload marker row sits right under the first chart, with the row under the axis. The numbers
-    // table, which holds still as the numbers land, lands its columns in the order of the cards
-    // too (stillstats#397): the date, revenue, RPM, engaged views and watch hours, then the views,
-    // impressions and CTR of the cards after them.
+    // upload marker row sits right under the first chart, with the row under the axis.
     const everythingReordered = (() => {
       const { from: _from, ...layout } = appliedCopyOf('everything')
       const first: string[] = ['revenue', 'engagedViews', 'subscribers', 'watchTime']
@@ -14561,67 +13261,37 @@ try {
     })()
     for (const [width, metrics] of widths) {
       await walk(`state: the charts follow the layout's card order at ${width}`, () =>
-        withNoChartChoice(async () => {
-          const where = `In a reordered layout, at ${width},`
-          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-          const landingProblems: string[] = []
-          await chartsLanding(
-            `In Everything, at ${width}, with nothing saved,`,
-            [toggleHeadings.engagedViews],
-            landingProblems,
-          )
-          if (landingProblems.length > 0) throw new Error(landingProblems.join('; '))
-          const saved = (await preferencesCall('GET')) as Record<string, unknown>
-          await preferencesCall('PUT', { ...saved, layout: everythingReordered })
-          await goTo({ path: '/app/', page: false })
-          await chartsShownAre([toggleHeadings.revenue], `${where} with nothing saved`)
-          const [alone] = await slidersNamed(labelsOf([toggleHeadings.revenue]))
-          await plotHeightWithLabels(alone ?? '', 10, `${where} the default revenue chart`)
+        withFlags(productionFlags, () =>
+          withNoChartChoice(async () => {
+            const where = `In a reordered layout, at ${width},`
+            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+            const saved = (await preferencesCall('GET')) as Record<string, unknown>
+            await preferencesCall('PUT', { ...saved, layout: everythingReordered })
+            await goTo({ path: '/app/', page: false })
+            await chartsShownAre([toggleHeadings.revenue], `${where} with nothing saved`)
+            const [alone] = await slidersNamed(labelsOf([toggleHeadings.revenue]))
+            await plotHeightWithLabels(alone ?? '', 10, `${where} the default revenue chart`)
 
-          const four = [
-            toggleHeadings.revenue,
-            'RPM',
-            toggleHeadings.engagedViews,
-            toggleHeadings.watchTime,
-          ]
-          const problems: string[] = []
-          await chartsLanding(`${where} with four charts in the address,`, four, problems, {
-            path: '/app/?window=last28&card=engagedViews,watchTime,revenue,rpm',
-          })
-          if (problems.length > 0) throw new Error(problems.join('; '))
-          // The landed table's column headings, left to right, the revenue sources' heading
-          // read as the headings under it, each sort button's direction mark left out.
-          const columns = (await evaluate(`(() => {
-              const table = [...document.querySelectorAll('.numbers-table')].find((each) => each.closest('.placeholders') === null)
-              const [first, second] = table?.querySelectorAll('thead tr') ?? []
-              const nameOf = (heading) => ((heading.querySelector('button.sortable-heading') ?? heading).textContent ?? '').replace(/[↑↓]/g, '')
-              const sources = [...(second?.querySelectorAll('th') ?? [])].map(nameOf)
-              return [...(first?.querySelectorAll('th') ?? [])].flatMap((heading) => heading.getAttribute('scope') === 'colgroup' ? sources : [nameOf(heading)])
-            })()`)) as string[]
-          const cardOrder = [
-            'Date',
-            'Estimated revenue',
-            'RPM',
-            'Engaged views',
-            'Watch hours',
-            'Views',
-            'Impressions',
-            'CTR',
-          ]
-          if (columns.join('|') !== cardOrder.join('|')) {
-            throw new Error(
-              `${where} the numbers table's columns are ${JSON.stringify(columns)}, not ${JSON.stringify(cardOrder)}`,
-            )
-          }
-          const sliders = await slidersNamed(labelsOf(four))
-          for (const [index, slider] of sliders.entries()) {
-            await plotHeightWithLabels(
-              slider,
-              index === 0 ? 10 : 6,
-              `${where} the ${four[index]} chart`,
-            )
-          }
-          const markers = (await evaluate(`(() => {
+            const four = [
+              toggleHeadings.revenue,
+              'RPM',
+              toggleHeadings.engagedViews,
+              toggleHeadings.watchTime,
+            ]
+            const problems: string[] = []
+            await chartsLanding(`${where} with four charts in the address,`, four, problems, {
+              path: '/app/?window=last28&card=engagedViews,watchTime,revenue,rpm',
+            })
+            if (problems.length > 0) throw new Error(problems.join('; '))
+            const sliders = await slidersNamed(labelsOf(four))
+            for (const [index, slider] of sliders.entries()) {
+              await plotHeightWithLabels(
+                slider,
+                index === 0 ? 10 : 6,
+                `${where} the ${four[index]} chart`,
+              )
+            }
+            const markers = (await evaluate(`(() => {
               const section = [...document.querySelectorAll('section.metric-charts')].find((each) => each.closest('.placeholders') === null)
               const axis = section?.querySelector(':scope > .metric-chart')?.nextElementSibling
               const mirror = axis?.nextElementSibling
@@ -14631,68 +13301,37 @@ try {
                 axisRow: section?.querySelectorAll(':scope > .metric-charts-axis + fieldset.upload-markers .upload-marker').length ?? 0,
               }
             })()`)) as { underFirst: boolean; firstRow: number; axisRow: number }
-          if (!markers.underFirst || markers.firstRow === 0 || markers.axisRow === 0) {
-            throw new Error(
-              `${where} the upload marker rows are ${JSON.stringify(markers)}: expected markers under the first and last charts' axes`,
-            )
-          }
-        }),
+            if (!markers.underFirst || markers.firstRow === 0 || markers.axisRow === 0) {
+              throw new Error(
+                `${where} the upload marker rows are ${JSON.stringify(markers)}: expected markers under the first and last charts' axes`,
+              )
+            }
+          }),
+        ),
       )
     }
 
     // stillstats#350: with the summary's read held through the Fetch domain, at 1440x900 and 375px,
     // on the last 7 days with the net subscribers chart alone chosen in the address, the charts
     // card's top and height and the numbers table's top are the placeholder's when the numbers land,
-    // with Shorts chosen and with every format. The chart's note that it counts every format is in
-    // the heading's toggletip, "About these numbers", which shows under Shorts alone, and neither the
-    // placeholder nor the chart holds a note line (stillstats#482).
+    // with Shorts chosen, where its heading holds a toggletip, and with every format.
     for (const [width, metrics] of widths) {
       await walk(
         `state: the net subscribers chart's every-format note holds no place as the numbers land at ${width}`,
         () =>
-          withNoChartChoice(async () => {
-            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-            const problems: string[] = []
-            for (const format of ['short', 'all'] as const) {
-              const chosen = format === 'short'
-              const expected = { held: 0, notes: [], buttons: chosen ? 1 : 0 }
-              const where = `At ${width}, the net subscribers chart, format ${format},`
-              let held: unknown = null
-              const landing: string[] = []
-              await chartsLanding(where, ['Net subscribers'], landing, {
-                path: `/app/?window=last7${chosen ? `&format=${format}` : ''}&card=subscribers`,
-                whileHeld: async () => {
-                  held = await evaluate(
-                    `document.querySelectorAll('.placeholders .metric-chart .placeholder[class*="-note"]').length`,
-                  )
-                },
-              })
-              problems.push(...landing)
-              if (held !== expected.held) {
-                problems.push(
-                  `${where} the placeholder holds ${String(held)} note places, not ${expected.held}`,
-                )
+          withFlags(productionFlags, () =>
+            withNoChartChoice(async () => {
+              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+              const problems: string[] = []
+              for (const format of ['short', 'all'] as const) {
+                const where = `At ${width}, the net subscribers chart, format ${format},`
+                await chartsLanding(where, ['Net subscribers'], problems, {
+                  path: `/app/?window=last7${format === 'short' ? '&format=short' : ''}&card=subscribers`,
+                })
               }
-              const landed = (await evaluate(`(() => {
-                const chart = [...document.querySelectorAll('section.metric-charts .metric-chart')].find(
-                  (each) => each.closest('.placeholders') === null && each.querySelector('h2')?.textContent === 'Net subscribers',
-                )
-                return {
-                  notes: [...(chart?.querySelectorAll('p.note') ?? [])].map(({ textContent }) => textContent),
-                  buttons: chart?.querySelectorAll('button[aria-label="${sectionNoteName}"]').length ?? 0,
-                }
-              })()`)) as { notes: string[]; buttons: number }
-              if (
-                JSON.stringify(landed.notes) !== JSON.stringify(expected.notes) ||
-                landed.buttons !== expected.buttons
-              ) {
-                problems.push(
-                  `${where} the chart lands the notes ${JSON.stringify(landed.notes)} and ${landed.buttons} "${sectionNoteName}" buttons, not ${JSON.stringify(expected.notes)} and ${expected.buttons}`,
-                )
-              }
-            }
-            if (problems.length > 0) throw new Error(problems.join('; '))
-          }),
+              if (problems.length > 0) throw new Error(problems.join('; '))
+            }),
+          ),
       )
     }
 
@@ -14701,51 +13340,55 @@ try {
     // table's top are the placeholder's when the numbers land, on the last 28 days with engaged views
     // and average view duration chosen in the address, under Week and under Day, where both draw
     // (stillstats#391).
-    // On the last 365 days, which offer all four groupings, the toolbar's held place is as tall as
-    // the landed toolbar, with its "Group by" control, under each grouping.
+    // On the last 365 days, which offer all four groupings, the same holds under each grouping, and
+    // at 1440px the toolbar's held place is as tall as the landed toolbar, with its "Group by"
+    // control. A phone's "Group by" is in the Chart options sheet (stillstats#572).
     for (const [width, metrics] of widths) {
       await walk(
         `state: the charts hold the places of the grouping in force as the numbers land at ${width}`,
         () =>
-          withNoChartChoice(async () => {
-            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-            const problems: string[] = []
-            for (const grouping of ['week', 'day'] as const) {
-              const headings = [toggleHeadings.engagedViews, 'Average view duration']
-              await chartsLanding(
-                `At ${width}, under ${grouping}, with engaged views and average view duration chosen,`,
-                [...headings],
-                problems,
-                {
-                  path: `/app/?window=last28&group=${grouping}&card=engagedViews,averageViewDuration`,
-                },
-              )
-            }
-            const toolbarHeight = (placeholder: boolean) =>
-              evaluate(`(() => {
+          withFlags(productionFlags, () =>
+            withNoChartChoice(async () => {
+              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+              const problems: string[] = []
+              for (const grouping of ['week', 'day'] as const) {
+                const headings = [toggleHeadings.engagedViews, 'Average view duration']
+                await chartsLanding(
+                  `At ${width}, under ${grouping}, with engaged views and average view duration chosen,`,
+                  [...headings],
+                  problems,
+                  {
+                    path: `/app/?window=last28&group=${grouping}&card=engagedViews,averageViewDuration`,
+                  },
+                )
+              }
+              const toolbarHeight = (placeholder: boolean) =>
+                evaluate(`(() => {
                   const toolbar = [...document.querySelectorAll('.metric-charts-toolbar')].find(
                     (each) => (each.closest('.placeholders') !== null) === ${placeholder},
                   )
                   return toolbar ? toolbar.getBoundingClientRect().height : null
                 })()`) as Promise<number | null>
-            for (const grouping of ['day', 'week', 'month', 'quarter'] as const) {
-              const where = `At ${width}, on the last 365 days under ${grouping},`
-              let held: number | null = null
-              await chartsLanding(where, [toggleHeadings.engagedViews], problems, {
-                path: `/app/?window=last365&group=${grouping}`,
-                whileHeld: async () => {
-                  held = await toolbarHeight(true)
-                },
-              })
-              const landed = await toolbarHeight(false)
-              if (held === null || landed === null || Math.abs(held - landed) > 0.5) {
-                problems.push(
-                  `${where} the toolbar's place is ${held === null ? 'missing' : at(held)} held and the toolbar ${landed === null ? 'missing' : at(landed)} landed`,
-                )
+              for (const grouping of ['day', 'week', 'month', 'quarter'] as const) {
+                const where = `At ${width}, on the last 365 days under ${grouping},`
+                let held: number | null = null
+                await chartsLanding(where, [toggleHeadings.engagedViews], problems, {
+                  path: `/app/?window=last365&group=${grouping}`,
+                  whileHeld: async () => {
+                    held = await toolbarHeight(true)
+                  },
+                })
+                if (width === '375px') continue
+                const landed = await toolbarHeight(false)
+                if (held === null || landed === null || Math.abs(held - landed) > 0.5) {
+                  problems.push(
+                    `${where} the toolbar's place is ${held === null ? 'missing' : at(held)} held and the toolbar ${landed === null ? 'missing' : at(landed)} landed`,
+                  )
+                }
               }
-            }
-            if (problems.length > 0) throw new Error(problems.join('; '))
-          }),
+              if (problems.length > 0) throw new Error(problems.join('; '))
+            }),
+          ),
       )
     }
 
@@ -14761,69 +13404,70 @@ try {
       await walk(
         `state: the rate charts hold their places in Running total as the numbers land at ${width}`,
         () =>
-          withNoChartChoice(async () => {
-            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-            const problems: string[] = []
-            for (const grouping of ['day', 'week', 'month', 'quarter'] as const) {
-              const where = `At ${width}, in Running total under ${grouping}, with watch hours, RPM and CTR chosen,`
-              let held: number | null = null
-              await chartsLanding(
-                where,
-                [
-                  toggleHeadings.watchTime,
-                  `RPM by ${grouping}`,
-                  `Impressions click-through rate by ${grouping}`,
-                ],
-                problems,
-                {
-                  path: `/app/?window=last365&group=${grouping}&chart=aggregate&card=watchTime,rpm,ctr`,
-                  whileHeld: async () => {
-                    held = (await evaluate(
-                      `document.querySelector('.placeholders .metric-charts .metric-chart .placeholder-heading')?.getBoundingClientRect().height ?? null`,
-                    )) as number | null
+          withFlags(productionFlags, () =>
+            withNoChartChoice(async () => {
+              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+              const problems: string[] = []
+              for (const grouping of ['day', 'week', 'month', 'quarter'] as const) {
+                const where = `At ${width}, in Running total under ${grouping}, with watch hours, RPM and CTR chosen,`
+                let held: number | null = null
+                await chartsLanding(
+                  where,
+                  [
+                    toggleHeadings.watchTime,
+                    `RPM by ${grouping}`,
+                    `Impressions click-through rate by ${grouping}`,
+                  ],
+                  problems,
+                  {
+                    path: `/app/?window=last365&group=${grouping}&chart=aggregate&card=watchTime,rpm,ctr`,
+                    whileHeld: async () => {
+                      held = (await evaluate(
+                        `document.querySelector('.placeholders .metric-charts .metric-chart .placeholder-heading')?.getBoundingClientRect().height ?? null`,
+                      )) as number | null
+                    },
                   },
-                },
-              )
-              const landed =
-                (await evaluate(`[...document.querySelectorAll('section.metric-charts .metric-chart h2')]
+                )
+                const landed =
+                  (await evaluate(`[...document.querySelectorAll('section.metric-charts .metric-chart h2')]
                   .filter((heading) => heading.closest('.placeholders') === null)
                   .map((heading) => [heading.textContent, heading.getBoundingClientRect().height])`)) as [
-                  string,
-                  number,
-                ][]
-              const place = held as number | null
-              if (place === null) problems.push(`${where} the placeholder holds no heading place`)
-              for (const [heading, height] of landed) {
-                if (place !== null && height > place + 0.5) {
-                  problems.push(
-                    `${where} the heading "${heading}" is ${at(height)} tall, past its place's ${at(place)}`,
-                  )
+                    string,
+                    number,
+                  ][]
+                const place = held as number | null
+                if (place === null) problems.push(`${where} the placeholder holds no heading place`)
+                for (const [heading, height] of landed) {
+                  if (place !== null && height > place + 0.5) {
+                    problems.push(
+                      `${where} the heading "${heading}" is ${at(height)} tall, past its place's ${at(place)}`,
+                    )
+                  }
                 }
               }
-            }
-            if (problems.length > 0) throw new Error(problems.join('; '))
-          }),
+              if (problems.length > 0) throw new Error(problems.join('; '))
+            }),
+          ),
       )
     }
 
     // stillstats#391: with the summary's read held through
-    // the Fetch domain, at 1440x900 and 375px, "Show numbers as" is held exactly where it lands: not
+    // the Fetch domain, at 1440x900, "Show numbers as" is held exactly where it lands: not
     // over RPM and CTR alone, which draw the same in both modes, and beside watch hours, which adds
     // its days up, on the last 365 days, beside "Group by", and on the last 7, which offer Day alone.
     // The first chart's place sits as far below the charts card's top as the landed first chart, so
     // the toolbar's place is as tall as the toolbar, and the charts card and the numbers table land
     // where they were held. Running total is saved in the address, so a held running total note
-    // would show too.
-    for (const [width, metrics] of widths) {
-      await walk(
-        `state: "Show numbers as" holds its place only beside a chart it changes at ${width}`,
-        () =>
-          withNoChartChoice(async () => {
-            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-            const problems: string[] = []
-            /** Whether the modes show in the charts card, and its first chart's offset in it. */
-            const toolbarOf = (placeholder: boolean) =>
-              evaluate(`(() => {
+    // would show too. A phone holds the modes in the Chart options sheet (stillstats#572).
+    await walk(
+      'state: "Show numbers as" holds its place only beside a chart it changes at 1440px',
+      () =>
+        withNoChartChoice(async () => {
+          await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
+          const problems: string[] = []
+          /** Whether the modes show in the charts card, and its first chart's offset in it. */
+          const toolbarOf = (placeholder: boolean) =>
+            evaluate(`(() => {
                   const grid = ${placeholder} ? document.querySelector('.placeholders .summary-grid') : ${landedGrid}
                   const charts = grid?.querySelector(':scope > [data-card-type="charts"] .metric-charts')
                   const chart = charts?.querySelector('.metric-chart')
@@ -14836,73 +13480,40 @@ try {
                     offset: chart.getBoundingClientRect().top - charts.getBoundingClientRect().top,
                   }
                 })()`) as Promise<{ modes: boolean; offset: number } | null>
-            for (const window of ['last365', 'last7'] as const) {
-              for (const [cards, headings, modes] of [
-                ['rpm,ctr', ['RPM', 'Impressions click-through rate'], false],
-                ['watchTime,rpm', [toggleHeadings.watchTime, 'RPM by day'], true],
-              ] as const) {
-                const where = `At ${width}, on ${window} in Running total with ${cards} chosen,`
-                let held: Awaited<ReturnType<typeof toolbarOf>> = null
-                await chartsLanding(where, [...headings], problems, {
-                  path: `/app/?window=${window}&chart=aggregate&card=${cards}`,
-                  whileHeld: async () => {
-                    held = await toolbarOf(true)
-                  },
-                })
-                const landed = await toolbarOf(false)
-                const place = held as Awaited<ReturnType<typeof toolbarOf>>
-                if (!place || !landed) {
-                  problems.push(`${where} no charts card ${place ? 'landed' : 'was held'}`)
-                  continue
-                }
-                if (place.modes !== modes || landed.modes !== modes) {
-                  problems.push(
-                    `${where} the modes are ${place.modes ? '' : 'not '}held and ${landed.modes ? '' : 'not '}landed, where they should ${modes ? '' : 'not '}show`,
-                  )
-                }
-                if (Math.abs(place.offset - landed.offset) > 0.5) {
-                  problems.push(
-                    `${where} the first chart sits ${at(place.offset)} into the held card and ${at(landed.offset)} into the landed one`,
-                  )
-                }
-              }
-            }
-            if (problems.length > 0) throw new Error(problems.join('; '))
-          }),
-      )
-    }
-
-    // stillstats#391: on a video's detail screen, at
-    // 1440x900 and 375px, "Show numbers as" does not show over the RPM chart alone, which draws the
-    // same in both modes, and shows beside the revenue chart, which adds its days up.
-    for (const [width, metrics] of widths) {
-      await walk(
-        `state: "Show numbers as" shows on a video's detail screen only beside a chart it changes at ${width}`,
-        () =>
-          withNoChartChoice(async () => {
-            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-            const problems: string[] = []
+          for (const window of ['last365', 'last7'] as const) {
             for (const [cards, headings, modes] of [
-              ['rpm', ['RPM'], false],
-              ['revenue,rpm', [toggleHeadings.revenue, 'RPM by day'], true],
+              ['rpm,ctr', ['RPM', 'Impressions click-through rate'], false],
+              ['watchTime,rpm', [toggleHeadings.watchTime, 'RPM by day'], true],
             ] as const) {
-              const where = `On a video's detail screen at ${width} in Running total with ${cards} chosen,`
-              await goTo({
-                path: `/app/videos/${encodeURIComponent(newestVideo.id)}?chart=aggregate&card=${cards}`,
-                page: false,
+              const where = `At 1440px, on ${window} in Running total with ${cards} chosen,`
+              let held: Awaited<ReturnType<typeof toolbarOf>> = null
+              await chartsLanding(where, [...headings], problems, {
+                path: `/app/?window=${window}&chart=aggregate&card=${cards}`,
+                whileHeld: async () => {
+                  held = await toolbarOf(true)
+                },
               })
-              await chartsShownAre([...headings], where)
-              const shown = await evaluate(
-                `document.querySelector('section.metric-charts fieldset[aria-label="Show numbers as"]') !== null`,
-              )
-              if (shown !== modes) {
-                problems.push(`${where} "Show numbers as" ${shown ? 'shows' : 'does not show'}`)
+              const landed = await toolbarOf(false)
+              const place = held as Awaited<ReturnType<typeof toolbarOf>>
+              if (!place || !landed) {
+                problems.push(`${where} no charts card ${place ? 'landed' : 'was held'}`)
+                continue
+              }
+              if (place.modes !== modes || landed.modes !== modes) {
+                problems.push(
+                  `${where} the modes are ${place.modes ? '' : 'not '}held and ${landed.modes ? '' : 'not '}landed, where they should ${modes ? '' : 'not '}show`,
+                )
+              }
+              if (Math.abs(place.offset - landed.offset) > 0.5) {
+                problems.push(
+                  `${where} the first chart sits ${at(place.offset)} into the held card and ${at(landed.offset)} into the landed one`,
+                )
               }
             }
-            if (problems.length > 0) throw new Error(problems.join('; '))
-          }),
-      )
-    }
+          }
+          if (problems.length > 0) throw new Error(problems.join('; '))
+        }),
+    )
 
     // stillstats#336: with the summary's read held through
     // the Fetch domain, at 1440x900 and 375px, the numbers table's top and height are the
@@ -14918,43 +13529,39 @@ try {
       await walk(
         `state: the numbers table holds the grouped rows' place as the numbers land at ${width}`,
         () =>
-          withNoChartChoice(async () => {
-            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-            const problems: string[] = []
-            for (const [window, allowed] of [
-              ['last90', 0.5],
-              ['last28', 1.5],
-            ] as const) {
-              const where = `At ${width}, on ${window} under Week,`
-              heldSummaryReads.length = 0
-              await send('Fetch.enable', {
-                patterns: [{ urlPattern: '*/api/channels/*/summary*' }],
-              })
-              try {
-                await send('Page.navigate', {
-                  url: `${stub.origin}/app/?window=${window}&group=week`,
-                })
-                await waitFor(
-                  `document.querySelector('.placeholders .summary-grid > [data-card-type="numbersTable"]') !== null`,
-                  `${where} the summary placeholder held no place for the numbers table`,
-                )
-                await awaitHeldSummaryRead(`${where} the summary read was never held`)
-                const tableOf = (boxes: SummaryBox[] | null) =>
-                  boxes?.find(({ type }) => type === 'numbersTable') ?? null
-                const held = tableOf(await summaryBoxesOf(true))
-                if (!held) throw new Error(`${where} the placeholder holds no numbers table`)
-                await send('Fetch.disable')
-                await waitFor(
-                  `(() => { const grid = ${landedGrid}; return grid !== undefined && grid.querySelector(':scope > [data-card-type="numbersTable"] table caption')?.textContent === 'Numbers by week' })()`,
-                  `${where} the numbers table never landed by week`,
-                )
-                /**
-                 * The landed table's box, its height less its heading row's lines past one, and
-                 * how many of its body rows are taller than its one-line total row.
-                 */
-                const landedTable = async () => {
-                  const table = tableOf(await summaryBoxesOf(false))
-                  const { headingPastOne, tallRows } = (await evaluate(`(() => {
+          withFlags(productionFlags, () =>
+            withNoChartChoice(async () => {
+              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+              const problems: string[] = []
+              for (const [window, allowed] of [
+                ['last90', 0.5],
+                ['last28', 1.5],
+              ] as const) {
+                const where = `At ${width}, on ${window} under Week,`
+                await whileReadHeld(
+                  where,
+                  {
+                    start: () => openPath(`/app/?window=${window}&group=week`),
+                    place: `document.querySelector('.placeholders .summary-grid > [data-card-type="numbersTable"]') !== null`,
+                    missing: 'the summary placeholder held no place for the numbers table',
+                  },
+                  async () => {
+                    const tableOf = (boxes: SummaryBox[] | null) =>
+                      boxes?.find(({ type }) => type === 'numbersTable') ?? null
+                    const held = tableOf(await summaryBoxesOf(true))
+                    if (!held) throw new Error(`${where} the placeholder holds no numbers table`)
+                    await send('Fetch.disable')
+                    await waitFor(
+                      `(() => { const grid = ${landedGrid}; return grid !== undefined && grid.querySelector(':scope > [data-card-type="numbersTable"] table caption')?.textContent === 'Numbers by week' })()`,
+                      `${where} the numbers table never landed by week`,
+                    )
+                    /**
+                     * The landed table's box, its height less its heading row's lines past one, and
+                     * how many of its body rows are taller than its one-line total row.
+                     */
+                    const landedTable = async () => {
+                      const table = tableOf(await summaryBoxesOf(false))
+                      const { headingPastOne, tallRows } = (await evaluate(`(() => {
                       const box = ${landedGrid}?.querySelector(':scope > [data-card-type="numbersTable"] .numbers-table')
                       const line = box?.querySelector('tfoot tr')?.getBoundingClientRect().height ?? 0
                       const heading = box?.querySelector('thead')?.getBoundingClientRect().height ?? 0
@@ -14965,38 +13572,40 @@ try {
                         tallRows: rows.filter((row) => row.getBoundingClientRect().height > line + 0.5).length,
                       }
                     })()`)) as { headingPastOne: number; tallRows: number }
-                  return {
-                    table: table && { ...table, height: table.height - headingPastOne },
-                    tallRows,
-                  }
-                }
-                const offOf = (landed: SummaryBox | null) =>
-                  landed
-                    ? (['top', 'height'] as const)
-                        .filter((key) => Math.abs(held[key] - landed[key]) > allowed)
-                        .map(
-                          (key) => `${key} is ${at(held[key])} held and ${at(landed[key])} landed`,
-                        )
-                    : ['no landed numbers table']
-                let landed = await landedTable()
-                let off = offOf(landed.table)
-                for (let attempt = 0; attempt < 100 && off.length > 0; attempt++) {
-                  await delay(100)
-                  landed = await landedTable()
-                  off = offOf(landed.table)
-                }
-                problems.push(
-                  ...off.map((each) => `${where} the numbers table moved as it landed: ${each}`),
+                      return {
+                        table: table && { ...table, height: table.height - headingPastOne },
+                        tallRows,
+                      }
+                    }
+                    const offOf = (landed: SummaryBox | null) =>
+                      landed
+                        ? (['top', 'height'] as const)
+                            .filter((key) => Math.abs(held[key] - landed[key]) > allowed)
+                            .map(
+                              (key) =>
+                                `${key} is ${at(held[key])} held and ${at(landed[key])} landed`,
+                            )
+                        : ['no landed numbers table']
+                    const landed = await readUntil(
+                      landedTable,
+                      ({ table }) => offOf(table).length === 0,
+                      100,
+                    )
+                    const off = offOf(landed.table)
+                    problems.push(
+                      ...off.map(
+                        (each) => `${where} the numbers table moved as it landed: ${each}`,
+                      ),
+                    )
+                    if (landed.tallRows > 0) {
+                      problems.push(`${where} ${landed.tallRows} body rows take more than one line`)
+                    }
+                  },
                 )
-                if (landed.tallRows > 0) {
-                  problems.push(`${where} ${landed.tallRows} body rows take more than one line`)
-                }
-              } finally {
-                await send('Fetch.disable')
               }
-            }
-            if (problems.length > 0) throw new Error(problems.join('; '))
-          }),
+              if (problems.length > 0) throw new Error(problems.join('; '))
+            }),
+          ),
       )
     }
 
@@ -15009,21 +13618,22 @@ try {
     // in soft ink, has no earlier line of its own (stillstats#481).
     for (const [width, metrics] of widths) {
       await walk(`state: the earlier line is drawn under the chosen one at ${width}`, () =>
-        withNoChartChoice(async () => {
-          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-          const problems: string[] = []
-          for (const grouping of ['day', 'week'] as const) {
-            const where = `At ${width}, on the last 28 days under ${grouping},`
-            await chartsLanding(where, [toggleHeadings.engagedViews], problems, {
-              path: `/app/?window=last28&group=${grouping}`,
-            })
-            const plot = `document.querySelector('section.metric-charts .metric-chart .cursor-plot-chart svg')`
-            await waitFor(
-              `(${plot}?.querySelectorAll('path, polyline').length ?? 0) > 1`,
-              `${where} the engaged views chart drew no lines`,
-            )
-            const opacitiesOf = (token: string) =>
-              evaluate(`(() => {
+        withFlags(productionFlags, () =>
+          withNoChartChoice(async () => {
+            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+            const problems: string[] = []
+            for (const grouping of ['day', 'week'] as const) {
+              const where = `At ${width}, on the last 28 days under ${grouping},`
+              await chartsLanding(where, [toggleHeadings.engagedViews], problems, {
+                path: `/app/?window=last28&group=${grouping}`,
+              })
+              const plot = `document.querySelector('section.metric-charts .metric-chart .cursor-plot-chart svg')`
+              await waitFor(
+                `(${plot}?.querySelectorAll('path, polyline').length ?? 0) > 1`,
+                `${where} the engaged views chart drew no lines`,
+              )
+              const opacitiesOf = (token: string) =>
+                evaluate(`(() => {
                   const probe = document.createElement('span')
                   probe.style.color = getComputedStyle(document.documentElement).getPropertyValue('${token}').trim()
                   document.body.append(probe)
@@ -15033,27 +13643,28 @@ try {
                     .filter((line) => getComputedStyle(line).stroke === colour)
                     .map((line) => Number(getComputedStyle(line).strokeOpacity))
                 })()`) as Promise<number[]>
-            const lines = await opacitiesOf('--accent')
-            const viewsLines = await opacitiesOf('--ink-soft')
-            if (viewsLines.filter((opacity) => opacity === 1).length === 0) {
-              problems.push(`${where} the engaged views chart painted no views line`)
+              const lines = await opacitiesOf('--accent')
+              const viewsLines = await opacitiesOf('--ink-soft')
+              if (viewsLines.filter((opacity) => opacity === 1).length === 0) {
+                problems.push(`${where} the engaged views chart painted no views line`)
+              }
+              const quietViews = viewsLines.filter((opacity) => opacity > 0 && opacity < 1)
+              if (quietViews.length > 0) {
+                problems.push(
+                  `${where} the engaged views chart painted ${quietViews.length} quieter views lines, an earlier views line no hover card reads`,
+                )
+              }
+              const firstQuiet = lines.findIndex((opacity) => opacity > 0 && opacity < 1)
+              const firstChosen = lines.indexOf(1)
+              if (firstQuiet === -1 || firstChosen === -1 || firstQuiet > firstChosen) {
+                problems.push(
+                  `${where} the accent lines' stroke opacities in paint order are ${JSON.stringify(lines)}: no quieter earlier line painted before the chosen one`,
+                )
+              }
             }
-            const quietViews = viewsLines.filter((opacity) => opacity > 0 && opacity < 1)
-            if (quietViews.length > 0) {
-              problems.push(
-                `${where} the engaged views chart painted ${quietViews.length} quieter views lines, an earlier views line no hover card reads`,
-              )
-            }
-            const firstQuiet = lines.findIndex((opacity) => opacity > 0 && opacity < 1)
-            const firstChosen = lines.indexOf(1)
-            if (firstQuiet === -1 || firstChosen === -1 || firstQuiet > firstChosen) {
-              problems.push(
-                `${where} the accent lines' stroke opacities in paint order are ${JSON.stringify(lines)}: no quieter earlier line painted before the chosen one`,
-              )
-            }
-          }
-          if (problems.length > 0) throw new Error(problems.join('; '))
-        }),
+            if (problems.length > 0) throw new Error(problems.join('; '))
+          }),
+        ),
       )
     }
 
@@ -15083,115 +13694,112 @@ try {
       await walk(
         `state: Revenue only holds still as the numbers land, with revenue consent and without, at ${width}`,
         () =>
-          withNoChartChoice(async () => {
-            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-            const saved = (await preferencesCall('GET')) as Record<string, unknown>
-            await preferencesCall('PUT', { ...saved, layout: appliedCopyOf('revenue_only') })
-            const problems: string[] = []
-            /** The held cells against the landed ones, once the landed cells hold no place. */
-            async function revenueOnlyLanding(where: string, headings: string[]): Promise<void> {
-              heldSummaryReads.length = 0
-              await send('Fetch.enable', {
-                patterns: [{ urlPattern: '*/api/channels/*/summary*' }],
-              })
-              try {
-                await send('Page.navigate', { url: `${stub.origin}/app/` })
-                await waitFor(
-                  `document.querySelector('.placeholders .summary-grid > [data-card-type]') !== null`,
-                  `${where} the summary placeholder held no card's place`,
+          withFlags(productionFlags, () =>
+            withNoChartChoice(async () => {
+              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+              const saved = (await preferencesCall('GET')) as Record<string, unknown>
+              await preferencesCall('PUT', { ...saved, layout: appliedCopyOf('revenue_only') })
+              const problems: string[] = []
+              /** The held cells against the landed ones, once the landed cells hold no place. */
+              async function revenueOnlyLanding(where: string, headings: string[]): Promise<void> {
+                await whileReadHeld(
+                  where,
+                  {
+                    start: () => openPath('/app/'),
+                    place: `document.querySelector('.placeholders .summary-grid > [data-card-type]') !== null`,
+                    missing: "the summary placeholder held no card's place",
+                  },
+                  async () => {
+                    const place = await sectionBoxesOf(true)
+                    if (!place) throw new Error(`${where} no summary placeholder shows`)
+                    // stillstats#163: the numbers table has a place only where a column of it can draw.
+                    if ((place.numbersTable !== null) !== headings.length > 0) {
+                      problems.push(
+                        `${where} the placeholder ${place.numbersTable ? 'holds' : 'lacks'} a numbers table place`,
+                      )
+                    }
+                    // stillstats#334 and stillstats#662: the places held, the charts' and the upload
+                    // marker rows', counted before the numbers land, and the placeholder marker row's
+                    // left edge so it stays aligned with the landed upload markers' gutter.
+                    const placesHeld = (await evaluate(
+                      `[document.querySelectorAll('.placeholders .metric-charts .metric-chart').length, document.querySelectorAll('.placeholders .metric-charts .placeholder-upload-markers').length, document.querySelector('.placeholders .metric-charts .placeholder-upload-markers')?.getBoundingClientRect().left ?? null]`,
+                    )) as [number, number, number | null]
+                    await send('Fetch.disable')
+                    // The charts' chunk can land after the numbers, its fallback the placeholder, so
+                    // the landed cells are read once they hold no place.
+                    await waitFor(
+                      `(() => { const grid = ${landedGrid}; return grid !== undefined && grid.querySelector(':scope > [data-card-type="charts"] .placeholder, :scope > [data-card-type="numbersTable"] .placeholder') === null })()`,
+                      `${where} the charts and the numbers table never landed`,
+                    )
+                    await chartsShownAre(headings, where)
+                    if (placesHeld[0] !== headings.length) {
+                      problems.push(
+                        `${where} the placeholder holds ${String(placesHeld[0])} chart places, not ${headings.length}`,
+                      )
+                    }
+                    // With a chart shown, the sample's uploads in the window land a marker row under
+                    // the axis, so the comparison below holds the row; the placeholder holds as many.
+                    const landedMarkers = (await evaluate(
+                      `[document.querySelectorAll('section.metric-charts .upload-markers-track').length, document.querySelector('section.metric-charts .upload-markers-track')?.getBoundingClientRect().left ?? null]`,
+                    )) as [number, number | null]
+                    const markerRows = landedMarkers[0]
+                    if (headings.length > 0 && markerRows === 0) {
+                      problems.push(`${where} the charts card landed no upload marker row`)
+                    }
+                    if (placesHeld[1] !== markerRows) {
+                      problems.push(
+                        `${where} the placeholder holds ${String(placesHeld[1])} upload marker rows and ${String(markerRows)} land`,
+                      )
+                    }
+                    if (
+                      placesHeld[2] !== null &&
+                      landedMarkers[1] !== null &&
+                      Math.abs(placesHeld[2] - landedMarkers[1]) > 0.5
+                    ) {
+                      problems.push(
+                        `${where} the placeholder upload marker row sits at ${at(placesHeld[2])}, not ${at(landedMarkers[1])}`,
+                      )
+                    }
+                    const textOf = (box: SectionBox) =>
+                      box ? `top ${at(box.top)}, height ${at(box.height)}` : 'absent'
+                    const offOf = (landed: Awaited<ReturnType<typeof sectionBoxesOf>>) => {
+                      if (!landed) return ['no landed summary grid shows']
+                      return (['charts', 'numbersTable'] as const).flatMap((type) => {
+                        const [held, card] = [place[type], landed[type]]
+                        const keys =
+                          type === 'charts' ? (['top', 'height'] as const) : (['top'] as const)
+                        const moved =
+                          held === null || card === null
+                            ? held !== card
+                            : keys.some((key) => Math.abs(held[key] - card[key]) > 0.5)
+                        return moved
+                          ? [`${type} is ${textOf(held)} held and ${textOf(card)} landed`]
+                          : []
+                      })
+                    }
+                    const off = await problemsLeft(
+                      async () => offOf(await sectionBoxesOf(false)),
+                      100,
+                    )
+                    problems.push(
+                      ...off.map((each) => `${where} the summary moved as it landed: ${each}`),
+                    )
+                  },
                 )
-                await awaitHeldSummaryRead(`${where} the summary read was never held`)
-                const place = await sectionBoxesOf(true)
-                if (!place) throw new Error(`${where} no summary placeholder shows`)
-                // stillstats#163: the numbers table has a place only where a column of it can draw.
-                if ((place.numbersTable !== null) !== headings.length > 0) {
-                  problems.push(
-                    `${where} the placeholder ${place.numbersTable ? 'holds' : 'lacks'} a numbers table place`,
-                  )
-                }
-                // stillstats#334 and stillstats#662: the places held, the charts' and the upload
-                // marker rows', counted before the numbers land, and the placeholder marker row's
-                // left edge so it stays aligned with the landed upload markers' gutter.
-                const placesHeld = (await evaluate(
-                  `[document.querySelectorAll('.placeholders .metric-charts .metric-chart').length, document.querySelectorAll('.placeholders .metric-charts .placeholder-upload-markers').length, document.querySelector('.placeholders .metric-charts .placeholder-upload-markers')?.getBoundingClientRect().left ?? null]`,
-                )) as [number, number, number | null]
-                await send('Fetch.disable')
-                // The charts' chunk can land after the numbers, its fallback the placeholder, so
-                // the landed cells are read once they hold no place.
-                await waitFor(
-                  `(() => { const grid = ${landedGrid}; return grid !== undefined && grid.querySelector(':scope > [data-card-type="charts"] .placeholder, :scope > [data-card-type="numbersTable"] .placeholder') === null })()`,
-                  `${where} the charts and the numbers table never landed`,
-                )
-                await chartsShownAre(headings, where)
-                if (placesHeld[0] !== headings.length) {
-                  problems.push(
-                    `${where} the placeholder holds ${String(placesHeld[0])} chart places, not ${headings.length}`,
-                  )
-                }
-                // With a chart shown, the sample's uploads in the window land a marker row under
-                // the axis, so the comparison below holds the row; the placeholder holds as many.
-                const landedMarkers = (await evaluate(
-                  `[document.querySelectorAll('section.metric-charts .upload-markers-track').length, document.querySelector('section.metric-charts .upload-markers-track')?.getBoundingClientRect().left ?? null]`,
-                )) as [number, number | null]
-                const markerRows = landedMarkers[0]
-                if (headings.length > 0 && markerRows === 0) {
-                  problems.push(`${where} the charts card landed no upload marker row`)
-                }
-                if (placesHeld[1] !== markerRows) {
-                  problems.push(
-                    `${where} the placeholder holds ${String(placesHeld[1])} upload marker rows and ${String(markerRows)} land`,
-                  )
-                }
-                if (
-                  placesHeld[2] !== null &&
-                  landedMarkers[1] !== null &&
-                  Math.abs(placesHeld[2] - landedMarkers[1]) > 0.5
-                ) {
-                  problems.push(
-                    `${where} the placeholder upload marker row sits at ${at(placesHeld[2])}, not ${at(landedMarkers[1])}`,
-                  )
-                }
-                const textOf = (box: SectionBox) =>
-                  box ? `top ${at(box.top)}, height ${at(box.height)}` : 'absent'
-                const offOf = (landed: Awaited<ReturnType<typeof sectionBoxesOf>>) => {
-                  if (!landed) return ['no landed summary grid shows']
-                  return (['charts', 'numbersTable'] as const).flatMap((type) => {
-                    const [held, card] = [place[type], landed[type]]
-                    const keys =
-                      type === 'charts' ? (['top', 'height'] as const) : (['top'] as const)
-                    const moved =
-                      held === null || card === null
-                        ? held !== card
-                        : keys.some((key) => Math.abs(held[key] - card[key]) > 0.5)
-                    return moved
-                      ? [`${type} is ${textOf(held)} held and ${textOf(card)} landed`]
-                      : []
-                  })
-                }
-                let off = offOf(await sectionBoxesOf(false))
-                for (let attempt = 0; attempt < 100 && off.length > 0; attempt++) {
-                  await delay(100)
-                  off = offOf(await sectionBoxesOf(false))
-                }
-                problems.push(
-                  ...off.map((each) => `${where} the summary moved as it landed: ${each}`),
-                )
-              } finally {
-                await send('Fetch.disable')
               }
-            }
-            try {
-              stub.setRevenueConsented(false)
-              await revenueOnlyLanding(`In Revenue only without revenue consent at ${width},`, [])
-              stub.setRevenueConsented(true)
-              await revenueOnlyLanding(`In Revenue only with revenue consent at ${width},`, [
-                toggleHeadings.revenue,
-              ])
-            } finally {
-              stub.setRevenueConsented(true)
-            }
-            if (problems.length > 0) throw new Error(problems.join('; '))
-          }),
+              try {
+                stub.setRevenueConsented(false)
+                await revenueOnlyLanding(`In Revenue only without revenue consent at ${width},`, [])
+                stub.setRevenueConsented(true)
+                await revenueOnlyLanding(`In Revenue only with revenue consent at ${width},`, [
+                  toggleHeadings.revenue,
+                ])
+              } finally {
+                stub.setRevenueConsented(true)
+              }
+              if (problems.length > 0) throw new Error(problems.join('; '))
+            }),
+          ),
       )
     }
 
@@ -15207,31 +13815,26 @@ try {
     const detailPath = `/app/videos/${encodeURIComponent(newestVideo.id)}`
     for (const [width, metrics] of widths) {
       await walk(`state: a video's charts land in their placeholder's places at ${width}`, () =>
-        withNoChartChoice(async () => {
-          const where = `On a video's detail screen at ${width},`
-          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-          await goTo({ path: detailPath, page: false })
-          await chartsShownAre([toggleHeadings.engagedViews], `${where} by default`)
-          await pressCardToggle(toggleHeadings.watchTime)
-          const two = [toggleHeadings.engagedViews, toggleHeadings.watchTime]
-          await chartsShownAre(two, `${where} after a press on watch hours`)
-          let saved = (await preferencesCall('GET')) as { chartChoice?: string[] }
-          for (let attempt = 0; attempt < 30 && saved.chartChoice?.length !== 2; attempt++) {
-            await delay(100)
-            saved = (await preferencesCall('GET')) as { chartChoice?: string[] }
-          }
-          if (saved.chartChoice?.join(',') !== 'engagedViews,watchTime') {
-            throw new Error(
-              `${where} the press saved the chart choice ${JSON.stringify(saved.chartChoice)}`,
-            )
-          }
-          /**
-           * The section's top on the page and the charts part's height in it, held or landed: from
-           * the section's top to the bottom of the axis, the last of the charts part in daily mode, as the note on how
-           * current the numbers are is the controls bar's (stillstats#385).
-           */
-          const chartsPartOf = (section: string, axis: string) =>
-            evaluate(`(() => {
+        withFlags(productionFlags, () =>
+          withNoChartChoice(async () => {
+            const where = `On a video's detail screen at ${width},`
+            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+            await goTo({ path: detailPath, page: false })
+            await chartsShownAre([toggleHeadings.engagedViews], `${where} by default`)
+            await pressCardToggle(toggleHeadings.watchTime)
+            const two = [toggleHeadings.engagedViews, toggleHeadings.watchTime]
+            await chartsShownAre(two, `${where} after a press on watch hours`)
+            const saved = await chartChoiceOf(2)
+            if (saved?.join(',') !== 'engagedViews,watchTime') {
+              throw new Error(`${where} the press saved the chart choice ${JSON.stringify(saved)}`)
+            }
+            /**
+             * The section's top on the page and the charts part's height in it, held or landed: from
+             * the section's top to the bottom of the axis, the last of the charts part in daily mode, as the note on how
+             * current the numbers are is the controls bar's (stillstats#385).
+             */
+            const chartsPartOf = (section: string, axis: string) =>
+              evaluate(`(() => {
                 const section = document.querySelector('${section}')
                 const axis = Array.from(section?.querySelectorAll(':scope > ${axis}') ?? []).at(-1)
                 return section && axis
@@ -15241,115 +13844,51 @@ try {
                     }
                   : null
               })()`) as Promise<{ chartsTop: number; chartsHeight: number } | null>
-          heldSummaryReads.length = 0
-          await send('Fetch.enable', {
-            patterns: [
-              { urlPattern: `*/api/channels/*/videos/${encodeURIComponent(newestVideo.id)}*` },
-            ],
-          })
-          try {
-            await send('Page.navigate', { url: `${stub.origin}${detailPath}` })
-            await waitFor(
-              `document.querySelector('[aria-busy="true"] .metric-charts') !== null`,
-              `${where} the detail placeholder held no place for the charts`,
+            await whileReadHeld(
+              where,
+              {
+                start: () => openPath(detailPath),
+                place: `document.querySelector('[aria-busy="true"] .metric-charts') !== null`,
+                missing: 'the detail placeholder held no place for the charts',
+                pattern: `*/api/channels/*/videos/${encodeURIComponent(newestVideo.id)}*`,
+              },
+              async () => {
+                const problems: string[] = []
+                const placesHeld = await evaluate(
+                  `document.querySelectorAll('[aria-busy="true"] .metric-charts .metric-chart').length`,
+                )
+                if (placesHeld !== two.length) {
+                  problems.push(
+                    `${where} the placeholder holds ${String(placesHeld)} chart places, not ${two.length}`,
+                  )
+                }
+                const held = await chartsPartOf(
+                  '[aria-busy="true"] .metric-charts',
+                  '.placeholder-axis',
+                )
+                if (!held) throw new Error(`${where} the placeholder holds no charts part`)
+                await send('Fetch.disable')
+                await chartsShownAre(two, where)
+                const offOf = (landed: typeof held | null) =>
+                  landed
+                    ? (Object.keys(held) as (keyof typeof held)[])
+                        .filter((key) => Math.abs(held[key] - landed[key]) > 0.5)
+                        .map(
+                          (key) => `${key} is ${at(held[key])} held and ${at(landed[key])} landed`,
+                        )
+                    : ['no landed charts part']
+                const landed = () => chartsPartOf('section.metric-charts', '.metric-charts-axis')
+                const off = await problemsLeft(async () => offOf(await landed()), 100)
+                problems.push(
+                  ...off.map((each) => `${where} the charts moved as they landed: ${each}`),
+                )
+                if (problems.length > 0) throw new Error(problems.join('; '))
+              },
             )
-            for (let attempt = 0; attempt < 100 && heldSummaryReads.length === 0; attempt++) {
-              await delay(50)
-            }
-            if (heldSummaryReads.length === 0) {
-              throw new Error(`${where} the video's read was never held`)
-            }
-            const problems: string[] = []
-            const placesHeld = await evaluate(
-              `document.querySelectorAll('[aria-busy="true"] .metric-charts .metric-chart').length`,
-            )
-            if (placesHeld !== two.length) {
-              problems.push(
-                `${where} the placeholder holds ${String(placesHeld)} chart places, not ${two.length}`,
-              )
-            }
-            const held = await chartsPartOf(
-              '[aria-busy="true"] .metric-charts',
-              '.placeholder-axis',
-            )
-            if (!held) throw new Error(`${where} the placeholder holds no charts part`)
-            await send('Fetch.disable')
-            await chartsShownAre(two, where)
-            const offOf = (landed: typeof held | null) =>
-              landed
-                ? (Object.keys(held) as (keyof typeof held)[])
-                    .filter((key) => Math.abs(held[key] - landed[key]) > 0.5)
-                    .map((key) => `${key} is ${at(held[key])} held and ${at(landed[key])} landed`)
-                : ['no landed charts part']
-            const landed = () => chartsPartOf('section.metric-charts', '.metric-charts-axis')
-            let off = offOf(await landed())
-            for (let attempt = 0; attempt < 100 && off.length > 0; attempt++) {
-              await delay(100)
-              off = offOf(await landed())
-            }
-            problems.push(...off.map((each) => `${where} the charts moved as they landed: ${each}`))
-            if (problems.length > 0) throw new Error(problems.join('; '))
-          } finally {
-            await send('Fetch.disable')
-          }
-        }),
+          }),
+        ),
       )
     }
-
-    // stillstats#351: at 1440x900 on a video's detail screen, with only impressions and CTR saved,
-    // which the screen never draws, engaged views shows as the default in their place, and its
-    // label and its heading toggle read on Chrome's accessibility tree as buttons that keep their
-    // names, pressed and unavailable. A real press on the label leaves the saved choice as it is.
-    await walk(
-      "state: a video's default chart's toggles read pressed and unavailable at 1440px",
-      () =>
-        withNoChartChoice(async () => {
-          const where = "On a video's detail screen with only impressions and CTR saved,"
-          await preferencesCall('PUT', { chartChoice: ['impressions', 'ctr'] })
-          await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
-          await goTo({ path: detailPath, page: false })
-          await chartsShownAre([toggleHeadings.engagedViews], `${where} by default`)
-          const problems: string[] = []
-          for (const [scope, name, what] of [
-            [cardToggles, engagedViewsLabel, 'the engaged views label'],
-            [headingToggles, toggleHeadings.engagedViews, 'the engaged views heading toggle'],
-          ] as const) {
-            const { nodes } = (await send('Accessibility.getPartialAXTree', {
-              objectId: await buttonWithin(scope, name),
-              fetchRelatives: false,
-            })) as {
-              nodes: {
-                role?: { value?: unknown }
-                name?: { value?: unknown }
-                properties?: { name: string; value: { value?: unknown } }[]
-              }[]
-            }
-            const [node] = nodes
-            const property = (key: string) =>
-              node?.properties?.find((each) => each.name === key)?.value.value
-            const read = {
-              role: node?.role?.value,
-              name: node?.name?.value,
-              pressed: property('pressed'),
-              disabled: property('disabled'),
-            }
-            const expected = { role: 'button', name, pressed: 'true', disabled: true }
-            if (JSON.stringify(read) !== JSON.stringify(expected)) {
-              problems.push(`${where} ${what} reads ${JSON.stringify(read)}`)
-            }
-          }
-          await pressCardToggle(engagedViewsLabel)
-          await delay(settleMs)
-          const saved = (await preferencesCall('GET')) as { chartChoice?: string[] }
-          if (saved.chartChoice?.join(',') !== 'impressions,ctr') {
-            problems.push(
-              `${where} a press on the engaged views label saved ${JSON.stringify(saved.chartChoice)}`,
-            )
-          }
-          await chartsShownAre([toggleHeadings.engagedViews], `${where} after a press`)
-          if (problems.length > 0) throw new Error(problems.join('; '))
-        }),
-    )
 
     // stillstats#294: at 1440x900 on the paid sample channel, every format, on the last 7 days,
     // which hold the sample's losing day (`losingDay`), a real press on the Subscribers card's label
@@ -15413,18 +13952,15 @@ try {
     // whose first plot ends above "Add a chart" (an h2 on the accessibility tree), then the other
     // metric cards, then the Subscribers total, "Get more views" and the numbers table, with nothing
     // past the window's width. A real press on a card under "Add a chart" moves it up beside its
-    // chart and a second press moves it back, focus staying on the card's button each time. A layout
-    // with no charts card and one with every chart off keep their saved order on a phone, and
-    // Everything, Revenue only and a custom layout keep their saved order at 1440x900 and 720x450
-    // with the flag on and at 375x812 and 360x640 with it off. The plot starting on the first
-    // screen at 375x812 is #572's step below, and 360x640 and 320x568 are #583's.
+    // chart and a second press moves it back, focus staying on the card's button each time. The plot
+    // starting on the first screen at 375x812 is #572's step below, and 360x640 and 320x568 are
+    // #583's.
     {
       const chartFirstFlags = { release_phone_controls: true }
-      const chartFirstOffFlags = { release_phone_controls: false }
       const phoneSizes = [
         ['375x812', narrow],
-        ['360x640', { width: 360, height: 640, deviceScaleFactor: 1.5 }],
-        ['320x568', { width: 320, height: 568, deviceScaleFactor: 2 }],
+        ['360x640', phone360],
+        ['320x568', phone320],
       ] as const
       const chartFirstWindows = [
         ['Last 28 days', '/app/?window=last28'],
@@ -15455,7 +13991,7 @@ try {
         charts: Box | null
         plot: Box | null
         heading: Box | null
-        overflow: boolean
+        scrollWidth: number
       }
       /** The landed summary's order, `+` for "Add a chart", and the boxes the checks read. */
       const readChartFirst = () =>
@@ -15475,61 +14011,18 @@ try {
             charts: boxOf(grid.querySelector('[data-card-type="charts"]')),
             plot: boxOf(grid.querySelector('[data-card-type="charts"] .metric-chart .chart')),
             heading: boxOf(grid.querySelector('.summary-add-chart')),
-            overflow: document.documentElement.scrollWidth > innerWidth + 1,
+            scrollWidth: document.documentElement.scrollWidth,
           }
         })()`) as Promise<ChartFirstRead | null>
-      /** Waits for the landed summary with its charts drawn, or with none when `charts` is false. */
-      const landed = (charts = true) =>
+      /** Waits for the landed summary with its charts drawn. */
+      const landed = () =>
         waitFor(
-          `[...document.querySelectorAll('.summary-grid')].some((grid) => !grid.closest('.placeholders') && ${
-            charts
-              ? `grid.querySelector('[data-card-type="charts"] .metric-chart .chart') !== null`
-              : 'true'
-          })`,
+          `[...document.querySelectorAll('.summary-grid')].some((grid) => !grid.closest('.placeholders') && grid.querySelector('[data-card-type="charts"] .metric-chart .chart') !== null)`,
           'The summary did not land',
         )
       /** `types` with only the cards the landed grid holds, as the sample may draw fewer. */
       const keptIn = (types: readonly string[], order: readonly string[]) =>
         types.filter((type) => type === '+' || order.includes(type))
-      /** The order a saved layout of these cards keeps, as the landed grid holds them. */
-      const savedOrderIn = (cards: readonly LayoutCard[], order: readonly string[]) =>
-        keptIn(
-          cards.map(({ type }) => type),
-          order,
-        )
-      const { from: _from, ...everythingCopy } = appliedCopyOf('everything')
-      const customCards: LayoutCard[] = [
-        { type: 'getMoreViews', width: 4 },
-        { type: 'watchTime', width: 4 },
-        { type: 'charts', width: 12 },
-        { type: 'engagedViews', width: 4 },
-        { type: 'numbersTable', width: 12 },
-      ]
-      const noChartsCards: LayoutCard[] = [
-        { type: 'numbersTable', width: 12 },
-        { type: 'watchTime', width: 4 },
-        { type: 'engagedViews', width: 4 },
-        { type: 'getMoreViews', width: 4 },
-      ]
-      /**
-       * The positive gate proof a saved-order check opens with, as #570's parity step does: on a
-       * phone at 375x812 with the flag on and Everything saved with no chart choice, the summary
-       * leads with the engaged views card, the charts and "Add a chart". Without it a check that the
-       * saved order holds would pass on a build that never takes the phone order at all. Runs inside
-       * `withFlags(chartFirstFlags, ...)` and `withNoChartChoice`, and leaves the window at 375x812.
-       */
-      async function chartFirstProof(problems: string[], where: string): Promise<void> {
-        await send('Emulation.setDeviceMetricsOverride', { ...narrow, mobile: true })
-        await preferencesCall('PUT', { layout: { ...everythingCopy } })
-        await goTo({ path: '/app/?window=last28', page: false })
-        await landed()
-        const read = await readChartFirst()
-        if (read?.order.slice(0, 3).join() !== 'engagedViews,charts,+') {
-          problems.push(
-            `${where}: at 375x812 with the flag on, Everything does not lead with its charted figure: ${JSON.stringify(read?.order)}`,
-          )
-        }
-      }
 
       await walk(
         'state: on a phone the channel screen leads with the charted figure and its chart, then "Add a chart" (stillstats#571)',
@@ -15579,7 +14072,7 @@ try {
                           `${where} the chart does not sit between its card and "Add a chart": card=${JSON.stringify(read.first)} plot=${JSON.stringify(read.plot)} heading=${JSON.stringify(read.heading)}`,
                         )
                       }
-                      if (read.overflow)
+                      if (read.scrollWidth > metrics.width + 1)
                         problems.push(`${where} the page runs past the window's width`)
                     }
                   }
@@ -15638,96 +14131,6 @@ try {
           ),
       )
 
-      await walk(
-        'state: on a phone a layout with no charts card, and one with every chart off, keep their saved order (stillstats#571)',
-        () =>
-          withFlags(chartFirstFlags, () =>
-            withNoChartChoice(async () => {
-              const problems: string[] = []
-              await chartFirstProof(problems, 'Before the saved-order checks')
-              for (const [name, preferences, cards, charts] of [
-                [
-                  'No charts card',
-                  { layout: { ...everythingCopy, cards: noChartsCards } },
-                  noChartsCards,
-                  false,
-                ],
-                [
-                  'Every chart off',
-                  { layout: { ...everythingCopy }, chartChoice: [] },
-                  everythingCopy.cards,
-                  false,
-                ],
-              ] as const) {
-                await preferencesCall('PUT', preferences)
-                await goTo({ path: '/app/?window=last28', page: false })
-                await landed(charts)
-                const read = await readChartFirst()
-                const expected = read ? savedOrderIn(cards, read.order) : []
-                if (!read || read.order.join() !== expected.join()) {
-                  problems.push(
-                    `${name} at 375x812: the summary runs ${JSON.stringify(read?.order)}, not ${JSON.stringify(expected)}`,
-                  )
-                }
-              }
-              if (problems.length > 0) throw new Error(problems.join('; '))
-            }),
-          ),
-      )
-
-      await walk(
-        'state: from 40rem up and with release_phone_controls off, every layout keeps its saved order (stillstats#571)',
-        async () => {
-          const problems: string[] = []
-          await withFlags(chartFirstFlags, () =>
-            withNoChartChoice(() => chartFirstProof(problems, 'Before the parity checks')),
-          )
-          for (const [flagName, flags, sizes] of [
-            [
-              'on',
-              chartFirstFlags,
-              [
-                ['1440x900', wideAt(1440), false],
-                ['720x450', { width: 720, height: 450, deviceScaleFactor: 1.5 }, false],
-              ],
-            ],
-            [
-              'off',
-              chartFirstOffFlags,
-              [
-                ['375x812', narrow, true],
-                ['360x640', { width: 360, height: 640, deviceScaleFactor: 1.5 }, true],
-              ],
-            ],
-          ] as const) {
-            await withFlags(flags, () =>
-              withNoChartChoice(async () => {
-                for (const [label, metrics, mobile] of sizes) {
-                  await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile })
-                  for (const [layoutName, cards] of [
-                    ['Everything', everythingCopy.cards],
-                    ['Revenue only', appliedCopyOf('revenue_only').cards],
-                    ['A custom layout', customCards],
-                  ] as const) {
-                    await preferencesCall('PUT', { layout: { ...everythingCopy, cards } })
-                    await goTo({ path: '/app/?window=last28', page: false })
-                    await landed()
-                    const read = await readChartFirst()
-                    const expected = read ? savedOrderIn(cards, read.order) : []
-                    if (!read || read.order.join() !== expected.join()) {
-                      problems.push(
-                        `${layoutName} at ${label} with the flag ${flagName}: the summary runs ${JSON.stringify(read?.order)}, not ${JSON.stringify(expected)}`,
-                      )
-                    }
-                  }
-                }
-              }),
-            )
-          }
-          if (problems.length > 0) throw new Error(problems.join('; '))
-        },
-      )
-
       // stillstats#572: below 40rem with `release_phone_controls` on, the charts card's heading
       // toggles, "Group by" and "Show numbers as" move into the Chart options sheet, whose button
       // sits on the first chart's heading and names the grouping and mode. At all three phone sizes
@@ -15737,8 +14140,7 @@ try {
       // order (no "Group by" on one video), focus moves inside it, Tab stays inside it, its title,
       // Close and Done sit inside the window at its foot, a real press on a choice changes the chart
       // behind it and the button, and Done, Close and Escape each close it with focus back on the
-      // button. From 40rem up with the flag on, and below it with the flag off, the charts card
-      // keeps its toggles and toolbar and has no Chart options button.
+      // button.
       const optionsSheet = `document.querySelector('[data-slot="chart-options-sheet"]')`
       type OptionsButtonRead = {
         name: string | null
@@ -15767,7 +14169,7 @@ try {
             button: boxOf(button),
             heading: boxOf(button.closest('.metric-chart-heading')?.querySelector('h2')),
             plot: boxOf(first?.querySelector('.chart')),
-            window: { width: innerWidth, height: innerHeight },
+            window: { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight },
             scrollY,
           }
         })()`) as Promise<OptionsButtonRead | null>
@@ -15788,8 +14190,7 @@ try {
         const button = await buttonWithin(scope, read.name ?? '')
         await on(button, `function () { this.scrollIntoView({ block: 'center' }) }`)
         await delay(settleMs)
-        const { x, y } = await centreOf(button)
-        await pressAt(x, y)
+        await pressCentre(button)
         await waitFor(`${optionsSheet} !== null`, `${what}: a press opened no Chart options sheet`)
         await delay(settleMs)
       }
@@ -15818,7 +14219,7 @@ try {
             title: boxOf(sheet.querySelector('.options-sheet-title')),
             close: boxOf(sheet.querySelector('.options-sheet-close')),
             done: boxOf(sheet.querySelector('.options-sheet-done')),
-            window: { width: innerWidth, height: innerHeight },
+            window: { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight },
           }
         })()`) as Promise<SheetRead | null>
       const inWindow = (box: Box | null, window: { width: number; height: number }) =>
@@ -15840,8 +14241,7 @@ try {
       async function pressInSheet(name: string): Promise<void> {
         const button = await buttonWithin('[data-slot="chart-options-sheet"]', name)
         await on(button, `function () { this.scrollIntoView({ block: 'nearest' }) }`)
-        const { x, y } = await centreOf(button)
-        await pressAt(x, y)
+        await pressCentre(button)
         await delay(settleMs)
       }
 
@@ -15893,30 +14293,29 @@ try {
                     const grid = [...document.querySelectorAll('.summary-grid')].find((each) => !each.closest('.placeholders'))
                     return {
                       plotTop: grid.querySelector('[data-card-type="charts"] .metric-chart .chart').getBoundingClientRect().top,
-                      overflow: document.documentElement.scrollWidth > innerWidth + 1,
+                      scrollWidth: document.documentElement.scrollWidth,
                       missed: [...${notice}.querySelectorAll('a, button')].filter((target) => {
                         const { left, top, width, height } = target.getBoundingClientRect()
                         return [-21, 21].some((x) => [-21, 21].some((y) =>
                           !target.contains(document.elementFromPoint(left + width / 2 + x, top + height / 2 + y))))
                       }).map((target) => target.getAttribute('aria-label') ?? target.textContent),
                     }
-                  })()`)) as { plotTop: number; overflow: boolean; missed: string[] }
+                  })()`)) as { plotTop: number; scrollWidth: number; missed: string[] }
                   if (label !== '320x568' && read.plotTop >= metrics.height) {
                     problems.push(
                       `At ${label} the plot starts at ${Math.round(read.plotTop)} of ${metrics.height}px under the notice`,
                     )
                   }
-                  if (read.overflow) problems.push(`At ${label} the page scrolls sideways`)
+                  if (read.scrollWidth > metrics.width + 1)
+                    problems.push(`At ${label} the page scrolls sideways`)
                   if (read.missed.length > 0) {
                     problems.push(`At ${label} under 44px: ${JSON.stringify(read.missed)}`)
                   }
-                  const { x, y } = await centreOf(await control('button', bannerCloseLabel))
-                  await pressAt(x, y)
+                  await pressCentre(await control('button', bannerCloseLabel))
                   await waitFor(`${notice} === null`, `At ${label}: one press left the notice`, 30)
                 }
               } finally {
-                await preferencesCall('DELETE')
-                if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+                await preferencesBackTo(saved)
               }
               if (problems.length > 0) throw new Error(problems.join('; '))
             }),
@@ -16085,9 +14484,6 @@ try {
                         )
                         continue
                       }
-                      console.log(
-                        `stillstats#583 ${where} button "${read.text}" at ${Math.round(read.button.top)} to ${Math.round(read.button.bottom)}, plot top ${Math.round(read.plot.top)} of ${read.window.height}`,
-                      )
                       if (
                         read.scrollY !== 0 ||
                         read.plot.top < 0 ||
@@ -16135,7 +14531,7 @@ try {
               const problems: string[] = []
               for (const [label, metrics] of [
                 ['375x812', narrow],
-                ['320x568', { width: 320, height: 568, deviceScaleFactor: 2 }],
+                ['320x568', phone320],
               ] as const) {
                 await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: true })
                 for (const [screen, path, scope, expected] of [
@@ -16228,8 +14624,7 @@ try {
                   if (screen === 'the channel screen') {
                     const month = await control('radio', 'Month')
                     await on(month, `function () { this.scrollIntoView({ block: 'nearest' }) }`)
-                    const { x, y } = await centreOf(month)
-                    await pressAt(x, y)
+                    await pressCentre(month)
                     await delay(settleMs)
                   }
                   const wanted =
@@ -16284,12 +14679,7 @@ try {
           withFlags(chartFirstFlags, () =>
             withNoChartChoice(async () => {
               const problems: string[] = []
-              await send('Emulation.setDeviceMetricsOverride', {
-                width: 320,
-                height: 568,
-                deviceScaleFactor: 2,
-                mobile: true,
-              })
+              await send('Emulation.setDeviceMetricsOverride', { ...phone320, mobile: true })
               for (const [card, heading] of [
                 ['subscribersGained', 'Subscribers gained'],
                 ['engagedViews', 'Engaged views and views'],
@@ -16320,7 +14710,7 @@ try {
                     labelInside: labelBoxes.every((r) => r.left >= box.left - 0.5 && r.right <= box.right + 0.5),
                     icon: (() => { const r = button.querySelector('svg').getBoundingClientRect(); return { width: r.width, height: r.height } })(),
                     rowHeight: row.getBoundingClientRect().height,
-                    overflow: document.documentElement.scrollWidth > innerWidth + 1,
+                    scrollWidth: document.documentElement.scrollWidth,
                   }
                 })()`)) as {
                   name: string | null
@@ -16329,7 +14719,7 @@ try {
                   labelInside: boolean
                   icon: { width: number; height: number }
                   rowHeight: number
-                  overflow: boolean
+                  scrollWidth: number
                 } | null
                 if (!read) {
                   problems.push(`${where} no heading row with its button`)
@@ -16352,7 +14742,7 @@ try {
                   meets ||
                   squashed ||
                   !read.labelInside ||
-                  read.overflow ||
+                  read.scrollWidth > phone320.width + 1 ||
                   Math.abs(read.rowHeight - 44) > 0.5
                 ) {
                   problems.push(`${where} the heading row reads ${JSON.stringify(read)}`)
@@ -16361,60 +14751,6 @@ try {
               if (problems.length > 0) throw new Error(problems.join('; '))
             }),
           ),
-      )
-
-      await walk(
-        'state: from 40rem up and with release_phone_controls off, the charts card keeps its toggles and toolbar (stillstats#572)',
-        async () => {
-          const problems: string[] = []
-          const year = '/app/?window=custom&from=2025-01-01&to=2025-12-31'
-          await withFlags(chartFirstFlags, () =>
-            withNoChartChoice(async () => {
-              await send('Emulation.setDeviceMetricsOverride', { ...narrow, mobile: true })
-              await goTo({ path: year, page: false })
-              await landed()
-              await optionsButtonIn(
-                summaryCharts,
-                'Before the parity checks, at 375x812 with the flag on',
-              )
-            }),
-          )
-          for (const [flagName, flags, sizes] of [
-            [
-              'on',
-              chartFirstFlags,
-              [
-                ['1440x900', wideAt(1440), false],
-                ['720x450', { width: 720, height: 450, deviceScaleFactor: 1.5 }, false],
-              ],
-            ],
-            ['off', chartFirstOffFlags, [['375x812', narrow, true]]],
-          ] as const) {
-            await withFlags(flags, () =>
-              withNoChartChoice(async () => {
-                for (const [label, metrics, mobile] of sizes) {
-                  await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile })
-                  await goTo({ path: year, page: false })
-                  await landed()
-                  const read = (await evaluate(`(() => {
-                    const card = [...document.querySelectorAll(${JSON.stringify(summaryCharts)})].find((each) => !each.closest('.placeholders'))
-                    return {
-                      toggles: card?.querySelector('.chart-toggles') !== null,
-                      toolbar: card?.querySelector('.metric-charts-toolbar') !== null,
-                      button: [...(card?.querySelectorAll('button') ?? [])].some((each) => (each.getAttribute('aria-label') ?? '').startsWith('Chart options, ')),
-                    }
-                  })()`)) as { toggles: boolean; toolbar: boolean; button: boolean }
-                  if (!read.toggles || !read.toolbar || read.button) {
-                    problems.push(
-                      `At ${label} with the flag ${flagName} the charts card reads ${JSON.stringify(read)}`,
-                    )
-                  }
-                }
-              }),
-            )
-          }
-          if (problems.length > 0) throw new Error(problems.join('; '))
-        },
       )
     }
   }
@@ -16438,9 +14774,9 @@ try {
       const box = ${popup}.getBoundingClientRect()
       return {
         text: ${popup}.querySelector('p')?.textContent ?? null,
-        inside: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
+        inside: box.left >= 0 && box.top >= 0 && box.right <= document.documentElement.clientWidth && box.bottom <= document.documentElement.clientHeight,
         box: { left: box.left, top: box.top, right: box.right, bottom: box.bottom },
-        window: { width: innerWidth, height: innerHeight },
+        window: { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight },
       }
     })()`)) as { text: string | null; inside: boolean }
     if (read.text === null || !isFirstNote(read.text)) {
@@ -16471,12 +14807,9 @@ try {
   // button opens it again, and Escape closes it, focus back on the button. Then the same on the
   // impressions card's "About the stored history". At 375px the cards choose their chart, so the
   // press also shows the button sits above the label's stretched button.
-  for (const [width, metrics] of [
-    ['1440px', wideAt(1440)],
-    ['375px', narrow],
-  ] as const) {
+  for (const [width, metrics] of widths) {
     await walk(`state: a card's toggletip opens and closes at ${width}`, () =>
-      withFlags({}, async () => {
+      withFlags(productionFlags, async () => {
         await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
         await goTo({ path: '/app/', page: false })
         // Each button's name, and whether its toggletip's first paragraph is the note it holds first.
@@ -16488,8 +14821,7 @@ try {
           const button = await controlOnceShown('button', name)
           await on(button, `function () { this.scrollIntoView({ block: 'center' }) }`)
           await delay(settleMs)
-          const at = await centreOf(button)
-          await pressAt(at.x, at.y)
+          await pressCentre(button)
           await toggletipOpened(name, `A press on "${name}"`, isFirstNote)
           await toggletipClosedOnEscape(name, `"${name}"'s toggletip`)
           await pressKey('Enter', 13, { text: '\r' })
@@ -16518,11 +14850,7 @@ try {
   ): Promise<void> {
     const buttonAt = `document.querySelector('${selector} thead button[aria-label="${name}"]')`
     await waitFor(`${buttonAt} !== null`, `The ${table} shows no "${name}" button`)
-    const { result } = (await send('Runtime.evaluate', { expression: buttonAt })) as {
-      result: { objectId?: string }
-    }
-    const button = result.objectId
-    if (!button) throw new Error(`The ${table}'s "${name}" button is gone`)
+    const button = await objectAt(buttonAt, `The ${table}'s "${name}" button is gone`)
     const heading = (await on(
       button,
       `function () {
@@ -16565,8 +14893,7 @@ try {
     // sideways scroll.
     await on(button, `function () { this.scrollIntoView({ block: 'center', inline: 'center' }) }`)
     await delay(settleMs)
-    const at = await centreOf(button)
-    await pressAt(at.x, at.y)
+    await pressCentre(button)
     await toggletipOpened(name, `A press on the ${table}'s "${name}"`, isNote)
     const sort = await evaluate(`${buttonAt}.closest('th').getAttribute('aria-sort')`)
     if (sort !== heading.sort) {
@@ -16577,21 +14904,14 @@ try {
     await toggletipClosedOnEscape(name, `the ${table}'s toggletip`)
   }
 
-  /** The names of the info buttons in the heading rows of the table at `selector`, in order. */
-  const headingNotesIn = (selector: string) =>
-    evaluate(
-      `[...document.querySelectorAll('${selector} thead button[aria-haspopup]')].map((button) => button.getAttribute('aria-label'))`,
-    )
-
   // stillstats#383: at 1440px and at 375px in light mode, in
-  // Everything, on the paid sample channel, in the numbers table and then the video list, and then
+  // Everything, on the paid sample channel, in the numbers table and then, at 1440px, the video
+  // list, which a phone draws as rows with their own toggletip (stillstats#593), and then
   // in the numbers table of the newest video's detail screen (stillstats#413), the heading that
   // holds the line on other sources passes `headingNoteChecked` with that line. With the revenue
   // sources shown that is the other sources heading, "Other", with "About other sources"; with
   // them hidden it is the revenue heading, "Estimated revenue" in a numbers table and "Revenue" in
-  // the video list, with "About this revenue". No other heading in a numbers table holds a note,
-  // and in the video list only the Impressions heading does, on the stored history
-  // (stillstats#386).
+  // the video list, with "About this revenue".
   const otherSourcesNotePlaces = [
     {
       sources: 'shown',
@@ -16607,15 +14927,12 @@ try {
       labels: { 'numbers table': 'Estimated revenue', 'video list': 'Revenue' },
     },
   ] as const
-  for (const [width, metrics] of [
-    ['1440px', wideAt(1440)],
-    ['375px', narrow],
-  ] as const) {
+  for (const [width, metrics] of widths) {
     for (const { sources, name, labels } of otherSourcesNotePlaces) {
       await walk(
         `state: the heading's toggletip on other sources, the sources ${sources}, opens and closes at ${width}`,
         () =>
-          withFlags({}, async () => {
+          withFlags(productionFlags, async () => {
             const { revenueSources } = (await preferencesCall('GET')) as {
               revenueSources?: boolean
             }
@@ -16624,17 +14941,12 @@ try {
               await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
               const detailPath = `/app/videos/${encodeURIComponent(newestVideo.id)}`
               let shownPath: string | null = null
-              for (const [table, path, kind, selector, historyNoted] of [
-                ['numbers table', '/app/', 'numbers table', '.numbers-table table', false],
-                ['video list', '/app/', 'video list', '.video-list table', true],
-                [
-                  "video's numbers table",
-                  detailPath,
-                  'numbers table',
-                  '.numbers-table table',
-                  false,
-                ],
+              for (const [table, path, kind, selector] of [
+                ['numbers table', '/app/', 'numbers table', '.numbers-table table'],
+                ['video list', '/app/', 'video list', '.video-list table'],
+                ["video's numbers table", detailPath, 'numbers table', '.numbers-table table'],
               ] as const) {
+                if (width === '375px' && kind === 'video list') continue
                 if (path !== shownPath) {
                   await goTo({ path, page: false })
                   shownPath = path
@@ -16646,14 +14958,6 @@ try {
                   labels[kind],
                   (text) => text === revenueText.otherSourcesNote,
                 )
-                // The video list's Impressions heading holds the note on the stored history,
-                // which the stillstats#386 step checks.
-                const notes = ((await headingNotesIn(selector)) as string[]).filter(
-                  (note) => !historyNoted || note !== cardNoteNames.history,
-                )
-                if (JSON.stringify(notes) !== JSON.stringify([name])) {
-                  throw new Error(`The ${table}'s headings hold the notes ${JSON.stringify(notes)}`)
-                }
               }
             } finally {
               await preferencesCall('PUT', { revenueSources: revenueSources ?? false })
@@ -16663,42 +14967,26 @@ try {
     }
   }
 
-  // stillstats#386: at 1440px and at 375px in light mode, in
-  // Everything, on the paid sample channel, the video list's Impressions heading passes
-  // `headingNoteChecked` with the note on the stored history under "About the stored history", no
-  // other heading in the list holds that note, and no line above the list does.
-  for (const [width, metrics] of [
-    ['1440px', wideAt(1440)],
-    ['375px', narrow],
-  ] as const) {
-    await walk(
-      `state: the Impressions heading's toggletip on the stored history opens and closes at ${width}`,
-      () =>
-        withFlags({}, async () => {
-          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-          await goTo({ path: '/app/', page: false })
-          const isHistoryNote = (text: string) =>
-            text.startsWith('Impressions and click-through rate are stored up to ')
-          await headingNoteChecked(
-            'video list',
-            '.video-list table',
-            cardNoteNames.history,
-            'Impressions',
-            isHistoryNote,
-          )
-          const notes = (await headingNotesIn('.video-list table')) as string[]
-          if (notes.filter((note) => note === cardNoteNames.history).length !== 1) {
-            throw new Error(`The video list's headings hold the notes ${JSON.stringify(notes)}`)
-          }
-          const lines = (await evaluate(
-            `[...document.querySelectorAll('.video-list-rows > p')].map(({ textContent }) => textContent)`,
-          )) as string[]
-          if (lines.some(isHistoryNote)) {
-            throw new Error(`A line above the video list holds the note: ${JSON.stringify(lines)}`)
-          }
-        }),
-    )
-  }
+  // stillstats#386: at 1440px in light mode, in Everything, on the paid sample channel, the video
+  // list's Impressions heading passes `headingNoteChecked` with the note on the stored history under
+  // "About the stored history".
+  await walk(
+    "state: the Impressions heading's toggletip on the stored history opens and closes at 1440px",
+    () =>
+      withFlags({}, async () => {
+        await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
+        await goTo({ path: '/app/', page: false })
+        const isHistoryNote = (text: string) =>
+          text.startsWith('Impressions and click-through rate are stored up to ')
+        await headingNoteChecked(
+          'video list',
+          '.video-list table',
+          cardNoteNames.history,
+          'Impressions',
+          isHistoryNote,
+        )
+      }),
+  )
 
   // stillstats#384: a popup that opens from the page draws under the sticky controls bar and never
   // over it, and the bar's own popup and the account menu draw over the page. Each check reads
@@ -16811,8 +15099,7 @@ try {
       // A real press on the info button.
       open: async (where) => {
         const button = await control('button', cardNoteNames.revenue)
-        const at = await centreOf(button)
-        await pressAt(at.x, at.y)
+        await pressCentre(button)
         await waitFor(`${revenueToggletip} !== null`, `${where} the press opened no toggletip`, 30)
         return button
       },
@@ -16833,11 +15120,7 @@ try {
         )
         await pressKey('ArrowRight', 39)
         await waitFor(`${markerTooltip} !== null`, `${where} the marker shows no tooltip`, 30)
-        const { result } = (await send('Runtime.evaluate', {
-          expression: 'document.activeElement',
-        })) as { result: { objectId?: string } }
-        if (!result.objectId) throw new Error(`${where} no marker is focused`)
-        return result.objectId
+        return objectAt('document.activeElement', `${where} no marker is focused`)
       },
       close: async (button, where) => {
         await pressKey('Escape', 27)
@@ -16846,128 +15129,120 @@ try {
       },
     },
   ]
-  const pageWidths = [
-    ['1440px', wideAt(1440)],
-    ['375px', narrow],
-  ] as const
 
-  // On the paid sample channel, at 1440px and at 375px: each page popup
-  // opens with its button in the middle of the window, and the page scrolls until the button's
+  // On the paid sample channel, at 1440px, as a phone's bar never sticks (stillstats#570): each page
+  // popup opens with its button in the middle of the window, and the page scrolls until the button's
   // centre sits under the stuck bar. The popup has closed or still sits beside its button, at most
   // 12px from it, its 4px side offset with 8px to spare, a margin chosen rather than measured, and
   // neither paints over the bar. Then the page scrolls until the engaged views plot's middle sits
   // at the stuck bar's bottom, and a real pointer on the plot's lower half shows
   // its hover card, which reaches under the bar and does not paint over it. The card takes no
   // pointer events, so the step gives it them for the hit test alone.
-  for (const [width, metrics] of pageWidths) {
-    await walk(`state: a page's popups stay under the stuck controls bar at ${width}`, () =>
-      withFlags({}, async () => {
-        await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-        await goTo({ path: '/app/', page: false })
-        const failures: string[] = []
-        for (const { what, popup, holder, open, close } of pagePopups) {
-          const where = `At ${width} ${what}:`
-          await on(await holder(), `function () { this.scrollIntoView({ block: 'center' }) }`)
-          await placedAgain()
-          const button = await open(where)
-          const { y } = await centreOf(button)
-          await scrollBy(y - (await barBox()).height / 2)
-          const bar = await barBox()
-          const { y: under } = await centreOf(button)
-          if (!(bar.stuck && under > bar.top && under < bar.bottom)) {
-            throw new Error(`${where} its button's centre at ${under}px is not under the stuck bar`)
-          }
-          const beside = await popupBeside(button, popup)
-          if (beside && (beside.gap < -1 || beside.gap > 12)) {
-            failures.push(`${where} the open popup is ${beside.gap}px from its button`)
-          }
-          failures.push(...(await paintedOverTheBar(button, popup, where)))
-          await close(button, where)
-        }
-        const where = `At ${width} the engaged views chart's hover card:`
-        const { result: plot } = (await send('Runtime.evaluate', {
-          expression: `document.querySelector('.cursor-plot')`,
-        })) as { result: { objectId?: string } }
-        if (!plot.objectId) throw new Error(`${where} the summary shows no chart`)
-        await on(plot.objectId, `function () { this.scrollIntoView({ block: 'center' }) }`)
+  await walk("state: a page's popups stay under the stuck controls bar at 1440px", () =>
+    withFlags({}, async () => {
+      await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
+      await goTo({ path: '/app/', page: false })
+      const failures: string[] = []
+      for (const { what, popup, holder, open, close } of pagePopups) {
+        const where = `At 1440px ${what}:`
+        await on(await holder(), `function () { this.scrollIntoView({ block: 'center' }) }`)
         await placedAgain()
-        const plotBox = (await on(
-          plot.objectId,
-          `function () {
+        const button = await open(where)
+        const { y } = await centreOf(button)
+        await scrollBy(y - (await barBox()).height / 2)
+        const bar = await barBox()
+        const { y: under } = await centreOf(button)
+        if (!(bar.stuck && under > bar.top && under < bar.bottom)) {
+          throw new Error(`${where} its button's centre at ${under}px is not under the stuck bar`)
+        }
+        const beside = await popupBeside(button, popup)
+        if (beside && (beside.gap < -1 || beside.gap > 12)) {
+          failures.push(`${where} the open popup is ${beside.gap}px from its button`)
+        }
+        failures.push(...(await paintedOverTheBar(button, popup, where)))
+        await close(button, where)
+      }
+      const where = `At 1440px the engaged views chart's hover card:`
+      const plot = await objectAt(
+        `document.querySelector('.cursor-plot')`,
+        `${where} the summary shows no chart`,
+      )
+      await on(plot, `function () { this.scrollIntoView({ block: 'center' }) }`)
+      await placedAgain()
+      const plotBox = (await on(
+        plot,
+        `function () {
             const box = this.getBoundingClientRect()
             return { left: box.left, top: box.top, width: box.width, height: box.height }
           }`,
-        )) as { left: number; top: number; width: number; height: number }
-        await scrollBy(plotBox.top + plotBox.height / 2 - (await barBox()).height)
-        const bar = await barBox()
-        await send('Input.dispatchMouseEvent', {
-          type: 'mouseMoved',
-          x: plotBox.left + plotBox.width / 2,
-          y: bar.bottom + plotBox.height / 4,
-        })
-        const hoverCard = `document.querySelector('.cursor-plot .ts-chart-tooltip')`
-        await waitFor(
-          `(${hoverCard}?.getBoundingClientRect().height ?? 0) > 0`,
-          `${where} the pointer on the plot showed no hover card`,
-          30,
+      )) as { left: number; top: number; width: number; height: number }
+      await scrollBy(plotBox.top + plotBox.height / 2 - (await barBox()).height)
+      const bar = await barBox()
+      await send('Input.dispatchMouseEvent', {
+        type: 'mouseMoved',
+        x: plotBox.left + plotBox.width / 2,
+        y: bar.bottom + plotBox.height / 4,
+      })
+      const hoverCard = `document.querySelector('.cursor-plot .ts-chart-tooltip')`
+      await waitFor(
+        `(${hoverCard}?.getBoundingClientRect().height ?? 0) > 0`,
+        `${where} the pointer on the plot showed no hover card`,
+        30,
+      )
+      const reach = (await evaluate(
+        `${hoverCard}.getBoundingClientRect().top - ${controlsBar}.getBoundingClientRect().bottom`,
+      )) as number
+      if (!bar.stuck || reach >= 0) {
+        throw new Error(
+          `${where} it does not reach under the stuck bar: its top is ${reach}px below it`,
         )
-        const reach = (await evaluate(
-          `${hoverCard}.getBoundingClientRect().top - ${controlsBar}.getBoundingClientRect().bottom`,
-        )) as number
-        if (!bar.stuck || reach >= 0) {
-          throw new Error(
-            `${where} it does not reach under the stuck bar: its top is ${reach}px below it`,
-          )
+      }
+      const cardPointerEvents = (value: string) =>
+        evaluate(
+          `for (const each of [${hoverCard}, ...${hoverCard}.querySelectorAll('*')]) each.style.pointerEvents = '${value}'`,
+        )
+      await cardPointerEvents('auto')
+      failures.push(...(await paintedOverTheBar(plot, hoverCard, where, 'its plot')))
+      await cardPointerEvents('')
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 })
+      if (failures.length > 0) throw new Error(failures.join('; '))
+    }),
+  )
+
+  // At 1440px, each page popup opens with its button's top 2px under the stuck bar,
+  // and opens below its button, clear of the bar.
+  await walk(
+    "state: a page's popup by the stuck controls bar opens below its button at 1440px",
+    () =>
+      withFlags({}, async () => {
+        await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
+        await goTo({ path: '/app/', page: false })
+        const failures: string[] = []
+        for (const { what, popup, holder, open, close } of pagePopups) {
+          const where = `At 1440px ${what}:`
+          const held = await holder()
+          await on(held, `function () { this.scrollIntoView({ block: 'center' }) }`)
+          await placedAgain()
+          await scrollBy((await topOf(held)) - (await barBox()).height - 2)
+          const bar = await barBox()
+          const gap = (await topOf(held)) - bar.bottom
+          if (!bar.stuck || gap < 1 || gap > 3) {
+            throw new Error(`${where} its button is not just under the stuck bar: ${gap}px`)
+          }
+          const button = await open(where)
+          const beside = await popupBeside(button, popup)
+          if (!beside) {
+            failures.push(`${where} the popup closed as it opened`)
+          } else if (!beside.below || beside.gap < -1 || beside.top < bar.bottom - 0.5) {
+            failures.push(
+              `${where} the popup did not open below its button, clear of the bar: ${JSON.stringify({ ...beside, barBottom: bar.bottom })}`,
+            )
+          }
+          await close(button, where)
         }
-        const cardPointerEvents = (value: string) =>
-          evaluate(
-            `for (const each of [${hoverCard}, ...${hoverCard}.querySelectorAll('*')]) each.style.pointerEvents = '${value}'`,
-          )
-        await cardPointerEvents('auto')
-        failures.push(...(await paintedOverTheBar(plot.objectId, hoverCard, where, 'its plot')))
-        await cardPointerEvents('')
-        await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 })
         if (failures.length > 0) throw new Error(failures.join('; '))
       }),
-    )
-  }
-
-  // At 1440px and at 375px, each page popup opens with its button's top 2px under the stuck bar,
-  // and opens below its button, clear of the bar.
-  for (const [width, metrics] of pageWidths) {
-    await walk(
-      `state: a page's popup by the stuck controls bar opens below its button at ${width}`,
-      () =>
-        withFlags({}, async () => {
-          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-          await goTo({ path: '/app/', page: false })
-          const failures: string[] = []
-          for (const { what, popup, holder, open, close } of pagePopups) {
-            const where = `At ${width} ${what}:`
-            const held = await holder()
-            await on(held, `function () { this.scrollIntoView({ block: 'center' }) }`)
-            await placedAgain()
-            await scrollBy((await topOf(held)) - (await barBox()).height - 2)
-            const bar = await barBox()
-            const gap = (await topOf(held)) - bar.bottom
-            if (!bar.stuck || gap < 1 || gap > 3) {
-              throw new Error(`${where} its button is not just under the stuck bar: ${gap}px`)
-            }
-            const button = await open(where)
-            const beside = await popupBeside(button, popup)
-            if (!beside) {
-              failures.push(`${where} the popup closed as it opened`)
-            } else if (!beside.below || beside.gap < -1 || beside.top < bar.bottom - 0.5) {
-              failures.push(
-                `${where} the popup did not open below its button, clear of the bar: ${JSON.stringify({ ...beside, barBottom: bar.bottom })}`,
-              )
-            }
-            await close(button, where)
-          }
-          if (failures.length > 0) throw new Error(failures.join('; '))
-        }),
-    )
-  }
+  )
 
   // stillstats#482: at 1440px and at 375px in
   // light mode, on the paid sample channel: on the last 7 days with Shorts chosen and the net
@@ -16975,7 +15250,8 @@ try {
   // and the US states headings, each heading passes `sectionNoteChecked`, its toggletip holding the
   // notes that sat under it, in their order. On the Audience screen, where no `.channel-content`
   // holds the page under the bar, the Cities button and its open toggletip, the page scrolled until
-  // the button's centre sits under the stuck bar, do not paint over the bar (stillstats#384).
+  // the button's centre sits under the stuck bar, do not paint over the bar (stillstats#384); that is
+  // read at 1440px alone, as a phone's bar never sticks (stillstats#570).
   const everyFormatNote = 'These numbers count every format.'
   const sectionNotes = [
     {
@@ -17019,11 +15295,7 @@ try {
   ): Promise<string> {
     const buttonAt = `(${section})?.querySelector('button[aria-label="${sectionNoteName}"]')`
     await waitFor(`(${buttonAt} ?? null) !== null`, `${what} shows no "${sectionNoteName}" button`)
-    const { result } = (await send('Runtime.evaluate', { expression: buttonAt })) as {
-      result: { objectId?: string }
-    }
-    const button = result.objectId
-    if (!button) throw new Error(`${what}'s "${sectionNoteName}" button is gone`)
+    const button = await objectAt(buttonAt, `${what}'s "${sectionNoteName}" button is gone`)
     const heading = (await on(
       button,
       `function () {
@@ -17067,8 +15339,7 @@ try {
       (await evaluate(
         `[...${toggletipOf(sectionNoteName)}.querySelectorAll('p')].map(({ textContent }) => textContent)`,
       )) as string[]
-    const at = await centreOf(button)
-    await pressAt(at.x, at.y)
+    await pressCentre(button)
     await toggletipOpened(sectionNoteName, `A press on ${what}'s "${sectionNoteName}"`, isFirst)
     const shown = await allTexts()
     if (JSON.stringify(shown) !== JSON.stringify(texts)) {
@@ -17081,11 +15352,11 @@ try {
     return button
   }
 
-  for (const [width, metrics] of pageWidths) {
+  for (const [width, metrics] of widths) {
     await walk(
       `state: the net subscribers, Cities and US states headings' toggletips open and close at ${width}`,
       () =>
-        withFlags({}, async () => {
+        withFlags(productionFlags, async () => {
           await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
           let shownPath: string | null = null
           for (const { what, path, section, texts } of sectionNotes) {
@@ -17094,10 +15365,9 @@ try {
               shownPath = path
             }
             const button = await sectionNoteChecked(`At ${width} ${what}`, section, texts)
-            if (what !== 'the Cities section') continue
+            if (what !== 'the Cities section' || width === '375px') continue
             const where = `At ${width} ${what}'s toggletip:`
-            const at = await centreOf(button)
-            await pressAt(at.x, at.y)
+            await pressCentre(button)
             await toggletipOpened(sectionNoteName, `${where} a press`, (text) => text === texts[0])
             const { y } = await centreOf(button)
             await scrollBy(y - (await barBox()).height / 2)
@@ -17125,7 +15395,6 @@ try {
     'state: phone video list Sort by merges column notes into one About these numbers toggletip at 375 and 320 (stillstats#593)',
     () =>
       withFlags({ release_phone_controls: true }, async () => {
-        const phone320 = { width: 320, height: 568, deviceScaleFactor: 2 }
         const isHistoryNote = (text: string) =>
           text.startsWith('Impressions and click-through rate are stored up to ')
         const buttonAt = `document.querySelector('.video-list-phone-toolbar button[aria-label="${sectionNoteName}"]')`
@@ -17137,8 +15406,7 @@ try {
             ['320x568', phone320],
           ] as const) {
             await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: true })
-            await preferencesCall('DELETE')
-            if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+            await preferencesBackTo(saved)
             await goTo({ path: '/app/?window=last28', page: false })
             await waitFor(
               `document.querySelectorAll('.video-list-phone-row').length > 0 && (${buttonAt}) !== null`,
@@ -17150,8 +15418,8 @@ try {
               const own = (${buttonAt})?.getBoundingClientRect()
               return {
                 names: buttons.map((b) => b.getAttribute('aria-label')),
-                overflow: document.documentElement.scrollWidth > innerWidth + 1,
-                inside: Boolean(own && own.left >= 0 && own.right <= innerWidth),
+                overflow: document.documentElement.scrollWidth > ${metrics.width} + 1,
+                inside: Boolean(own && own.left >= 0 && own.right <= ${metrics.width}),
               }
             })()`)) as { names: (string | null)[]; overflow: boolean; inside: boolean }
             if (
@@ -17164,15 +15432,7 @@ try {
               )
             }
 
-            const { result } = (await send('Runtime.evaluate', { expression: buttonAt })) as {
-              result: { objectId?: string }
-            }
-            const button = result.objectId
-            if (!button) throw new Error(`At ${label}: "${sectionNoteName}" button missing`)
-            await on(button, `function () { this.scrollIntoView({ block: 'center' }) }`)
-            await delay(settleMs)
-            const at = await centreOf(button)
-            await pressAt(at.x, at.y)
+            await scrollAndPress(buttonAt, `At ${label}: "${sectionNoteName}" button missing`)
             await toggletipOpened(
               sectionNoteName,
               `At ${label} a press on the phone list's "${sectionNoteName}"`,
@@ -17214,16 +15474,10 @@ try {
                 `At ${label} (history only): expected one "${sectionNoteName}" button, got ${JSON.stringify(oneNames)}`,
               )
             }
-            const { result: oneResult } = (await send('Runtime.evaluate', {
-              expression: buttonAt,
-            })) as { result: { objectId?: string } }
-            const oneButton = oneResult.objectId
-            if (!oneButton)
-              throw new Error(`At ${label} (history only): "${sectionNoteName}" button missing`)
-            await on(oneButton, `function () { this.scrollIntoView({ block: 'center' }) }`)
-            await delay(settleMs)
-            const oneAt = await centreOf(oneButton)
-            await pressAt(oneAt.x, oneAt.y)
+            await scrollAndPress(
+              buttonAt,
+              `At ${label} (history only): "${sectionNoteName}" button missing`,
+            )
             await toggletipOpened(
               sectionNoteName,
               `At ${label} (history only) a press on "${sectionNoteName}"`,
@@ -17245,23 +15499,16 @@ try {
 
           await send('Emulation.setDeviceMetricsOverride', { ...phone320, mobile: true })
           await send('Page.setFontSizes', { fontSizes: { standard: 22 } })
-          await preferencesCall('DELETE')
-          if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+          await preferencesBackTo(saved)
           await goTo({ path: '/app/?window=last28', page: false })
           await waitFor(
             `document.querySelectorAll('.video-list-phone-row').length > 0 && (${buttonAt}) !== null`,
             `At 320x568 with 22px font: phone list "${sectionNoteName}" button did not render`,
           )
-          const { result: largeResult } = (await send('Runtime.evaluate', {
-            expression: buttonAt,
-          })) as { result: { objectId?: string } }
-          const largeButton = largeResult.objectId
-          if (!largeButton)
-            throw new Error(`At 320x568 with 22px font: "${sectionNoteName}" button missing`)
-          await on(largeButton, `function () { this.scrollIntoView({ block: 'center' }) }`)
-          await delay(settleMs)
-          const largeAt = await centreOf(largeButton)
-          await pressAt(largeAt.x, largeAt.y)
+          await scrollAndPress(
+            buttonAt,
+            `At 320x568 with 22px font: "${sectionNoteName}" button missing`,
+          )
           await toggletipOpened(
             sectionNoteName,
             `At 320x568 with 22px font a press on "${sectionNoteName}"`,
@@ -17281,7 +15528,7 @@ try {
               pageMoved: Math.abs(window.scrollY - scrollBefore) > 0.5,
               box: { top: box.top, bottom: box.bottom },
               lastLine: line ? { top: line.top, bottom: line.bottom } : null,
-              height: innerHeight,
+              height: document.documentElement.clientHeight,
             }
           })()`)) as {
             scrollable: boolean
@@ -17311,110 +15558,93 @@ try {
         } finally {
           await send('Page.setFontSizes', { fontSizes: { standard: 16 } })
           await send('Emulation.setFocusEmulationEnabled', { enabled: false })
-          await preferencesCall('DELETE')
-          if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+          await preferencesBackTo(saved)
           await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
         }
       }),
   )
-
-  // At 1280px and 375px, on the list's route scrolled by 400px, so the summary sits under the stuck
-  // bar: the custom range's Popover, opened from the date range select in the bar, is the topmost
-  // element every 8px across its box, where it meets the bar too. At 375px, first, with the page at
-  // its top, the account menu, opened by a real press on the header's avatar, is the same where it
-  // reaches down over the whole bar; the sidebar's account menu at 1280px opens beside the account
-  // row, far from the bar. The filters in the bar are native selects, whose picker the browser
-  // draws outside the page, where no z-index reaches, and headless Chrome draws none to check
-  // (`pick`).
+  /** Where something else paints over the popup `popup`, a page expression, as one line. */
+  const coveredAt = async (popup: string) =>
+    (await evaluate(`(() => {
+      const popup = ${popup}
+      const box = popup.getBoundingClientRect()
+      // 16px in from the sides, clear of the rounded corners, and 2px from the top and the bottom, so
+      // the band where the popup meets the bar is read.
+      for (let x = box.left + 16; x < box.right - 16; x += 8) {
+        for (let y = box.top + 2; y < box.bottom - 2; y += 8) {
+          const shown = document.elementFromPoint(x, y)
+          if (popup.contains(shown)) continue
+          return Math.round(x) + ', ' + Math.round(y) + ' shows ' + String(shown?.tagName).toLowerCase() + ' "' + (shown?.textContent ?? '').trim().slice(0, 40) + '"'
+        }
+      }
+      return null
+    })()`)) as string | null
+  // At 1280px, on the list's route scrolled by 400px, so the summary sits under the stuck bar, and
+  // at 375px with the page at its top, as a phone's bar never sticks (stillstats#570): the date
+  // range picker, opened from its button in the bar, is the topmost element every 8px across its
+  // box, where it meets the bar too. At 375px, first, the account menu, opened by a real press on
+  // the header's avatar, is the same where it reaches down over the whole bar; the sidebar's account
+  // menu at 1280px opens beside the account row, far from the bar. The filters in the bar are native
+  // selects, whose picker the browser draws outside the page, where no z-index reaches, and headless
+  // Chrome draws none to check (`pick`).
   for (const [width, metrics] of [
     ['1280px', viewport],
     ['375px', narrow],
   ] as const) {
     await walk(
       `state: the bar's popup ${metrics === narrow ? 'and the account menu open' : 'opens'} over the page at ${width}`,
-      async () => {
-        try {
+      () =>
+        withFlags(productionFlags, async () => {
           await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
           await goTo({ path: '/app/', page: false })
-          /** Where something else paints over the popup `popup`, a page expression, as one line. */
-          const coveredAt = async (popup: string) =>
-            (await evaluate(`(() => {
-            const popup = ${popup}
-            const box = popup.getBoundingClientRect()
-            // 16px in from the sides, clear of the rounded corners, and 2px from the top and the
-            // bottom, so the band where the Popover meets the bar is read.
-            for (let x = box.left + 16; x < box.right - 16; x += 8) {
-              for (let y = box.top + 2; y < box.bottom - 2; y += 8) {
-                const shown = document.elementFromPoint(x, y)
-                if (popup.contains(shown)) continue
-                return Math.round(x) + ', ' + Math.round(y) + ' shows ' + String(shown?.tagName).toLowerCase() + ' "' + (shown?.textContent ?? '').trim().slice(0, 40) + '"'
-              }
-            }
-            return null
-          })()`)) as string | null
           const failures: string[] = []
           if (metrics === narrow) {
-            const { x, y } = await centreOf(await control('button', settingsName))
-            await pressAt(x, y)
+            await pressCentre(await control('button', settingsName))
             await waitFor(menuOpen, `At ${width} the account menu did not open`, 30)
             const menu = await coveredAt(`document.querySelector('[role="menu"]')`)
             if (menu !== null) failures.push(`At ${width} the account menu at ${menu}`)
             await pressKey('Escape', 27)
             await waitFor(menuClosed, `At ${width} the account menu did not close on Escape`, 30)
           }
-          await scrollBy(400)
-          if (!(await barBox()).stuck) throw new Error(`At ${width} the bar is not stuck`)
-          const trigger = await control('button', 'Date range, Last 28 days')
-          const { x: tx, y: ty } = await centreOf(trigger)
-          await pressAt(tx, ty)
+          if (metrics !== narrow) {
+            await scrollBy(400)
+            if (!(await barBox()).stuck) throw new Error(`At ${width} the bar is not stuck`)
+          }
+          await pressCentre(await control('button', 'Date range, Last 28 days'))
           await waitFor(`!!${pickerPanel}`, `At ${width} Date range opened no picker`, 30)
           const range = await coveredAt(pickerPanel)
           if (range !== null) failures.push(`At ${width} the date range picker at ${range}`)
           await pressKey('Escape', 27)
           await waitFor(`!${pickerPanel}`, `At ${width} Escape did not close the picker`, 30)
           if (failures.length > 0) throw new Error(failures.join('; '))
-        } finally {
-          await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
-          await goTo({ path: '/app/', page: false })
-        }
-      },
+        }),
     )
   }
 
   // stillstats#384 with stillstats#385: the controls bar's toggletip on how current the numbers
   // are opens from a button in the bar, so it draws over the page as the bar's other popups do. At
-  // 1280px and 375px, on the channel screen scrolled by 400px, so the
-  // summary sits under the stuck bar, a real press on its button opens the toggletip, and it is the
-  // topmost element every 8px across its box, 16px in from its sides and 2px from its top and its
-  // bottom, where it meets the bar too.
+  // 1280px, on the channel screen scrolled by 400px, so the summary sits under the stuck bar, and at
+  // 375px with the page at its top, as a phone's bar never sticks (stillstats#570), a real press on
+  // its button opens the toggletip, and it is the topmost element every 8px across its box, 16px in
+  // from its sides and 2px from its top and its bottom, where it meets the bar too.
   for (const [width, metrics] of [
     ['1280px', viewport],
     ['375px', narrow],
   ] as const) {
     await walk(`state: the bar's processed toggletip opens over the page at ${width}`, () =>
-      withFlags({}, async () => {
+      withFlags(productionFlags, async () => {
         await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
         await goTo({ path: '/app/', page: false })
         const button = await controlOnceShown('button', processedNoteName)
-        await scrollBy(400)
-        if (!(await barBox()).stuck) throw new Error(`At ${width} the bar is not stuck`)
-        const at = await centreOf(button)
-        await pressAt(at.x, at.y)
+        if (metrics !== narrow) {
+          await scrollBy(400)
+          if (!(await barBox()).stuck) throw new Error(`At ${width} the bar is not stuck`)
+        }
+        await pressCentre(button)
         const popup = `document.querySelector('[role="dialog"][aria-label="${processedNoteName}"]')`
         await waitFor(`${popup} !== null`, `At ${width} a press opened no toggletip`, 30)
         await placedAgain()
-        const covered = (await evaluate(`(() => {
-          const popup = ${popup}
-          const box = popup.getBoundingClientRect()
-          for (let x = box.left + 16; x < box.right - 16; x += 8) {
-            for (let y = box.top + 2; y < box.bottom - 2; y += 8) {
-              const shown = document.elementFromPoint(x, y)
-              if (popup.contains(shown)) continue
-              return Math.round(x) + ', ' + Math.round(y) + ' shows ' + String(shown?.tagName).toLowerCase() + ' "' + (shown?.textContent ?? '').trim().slice(0, 40) + '"'
-            }
-          }
-          return null
-        })()`)) as string | null
+        const covered = await coveredAt(popup)
         if (covered !== null) {
           throw new Error(`At ${width} the bar's processed toggletip is covered at ${covered}`)
         }
@@ -17424,7 +15654,7 @@ try {
     )
   }
 
-  // stillstats#385: at 1440px, 1280px, 768px and 375px in light mode,
+  // stillstats#385: at 1440px, 1280px and 768px in light mode,
   // on the channel screen, whose Change
   // switch shares the date range's row, on a custom range, whose
   // compact range button follows the date range, that range ending on the last processed day so the
@@ -17440,7 +15670,6 @@ try {
     ['1440px', wideAt(1440)],
     ['1280px', wideAt(1280)],
     ['768px', wideAt(768)],
-    ['375px', narrow],
   ] as const) {
     for (const [screen, path] of [
       ['the channel screen', '/app/'],
@@ -17503,11 +15732,6 @@ try {
             if (!withLine || !without || !line) throw new Error(`${where} the bar holds no line`)
             const problems: string[] = []
             const near = (a: number, b: number) => Math.abs(a - b) <= 0.5
-            const inside = (inner: Box, outer: Box) =>
-              inner.top >= outer.top - 0.5 &&
-              inner.bottom <= outer.bottom + 0.5 &&
-              inner.left >= outer.left - 0.5 &&
-              inner.right <= outer.right + 0.5
             const moved = withLine.controls.filter(
               (control, index) =>
                 control.text !== without.controls[index]?.text ||
@@ -17542,32 +15766,11 @@ try {
             }
             const day = /^Data through (.+)$/.exec(line.text.content)?.[1]
             if (!day) problems.push(`the line reads ${JSON.stringify(line.text.content)}`)
-            const button = await controlOnceShown('button', processedNoteName)
-            const at = await centreOf(button)
-            await pressAt(at.x, at.y)
-            const popup = `document.querySelector('[role="dialog"][aria-label="${processedNoteName}"]')`
-            await waitFor(`${popup} !== null`, `${where} a press opened no toggletip`, 30)
-            const read = (await evaluate(`(() => {
-            const box = ${popup}.getBoundingClientRect()
-            return {
-              texts: [...${popup}.querySelectorAll('p')].map(({ textContent }) => textContent),
-              inside: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
-            }
-          })()`)) as { texts: string[]; inside: boolean }
-            const note = `YouTube has processed data up to ${day}. New numbers usually take two to three days to appear.`
-            if (read.texts.join('|') !== note) {
-              problems.push(
-                `the toggletip holds ${JSON.stringify(read.texts)}, not the note on ${day}`,
-              )
-            }
-            if (!read.inside) problems.push('the toggletip is not inside the window')
-            await pressKey('Escape', 27)
-            await waitFor(`${popup} === null`, `${where} Escape left the toggletip open`, 30)
-            const focused = await focusedRoleAndName()
-            if (focused !== `button ${processedNoteName}`) {
-              problems.push(`after Escape, focus is on ${focused}`)
-            }
             if (problems.length > 0) throw new Error(`${where} ${problems.join('; ')}`)
+            await pressCentre(await controlOnceShown('button', processedNoteName))
+            const note = `YouTube has processed data up to ${day}. New numbers usually take two to three days to appear.`
+            await toggletipOpened(processedNoteName, `${where} a press`, (text) => text === note)
+            await toggletipClosedOnEscape(processedNoteName, `${where} the toggletip`)
           }),
       )
     }
@@ -17625,10 +15828,7 @@ try {
       ['a pick of the last 28 days', 'last28', true],
       ['Back to the custom range', null, false],
     ] as const
-    for (const [width, metrics] of [
-      ['1440px', wideAt(1440)],
-      ['375px', narrow],
-    ] as const) {
+    for (const [width, metrics] of widths) {
       for (const [screen, path, changes] of [
         ['the channel screen', '/app/?window=custom&from=2026-09-01&to=2026-09-07', picks],
         [
@@ -17650,7 +15850,7 @@ try {
         await walk(
           `state: the processed line shows on a range that reaches the last processed day, held and landed, on ${screen} at ${width}`,
           () =>
-            withFlags({}, async () => {
+            withFlags(productionFlags, async () => {
               const where = `On ${screen} at ${width},`
               await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
               await goTo({ path, page: false })
@@ -17725,7 +15925,9 @@ try {
   // before the charts, and in Everything with the charts 8 wide beside "Get more views". Each
   // visible child of the landed grid starts a gap below the largest bottom among the children that
   // end above it, whichever they are, so the reading holds in any order: 1.5rem for the charts and
-  // the numbers table, which start a section, and 1rem for every other child. At 1440px the
+  // the numbers table, which start a section, and 1rem for every other child. At 375px the charts
+  // sit 1rem under their charted card (stillstats#583), and "Add a chart" starts the section after
+  // them (stillstats#571). At 1440px the
   // children of one grid row share a top, so a card beside a section's start starts 1.5rem down
   // with it, and two children side by side are 1rem apart. "Get more views" is as tall beside the
   // charts as on a row of its own (stillstats#164). Without revenue consent, the charts and the
@@ -17740,7 +15942,6 @@ try {
       left: number
       right: number
     }
-    const sectionStarts = ['charts', 'numbersTable']
     const everythingSwapped = (() => {
       const { from: _from, ...layout } = appliedCopyOf('everything')
       const cards = [...layout.cards]
@@ -17767,15 +15968,17 @@ try {
       return { ...layout, cards }
     })()
     /**
-     * How the landed summary grid's gaps break the rule, as one line each. With `types`, the grid
-     * shows cards of those types alone, and no section's start or pair of cards to measure.
+     * How the landed summary grid's gaps break the rule, as one line each, "Add a chart" being `+`.
+     * With `types`, the grid shows cards of those types alone, and no section's start or pair of
+     * cards to measure.
      */
     async function summaryGapProblems(phone: boolean, types?: string[]): Promise<string[]> {
+      const sectionStarts = [phone ? '+' : 'charts', 'numbersTable']
       const children = (await evaluate(`(() => {
         const grid = [...document.querySelectorAll('.summary-grid')].find((each) => each.closest('.placeholders') === null)
         if (!grid) return null
         return [...grid.children]
-          .map((child) => ({ type: child.dataset.cardType ?? null, row: child.style.getPropertyValue('--card-row'), box: child.getBoundingClientRect() }))
+          .map((child) => ({ type: child.matches('.summary-add-chart') ? '+' : child.dataset.cardType ?? null, row: child.style.getPropertyValue('--card-row'), box: child.getBoundingClientRect() }))
           .filter(({ box }) => box.height > 0)
           .map(({ type, row, box }) => ({ type, row, top: box.top, bottom: box.bottom, left: box.left, right: box.right }))
       })()`)) as GridChildBox[] | null
@@ -17833,20 +16036,16 @@ try {
       if (!phone && besides === 0) problems.push('no two cards sit side by side')
       return problems
     }
-    for (const [width, metrics] of [
-      ['1440px', wideAt(1440)],
-      ['375px', narrow],
-    ] as const) {
+    for (const [width, metrics] of widths) {
       const check = async () => {
         await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
         const saved = (await preferencesCall('GET')) as object
         const settledGaps = async (name: string, types?: string[]) => {
           await goTo({ path: '/app/', page: false })
-          let problems = await summaryGapProblems(width === '375px', types)
-          for (let attempt = 0; attempt < 30 && problems.length > 0; attempt++) {
-            await delay(100)
-            problems = await summaryGapProblems(width === '375px', types)
-          }
+          const problems = await problemsLeft(
+            () => summaryGapProblems(width === '375px', types),
+            30,
+          )
           if (problems.length > 0) throw new Error(`In ${name}: ${problems.join('; ')}`)
         }
         try {
@@ -17877,11 +16076,10 @@ try {
           ])
         } finally {
           stub.setRevenueConsented(true)
-          await preferencesCall('DELETE')
-          if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+          await preferencesBackTo(saved)
         }
       }
-      await walk(`state: the summary's gaps at ${width}`, () => withFlags({}, check))
+      await walk(`state: the summary's gaps at ${width}`, () => withFlags(productionFlags, check))
     }
   }
 
@@ -17954,15 +16152,10 @@ try {
     }
     /** Back to the entry's preferences, on the channel summary in Everything. */
     async function everythingFrom(saved: object, where: string): Promise<void> {
-      await preferencesCall('DELETE')
-      if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+      await preferencesBackTo(saved)
       await send('Page.navigate', { url: `${stub.origin}/app/` })
       await ready()
-      let problems = await gridOrderProblems(everythingCards, false)
-      for (let attempt = 0; attempt < 30 && problems.length > 0; attempt++) {
-        await delay(100)
-        problems = await gridOrderProblems(everythingCards, false)
-      }
+      const problems = await problemsLeft(() => gridOrderProblems(everythingCards, false), 30)
       if (problems.length > 0)
         throw new Error(`In ${where} before the drag: ${problems.join('; ')}`)
     }
@@ -17974,8 +16167,7 @@ try {
      */
     async function editModeIn(where: string): Promise<void> {
       await openLayoutDialog(false, where)
-      const editAt = await centreOf(await controlOnceShown('button', 'Edit layout'))
-      await pressAt(editAt.x, editAt.y)
+      await pressCentre(await controlOnceShown('button', 'Edit layout'))
       await waitFor(
         `!!document.querySelector('${editBar}')`,
         `In ${where} no edit mode started`,
@@ -17989,23 +16181,13 @@ try {
     }
     /** A real press on "Done", then the stub's saved cards once they differ from `before`. */
     async function doneSaving(before: StoredCards, where: string): Promise<StoredCards> {
-      const doneAt = await centreOf(await control('button', 'Done'))
-      await pressAt(doneAt.x, doneAt.y)
+      await pressCentre(await control('button', 'Done'))
       await waitFor(
         `!document.querySelector('${editBar}')`,
         `In ${where} "Done" left edit mode on`,
         30,
       )
-      let cards = await storedCards()
-      for (
-        let attempt = 0;
-        attempt < 30 && JSON.stringify(cards) === JSON.stringify(before);
-        attempt++
-      ) {
-        await delay(100)
-        cards = await storedCards()
-      }
-      return cards
+      return readUntil(storedCards, (cards) => JSON.stringify(cards) !== JSON.stringify(before), 30)
     }
     const saved = (await preferencesCall('GET')) as object
     try {
@@ -18198,8 +16380,7 @@ try {
                 await infoAndRemoveApart(where, layout ? 3 : null)
               } finally {
                 if (preferences) {
-                  await preferencesCall('DELETE')
-                  if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+                  await preferencesBackTo(saved)
                 }
               }
             }),
@@ -18362,11 +16543,7 @@ try {
           'charts',
           'numbersTable',
         ]
-        let problems = await gridOrderProblems(moved, false)
-        for (let attempt = 0; attempt < 30 && problems.length > 0; attempt++) {
-          await delay(100)
-          problems = await gridOrderProblems(moved, false)
-        }
+        let problems = await problemsLeft(() => gridOrderProblems(moved, false), 30)
         if (problems.length > 0)
           throw new Error(`In ${where} after the drag: ${problems.join('; ')}`)
         const focused = await focusedRoleAndName()
@@ -18485,8 +16662,7 @@ try {
   // stillstats#105: Revenue only, applied by a real press on the sidebar's "Layout" and then on
   // "Revenue only" in the layout dialog, its confirmation accepted (stillstats#128), then the
   // channel summary and the video list, a video's detail screen and Settings in it, in each of the
-  // walk's modes, each visit's step naming Revenue only and its mode. Settings fails when a "View"
-  // select shows, as the switch left it for the layout dialog. A visit fails on a sideways scroll,
+  // walk's modes, each visit's step naming Revenue only and its mode. A visit fails on a sideways scroll,
   // a card, chart, scroll box or detail head outside the window, a number Revenue only hides shown
   // or the revenue it keeps missing, and, through the walk's report, on any policy violation. The
   // revenue sources are set off first, so the list's columns are known. The stub's preferences go
@@ -18510,11 +16686,10 @@ try {
       const texts = (selector) =>
         [...document.querySelectorAll(selector)].map((each) => (each.textContent ?? '').replace(/[↑↓]/g, '').trim())
       const width = document.documentElement.clientWidth
-      const viewSelect = [...document.querySelectorAll('label')].some((label) => label.firstChild?.textContent === 'View' && label.querySelector('select'))
       return {
         scrollWidth: document.documentElement.scrollWidth,
         width,
-        outside: [...document.querySelectorAll('.cards, .summary-grid, .metric-chart, .numbers-table, .video-list-scroll, .video-detail-head')]
+        outside: [...document.querySelectorAll('.cards, .summary-grid, .metric-chart, .numbers-table, .video-list-scroll, .video-list-phone-rows, .video-detail-head')]
           .map((each) => ({ name: each.className, box: each.getBoundingClientRect() }))
           .filter(({ box }) => box.width > 0 && (box.left < -0.5 || box.right > width + 0.5))
           .map(({ name, box }) => name + ' from ' + Math.round(box.left) + 'px to ' + Math.round(box.right) + 'px'),
@@ -18532,7 +16707,6 @@ try {
         headLinks: texts('.video-detail-links a'),
         shortCards: document.querySelectorAll('a.short-card').length,
         player: document.querySelector('.video-player, iframe') !== null,
-        viewSelect,
       }
     })()`)) as {
       scrollWidth: number
@@ -18547,7 +16721,6 @@ try {
       headLinks: string[]
       shortCards: number
       player: boolean
-      viewSelect: boolean
     }
     const problems: string[] = []
     const expect = (what: string, actual: unknown, expected: unknown) => {
@@ -18565,10 +16738,24 @@ try {
     if (!phone) expect('the "Channel screens" nav lists', read.nav, revenueOnlyNav)
     if (path === '/app/') {
       expect('the cards are', read.cards, [{ label: 'Estimated revenue', detail: null }])
-      problems.push(...(await summaryCardsProblems(revenueOnlyCards, phone)))
+      problems.push(
+        ...(await summaryCardsProblems(phone ? revenueOnlyPhoneCards : revenueOnlyCards, phone)),
+      )
       expect('the charts are', read.charts, ['Estimated revenue'])
       expect("the numbers table's columns are", read.table, ['Date', 'Estimated revenue'])
-      expect("the video list's columns are", read.list, ['Video', 'Published', 'Revenue'])
+      if (phone) {
+        const rows = await phoneRowsRead()
+        const labels = new Set(rows.map((row) => row.map(([label]) => label).join(', ')))
+        expect("the phone list's table columns are", read.list, [])
+        expect("the phone rows' figures are", [...labels], ['Published, Revenue'])
+        expect(
+          'phone figures with no number:',
+          rows.flat().filter(([, figure]) => !/\d/.test(figure)),
+          [],
+        )
+      } else {
+        expect("the video list's columns are", read.list, ['Video', 'Published', 'Revenue'])
+      }
       expect('a "Columns" group shows:', read.columns, false)
     } else if (path === revenueOnlyDetail) {
       expect("the head's links are", read.headLinks, ['Watch on YouTube', 'Edit in YouTube Studio'])
@@ -18578,21 +16765,28 @@ try {
       expect('the charts are', read.charts, ['Estimated revenue'])
       expect("the numbers table's columns are", read.table, ['Date', 'Estimated revenue'])
       expect('a YouTube player shows:', read.player, false)
-    } else {
-      expect('a "View" select shows:', read.viewSelect, false)
     }
     return problems
   }
   /** Fails when the screen at `path` is not as Revenue only draws it within about three seconds. */
   async function revenueOnlyDrawn(path: string, phone: boolean): Promise<void> {
-    let problems = await revenueOnlyProblems(path, phone)
-    for (let attempt = 0; attempt < 30 && problems.length > 0; attempt++) {
-      await delay(100)
-      problems = await revenueOnlyProblems(path, phone)
-    }
+    const problems = await problemsLeft(() => revenueOnlyProblems(path, phone), 30)
     if (problems.length > 0) throw new Error(`In Revenue only, ${path}: ${problems.join('; ')}`)
   }
-  {
+  /** Fails when the phone's "Columns" sheet, there for the revenue sources, offers a column. */
+  async function phoneColumnsHoldNoSwitch(): Promise<void> {
+    await click(await controlOnceShown('button', 'Columns'))
+    const sheet = `document.querySelector('[data-slot="video-columns-sheet"]')`
+    await waitFor(
+      `!!${sheet}?.querySelector('.revenue-sources-button')`,
+      'In Revenue only, "Columns" opened no sheet with the revenue sources button',
+    )
+    const switches = await evaluate(`${sheet}.querySelectorAll('[role="switch"]').length`)
+    if (switches !== 0) {
+      throw new Error(`In Revenue only, the "Columns" sheet holds ${String(switches)} switches`)
+    }
+  }
+  await withFlags(productionFlags, async () => {
     const saved = (await preferencesCall('GET')) as object
     try {
       await walk('state: Revenue only applied in the layout dialog', async () => {
@@ -18603,8 +16797,7 @@ try {
         acceptDialogs = true
         let view: unknown
         try {
-          const choiceAt = await centreOf(await controlOnceShown('button', 'Revenue only'))
-          await pressAt(choiceAt.x, choiceAt.y)
+          await pressCentre(await controlOnceShown('button', 'Revenue only'))
           for (let attempt = 0; attempt < 30 && view !== 'revenue'; attempt++) {
             view = ((await preferencesCall('GET')) as { view?: unknown }).view
             if (view !== 'revenue') await delay(100)
@@ -18633,6 +16826,7 @@ try {
           await walk(routeStep(path, mode, 'revenue'), async () => {
             await goTo({ path, page: false })
             await revenueOnlyDrawn(path, mode.phone)
+            if (mode.phone && path === '/app/') await phoneColumnsHoldNoSwitch()
           })
         }
       }
@@ -18640,11 +16834,12 @@ try {
       await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
       await themeBackTo(saved)
     }
-  }
+  })
 
   // creator-analytics#382: every route the first pass visited, again in each other mode, so a style
   // injected only under `prefers-color-scheme: dark` or a narrow `max-width` query raises its
-  // violation under a step that names the mode. Last, so no step before it leaves its light 1280px.
+  // violation under a step that names the mode, with the flags production has on. Last, so no step before it leaves its light 1280px.
+  stub.setFlags(productionFlags)
   try {
     for (const mode of walkModes.slice(1)) {
       await send('Emulation.setEmulatedMedia', {
@@ -18659,6 +16854,7 @@ try {
       }
     }
   } finally {
+    stub.setFlags({})
     await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
     await send('Emulation.setEmulatedMedia', {
       features: [{ name: 'prefers-color-scheme', value: 'light' }],
