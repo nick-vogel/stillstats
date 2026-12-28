@@ -19,7 +19,7 @@ export const previewExpiredText =
 export const paymentDeclinedText =
   'Your card was declined. No block was added and nothing was charged. To use another card, open Manage subscription, then add the block again.'
 
-// Drafted for stillstats#45, #64, #68 and #71, for Nick's word-for-word approval.
+// Drafted for stillstats#45, #64, #68 and #71, approved by Nick word for word on 2026-12-28.
 /** The alert of an add or a removal once the subscription has ended: the subscribe actions show. */
 export const subscriptionEndedText =
   'Your subscription has ended. Subscribe again to get Pro slots.'
