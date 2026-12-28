@@ -83,6 +83,84 @@ function isUploadPrivacy(value: string | null | undefined): value is UploadPriva
   return (uploadPrivacies as readonly (string | null | undefined)[]).includes(value)
 }
 
+/** Pages in a row with no new upload after which the read gives up on the playlist. */
+const maxPagesWithNothingNew = 5
+
+/** Pages a read may ask for past the ones `totalResults` fills, for the empty or repeated ones. */
+const extraPages = 5
+
+/** Rows a whole list may lack of `totalResults`: a report of this answer had all but one. */
+const rowsMissingAtMost = 2
+
+/**
+ * Ends the read on a playlist that would never end. It takes the shape of an error Google answers
+ * (`answeredByGoogle` in youtube-gateway.ts), so thrown inside a call, the call keeps the unit it
+ * spent, the gateway logs this reason, and the read is google_failed and never cached. The status
+ * is the page's own 200: the gateway logs no error that has none.
+ */
+class EndlessPlaylistError extends Error {
+  readonly response
+
+  constructor(message: string) {
+    super(message)
+    const errors = [{ reason: 'endlessUploadsPlaylist' }]
+    this.response = { status: 200, data: { error: { message, errors } } }
+  }
+}
+
+/**
+ * Takes each page of the playlist in turn and answers the token of the next one to ask for, or
+ * undefined at the end. Google is reported to answer every item of a playlist, then an empty page
+ * that names the same token for ever (stillstats#858). That page ends the list when the rows
+ * received are about as many as the playlist's `totalResults`. Any other repeated token, 5 pages in
+ * a row with no new upload, or more pages than `totalResults` fills throws, so a short list never
+ * shows as the whole channel.
+ *
+ * `totalResults` counts items, so a video answered twice counts twice. A page with no new upload
+ * counts no row, since it can be an earlier page over again. When `totalResults` changes between
+ * pages, the largest counts. With none on any page, no repeated token ends the list and there is no
+ * page limit: each new token still needs a new upload within 5 pages.
+ */
+function playlistWalk(): (page: youtube_v3.Schema$PlaylistItemListResponse) => string | undefined {
+  const asked = new Set<string>()
+  const seen = new Set<string>()
+  let pages = 0
+  let rows = 0
+  let pagesWithNothingNew = 0
+  let total: number | undefined
+  return ({ items, nextPageToken, pageInfo }) => {
+    const seenBefore = seen.size
+    for (const { contentDetails } of items ?? []) {
+      if (contentDetails?.videoId) seen.add(contentDetails.videoId)
+    }
+    const somethingNew = seen.size > seenBefore
+    pages += 1
+    rows += somethingNew ? (items?.length ?? 0) : 0
+    pagesWithNothingNew = somethingNew ? 0 : pagesWithNothingNew + 1
+    const answeredTotal = pageInfo?.totalResults
+    if (typeof answeredTotal === 'number') total = Math.max(total ?? 0, answeredTotal)
+
+    if (!nextPageToken) return undefined
+    if (asked.has(nextPageToken)) {
+      // No row at all is short of any total but 0, however small the channel.
+      const whole =
+        total !== undefined && rows >= total - rowsMissingAtMost && (rows > 0 || total === 0)
+      if (!items?.length && whole) return undefined
+      throw new EndlessPlaylistError('the uploads playlist repeated a page token before its end')
+    }
+    if (pagesWithNothingNew >= maxPagesWithNothingNew) {
+      throw new EndlessPlaylistError('the uploads playlist kept answering pages with no new upload')
+    }
+    if (total !== undefined && pages >= Math.ceil(total / maxItemsPerCall) + extraPages) {
+      throw new EndlessPlaylistError(
+        'the uploads playlist answered more pages than its total fills',
+      )
+    }
+    asked.add(nextPageToken)
+    return nextPageToken
+  }
+}
+
 /**
  * Every upload of the channel, with its privacy, its scheduled time when it has one and its
  * duration. One channels.list call, one playlistItems.list call for each 50 playlist items (more
@@ -146,20 +224,21 @@ export const uploads: ReadDefinition<Record<string, never>, ChannelUploads> = {
       videoFetches.push(batch)
     }
 
+    const nextTokenAfter = playlistWalk()
     let pageToken: string | undefined
     try {
       do {
         if (firstBatchError !== null) throw firstBatchError
-        const page = await google.data(1, async (api) => {
+        const { items: pageItems, nextToken } = await google.data(1, async (api) => {
           const response = await api.playlistItems.list({
             part: ['snippet', 'contentDetails'],
             playlistId,
             maxResults: maxItemsPerCall,
             ...(pageToken ? { pageToken } : {}),
           })
-          return response.data
+          return { items: response.data.items ?? [], nextToken: nextTokenAfter(response.data) }
         })
-        for (const item of page.items ?? []) {
+        for (const item of pageItems) {
           const videoId = item.contentDetails?.videoId
           if (videoId && !items.has(videoId)) {
             items.set(videoId, item)
@@ -169,7 +248,7 @@ export const uploads: ReadDefinition<Record<string, never>, ChannelUploads> = {
             }
           }
         }
-        pageToken = page.nextPageToken ?? undefined
+        pageToken = nextToken
       } while (pageToken)
       if (firstBatchError !== null) throw firstBatchError
       if (pendingVideoIds.length > 0) {
