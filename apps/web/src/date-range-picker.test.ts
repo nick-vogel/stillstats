@@ -23,6 +23,7 @@ import {
   setViewport,
 } from './fake-api.ts'
 import { revenueOnlySaved } from './layout-seeds.ts'
+import { everyMetric } from './metric-set.ts'
 import { metricSetOf } from './preferences.ts'
 import { defaultRoute } from './route.ts'
 
@@ -572,14 +573,28 @@ describe('the date range picker (stillstats#498)', () => {
     expect(document.activeElement).toBe(other)
   })
 
-  test('a young channel clips Recent previews to its creation day', () => {
-    const bounds = { lastProcessedDay: '2026-12-12', creationDay: '2026-05-03' }
-    expect(recentDatesOf('last12months', bounds, 'en-GB')?.visible).toBe('From 3 May 2026')
+  test('a young channel clips Recent previews to its creation day', async () => {
+    readerLocale('en-GB')
+    pickerApi({ lastProcessedDay: '2026-12-12', creationDay: '2026-05-03' })
+    rendered = await renderApp('?window=last28')
+    await click(requirePickerField())
+    const dialog = requirePickerDialog()
+    expect(
+      buttonByLabel(dialog, 'Last 12 months')
+        .querySelector('[data-slot="picker-row-dates"]')
+        ?.textContent?.trim(),
+    ).toBe('From 3 May 2026')
   })
 
   test('a channel awaiting its first processed day shows no date previews', () => {
     const bounds = { lastProcessedDay: '2026-12-12', creationDay: '2026-12-15' }
-    expect(recentDatesOf('last28', bounds, 'en-GB')).toBeNull()
+    const { recent } = pickerModelOf(defaultRoute, bounds, everyMetric, 'en-GB')
+    expect(recent.map(({ value, dates }) => [value, dates])).toEqual(
+      ['last7', 'last28', 'last90', 'last12months', 'last24months', 'lifetime'].map((value) => [
+        value,
+        null,
+      ]),
+    )
   })
 
   test('rolling previews that cross a calendar year include the year on both ends', () => {
