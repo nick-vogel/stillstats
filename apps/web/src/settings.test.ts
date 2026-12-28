@@ -13,7 +13,9 @@ import type {
 import { describe, expect, onTestFinished, test, vi } from 'vitest'
 import {
   blocksChangedText,
+  changeOpenText,
   keepBeforeAddText,
+  lastBlockRefusedText,
   lastBlockText,
   lastPaidBlockText,
   openChangeAddText,
@@ -22,6 +24,7 @@ import {
   previewExpiredText,
   removalRefusalTexts,
   subscriptionEndedText,
+  subscriptionInactiveText,
 } from './block-refusals.ts'
 import {
   cancelRemovalText,
@@ -303,6 +306,8 @@ describe('the strings of an add of a block (stillstats#22)', () => {
       previewExpiredText,
       paymentDeclinedText,
       subscriptionEndedText,
+      subscriptionInactiveText,
+      changeOpenText,
       keepBeforeAddText,
       openChangeAddText,
       openChangeRemoveText,
@@ -517,6 +522,7 @@ describe('a block removal in the Pro section (stillstats#23)', () => {
       portalWaitsText,
       lastBlockText,
       lastPaidBlockText,
+      lastBlockRefusedText,
       ...Object.values(removalRefusalTexts),
     ]
     expect(strings.filter((text) => text.includes('\u2014'))).toEqual([])

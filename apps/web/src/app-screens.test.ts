@@ -56,7 +56,9 @@ import {
 import { audienceHeading, noNumbersText } from './audience.ts'
 import {
   blocksChangedText,
+  changeOpenText,
   keepBeforeAddText,
+  lastBlockRefusedText,
   lastBlockText,
   lastPaidBlockText,
   openChangeAddText,
@@ -65,6 +67,7 @@ import {
   previewExpiredText,
   removalRefusalTexts,
   subscriptionEndedText,
+  subscriptionInactiveText,
 } from './block-refusals.ts'
 import {
   cancelRemovalText,
@@ -2600,17 +2603,84 @@ describe('a block change refused for what changed since Settings was drawn (stil
     },
   )
 
-  test('a refusal whose fresh read fails still says why, and leaves the screen as it was', async () => {
+  // The screen may show neither a "Keep the block" nor the user's grants as they are now, so the
+  // texts of a failed read name neither.
+  test.for([
+    {
+      refused: 'an add while a block is set to end',
+      button: addBlockText,
+      change: removeInAnotherTab,
+      text: changeOpenText,
+    },
+    {
+      refused: 'a removal while a block is set to end',
+      button: removeBlockText,
+      change: removeInAnotherTab,
+      text: changeOpenText,
+    },
+    {
+      refused: 'an add once the subscription is not paid',
+      button: addBlockText,
+      change: endSubscription,
+      text: subscriptionInactiveText,
+    },
+    {
+      refused: 'a removal once the subscription is not paid',
+      button: removeBlockText,
+      change: endSubscription,
+      text: subscriptionInactiveText,
+    },
+    {
+      refused: 'a removal of the last paid block',
+      button: removeBlockText,
+      change: cutToLastBlock,
+      text: lastBlockRefusedText,
+    },
+  ])(
+    '$refused, whose fresh read fails, still says why, and leaves the screen as it was',
+    async ({ button, change, text }) => {
+      const { api, container } = await ownerOnSettings()
+      const before = proSectionLinesIn(container)
+      change(api)
+      api.failNext('GET /api/me/entitlements')
+
+      await press(container, button)
+
+      expect(alertOf(container)).toBe(text)
+      expect(proSectionLinesIn(container)).toEqual(before)
+      expect(buttonsNamed(container, button)[0]?.disabled).toBe(false)
+    },
+  )
+
+  test('a declined card whose fresh read fails still says the card was declined', async () => {
     const { api, container } = await ownerOnSettings()
-    removeInAnotherTab(api)
+    vi.stubGlobal('confirm', () => true)
+    api.failNext('POST /api/me/blocks', { status: 402, body: { refusal: 'payment_declined' } })
     api.failNext('GET /api/me/entitlements')
 
     await press(container, addBlockText)
 
-    expect(alertOf(container)).toBe(keepBeforeAddText)
-    expect(buttonsNamed(container, addBlockText)).toHaveLength(1)
-    expect(buttonsNamed(container, addBlockText)[0]?.disabled).toBe(false)
+    expect(alertOf(container)).toBe(paymentDeclinedText)
   })
+
+  test.for([{ button: addBlockText }, { button: removeBlockText }])(
+    'on a subscription Stripe holds as unpaid, "$button" says it is not active, beside "Manage subscription"',
+    async ({ button }) => {
+      const { api, container } = await ownerOnSettings()
+      api.entitlements = {
+        ...api.entitlements,
+        blocks: 0,
+        canAddBlock: false,
+        canRemoveBlock: false,
+      }
+
+      await press(container, button)
+
+      expect(alertOf(container)).toBe(subscriptionInactiveText)
+      expect(buttonsNamed(container, manageSubscriptionText)).toHaveLength(1)
+      expect(buttonsNamed(container, subscribeTexts.monthly)).toEqual([])
+    },
+  )
 
   // The refusal's read is held as the API answered it, before the change the user makes next.
   describe('while the read after a refusal is on its way', () => {

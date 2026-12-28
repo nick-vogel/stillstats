@@ -24,6 +24,17 @@ export const paymentDeclinedText =
 export const subscriptionEndedText =
   'Your subscription has ended. Subscribe again to get Pro slots.'
 
+/**
+ * The alerts of a refusal that name no control and no grant, for a read of what the user holds that
+ * failed, and for a subscription not paid and not ended, `unpaid` at Stripe.
+ */
+export const subscriptionInactiveText =
+  'Your subscription is not active right now, so your blocks did not change.'
+export const changeOpenText =
+  'Another change to your blocks was still open. Reload this page, then try again.'
+export const lastBlockRefusedText =
+  'This is your last paid block. To stop paying for it, cancel your subscription in the Customer Portal.'
+
 /** The alert of an add while a removal is pending, which "Keep the block" ends. */
 export const keepBeforeAddText = 'A block is already set to end. Keep it first to add another.'
 
@@ -57,31 +68,29 @@ export const removalRefusalTexts = {
   block_ended: 'This block has already ended. Your Pro channels change in a moment.',
 } as const
 
-/**
- * The texts a refusal chooses from, by what the user holds after it, or null when that could not be
- * read, which names the likelier reason.
- */
+/** The texts a refusal chooses from, by what the user holds after it, null when that is unknown. */
 export type BlockRefusalTextsOf = (held: EntitlementsAnswer | null) => RefusalTexts
 
-/**
- * A subscription that is not paid and has not ended, `unpaid` at Stripe, keeps the shared text: no
- * subscribe action shows for it.
- */
-function endedTextOf(held: EntitlementsAnswer | null): RefusalTexts {
-  return held === null || held.canSubscribe ? { not_subscribed: subscriptionEndedText } : {}
+const notSubscribedTextOf = (held: EntitlementsAnswer | null) =>
+  held?.canSubscribe ? subscriptionEndedText : subscriptionInactiveText
+
+/** The text of a pending change: `kept` with a "Keep the block" on screen, `open` without one. */
+function pendingTextOf(held: EntitlementsAnswer | null, kept: string, open: string): string {
+  if (held === null) return changeOpenText
+  return held.removal ? kept : open
 }
 
 export const addRefusalTextsOf: BlockRefusalTextsOf = (held) => ({
   blocks_changed: blocksChangedText,
   preview_expired: previewExpiredText,
   payment_declined: paymentDeclinedText,
-  removal_pending: held === null || held.removal ? keepBeforeAddText : openChangeAddText,
-  ...endedTextOf(held),
+  removal_pending: pendingTextOf(held, keepBeforeAddText, openChangeAddText),
+  not_subscribed: notSubscribedTextOf(held),
 })
 
 export const removalRefusalTextsOf: BlockRefusalTextsOf = (held) => ({
   ...removalRefusalTexts,
-  last_block: lastBlockTextOf(held?.grants ?? []),
-  ...(held && !held.removal && { removal_pending: openChangeRemoveText }),
-  ...endedTextOf(held),
+  last_block: held === null ? lastBlockRefusedText : lastBlockTextOf(held.grants),
+  removal_pending: pendingTextOf(held, removalRefusalTexts.removal_pending, openChangeRemoveText),
+  not_subscribed: notSubscribedTextOf(held),
 })
