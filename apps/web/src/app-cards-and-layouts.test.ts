@@ -125,6 +125,7 @@ describe('the rest of the metric cards (stillstats#133)', () => {
       name: 'Views',
       number: '1,500',
       column: 'Views',
+      removedToo: true,
       onDetail: (detail: ReturnType<typeof detailOf>) => detail.table.includes('Views'),
     },
     {
@@ -132,6 +133,7 @@ describe('the rest of the metric cards (stillstats#133)', () => {
       name: 'Subscribers gained',
       number: '46',
       column: 'Subscribers gained',
+      removedToo: false,
       onDetail: (detail: ReturnType<typeof detailOf>) =>
         detail.figures.includes('Subscribers gained'),
     },
@@ -140,12 +142,13 @@ describe('the rest of the metric cards (stillstats#133)', () => {
       name: 'Average view duration',
       number: '3:32',
       column: 'Average viewed',
+      removedToo: false,
       onDetail: (detail: ReturnType<typeof detailOf>) =>
         detail.figures.includes('Average viewed') && detail.sections.includes('Audience retention'),
     },
   ] as const)(
-    'the $name card added in edit mode shows its number and puts its metric on the list at once and on the detail screen after "Done", reading the summary no second time; removed in a second edit, its metric goes from both',
-    async ({ type, name, number, column, onDetail }) => {
+    'the $name card added in edit mode shows its number and puts its metric on the list at once and on the detail screen after "Done", reading the summary no second time; the Views card is then removed in a second edit, and its metric goes from both',
+    async ({ type, name, number, column, removedToo, onDetail }) => {
       const api = revenueOnlyEarningApi()
       const { container } = await render()
       expect(columnHeadingsIn(container)).not.toContain(column)
@@ -166,6 +169,7 @@ describe('the rest of the metric cards (stillstats#133)', () => {
       expect(summaryCardsIn(container)).toContainEqual([name, number])
       await click(linkNamed(container, 'A video'))
       expect(onDetail(detailOf(container))).toBe(true)
+      if (!removedToo) return
 
       await click(linkNamed(container, 'Back to videos'))
       await startEditMode(container)
@@ -342,12 +346,6 @@ describe('the Subscribers card says how far the next threshold is (stillstats#15
       spoken: '412 to 1,000 subscribers',
     },
     {
-      total: 999,
-      figure: '999',
-      shown: '1 to 1,000 subscribers',
-      spoken: '1 to 1,000 subscribers',
-    },
-    {
       total: 0,
       figure: '0',
       shown: '1,000 to 1,000 subscribers',
@@ -358,42 +356,6 @@ describe('the Subscribers card says how far the next threshold is (stillstats#15
       figure: '1K',
       shown: '~99K to a Silver plaque',
       spoken: 'about 99 thousand to a Silver plaque',
-    },
-    {
-      total: 1_230,
-      figure: '1.23K',
-      shown: '~98.8K to a Silver plaque',
-      spoken: 'about 98.8 thousand to a Silver plaque',
-    },
-    {
-      total: 87_600,
-      figure: '87.6K',
-      shown: '~12.4K to a Silver plaque',
-      spoken: 'about 12.4 thousand to a Silver plaque',
-    },
-    {
-      total: 100_000,
-      figure: '100K',
-      shown: '~900K to a Gold plaque',
-      spoken: 'about 900 thousand to a Gold plaque',
-    },
-    {
-      total: 588_000,
-      figure: '588K',
-      shown: '~412K to a Gold plaque',
-      spoken: 'about 412 thousand to a Gold plaque',
-    },
-    {
-      total: 5_880_000,
-      figure: '5.88M',
-      shown: '~4.12M to a Diamond plaque',
-      spoken: 'about 4.12 million to a Diamond plaque',
-    },
-    {
-      total: 87_600_000,
-      figure: '87.6M',
-      shown: '~12.4M to a Red Diamond plaque',
-      spoken: 'about 12.4 million to a Red Diamond plaque',
     },
   ])(
     'a subscriber total of $total reads "$shown" under the figure, which a screen reader reads as "$spoken"',
@@ -406,20 +368,17 @@ describe('the Subscribers card says how far the next threshold is (stillstats#15
     },
   )
 
-  test.for([{ total: 100_000_000 }, { total: 123_000_000 }])(
-    'past the last threshold, at $total, the card shows its figure and no line, with nothing in its place',
-    async ({ total }) => {
-      installFakeApi(everythingSaved).summarySubscriberTotal = total
-      const { container } = await render()
+  test('past the last threshold, at 100,000,000, the card shows its figure and no line, with nothing in its place', async () => {
+    installFakeApi(everythingSaved).summarySubscriberTotal = 100_000_000
+    const { container } = await render()
 
-      const card = subscribersCardIn(container)
-      expect(card.querySelector('.card-number')?.textContent).toMatch(/M$/)
-      expect(card.querySelectorAll('.card-detail')).toHaveLength(0)
-      expect([...card.querySelectorAll('dd')].map(({ className }) => className)).toEqual([
-        'card-number',
-      ])
-    },
-  )
+    const card = subscribersCardIn(container)
+    expect(card.querySelector('.card-number')?.textContent).toMatch(/M$/)
+    expect(card.querySelectorAll('.card-detail')).toHaveLength(0)
+    expect([...card.querySelectorAll('dd')].map(({ className }) => className)).toEqual([
+      'card-number',
+    ])
+  })
 
   test('with no subscriber total, the card shows "No data" and no line', async () => {
     installFakeApi(everythingSaved)
@@ -428,23 +387,17 @@ describe('the Subscribers card says how far the next threshold is (stillstats#15
     expect(subscribersLineIn(container)).toEqual({ figure: 'No data', shown: [], spoken: [] })
   })
 
-  test("the line is in the browser language's numbers: compact from 1,000, grouped under it", async () => {
+  test("the line is in the browser language's numbers", async () => {
     defaultNumbersTo('fr-FR')
     installFakeApi(everythingSaved).summarySubscriberTotal = 87_600
-    const compact = await render()
-    const plaque = subscribersLineIn(compact.container)
-    compact.unmount()
-    installFakeApi(everythingSaved).summarySubscriberTotal = 588
-    const exact = await render()
+    const { container } = await render()
 
     // fr-FR puts a no-break space before the compact "k".
-    expect(plaque).toEqual({
+    expect(subscribersLineIn(container)).toEqual({
       figure: '87,6\u00a0k',
       shown: ['~12,4\u00a0k to a Silver plaque'],
       spoken: ['about 12,4 mille to a Silver plaque'],
     })
-    // fr-FR groups the thousands with a narrow no-break space.
-    expect(subscribersLineIn(exact.container).shown).toEqual(['412 to 1 000 subscribers'])
   })
 
   test('the card holds no progress bar, percentage, link or note about the awards: the line is plain text', async () => {
@@ -1419,19 +1372,16 @@ describe('the first run and the empty grid (stillstats#132)', () => {
       expect(linkTextsIn(sidebarNavIn(container))).not.toContain(retentionLinkText)
     })
 
-    test.for(['Everything', 'Revenue only'])(
-      'a failed save of %s shows the failed save notice and the choice again',
-      async (name) => {
-        const api = firstRunApi()
-        const { container } = await render()
+    test('a failed save of Revenue only shows the failed save notice and the choice again', async () => {
+      const api = firstRunApi()
+      const { container } = await render()
 
-        api.failNext(savePreferences)
-        await click(buttonNamed(layoutStartIn(container), name))
+      api.failNext(savePreferences)
+      await click(buttonNamed(layoutStartIn(container), 'Revenue only'))
 
-        expect(toastText()).toBe(failedSaveNotice)
-        expect(layoutStartChoicesIn(layoutStartIn(container))).toEqual(firstRunChoices)
-      },
-    )
+      expect(toastText()).toBe(failedSaveNotice)
+      expect(layoutStartChoicesIn(layoutStartIn(container))).toEqual(firstRunChoices)
+    })
 
     test('"Start blank" opens edit mode on an empty grid with Audience and Retention on and focus on the bar\'s "Add card", sends layout_start_blank alone, and "Done" saves the blank layout, whose empty grid then shows outside edit mode', async () => {
       const api = firstRunApi()

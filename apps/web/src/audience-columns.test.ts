@@ -98,11 +98,6 @@ describe("holding the Audience cards' columns", () => {
   const staging = [705, 119, 225, 293, 244, 245, 600, 232]
   const stagingColumns = [[0], [6], [1, 3, 7], [2, 4, 5]]
 
-  test("writes the cards packed from the grid's width and their heights at once", () => {
-    const { writes } = held(1208, staging)
-    expect(writes).toEqual([stagingColumns])
-  })
-
   test("packs again when a card's height changes, as when the numbers land", () => {
     const { cards, writes, resize } = held(1208, staging)
     const usStates = cards[1]

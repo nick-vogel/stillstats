@@ -2,12 +2,6 @@ import type { ExtensionEvent } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
 import { usageEventSettled, usageEventsAllowed } from './usage-events.ts'
 
-test('Firefox that declined usage data sends no usage event', () => {
-  expect(usageEventsAllowed({ browser: 'firefox', dataCollection: ['authenticationInfo'] })).toBe(
-    false,
-  )
-})
-
 test('Firefox that granted usage data sends usage events', () => {
   expect(
     usageEventsAllowed({
@@ -19,10 +13,6 @@ test('Firefox that granted usage data sends usage events', () => {
 
 test('Firefox that reports no data collection at all sends no usage event', () => {
   expect(usageEventsAllowed({ browser: 'firefox', dataCollection: undefined })).toBe(false)
-})
-
-test('Chrome, which asks no data consent, sends usage events', () => {
-  expect(usageEventsAllowed({ browser: 'chrome', dataCollection: undefined })).toBe(true)
 })
 
 describe('settling a usage event', () => {

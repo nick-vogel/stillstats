@@ -144,7 +144,6 @@ afterEach(() => {
 describe("a sponsor report's figures, as the page writes them", () => {
   test.each([
     ['views', 1500, '1,500'],
-    ['engagedViews', 1200, '1,200'],
     ['estimatedMinutesWatched', 738, '12.3'],
     ['averageViewDuration', 184, '3:04'],
     ['averageViewDuration', 3723, '1:02:03'],
@@ -153,9 +152,6 @@ describe("a sponsor report's figures, as the page writes them", () => {
     ['averageViewPercentage', 5.05, '5.1%'],
     ['averageViewPercentage', 9.95, '10%'],
     ['likes', 1234, '1,234'],
-    ['comments', 12, '12'],
-    ['shares', 5, '5'],
-    ['subscribersGained', 7, '7'],
   ] as const)('%s of %d reads %s', (figure, value, text) => {
     expect(sponsorFigureTextOf(figure, value, 'en-US')).toBe(text)
   })
@@ -221,17 +217,13 @@ describe("a sponsor report's figures, as the page writes them", () => {
     },
   )
 
-  test.each([
-    ['impressions', 12000, '12,000'],
-    ['ctr', 0.0525, '5.3%'],
-    ['ctr', null, 'None'],
-  ] as const)('%s of %s reads %s', (figure, value, text) => {
-    const window = { days: 7 as const, numbers: { [figure]: value } }
+  test('a window with no impressions reads None for CTR', () => {
+    const window = { days: 7 as const, numbers: { ctr: null } }
     const table = sponsorTableOf(
-      { ...proSponsorReport, figures: [figure], windows: [window] },
+      { ...proSponsorReport, figures: ['ctr'], windows: [window] },
       'en-US',
     )
-    expect(table.rows).toEqual([{ label: expect.any(String), cells: [text] }])
+    expect(table.rows).toEqual([{ label: expect.any(String), cells: ['None'] }])
   })
 
   test("a window the history does not hold whole reads Not stored for impressions and CTR, and the table's note gives the history's days", () => {

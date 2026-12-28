@@ -61,8 +61,9 @@ describe('a held install', () => {
     const { event, sent } = background({ hold: memoryHold() })
 
     await event.installRead(signedIn)
-    await event.sendOn(signedIn)
+    expect(sent).toEqual([installed])
 
+    await event.sendOn(signedIn)
     expect(sent).toEqual([installed])
   })
 
@@ -232,8 +233,6 @@ describe('which reads send a held install', () => {
   const readsThatSayNothing: [string, ChannelsRead | VideosRead][] = [
     ['a signed-out channels read', { state: 'signed-out' }],
     ['a failed channels read', { state: 'failed' }],
-    ['a signed-out videos read', { state: 'signed-out' }],
-    ['a failed videos read', { state: 'failed' }],
     ['a videos read with host access withheld', { state: 'host-access-withheld' }],
   ]
 

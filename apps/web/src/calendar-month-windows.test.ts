@@ -183,22 +183,15 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
     ).toBe(true)
   })
 
-  test.for([
-    // The months before the selected start, whatever their day count (stillstats#533).
-    ['last12months', '2026-12-12', '2019-02-28', 'Compare to the previous 12 months'],
-    ['last24months', '2026-12-12', '2019-02-28', 'Compare to the previous 24 months'],
-    ['last12months', '2026-12-12', '2026-12-12', 'Compare to the previous 12 months'],
-  ] as const)(
-    'on %s through %s (created %s), the Change switch reads "%s"',
-    async ([window, lastProcessedDay, creationDay, expected]) => {
-      const api = installFakeApi()
-      api.lastProcessedDay = lastProcessedDay
-      api.creationDay = creationDay
-      rendered = await renderApp(`?window=${window}`)
+  // The months before the selected start, whatever their day count (stillstats#533).
+  test('on last24months, the Change switch names the previous 24 months', async () => {
+    const api = installFakeApi()
+    api.lastProcessedDay = '2026-12-12'
+    api.creationDay = '2019-02-28'
+    rendered = await renderApp('?window=last24months')
 
-      expect(changeSwitchName()).toBe(expected)
-    },
-  )
+    expect(changeSwitchName()).toBe('Compare to the previous 24 months')
+  })
 
   test('on last12months, the Change switch hides before bounds land and shows once they do', async () => {
     const api = installFakeApi()

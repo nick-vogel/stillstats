@@ -86,7 +86,7 @@ describe('web app assets and entry HTML bootstrap', () => {
   }) => {
     const webRoot = await webRootWithFullIndex()
     const api = await startApi(web, { webRoot })
-    const browser = await connectedCreator(api)
+    const browser = await signIn(api, creator)
 
     const response = await browser.fetch('/app/assets/stale-chunk-999.js')
     const body = await response.text()

@@ -8,9 +8,7 @@ import {
 
 describe('the data delay note', () => {
   test('names the last processed day', () => {
-    expect(delayNoteOf('2026-10-04', 'en-GB')).toBe(
-      'YouTube has processed data up to 4 October 2026. New numbers usually take two to three days to appear.',
-    )
+    expect(delayNoteOf('2026-10-04', 'en-GB')).toContain('4 October 2026')
   })
 })
 

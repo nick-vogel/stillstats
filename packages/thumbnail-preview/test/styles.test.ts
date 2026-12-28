@@ -51,30 +51,18 @@ describe("the package's colour rule", () => {
     }).toEqual({ stylesDeclarations: true, blockColours: true, outside: [] })
   })
 
-  test('a hex colour in a chrome rule breaks it', async () => {
-    const sheets = await packageSheets()
-
-    expect(
-      coloursOutsideTheBlock({ ...sheets, styles: `${sheets.styles}\n.t-chip{color:#123456}` }),
-    ).toEqual(['styles.css color: #123456'])
-  })
-
-  test('a colour in youtube.css on a declaration outside the --yt- namespace breaks it', async () => {
+  test('a stray colour in either sheet, or a --yt- declaration in styles.css, breaks it', async () => {
     const sheets = await packageSheets()
 
     expect(
       coloursOutsideTheBlock({
-        ...sheets,
+        styles: `${sheets.styles}\n.t-chip{color:#123456;--yt-chip:#f2f2f2}`,
         youtube: `${sheets.youtube}\n.t-focus--dark{border-color:#123456}`,
       }),
-    ).toEqual(['youtube.css border-color: #123456'])
-  })
-
-  test('a --yt- declaration in styles.css breaks it, since the block is the one file', async () => {
-    const sheets = await packageSheets()
-
-    expect(
-      coloursOutsideTheBlock({ ...sheets, styles: `${sheets.styles}\n.t-chip{--yt-chip:#f2f2f2}` }),
-    ).toEqual(['styles.css --yt-chip: outside youtube.css'])
+    ).toEqual([
+      'styles.css --yt-chip: outside youtube.css',
+      'styles.css color: #123456',
+      'youtube.css border-color: #123456',
+    ])
   })
 })

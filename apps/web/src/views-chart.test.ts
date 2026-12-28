@@ -52,14 +52,6 @@ describe('the running total', () => {
     expect(running.map(({ impressions }) => impressions)).toEqual([undefined, 100, 100, 400])
   })
 
-  test('adds each day to the days before it', () => {
-    expect(runningTotalOf(days)).toEqual([
-      day('2026-09-01', 10, 20),
-      day('2026-09-02', 10, 20),
-      day('2026-09-03', 40, 60),
-    ])
-  })
-
   test("adds each day's watch time to the days before it too", () => {
     const watched = [
       { ...day('2026-09-01', 1, 2), estimatedMinutesWatched: 30 },

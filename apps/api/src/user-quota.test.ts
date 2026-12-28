@@ -70,8 +70,10 @@ describe('seam 1: one user cannot spend the shared Analytics quota', () => {
     const other = await connected(api, 2)
 
     // A new range each time, so each one misses the cache and costs Analytics units.
-    const answers = []
-    for (let day = 1; day <= 20; day++) {
+    // It stops two reads past the first refused one, which spend nothing more.
+    const answers: Awaited<ReturnType<typeof audience>>[] = []
+    const refusedOf = () => answers.filter(({ status }) => status !== 200)
+    for (let day = 1; day <= 20 && refusedOf().length < 3; day++) {
       answers.push(
         await audience(heavy.browser, heavy.channelId, `2026-06-${String(day).padStart(2, '0')}`),
       )
@@ -81,9 +83,8 @@ describe('seam 1: one user cannot spend the shared Analytics quota', () => {
     const cached = await audience(heavy.browser, heavy.channelId, '2026-06-01')
     const otherRead = await audience(other.browser, other.channelId, '2026-06-01')
 
-    const refused = answers.filter(({ status }) => status !== 200)
-    expect(refused.length).toBeGreaterThan(0)
-    expect(refused[0]).toEqual({ status: 503, body: { refusal: 'quota_reserved' } })
+    const refused = { status: 503, body: { refusal: 'quota_reserved' } }
+    expect(answers.slice(-3)).toEqual([refused, refused, refused])
     expect(spentByHeavy).toBeLessThanOrEqual(testLimit)
     expect(cached.status).toBe(200)
     expect(otherRead.status).toBe(200)
@@ -137,9 +138,10 @@ describe('seam 1: one user cannot spend the shared Analytics quota', () => {
     const api = await startApi(web, { userAnalyticsDailyLimit: testLimit })
     api.google.setLastProcessedDay('2026-10-04')
     const google = { sub: '960004', email: 'user-quota-4@example.com', name: 'Quota 4' }
+    /** The status of each read up to the first refused one. */
     const statusesOf = async (browser: Browser, channelId: string, month: string) => {
-      const statuses = []
-      for (let day = 1; day <= 20; day++) {
+      const statuses: number[] = []
+      for (let day = 1; day <= 20 && !statuses.includes(503); day++) {
         const from = `2026-${month}-${String(day).padStart(2, '0')}`
         statuses.push((await audience(browser, channelId, from)).status)
       }
@@ -154,9 +156,10 @@ describe('seam 1: one user cannot spend the shared Analytics quota', () => {
     api.google.setChannel('UC-user-quota-4b', young)
     const after = await statusesOf(again, await seedChannel(api, again, 'UC-user-quota-4b'), '07')
 
-    expect(before).toContain(503)
+    expect(before).toContain(200)
+    expect(before.at(-1)).toBe(503)
     expect(deleted.status).toBe(200)
-    expect(after.filter((status) => status === 200)).toEqual([])
+    expect(after).toEqual([503])
   })
 
   test('a user with no Google account on record still stops at their limit', async ({

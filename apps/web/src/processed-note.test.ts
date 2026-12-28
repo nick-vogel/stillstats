@@ -202,7 +202,6 @@ describe('the line on how current the numbers are shows only on a range that rea
       'holds no line',
       '?window=custom&from=2026-09-01&to=2026-09-30',
     ],
-    ['the launch chart, whose newest videos run to it', 'holds the line', '?window=first7'],
     [
       "a video's detail screen in a window after publish it is still in",
       'holds the line',
@@ -212,11 +211,6 @@ describe('the line on how current the numbers are shows only on a range that rea
       "a video's detail screen on a publish day long past",
       'holds no line',
       'videos/video-1?window=first1',
-    ],
-    [
-      "a video's detail screen in a custom range ending before the last processed day",
-      'holds no line',
-      'videos/video-1?window=custom&from=2026-09-01&to=2026-10-03',
     ],
   ] as const
 

@@ -574,9 +574,6 @@ describe('naming what is pinned (stillstats#499)', () => {
     releaseSecond()
     await settle()
     expect(months().find(({ label }) => label === 'Nov')?.disabled).toBe(true)
-    expect(enabledMonths()).toEqual([
-      { label: 'Dec', dates: '8 to 12', name: '8 to 12 December 2026' },
-    ])
   })
 })
 

@@ -37,6 +37,7 @@ describe("a custom range's two days", () => {
     ['2026-09-01', undefined],
     ['', '2026-09-30'],
     ['2026-02-30', '2026-09-30'],
+    ['2026-09-01', '2026-09-31'],
   ])('from %j to %j is not a day, before the order is checked', (from, to) => {
     expect(customRangeOfDays(from, to)).toEqual({ ok: false, fault: 'not_a_day' })
   })
