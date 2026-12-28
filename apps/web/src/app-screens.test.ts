@@ -57,8 +57,10 @@ import { audienceHeading, noNumbersText } from './audience.ts'
 import {
   cancelRemovalText,
   confirmRemovalText,
+  keepBlockText,
   losesProTextOf,
   pendingRemovalTextOf,
+  removeBlockText,
 } from './block-removal.ts'
 import { formatFilterOptions } from './controls-bar.ts'
 import {
@@ -106,13 +108,11 @@ import {
   blockKeptText,
   blockRemovedTextOf,
   blocksChangedText,
-  keepBlockText,
   lastBlockText,
   manageSubscriptionText,
   paymentDeclinedText,
   previewExpiredText,
   removalRefusalTexts,
-  removeBlockText,
   subscribeTexts,
 } from './subscribe.ts'
 import { supportHeading, supportLinkText, supportThanksText } from './support.ts'
@@ -2227,6 +2227,33 @@ describe('"Remove a block" in the Pro section (stillstats#23)', () => {
     expect(buttonsNamed(container, manageSubscriptionText)).toHaveLength(1)
     expect(proSectionLinesIn(container)).toContain(lastBlockText)
   })
+
+  test.each([
+    { blocks: 2, flag: true },
+    { blocks: 1, flag: true },
+    { blocks: 2, flag: false },
+    { blocks: 1, flag: false },
+  ])(
+    'a cancelled subscription of $blocks blocks says the day it ends, and nothing to cancel or remove, only with release_subscription_ending on: $flag',
+    async ({ blocks, flag }) => {
+      const api = owner({ blocks })
+      // Noon in the browser's own zone, so the day reads the same everywhere.
+      const day = new Date(2027, 0, 17, 12)
+      api.entitlements = { ...api.entitlements, cancelsAt: day.toISOString() }
+      api.clientSettings = {
+        ...api.clientSettings,
+        flags: { ...api.clientSettings.flags, release_subscription_ending: flag },
+      }
+      const { container } = await render('settings')
+
+      const lines = proSectionLinesIn(container)
+      const written = new Intl.DateTimeFormat(undefined, { dateStyle: 'long' }).format(day)
+      expect(lines.filter((line) => line?.includes(written))).toHaveLength(flag ? 1 : 0)
+      expect(lines.includes(lastBlockText)).toBe(!flag && blocks === 1)
+      expect(buttonsNamed(container, removeBlockText)).toHaveLength(!flag && blocks === 2 ? 1 : 0)
+      expect(buttonsNamed(container, manageSubscriptionText)).toHaveLength(1)
+    },
+  )
 
   test('the chooser opens with the two newest picks checked, each with the day it loses Pro', async () => {
     const api = owner()
