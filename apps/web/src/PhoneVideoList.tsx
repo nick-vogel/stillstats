@@ -1,6 +1,6 @@
 import type { VideoListAnswer, VideoRow, VideoSort } from '@creator-analytics/api-types'
 import { ChevronDownIcon } from 'lucide-react'
-import { type KeyboardEvent, type RefObject, useId, useLayoutEffect, useRef, useState } from 'react'
+import { type KeyboardEvent, type RefObject, useId, useLayoutEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { LaunchSwatch } from './LaunchSwatch.tsx'
 import { ListSelect } from './ListSelect.tsx'
