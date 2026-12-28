@@ -1,6 +1,5 @@
 import type {
   BillingPlan,
-  BlockRemovalPreviewAnswer,
   EntitlementGrant,
   EntitlementsAnswer,
   PendingRemoval,
@@ -64,13 +63,9 @@ export function blockAddNeedsAuthenticationEvent(blocks: number): ProductEvent {
   return { name: 'block_add_needs_authentication', blocks }
 }
 
-// Drafted for stillstats#23, for Nick's word-for-word approval: the action that removes a block at
-// the end of the paid period, the toast, and the undo of a pending removal with the toast of it. No
-// em-dash. The removal's texts that only the Settings screen shows are in `block-removal.ts`, and the
-// alerts of a refused one in `block-refusals.ts`.
-/** The action that removes one block of Pro at the end of the paid period. */
-export const removeBlockText = 'Remove a block'
-
+// Drafted for stillstats#23, for Nick's word-for-word approval: the toast of a removal and of its
+// undo. No em-dash. The removal's texts that only the Settings screen shows are in
+// `block-removal.ts`, and the alerts of a refused one in `block-refusals.ts`.
 /**
  * The reader's own day of a moment, ISO 8601, in the locale's long date, for the end of a paid
  * period. A purge date and a grant's end are UTC days, which `longDateOf` writes.
@@ -84,14 +79,8 @@ export function blockRemovedTextOf(periodEnd: string, locale?: string): string {
   return `Your block ends on ${dayOf(periodEnd, locale)}. Until then, nothing changes.`
 }
 
-/** The undo of a pending removal, and its toast. */
-export const keepBlockText = 'Keep the block'
+/** The toast of the undo of a pending removal. */
 export const blockKeptText = 'Your block stays.'
-
-/** The channels the chooser checks first: the newest Pro picks, as many as must leave. */
-export function defaultLeavingOf(preview: BlockRemovalPreviewAnswer): string[] {
-  return preview.channels.slice(0, preview.leave)
-}
 
 /**
  * The event a removal the API accepted sends: the user's paid blocks once it takes effect, and no

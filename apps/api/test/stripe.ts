@@ -255,6 +255,22 @@ function subscriptionObjectOf(
   }
 }
 
+/**
+ * The JSON body of `subscription_schedule.released`, which Stripe sends for a release made through
+ * the API and in its dashboard alike.
+ */
+export function scheduleReleasedEvent(
+  schedule: string,
+  metadata: Record<string, string> = { stillstats_block_removal: 'true' },
+): string {
+  return eventOf('subscription_schedule.released', {
+    id: schedule,
+    object: 'subscription_schedule',
+    status: 'released',
+    metadata,
+  })
+}
+
 /** The JSON body of `customer.subscription.created`. */
 export function subscriptionCreatedEvent(fields: SubscriptionCreatedFields): string {
   return eventOf('customer.subscription.created', subscriptionObjectOf(fields), fields.created)
@@ -263,6 +279,8 @@ export function subscriptionCreatedEvent(fields: SubscriptionCreatedFields): str
 export interface SubscriptionUpdatedFields extends SubscriptionCreatedFields {
   /** Whether it cancels at the end of its paid period, false unless given. */
   cancelAtPeriodEnd?: boolean
+  /** The date it is set to cancel on, Stripe's `cancel_at`: none unless given. */
+  cancelAt?: Date | null
   /**
    * The quantity of a pending update its item waits on, which Stripe applies once the update's
    * invoice is paid (docs.stripe.com/billing/subscriptions/pending-updates): none unless given.
@@ -276,6 +294,7 @@ export interface SubscriptionUpdatedFields extends SubscriptionCreatedFields {
  */
 export function subscriptionUpdatedEvent({
   cancelAtPeriodEnd = false,
+  cancelAt = null,
   pendingQuantity,
   ...fields
 }: SubscriptionUpdatedFields): string {
@@ -290,6 +309,7 @@ export function subscriptionUpdatedEvent({
     'customer.subscription.updated',
     subscriptionObjectOf(fields, {
       cancel_at_period_end: cancelAtPeriodEnd,
+      cancel_at: cancelAt && secondsOf(cancelAt),
       pending_update: pendingUpdate ?? null,
     }),
     fields.created,

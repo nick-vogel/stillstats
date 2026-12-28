@@ -97,6 +97,27 @@ describe("schedule_block_removal and cancel_block_removal, the owner's pending b
     expect(await marksOf(web, ownerId)).toEqual([ids[0], ids[1]].sort())
   })
 
+  test('an undo that names a schedule clears that one alone, and leaves a removal made since (stillstats#57)', async ({
+    web,
+    worker,
+  }) => {
+    const ids = await ownedChannels(web, worker, ownerId, 6)
+    await subscribe(web, ownerId)
+    await web.asUser(ownerId, removal([ids[0] ?? '', ids[1] ?? '']))
+
+    expect(
+      await web.asUser(ownerId, (scope) => cancelRemoval(scope, 'sub_sched_released')),
+    ).toEqual({ outcome: 'unchanged', schedule: null })
+    expect(await pendingOf(web, ownerId)).toEqual([{ schedule: 'sub_sched_removals', quantity: 1 }])
+    expect(await marksOf(web, ownerId)).toEqual([ids[0], ids[1]].sort())
+
+    expect(
+      await web.asUser(ownerId, (scope) => cancelRemoval(scope, 'sub_sched_removals')),
+    ).toEqual({ outcome: 'cancelled', schedule: 'sub_sched_removals' })
+    expect(await pendingOf(web, ownerId)).toEqual([{ schedule: null, quantity: null }])
+    expect(await marksOf(web, ownerId)).toEqual([])
+  })
+
   test("another user's pick among the leaving channels is never marked", async ({
     web,
     worker,

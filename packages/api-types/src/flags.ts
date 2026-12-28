@@ -35,6 +35,8 @@ export const flags = [
   { name: 'release_phone_retention', kind: 'release', default: false, epic: 'stillstats#568' },
   // Read by the extension, not the web app: the engaged views pill's new places on www.youtube.com.
   { name: 'release_more_page_pills', kind: 'release', default: false, epic: 'stillstats#760' },
+  // Settings' line on the day a cancelled subscription ends, which hides "Remove a block" with it.
+  { name: 'release_subscription_ending', kind: 'release', default: false, epic: 'stillstats#671' },
 ] as const satisfies readonly FlagDefinition[]
 
 export type FlagName = (typeof flags)[number]['name']
