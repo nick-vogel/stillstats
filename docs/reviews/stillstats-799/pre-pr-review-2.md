@@ -50,7 +50,7 @@ Four fully fixed, zero partial, one untouched and zero closed by documentation a
 
 ## Confirmed Issues
 
-None in the recheck. Zero CRITICAL, HIGH, MEDIUM or LOW findings added.
+None.
 
 ## Needs Further Investigation
 
