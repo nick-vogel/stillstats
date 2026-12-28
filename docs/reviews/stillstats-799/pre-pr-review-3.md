@@ -233,3 +233,41 @@ await walk(`state: the summary's gaps at ${width}`, () => withFlags({}, check))
 
 - **Merge blockers:** Finding 1 (MEDIUM) and Finding 2 (MEDIUM).
 - **Follow-ups:** None (0 LOW).
+
+## Remediation — 2026-12-27
+
+| Finding    | Commit                                                                           | Proof                                                                                                                                                         | Comments added                                   | Verify verdict      |
+| ---------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | ------------------- |
+| 1 (MEDIUM) | `2b8e839b` phone sideways-scroll checks could not fail                           | red→green: `node docs/reviews/stillstats-799/repro/mobile-overflow-checks.ts`; with a 600px element put in every page, four steps that passed before now fail | 0                                                | proved by execution |
+| 2 (MEDIUM) | `ad4346ca` 375px steps still drew the phone layout from before the release flags | red→green: `node docs/reviews/stillstats-799/repro/phone-production-layout.ts`, 11 checks to 0                                                                | 3 new notes, the rest corrected with their steps | proved by execution |
+
+No verify agents ran: both are MEDIUM and each proof ran red, then green.
+
+Finding 1 covers more lines than its brief lists. The date picker's sheet, the Filters, Columns and
+Chart options sheets, the toggletips and the plot's place on the first screen also compared an edge
+with `innerWidth` or `innerHeight` in phone emulation, which the brief's design intent covers.
+
+The first full walk after finding 2 failed: "Get more views" at a phone width, light and dark, took
+the charts an earlier step had saved. The step now names its chart in the address. The second full
+walk passed all 325 steps, with no policy violation.
+
+`pnpm test` passed 8,548 tests in 357 files with 2 expected failures, and `pnpm test:tooling`,
+`pnpm lint` and `pnpm typecheck` passed, on Node v24.16.0, under the declared 24.22.1. All four ran
+before the "Get more views" correction, which changes only the walk. Neither suite collects the walk,
+and Biome on that file and the site's typecheck ran again after it.
+
+### Open: phone steps outside this brief
+
+Finding 2 converted the steps its brief lists. Review 1's remediation counted up to 76 steps that
+read the flag-off layout under 640px, and this pass did not count again, so others may remain.
+
+## Approach decisions
+
+- Page width in phone emulation: compare `scrollWidth` with the width the step asked for, as
+  `readBar` does. A shared helper with no metrics reads the document's `clientWidth` and
+  `clientHeight`, as `insideTheWidth` does. Never `innerWidth` or `innerHeight`.
+- Phone steps: `withFlags(productionFlags, ...)`, with `withNoChartChoice` inside it, as the charts
+  steps already do.
+- Controls a phone no longer draws: read at desktop widths alone, the video list's table from 640px.
+- Chart-first order: a step that checks card order names its chart in the address, never the choice
+  an earlier step saved.
