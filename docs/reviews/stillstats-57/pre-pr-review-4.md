@@ -80,3 +80,14 @@ Two fully fixed (1 and 3), one partially fixed (2), none untouched. Finding 2's 
 ## Verdict
 
 Not ready to merge: 0 CRITICAL, 0 HIGH, 1 MEDIUM, 0 LOW. Finding 1 blocks merge until recovery no longer depends on another notification or manual intervention. No regression attributable to the three selected fixes was proven.
+
+## Remediation — 2026-12-27
+
+| Finding                                                            | Commit     | Proof                                                                                                                                                                                                     | Comments added                      | Verify verdict      |
+| ------------------------------------------------------------------ | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | ------------------- |
+| 1. A failed check after the record left a released removal pending | `14cfd406` | `remove-block.test.ts` (the release told before the record, with Stripe unavailable since, alone and with the subscription's update) and `subscription-ending.test.ts`, red before; the repro test passes | 0 beyond the functions' own headers | proved by execution |
+
+### Approach decisions
+
+- Not the recommended worker job. The release's event is itself the durable retry: Stripe delivers it again until it is accepted, and it is accepted only once the release is stored. So the webhook keeps the released schedule in `user_subscriptions.released_schedule_id` when no removal of it is stored, and `schedule_block_removal`, which locks the same row, answers `released` for it. Either order ends the same, with no request to Stripe, no queue and no Stripe key use by the worker.
+- The confirm's own check after its record stays, for a release that only the subscription's update told of, since that update names no schedule. That is the case only while the webhook endpoint does not listen for `subscription_schedule.released`, which `docs/deploy.md` asks for. If that check fails too, it is reported, and the subscription's next event or "Keep the block" clears the removal.
