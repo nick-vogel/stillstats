@@ -69,7 +69,6 @@ import {
 } from './can-upgrade.ts'
 import { channelTitleOf, selectedChannelOf } from './channel-picker.ts'
 import { summaryShownFor } from './channel-summary.ts'
-import { flagOf } from './client-settings.ts'
 import {
   type ConsentLanding,
   type ConsentRequest,
@@ -743,8 +742,6 @@ export function App({
     setBlockChanging(true)
     start(() => action().finally(() => setBlockChanging(false)), from)
   }
-  // Whether Retention's phone layout is on (stillstats#576), below 40rem alone.
-  const phoneRetention = flagOf(clientSettings, 'release_phone_retention')
   // Before useRoute, whose read of the address drops the parameter, so a reload thanks no one twice.
   const [supportThanks] = useState(() => supportThanksOf(window.location.search))
   const [route, navigate] = useRoute()
@@ -1911,7 +1908,6 @@ export function App({
                           channelBounds={channelBounds}
                           onBounds={takeListBounds}
                           historyReadable={historyReadableOf(entitlements, shownChannelId)}
-                          phoneRetention={phoneRetention}
                         />
                       </Suspense>
                     ) : screenShown && route.retention ? (
@@ -1920,7 +1916,6 @@ export function App({
                           channelId={shownChannelId}
                           route={route}
                           navigate={navigate}
-                          phoneRetention={phoneRetention}
                         />
                       </Suspense>
                     ) : screenShown && route.audience ? (

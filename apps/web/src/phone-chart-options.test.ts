@@ -354,10 +354,6 @@ test('Average viewed on a phone (stillstats#635)', async () => {
     layout: appliedCopyOf('everything'),
     chartChoice: ['averageViewPercentage'],
   })
-  api.clientSettings = {
-    ...api.clientSettings,
-    flags: { release_phone_retention: true },
-  }
   api.summaryAverageViewPercentage = { all: 122 }
   api.summaryDays = api.summaryDays.map((day) => ({ ...day, averageViewPercentage: 122 }))
   rendered = await renderApp(summaryAddress)

@@ -92,7 +92,6 @@ export function AudienceRetention({
   durationSeconds = null,
   playhead,
   onMove,
-  phoneRetention = false,
 }: {
   /** The answer's retention, or null while the video's detail is read. */
   retention: RetentionAnswer | null
@@ -106,12 +105,9 @@ export function AudienceRetention({
   playhead?: PlayheadStore
   /** What a pick on either chart does to the video player, given only when the screen holds it. */
   onMove?: MovePlayer | undefined
-  /** Whether `release_phone_retention` is on (stillstats#576), which App reads: off when absent. */
-  phoneRetention?: boolean | undefined
 }) {
-  // Below 40rem with the flag on, the picked point's value sits with the seek action.
-  const phone = usePhoneWidth()
-  const pointRow = phoneRetention && phone
+  // Below 40rem, the picked point's value sits with the seek action.
+  const pointRow = usePhoneWidth()
   return (
     <section className="video-detail-section">
       {retention ? <h2>{text.heading}</h2> : <Placeholder shape="heading" />}
@@ -358,13 +354,13 @@ function seekInputOf(event: MouseEvent<HTMLButtonElement>): PlayerSeekInput {
 }
 
 /**
- * The point both plots show, on a phone with `release_phone_retention` on (stillstats#576): under
- * the share still watching, its time, the share watching and relative retention from the plots'
- * cards, and, where the screen holds a player that can play (ADR 0020), "Go to" and the time a pick
- * on the plot moves the player to, which moves it there again, as a pick does, and says where it
- * is. With no point it is empty, in its place. It is one of the pair's group for focus, so focus
- * moving from a plot to "Go to" keeps the point, and focus leaving it for anything outside the pair
- * hides the point, as leaving a plot does.
+ * The point both plots show, on a phone (stillstats#576): under the share still watching, its
+ * time, the share watching and relative retention from the plots' cards, and, where the screen
+ * holds a player that can play (ADR 0020), "Go to" and the time a pick on the plot moves the player
+ * to, which moves it there again, as a pick does, and says where it is. With no point it is empty,
+ * in its place. It is one of the pair's group for focus, so focus moving from a plot to "Go to"
+ * keeps the point, and focus leaving it for anything outside the pair hides the point, as leaving a
+ * plot does.
  */
 function RetentionPoint({
   group,

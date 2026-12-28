@@ -333,7 +333,6 @@ export function VideoDetailScreen({
   onGiveRevenueConsent,
   revenueExpected = false,
   historyExpected = false,
-  phoneRetention = false,
 }: {
   video: string
   /** The video's detail, or null while it is read. */
@@ -353,8 +352,6 @@ export function VideoDetailScreen({
   revenueExpected?: boolean
   /** Whether the page expects the channel's stored history, for the history cards' places. */
   historyExpected?: boolean
-  /** Whether `release_phone_retention` is on (stillstats#576), which App reads: off when absent. */
-  phoneRetention?: boolean | undefined
 }) {
   const { saved, layoutKnown = true } = usePreferences()
   // Below 40rem the charts' controls open in the Chart options sheet, with no "Group by".
@@ -450,7 +447,6 @@ export function VideoDetailScreen({
             durationSeconds={head?.durationSeconds ?? null}
             playhead={playhead}
             onMove={playerVideo && cannotPlay === null ? moves.move : undefined}
-            phoneRetention={phoneRetention}
           />
         )}
         {!awaiting &&
@@ -711,7 +707,6 @@ export function VideoDetail({
   channelBounds,
   onBounds,
   historyReadable = null,
-  phoneRetention = false,
 }: {
   channel: ListedChannel | null
   video: string
@@ -732,8 +727,6 @@ export function VideoDetail({
    * does not know, as outside App: the placeholder then holds no history card's place.
    */
   historyReadable?: boolean | null | undefined
-  /** Whether `release_phone_retention` is on (stillstats#576), which App reads: off when absent. */
-  phoneRetention?: boolean | undefined
 }) {
   const channelId = channel === null ? null : channel.id
   const opened = useRef<string | null>(null)
@@ -857,7 +850,6 @@ export function VideoDetail({
             onGiveRevenueConsent={onGiveRevenueConsent}
             revenueExpected={revenueExpectedFor(channel)}
             historyExpected={historyKnownFor(channelId, historyReadable) === true}
-            phoneRetention={phoneRetention}
           />
         )
       )}
