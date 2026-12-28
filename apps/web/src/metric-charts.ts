@@ -11,7 +11,8 @@ import {
   rpmRevenueOf,
   type VideoFormatFilter,
 } from '@creator-analytics/api-types'
-import { averageViewedTextOf, cardLabels, type RpmOptions } from './cards.ts'
+import { averageViewedTextOf } from './average-viewed.ts'
+import { cardLabels, type RpmOptions } from './cards.ts'
 import type { HoverCard } from './chart-slider.ts'
 import { ctrTextOf, dayCtrOf, daysCarryHistory, historyText, impressionsOf } from './history.ts'
 import type { ProductEvent } from './landing.ts'

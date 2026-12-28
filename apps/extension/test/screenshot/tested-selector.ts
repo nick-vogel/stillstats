@@ -4,8 +4,9 @@
  * page, so it uses nothing from outside itself.
  */
 export function testedSelector(selector: string): string {
-  const dynamic = /:(hover|active|focus|focus-visible|focus-within|visited|target)(?![\w-])/g
+  const dynamic =
+    /:(hover|active|focus|focus-visible|focus-within|visited|target|placeholder-shown)(?![\w-])/g
   const pseudoElement =
-    /::?(before|after|first-line|first-letter|placeholder|selection|marker|backdrop|-webkit-[\w-]+|-moz-[\w-]+|part\([^)]*\)|slotted\([^)]*\))/g
+    /::?(before|after|first-line|first-letter|placeholder|selection|marker|backdrop|-webkit-[\w-]+|-moz-[\w-]+|part\([^)]*\)|slotted\([^)]*\))(?![\w-])/g
   return selector.replace(pseudoElement, '').replace(dynamic, '')
 }

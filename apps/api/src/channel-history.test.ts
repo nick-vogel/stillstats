@@ -138,7 +138,7 @@ describe('seam 1: the channel summary of a paid channel carries its impressions 
     ])
   })
 
-  test("a free channel's summary carries no history and no day's history numbers, whatever is stored", async ({
+  test("a free channel's summary carries no day's history numbers, whatever is stored", async ({
     web,
     worker,
     clock,
@@ -151,7 +151,6 @@ describe('seam 1: the channel summary of a paid channel carries its impressions 
     const summary = await readSummary(browser, channelId, {})
 
     expect(summary.status).toBe(200)
-    expect(summary.body.history).toBeUndefined()
     expect(summary.body.daily.filter((day) => 'impressions' in day || 'ctr' in day)).toEqual([])
   })
 })

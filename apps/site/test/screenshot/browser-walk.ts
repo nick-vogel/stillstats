@@ -6,8 +6,8 @@
 // stub API with the sample channel on a free port the system picks, so two runs never collide, and
 // walks them in headless Chrome: every route, then the states each step names, then every route
 // again in dark mode, at a 375px phone width, and in both, each visit's step naming its mode
-// (creator-analytics#382). Each step's comment says what fails it. No step reaches YouTube: a fake
-// player stands in for it, and every other request to YouTube is refused.
+// (creator-analytics#382). Each step's name says what it checks, and its error what failed. No step
+// reaches YouTube: a fake player stands in for it, and every other request to YouTube is refused.
 //
 // It fails on any content security policy violation, and says which route or state each came from.
 // The build writes the policy into the page as a meta tag, so the stub, which sends no policy
@@ -115,8 +115,9 @@ const fakeYouTubeIframeApiPath = '/sample/youtube-iframe-api.js'
 
 /**
  * The build's environment, without the hosts that would send the walk's events or errors, with
- * the web app's fixture highlights, as no real one is committed yet (creator-analytics#577), and
- * with the fake YouTube player in place of YouTube's (creator-analytics#645).
+ * the web app's fixture highlights in place of the released ones, so the "What's new" step looks for
+ * the same headings after every release (creator-analytics#577), and with the fake YouTube player
+ * in place of YouTube's (creator-analytics#645).
  */
 function buildEnvironment(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {
@@ -1983,6 +1984,42 @@ try {
           if (stage.paint.length < 4 || same.length > 0) {
             throw new Error(
               `In ${where}, the ${surface} and ${other} stages paint alike: ${JSON.stringify([stage.paint, switched.paint])}`,
+            )
+          }
+
+          // stillstats#803: a file dragged over a chip, one with a thumbnail and one without, turns
+          // the chip's border to the stage's accent, and the border goes back as the drag leaves.
+          const borders = await evaluate(`(async () => {
+            const drawn = () => new Promise((resolve) =>
+              requestAnimationFrame(() => requestAnimationFrame(resolve)))
+            const probe = document.createElement('span')
+            probe.style.color = 'var(--accent)'
+            document.querySelector('.t-focus').append(probe)
+            const accent = getComputedStyle(probe).color
+            probe.remove()
+            const found = []
+            for (const slot of ['A', 'B']) {
+              const chip = document.querySelector('.t-chip[data-slot="' + slot + '"]')
+              const lit = () => getComputedStyle(chip).borderTopColor === accent
+              const states = [lit()]
+              for (const type of ['dragenter', 'dragleave']) {
+                chip.dispatchEvent(new DragEvent(type, { bubbles: true, relatedTarget: document.body }))
+                await drawn()
+                states.push(lit())
+              }
+              found.push(states)
+            }
+            return JSON.stringify(found)
+          })()`)
+          if (
+            borders !==
+            JSON.stringify([
+              [false, true, false],
+              [false, true, false],
+            ])
+          ) {
+            throw new Error(
+              `In ${where}, chips A and B lit before, during and after a drag in focus mode: ${String(borders)}`,
             )
           }
 
@@ -5584,6 +5621,11 @@ try {
             url: `${stub.origin}/app/?window=${range}&card=impressions,ctr`,
           })
           await ready()
+          // The screen can land a moment before its charts draw, so wait for both labels.
+          await waitFor(
+            `document.querySelectorAll('.history-start-label').length === 2`,
+            `The history labels did not draw on ${range} at ${metrics.width}px`,
+          )
           const inside = await evaluate(`(() => {
             const page = document.documentElement
             const labels = [...document.querySelectorAll('.history-start-label')]
@@ -5984,6 +6026,45 @@ try {
       stub.signedIn(true)
       stub.setTier('paid')
     }
+  })
+
+  // stillstats#803: the app's own margin for paragraphs once won over three lines that sit by the
+  // element they belong to. At 1280px and 375px, signed out, the agreement line is 16px under
+  // "Sign in with Google", as on the homepage; in Settings, the hint of the RPM switch runs 6.4px
+  // into its label's padding.
+  await walk('state: the sign-in agreement and a switch hint sit by their controls', async () => {
+    const gapBetween = (above: string, below: string) =>
+      evaluate(`(() => {
+        const [above, below] = [${JSON.stringify(above)}, ${JSON.stringify(below)}].map(
+          (selector) => document.querySelector(selector)?.getBoundingClientRect(),
+        )
+        return above && below ? Math.round((below.top - above.bottom) * 10) / 10 : null
+      })()`)
+    const problems: string[] = []
+    try {
+      for (const metrics of [viewport, narrow]) {
+        await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+        stub.signedIn(false)
+        await send('Page.navigate', { url: `${stub.origin}/app/` })
+        const agreement = '.app-signed-out .notice'
+        await waitFor(`!!document.querySelector('${agreement}')`, 'The app did not sign out')
+        const signIn = await gapBetween('.app-signed-out > .button', agreement)
+        if (signIn !== 16) {
+          problems.push(`at ${metrics.width}px the agreement line is ${String(signIn)}px below`)
+        }
+        stub.signedIn(true)
+        await send('Page.navigate', { url: `${stub.origin}/app/settings` })
+        await waitFor(`!!document.querySelector('.switch-hint')`, 'Settings shows no switch hint')
+        const hint = await gapBetween('.hinted-switch label', '.switch-hint')
+        if (hint !== -6.4) {
+          problems.push(`at ${metrics.width}px the switch hint is ${String(hint)}px from its label`)
+        }
+      }
+    } finally {
+      stub.signedIn(true)
+      await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+    }
+    if (problems.length > 0) throw new Error(problems.join('; '))
   })
 
   /** The first control of this role whose accessible name starts with `start`, by object id. */
@@ -10222,11 +10303,11 @@ try {
   )
 
   // stillstats#576: at 375 by 812 and 320 by 568, Retention with two picks draws the curve, then
-  // the count and the picks, each with its title, its read date and its Remove button at least 44
-  // pixels tall inside the window, and only then the candidate list's heading, with no sideways
-  // scroll. At 375 a real tap on the first pick's Remove takes it out of the address and the picks,
-  // draws one curve fewer, says "1 of 5 picked" and leaves the candidate list's heading where it
-  // was. On a video's page at 375 a real tap on the audience retention plot moves the fake player,
+  // the count and, 8 pixels under it, the picks, each with its title, its read date and its Remove
+  // button at least 44 pixels tall inside the window, and only then the candidate list's heading,
+  // with no sideways scroll. At 375 a real tap on the first pick's Remove takes it out of the address
+  // and the picks, draws one curve fewer, says "1 of 5 picked" and leaves the candidate list's
+  // heading where it was. On a video's page at 375 a real tap on the audience retention plot moves the fake player,
   // and the point's value and its "Go to" button, at least 44 pixels tall, sit between that plot
   // and the relative retention plot; a real tap on "Go to" moves the player back there after it
   // moved elsewhere.
@@ -10258,6 +10339,7 @@ try {
     return {
       chartBottom: bottom(chart),
       countTop: top(count),
+      countBottom: bottom(count),
       picksTop: top(picks),
       picksBottom: bottom(picks),
       headingTop: top(heading),
@@ -10281,6 +10363,7 @@ try {
   type RetentionPhoneLayout = {
     chartBottom: number
     countTop: number
+    countBottom: number
     picksTop: number
     picksBottom: number
     headingTop: number
@@ -10310,7 +10393,7 @@ try {
           if (!layout) throw new Error('No chart, count, picks or candidate heading on Retention')
           const inOrder =
             layout.chartBottom <= layout.countTop + 0.5 &&
-            layout.countTop < layout.picksTop &&
+            Math.abs(layout.picksTop - layout.countBottom - 8) < 0.5 &&
             layout.picksBottom <= layout.headingTop + 0.5
           const rowsHold = layout.rows.every(
             (row) => row.title && row.date && row.removeHeight >= 44 && row.removeInside,
@@ -11218,7 +11301,7 @@ try {
                   stuckTop,
                 }
               })()`)) as { hasSelect: boolean; hasRadios: boolean; stuckTop: number }
-              if (bar.hasSelect || bar.hasRadios !== expectRadios || bar.stuckTop > 0.5) {
+              if (bar.hasSelect || bar.hasRadios !== expectRadios || Math.abs(bar.stuckTop) > 0.5) {
                 problems.push(`${screenName} at ${label}, bar changed: ${JSON.stringify(bar)}`)
               }
             }
@@ -12473,7 +12556,7 @@ try {
     ]
     for (const [width, metrics] of widths) {
       await walk(
-        `state: the summary lands in its placeholder's places with the change line at ${width}`,
+        `state: the summary lands in its placeholder's places on Lifetime, with no change line, at ${width}`,
         () =>
           withFlags({}, async () => {
             await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })

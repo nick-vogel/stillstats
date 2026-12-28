@@ -652,6 +652,8 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
     clock,
   }) => {
     clock.set(noonToday)
+    // Fake only setInterval/clearInterval, so the periodic tick lands when the test says.
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     const { promise: firstFlushBlocked, resolve: releaseFirstFlush } = Promise.withResolvers<void>()
     let inFlight = 0
     let maxInFlight = 0
@@ -680,9 +682,9 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
     try {
       const first = await browser.fetch('/api/client-settings')
       const second = await browser.fetch('/api/client-settings')
-      // Wait past at least one periodic timer tick while flush 1 is still blocked so the timer
-      // path also exercises the single-in-flight guard.
-      await new Promise((resolve) => setTimeout(resolve, 40))
+      // One periodic timer tick while flush 1 is still blocked, so the timer path also exercises
+      // the single-in-flight guard.
+      vi.advanceTimersByTime(15)
 
       expect([first.status, second.status]).toEqual([200, 200])
       expect(first.headers.get('server-timing')).toMatch(/^total;dur=/)
@@ -693,6 +695,7 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
       expect(await storedTimingsOf(web)).toEqual([])
     } finally {
       releaseFirstFlush()
+      vi.useRealTimers()
     }
     await api.timingsSettled()
 

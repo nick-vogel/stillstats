@@ -138,6 +138,9 @@ export function createVideoPlayer(
   frame.allow = 'encrypted-media; picture-in-picture; fullscreen'
   element.append(frame)
 
+  // YouTube's player from the moment it exists, which `destroy` needs, and `player` once it is
+  // ready, before which it answers no other call.
+  let created: YouTubePlayer | undefined
   let player: YouTubePlayer | undefined
   let destroyed = false
   // A cue before the player is ready points the frame at the next video, so a script that never
@@ -153,11 +156,12 @@ export function createVideoPlayer(
 
   const create = (YT: YouTubeNamespace) => {
     if (destroyed) return
-    const created = new YT.Player(frame, {
+    created = new YT.Player(frame, {
       events: {
         onReady: () => {
+          if (destroyed) return
           player = created
-          if (pendingCue) player.cueVideoById(pendingCue)
+          if (pendingCue) player?.cueVideoById(pendingCue)
           pendingCue = undefined
           events.onReady?.()
         },
@@ -201,7 +205,8 @@ export function createVideoPlayer(
     },
     destroy() {
       destroyed = true
-      player?.destroy()
+      created?.destroy()
+      created = undefined
       player = undefined
       frame.remove()
     },

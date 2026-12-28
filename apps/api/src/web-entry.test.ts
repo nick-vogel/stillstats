@@ -86,7 +86,7 @@ describe('web app assets and entry HTML bootstrap', () => {
   }) => {
     const webRoot = await webRootWithFullIndex()
     const api = await startApi(web, { webRoot })
-    const browser = await connectedCreator(api)
+    const browser = await signIn(api, creator)
 
     const response = await browser.fetch('/app/assets/stale-chunk-999.js')
     const body = await response.text()
@@ -396,6 +396,19 @@ describe('web app assets and entry HTML bootstrap', () => {
     // Leading-zero minImpressions is ignored by route.ts, so preloadUrlsFor must drop it too.
     expect(
       preloadUrlsFor('https://stillstats.com/app/?page=01&minImpressions=05', channel, {}, false),
+    ).toEqual([
+      '/api/channels/ch-1/summary?window=last28',
+      '/api/channels/ch-1/videos?page=1&window=last28&sort=-publishedAt&format=all&pageSize=10&visibility=public',
+    ])
+
+    // So is a page or a minimum past the largest whole number a double holds exactly.
+    expect(
+      preloadUrlsFor(
+        'https://stillstats.com/app/?page=9007199254740992&minImpressions=9007199254740992',
+        channel,
+        {},
+        true,
+      ),
     ).toEqual([
       '/api/channels/ch-1/summary?window=last28',
       '/api/channels/ch-1/videos?page=1&window=last28&sort=-publishedAt&format=all&pageSize=10&visibility=public',

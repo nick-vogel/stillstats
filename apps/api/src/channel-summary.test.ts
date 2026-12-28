@@ -1574,20 +1574,7 @@ describe('seam 1: revenue in the channel summary', () => {
     expect(revenueQueriesOf(api)).toHaveLength(1)
   })
 
-  test("Google's 403 for a channel outside the YouTube Partner Program is not logged as an error", async ({
-    web,
-  }) => {
-    const api = await startApi(web)
-    const { browser, channelId } = await earningCreator(api)
-    api.google.setPartnerProgram('UC-summariser', false)
-    const before = api.logs.length
-
-    await readSummary(browser, channelId)
-
-    expect(api.logs.slice(before).map((line) => JSON.parse(line).level)).not.toContain('error')
-  })
-
-  test("Google's 403 to a revenue read is logged with its reason and message and the channel's id, and no token", async ({
+  test("Google's 403 to a revenue read is logged as a warning and no error, with its reason and message and the channel's id, and no token", async ({
     web,
   }) => {
     const api = await startApi(web)
@@ -1604,6 +1591,7 @@ describe('seam 1: revenue in the channel summary', () => {
         'The YouTube analytics API answered a revenue read with a 403, reason forbidden: Forbidden',
       context: { channelId, status: '403' },
     })
+    expect(api.logs.map((line) => JSON.parse(line).level)).not.toContain('error')
     const logged = api.logs.join('\n')
     expect(api.google.issuedAccessTokens.length).toBeGreaterThan(0)
     expect(api.google.issuedAccessTokens.filter((token) => logged.includes(token))).toEqual([])

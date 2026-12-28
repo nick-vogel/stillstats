@@ -29,7 +29,6 @@ import {
   linkTextsIn,
   menuItemNamed,
   nameDialog,
-  nameDialogOrNull,
   nameFieldIn,
   nameWithoutHiddenOf,
   openLayoutDialogFrom,
@@ -1479,26 +1478,24 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
     },
   )
 
-  test('a name typed for "Save as new layout" while the save of "Done" waits is not lost when that save lands (stillstats#187)', async () => {
+  test('a name typed for "Save as new layout" in edit mode started again is not lost when the save of the earlier "Done" lands (stillstats#187)', async () => {
     const api = installFakeApi(everythingSaved)
     api.summaryDays = fakeDays
     const { container } = await render()
-    // Null with no name dialog open, as when "Save as new layout" waits for the save too.
-    const typedName = () => {
-      const dialog = nameDialogOrNull()
-      return dialog && nameFieldIn(dialog).value
-    }
     await startEditMode(container)
     await click(buttonLabelled(container, 'Remove Charts'))
     const save = api.hold(savePreferences)
     await click(buttonNamed(editBarIn(container), 'Done'))
-
+    // "Done" holds the bar of its own session, so the name dialog opens in a later one.
+    await click(linkNamed(container, 'A video'))
+    await click(linkNamed(container, 'Back to videos'))
+    await startEditMode(container)
     await click(buttonNamed(editBarIn(container), saveAsNewLayoutText))
-    if (nameDialogOrNull()) await typeInto(nameFieldIn(nameDialog()), 'Weekly check')
-    const typed = typedName()
+    await typeInto(nameFieldIn(nameDialog()), 'Weekly check')
+
     await act(async () => save.release())
     await settle()
 
-    expect(typedName()).toBe(typed)
+    expect(nameFieldIn(nameDialog()).value).toBe('Weekly check')
   })
 })

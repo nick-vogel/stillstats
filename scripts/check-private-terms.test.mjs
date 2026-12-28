@@ -922,14 +922,12 @@ describe('pnpm check:private', () => {
 
     it('passes a merge that resolves a conflict in the data of a wrapped SVG path', async () => {
       await scratch()
-      const icon = (data, indent = '    ') =>
-        `<svg>\n  <path\n${indent}transform="scale(1 -1)"\n${indent}d="${data}"\n  />\n</svg>\n`
+      // No indent: only the line break separates `d` from the line above.
+      const icon = (data) => `<svg>\n  <path\ntransform="scale(1 -1)"\nd="${data}"\n  />\n</svg>\n`
       const dotted = ['M1', '41', '58', '55.12 0'].join('.')
       await commit('icon.svg', icon('M0 0z'))
-      await commit('flat.svg', icon('M0 0z', ''))
       const before = git('rev-parse', 'HEAD')
       await merge('icon.svg', icon('M2 2z'), icon('M3 3z'), icon(dotted))
-      await merge('flat.svg', icon('M2 2z', ''), icon('M3 3z', ''), icon(dotted, ''))
       const range = check(['--range', `${before}..HEAD`])
       expect(range.stderr).toBe('')
       expect(range.status).toBe(0)

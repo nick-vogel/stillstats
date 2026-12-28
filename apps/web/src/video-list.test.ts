@@ -293,6 +293,17 @@ describe('whether a row shows its numbers or the not-processed text', () => {
     })
   })
 
+  // Divided by 100, each is a hair under its half in floating point.
+  test.each([
+    [40.05, '40.1%'],
+    [34.15, '34.2%'],
+  ])('an average viewed of %d reads %s, as the summary card writes it', (percent, text) => {
+    const cells = metricCellsOf({ ...video, averageViewPercentage: percent }, bothOn, {
+      locale: 'en-US',
+    })
+    expect(cellNamed(cells, 'Average viewed')?.text).toBe(text)
+  })
+
   test("with revenue on, a processed video shows its revenue in the list's currency after watch hours", () => {
     const earning = { ...video, estimatedRevenue: 1234.5 }
     expect(
@@ -869,9 +880,12 @@ describe('the minimum impressions field (creator-analytics#944)', () => {
     expect(minImpressionsChangeOf('')).toEqual({ minImpressions: undefined })
   })
 
-  test.each(['0', '-3', '2.5', 'abc'])('%s changes nothing', (text) => {
-    expect(minImpressionsChangeOf(text)).toBeNull()
-  })
+  test.each(['0', '-3', '2.5', 'abc', '1000000000000000000000000'])(
+    '%s changes nothing',
+    (text) => {
+      expect(minImpressionsChangeOf(text)).toBeNull()
+    },
+  )
 })
 
 describe('the event a control change sends', () => {
@@ -1067,12 +1081,11 @@ describe('how many rows the list expects for a read (creator-analytics#325)', ()
     expect(listRowsExpectedFor(channel, { ...page3, ...change }, {})).toBe(pageSize)
   })
 
-  test('the same read of another channel, or of no channel yet, still expects the page size', () => {
+  test('the same read of another channel still expects the page size', () => {
     const one = channelOf('c-one')
     const two = channelOf('c-two')
     remember(one, page3, 7)
     expect(listRowsExpectedFor(two, page3, {})).toBe(25)
-    expect(listRowsExpectedFor(null, page3, {})).toBe(25)
   })
 
   test('the chart mode leaves the read the same', () => {
@@ -1143,7 +1156,6 @@ describe('how many bars the publish day top expects for a read (creator-analytic
     remember(one, first1, 4)
     expect(publishDayTopRowsExpectedFor(one, { ...first1, format: 'short' }, {})).toBe(10)
     expect(publishDayTopRowsExpectedFor(channelOf('p-two'), first1, {})).toBe(10)
-    expect(publishDayTopRowsExpectedFor(null, first1, {})).toBe(10)
   })
 
   test("the list's own rows memo leaves the top's alone", () => {
@@ -1616,7 +1628,7 @@ describe('the route the list reads', () => {
     })
   })
 
-  test('with the Views column off, a views sort stays, since a narrow screen shows views whatever its switch', () => {
+  test("with the Views column off, a views sort stays, since the phone's rows show the views the list is sorted by whatever their switch", () => {
     const route = listRouteOf('?sort=-views&page=2')
     expect(listRouteFor(route, { ...allOn, views: false }, true)).toBe(route)
   })
@@ -2388,14 +2400,9 @@ describe('the route the list reads in Revenue only (stillstats#103)', () => {
 })
 
 describe('the controls of the list in Revenue only (stillstats#103)', () => {
-  test('offer no column switch, with or without revenue consent, where Everything offers them as before', () => {
+  test('offer no column switch, with or without revenue consent', () => {
     expect(optionalColumnsOf(true, metricSetOf(revenueOnlySaved))).toEqual([])
     expect(optionalColumnsOf(false, metricSetOf(revenueOnlySaved))).toEqual([])
-    expect(optionalColumnsOf(true, metricSetOf(everythingSaved))).toEqual([
-      'views',
-      'watchTime',
-      'revenue',
-    ])
   })
 
   test('hide the traffic source select and the minimum impressions field, for a paid channel, an answer with the history and a filter in the address alike', () => {

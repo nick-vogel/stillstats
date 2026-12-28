@@ -47,6 +47,13 @@ describe('the switch names the earlier period that matches the selection (stills
     ]).toEqual([null, null, null])
   })
 
+  test('a channel on its first processed day has its switch', () => {
+    const firstDay = { lastProcessedDay: '2026-12-12', creationDay: '2026-12-12' }
+    expect(changeSwitchNameOf({ window: 'last12months' }, firstDay, 'en-GB')).toBe(
+      'Compare to the previous 12 months',
+    )
+  })
+
   test('a young channel’s Last 12 months gives the months before its actual start', () => {
     const young = { lastProcessedDay: '2026-12-12', creationDay: '2026-05-03' }
     expect([

@@ -12,6 +12,11 @@ export interface RunningWorkerCheck {
   /** The version the workflow deployed. */
   version: string
   timeoutMs: number
+  /**
+   * How long one connection has to stay, so a worker that starts and dies again does not pass. 30
+   * seconds unless given. 0 takes the first look that finds the version alone.
+   */
+  steadyMs?: number
   /** Every open connection of a worker. */
   read: () => Promise<WorkerConnection[]>
   clock: () => number
@@ -19,8 +24,6 @@ export interface RunningWorkerCheck {
 }
 
 const lookEveryMs = 5_000
-/** How long one connection has to stay, so a worker that starts and dies again does not pass. */
-const steadyMs = 30_000
 
 const whatToDo =
   'Dokploy #5496 can leave the old container running: run the failed job again, which redeploys. If it fails again, redeploy the worker application in Dokploy by hand and read its log.'
@@ -45,14 +48,15 @@ const workerOf = (version: string | null) =>
   version === null ? 'a worker that names no version' : `a worker of ${version}`
 
 /**
- * Waits until every connected worker is of `version` and one connection of it has stayed for 30
- * seconds. It throws once `timeoutMs` is over, with a message for the workflow's log. A look that
+ * Waits until every connected worker is of `version` and one connection of it has stayed for
+ * `steadyMs`. It throws once `timeoutMs` is over, with a message for the workflow's log. A look that
  * fails is tried again, and the message holds only its code, since the log is public and the
  * error's text can name the database's host.
  */
 export async function checkRunningWorker({
   version,
   timeoutMs,
+  steadyMs = 30_000,
   read,
   clock,
   pause,
@@ -79,7 +83,8 @@ export async function checkRunningWorker({
     const steady = [...seenSince.values()].some((since) => now - since >= steadyMs)
     if (steady && now <= deadline) return
     if (now >= deadline) {
-      const reason = shortfall ?? `${workerOf(version)} did not stay connected for 30 seconds`
+      const reason =
+        shortfall ?? `${workerOf(version)} did not stay connected for ${steadyMs / 1000} seconds`
       throw new Error(`The deployed worker is not the one that runs: ${reason}. ${whatToDo}`)
     }
     await pause(Math.min(lookEveryMs, deadline - now))

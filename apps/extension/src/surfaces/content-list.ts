@@ -110,11 +110,13 @@ export function contentList(options: SurfaceOptions): Surface {
   /**
    * The page last answered: its channel and ids, its navigation, whether it was read ahead of
    * WXT's report of that navigation, its rows and the video each row showed when the read landed,
-   * the read, its elements (the line under Studio's page title, and the pill's anchor after the
-   * Views heading's line for a page with figures), which come down together, what that placed, and
-   * when. A shown page is kept for its navigation and carried into the next one until that one
-   * settles; a line is kept only `signedInReadKeptMs` (see `isKept`), and so is an answer read
-   * ahead, until a pass of its reported navigation reuses it.
+   * the read, each request's own read, its elements (the line under Studio's page title, and the
+   * pill's anchor after the Views heading's line for a page with figures), which come down together,
+   * what that placed, and when. A shown page is kept for its navigation and carried into the next
+   * one until that one settles; a line is kept only `signedInReadKeptMs` (see `isKept`), and so is
+   * an answer read ahead, until a pass of its reported navigation reuses it, and a `partial` page,
+   * one of whose requests was not answered when last asked, so it is asked for again. A request not
+   * answered then keeps the answer it had earlier in the navigation.
    */
   let answered:
     | {
@@ -124,6 +126,8 @@ export function contentList(options: SurfaceOptions): Surface {
         rows: Element[]
         rowIds: (string | undefined)[]
         read: VideosRead
+        reads: VideosRead[]
+        partial: boolean
         pageHosts: Element[]
         placement: Placement
         at: number
@@ -331,8 +335,9 @@ export function contentList(options: SurfaceOptions): Surface {
       }
       if (
         answered?.key === key &&
-        isKept(answered) &&
-        (answeredHere || (!settled && rowsStandAsAnswered(rows)))
+        (answeredHere
+          ? isKept(answered.partial ? { ...answered, placement: 'placed' } : answered)
+          : isKept(answered) && !settled && rowsStandAsAnswered(rows))
       ) {
         // Once WXT has reported its navigation, an answer read ahead is kept as any other.
         if (answeredHere && !ahead) answered.ahead = false
@@ -361,7 +366,8 @@ export function contentList(options: SurfaceOptions): Surface {
 
       dropChangedRows(rows)
       readingKey = key
-      const reads = await Promise.all(
+      const earlier = answered?.key === key && answeredHere ? answered.reads : []
+      const newReads = await Promise.all(
         chunksOf(ids).map((chunk) =>
           readVideosAndSendHeldClicks(options, {
             youtubeChannelId,
@@ -371,6 +377,10 @@ export function contentList(options: SurfaceOptions): Surface {
         ),
       ).finally(() => {
         readingKey = undefined
+      })
+      const reads = newReads.map((newRead, index) => {
+        const held = earlier[index]
+        return newRead.state !== 'read' && held?.state === 'read' ? held : newRead
       })
       const read = readOfAll(reads)
       // Studio may redraw the list, its headings or its title while the background answers; the
@@ -392,6 +402,8 @@ export function contentList(options: SurfaceOptions): Surface {
         rows: rowsNow,
         rowIds: rowsNow.map(rowIdOf),
         read,
+        reads,
+        partial: read.state === 'read' && newReads.some(({ state }) => state !== 'read'),
         at: Date.now(),
       }
       const view = pageViewOf({ read, origin, locale })

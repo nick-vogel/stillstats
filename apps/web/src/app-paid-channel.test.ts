@@ -729,32 +729,14 @@ describe('the upgrade screen of a free channel (creator-analytics#788)', () => {
     ])
   })
 
+  // stillstats#758: nothing on the screen moves as its answer lands. The browser walk measures it.
   // creator-analytics#913: no pricing card shows before the first answer, so none flashes with no
   // amount and none takes a press with no price on it.
-  test('the pricing cards wait for the first upgrade answer, then show its prices', async () => {
-    const api = freeApi('owner')
-    const held = api.hold(`GET /api/channels/${fakeChannel.id}/upgrade`)
-    const { container } = await render('upgrade')
-
-    expect(container.querySelector('h1')?.textContent).toBe(upgradeText.heading)
-    expect(pricingCardsIn(container)).toEqual([])
-    expect(buttonsNamed(container, subscribeTexts.annual)).toEqual([])
-
-    await act(async () => held.release())
-    await settle()
-
-    expect(pricingCardsIn(container).map(({ price }) => price)).toEqual([
-      '$7 a month',
-      '$70 a year',
-    ])
-  })
-
-  // stillstats#758: nothing on the screen moves as its answer lands. The browser walk measures it.
   test.each([
     ['owner', 2],
     ['member', 0],
   ] as const)(
-    "while the upgrade answer loads, the %s's screen holds %i busy pricing card places, and none once it lands",
+    "while the upgrade answer loads, the %s's screen holds %i busy pricing card places and no pricing card or subscribe button, and no place once it lands",
     async (who, count) => {
       const api = freeApi(who)
       const held = api.hold(`GET /api/channels/${fakeChannel.id}/upgrade`)
@@ -762,7 +744,10 @@ describe('the upgrade screen of a free channel (creator-analytics#788)', () => {
       const places = () =>
         container.querySelectorAll('.upgrade [aria-busy="true"] .upgrade-plan-place').length
 
+      expect(container.querySelector('h1')?.textContent).toBe(upgradeText.heading)
       expect(places()).toBe(count)
+      expect(pricingCardsIn(container)).toEqual([])
+      expect(buttonsNamed(container, subscribeTexts.annual)).toEqual([])
 
       await act(async () => held.release())
       await settle()
@@ -1521,7 +1506,7 @@ describe('the Average viewed card (stillstats#634)', () => {
       true,
     ],
   ] as const)(
-    'with %s, the video list and a video\'s screen show their "Average viewed" by average view duration alone, and Retention shows each video\'s own',
+    'with %s, the video list and a video\'s screen show their "Average viewed" by average view duration alone',
     async ([_layout, removed, shownByDuration]) => {
       const layout = everythingWithCard()
       averageViewedApi({
@@ -1537,11 +1522,18 @@ describe('the Average viewed card (stillstats#634)', () => {
         ({ textContent }) => textContent,
       )
       expect(figures.includes(averageViewed)).toBe(shownByDuration)
-      rendered?.unmount()
+    },
+  )
 
-      // Retention shows each video's own, whatever the metric set.
-      const retention = await render('retention?window=lifetime')
-      expect(retention.container.querySelector('.comparison-video-numbers')?.textContent).toContain(
+  // Retention shows each video's own, whatever the metric set.
+  test.each(['averageViewDuration', 'averageViewPercentage'])(
+    'with the %s card removed, Retention still shows each video\'s own "Average viewed"',
+    async (removed) => {
+      const layout = everythingWithCard()
+      averageViewedApi({ ...layout, cards: layout.cards.filter(({ type }) => type !== removed) })
+      const { container } = await render('retention?window=lifetime')
+
+      expect(container.querySelector('.comparison-video-numbers')?.textContent).toContain(
         `${averageViewed} 42.5%`,
       )
     },

@@ -21,23 +21,17 @@ function TooltipTrigger({ ...props }: TooltipPrimitive.Trigger.Props) {
 function TooltipContent({
   className,
   side = 'top',
-  sideOffset = 4,
   align = 'center',
   layer,
   children,
   ...props
 }: TooltipPrimitive.Popup.Props &
-  Pick<TooltipPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'side' | 'sideOffset'> & {
+  Pick<TooltipPrimitive.Positioner.Props, 'align' | 'side'> & {
     layer: PopupLayer
   }) {
   return (
     <TooltipPrimitive.Portal>
-      <TooltipPrimitive.Positioner
-        {...layers[layer]}
-        align={align}
-        side={side}
-        sideOffset={sideOffset}
-      >
+      <TooltipPrimitive.Positioner {...layers[layer]} align={align} side={side} sideOffset={4}>
         <TooltipPrimitive.Popup
           data-slot="tooltip-content"
           className={cn(

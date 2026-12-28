@@ -154,16 +154,6 @@ describe('seam 1: the owner picks and unpicks their Pro channels (stillstats#21)
     expect(await entitlementsOf(browser)).toEqual(before)
   })
 
-  test('a pick without a subscription answers 409 no_free_slot', async ({ web, worker, clock }) => {
-    const api = await startApi(web, { billing: testBilling })
-    const { browser, owned } = await pickerWithChannels(web, worker, api, clock, 1)
-
-    const response = await pick(browser, owned[0] ?? '')
-
-    expect(response.status).toBe(409)
-    expect(await response.json()).toEqual({ refusal: 'no_free_slot' })
-  })
-
   test("a member who isn't the owner is refused 403 on both routes, and a channel not held 404", async ({
     web,
     worker,

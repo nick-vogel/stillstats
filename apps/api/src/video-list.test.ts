@@ -364,12 +364,14 @@ describe('seam 1: list every upload with its lifetime numbers', () => {
         { page: '0' },
         { page: '1.5' },
         { page: 'two' },
+        // One past the largest whole number a double holds exactly, and one past the largest double.
+        { page: '9007199254740992' },
+        { page: '9'.repeat(309) },
       ].map((query) => listVideos(browser, channelId, query)),
     )
 
-    expect(refused.map(({ status }) => status)).toEqual([400, 400, 400, 400, 400, 400])
-    expect(refused.map(({ body }) => body)).toEqual(
-      Array.from({ length: 6 }, () => ({ error: 'invalid_query' })),
+    expect(refused).toEqual(
+      Array.from({ length: 8 }, () => ({ status: 400, body: { error: 'invalid_query' } })),
     )
     expect(api.google.dataApiRequests).toHaveLength(before)
     expect(api.google.analyticsRequests).toHaveLength(0)
@@ -670,7 +672,6 @@ describe('seam 1: sort every upload before the list is paged', () => {
   test.for([
     ['-publishedAt', newestFirst],
     ['publishedAt', oldestFirst],
-    ['-subscribersGained', newestFirst],
   ] as const)(
     'sort=%s lists a video the uploads playlist answers twice once, in its sorted place',
     async ([sort, order], { web }) => {

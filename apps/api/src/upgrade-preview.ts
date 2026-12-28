@@ -50,7 +50,7 @@ export function historyStartIfSubscribed(
 }
 
 /** The newest day a subscription today would hold: today less 4, past the 72-hour delay. */
-export function newestDayIfSubscribed(today: string): string {
+function newestDayIfSubscribed(today: string): string {
   return addDays(today, -delayDays)
 }
 

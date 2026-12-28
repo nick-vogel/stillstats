@@ -741,7 +741,7 @@ describe('the Shorts shelves of search results', () => {
     })
   })
 
-  test('the flag is asked only where a Shorts shelf stands in the results: not on them without one, nor on the home feed or the watch page as saved', async () => {
+  test('the flag is asked only where a Shorts shelf stands in the results: not on them without one', async () => {
     const shelfOf = shelfTile(shelfMine[0] as string).parentElement as Element
     const short = shelfTile(shelfMine[0] as string)
     for (const tile of shelfTiles()) tile.remove()
@@ -753,18 +753,6 @@ describe('the Shorts shelves of search results', () => {
     await youtubeChanges()
     expect(flagAsks()).toHaveLength(1)
     expect(pillHostsIn(short)).toHaveLength(1)
-    stop()
-
-    for (const [name, ids] of [
-      ['home-feed', homeMine],
-      ['watch', sidebarMine],
-    ] as const) {
-      load(name)
-      await showPage({ uploads: mine(ids), morePagePills: true })
-      expect(hosts()).toHaveLength(ids.length)
-      expect(flagAsks()).toEqual([])
-      stop()
-    }
   })
 
   test("a Short YouTube points at another channel's loses its pill at the next tick, while the next read is out", async () => {

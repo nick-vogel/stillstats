@@ -13,6 +13,7 @@ import {
   sponsorWindowDays,
   sponsorWindowEndOf,
 } from '@creator-analytics/api-types'
+import { averageViewedTextOf } from './average-viewed.ts'
 import { ctrTextOf, historyText } from './history.ts'
 import type { ProductEvent } from './landing.ts'
 import { failedSaveNotice } from './preferences.ts'
@@ -93,7 +94,7 @@ export function sponsorFigureTextOf(figure: SponsorFigure, value: number, locale
   if (figure === 'estimatedMinutesWatched') return watchHoursTextOf(value, locale)
   if (figure === 'averageViewDuration') return timeLabelOf(value, locale)
   if (figure === 'averageViewPercentage') {
-    return (value / 100).toLocaleString(locale, { style: 'percent', maximumFractionDigits: 1 })
+    return averageViewedTextOf(value, locale)
   }
   return value.toLocaleString(locale)
 }

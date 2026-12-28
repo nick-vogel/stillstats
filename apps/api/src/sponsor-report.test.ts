@@ -297,30 +297,49 @@ describe("seam 1: a sponsor report of one video's first 7, 14 and 30 days", () =
   })
 })
 
-describe('seam 1: the sponsor report carries no revenue', () => {
-  test.for([...sponsorRevenueFigures])(
-    'figures naming %s is refused with revenue_figure before any Google call, even with revenue consent',
-    async (revenueFigure, { web, clock }) => {
-      clock.set(noonToday)
-      const api = await startApi(web)
-      const { browser, channelId } = await connectedCreator(api, [upload()])
-      await giveRevenueConsent(browser, channelId)
-      const before = {
-        analytics: api.google.analyticsRequests.length,
-        dataApi: api.google.dataApiRequests.length,
-      }
+// Written out, so a name dropped from the list the product checks still fails here.
+const revenueFigures = [
+  'estimatedRevenue',
+  'estimatedAdRevenue',
+  'grossRevenue',
+  'estimatedRedPartnerRevenue',
+  'monetizedPlaybacks',
+  'playbackBasedCpm',
+  'adImpressions',
+  'cpm',
+  'rpm',
+  'revenue',
+]
 
+describe('seam 1: the sponsor report carries no revenue', () => {
+  test('figures naming a revenue figure are refused with revenue_figure before any Google call, even with revenue consent', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api, [upload()])
+    await giveRevenueConsent(browser, channelId)
+    const before = {
+      analytics: api.google.analyticsRequests.length,
+      dataApi: api.google.dataApiRequests.length,
+    }
+
+    for (const revenueFigure of revenueFigures) {
       const refused = await sponsorReport(browser, channelId, 'video-1', {
         figures: `views,${revenueFigure}`,
       })
 
-      expect(refused).toEqual({ status: 400, body: { error: 'revenue_figure' } })
-      expect({
-        analytics: api.google.analyticsRequests.length,
-        dataApi: api.google.dataApiRequests.length,
-      }).toEqual(before)
-    },
-  )
+      expect([revenueFigure, refused]).toEqual([
+        revenueFigure,
+        { status: 400, body: { error: 'revenue_figure' } },
+      ])
+    }
+    expect({
+      analytics: api.google.analyticsRequests.length,
+      dataApi: api.google.dataApiRequests.length,
+    }).toEqual(before)
+  })
 
   test('no Analytics query a report makes names a revenue metric, for a channel with revenue consent', async ({
     web,
@@ -520,20 +539,26 @@ describe("seam 1: the sponsor report's figure choice, stored for the channel", (
     expect(refused).toEqual({ status: 401, body: { error: 'unauthenticated' } })
   })
 
-  test.for([...sponsorRevenueFigures])(
-    'a choice naming %s is refused with revenue_figure, and nothing is stored',
-    async (revenueFigure, { web, clock }) => {
-      clock.set(noonToday)
-      const api = await startApi(web)
-      const { browser, channelId } = await connectedCreator(api, twoUploads)
+  test('a choice naming a revenue figure is refused with revenue_figure, and nothing is stored', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api, twoUploads)
 
+    for (const revenueFigure of revenueFigures) {
       const refused = await putChoice(browser, channelId, { figures: ['views', revenueFigure] })
-      const report = await sponsorReport(browser, channelId, 'video-1')
 
-      expect(refused).toEqual({ status: 400, body: { error: 'revenue_figure' } })
-      expect(report.body.figures).toEqual([...sponsorFigures])
-    },
-  )
+      expect([revenueFigure, refused]).toEqual([
+        revenueFigure,
+        { status: 400, body: { error: 'revenue_figure' } },
+      ])
+    }
+    const report = await sponsorReport(browser, channelId, 'video-1')
+
+    expect(report.body.figures).toEqual([...sponsorFigures])
+  })
 
   test.for([
     ['an empty list', { figures: [] }],

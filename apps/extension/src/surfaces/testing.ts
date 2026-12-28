@@ -103,20 +103,6 @@ export async function studioKeepsChangingFor(ms: number): Promise<void> {
   }
 }
 
-/**
- * `vi.advanceTimersByTimeAsync` for a test that runs long, which throws once vitest has aborted the
- * test's `signal`. Vitest cannot stop the body of a test that timed out: it would go on advancing
- * the fake timers, which are shared, and drive the next test's watch through minutes it never asked
- * for. Thrown before and after each advance, so the body touches nothing of the next test's page.
- */
-export function advanceWhileRunning(signal: AbortSignal): (ms: number) => Promise<void> {
-  return async (ms) => {
-    signal.throwIfAborted()
-    await vi.advanceTimersByTimeAsync(ms)
-    signal.throwIfAborted()
-  }
-}
-
 /** Lets the line's keep time pass, then has Studio change its page, so the surface reads again. */
 export async function readAgain(): Promise<void> {
   await vi.advanceTimersByTimeAsync(signedInReadKeptMs)

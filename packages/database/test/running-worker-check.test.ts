@@ -204,9 +204,17 @@ describe('the check command, as the migration role', () => {
     })
   })
 
+  test("passes at its first look with no steady time, as CI's smoke run asks", async () => {
+    await connect(databaseUrls().app, workerSession('2026.12.27'))
+
+    const args = ['--version', '2026.12.27', '--timeout-seconds', '10', '--steady-seconds', '0']
+    expect(await runCheck(args)).toMatchObject({ code: 0, stderr: '' })
+  })
+
   test.for([
     ['no version', []],
     ['a wait that is none', ['--version', '2026.12.27', '--timeout-seconds', 'long']],
+    ['a steady time that is none', ['--version', '2026.12.27', '--steady-seconds', 'long']],
   ] as const)('exits 1 with its usage on %s', async ([, args]) => {
     expect(await runCheck(args)).toMatchObject({
       code: 1,

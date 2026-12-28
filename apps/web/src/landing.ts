@@ -291,7 +291,8 @@ function refusedLanding(
 ): Landing {
   const known = Object.hasOwn(messages, refusal)
   return {
-    message: messages[refusal] ?? `${failure}: ${refusal}`,
+    // Only the object's own codes: a code named like a member every object has is unknown too.
+    message: (known && messages[refusal]) || `${failure}: ${refusal}`,
     // The query is whatever the address bar holds, so only a known refusal code is sent on.
     event: { name: event, refusal: known ? refusal : 'unknown' },
   }

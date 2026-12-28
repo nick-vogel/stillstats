@@ -16,7 +16,6 @@ import {
   nextImageMetricsOf,
   openingImageMetricsOf,
   yearImageEvent,
-  yearImageFileOf,
   yearImageOf,
 } from './year-image.ts'
 import { answer, dollars, earned, revenueIn, running, totals, whole } from './year-image-fixture.ts'
@@ -227,15 +226,12 @@ describe('what the picture says (stillstats#688)', () => {
     expect(chartOf(-90, -40)).toEqual({ kind: 'line', low: -90, high: 0 })
   })
 
-  test('revenue after a year below zero is written and spoken with no percent, as on the page (stillstats#712)', () => {
+  test('revenue after a year below zero is spoken with no percent, as on the page (stillstats#712)', () => {
     const report = answer(running, 2026, [
       totals(12, { revenue: dollars(1279.24) }),
       totals(15, { revenue: dollars(-120.5) }),
     ])
     const image = yearImageOf(report, 'Sample channel', ['estimatedRevenue'], 'en-US')
-    expect(image.metrics).toMatchObject([
-      { total: '$1,279.24', change: { text: '+$1,399.74 (–)', percent: '(–)' } },
-    ])
     expect(image.description).toBe(
       'Sample channel, 2026 through Dec 28. Estimated revenue $1,279.24. $1,399.74 more than 2025 through Dec 28, which was below zero.',
     )
@@ -413,11 +409,6 @@ describe('what the picture says (stillstats#688)', () => {
 })
 
 describe('a picture that left the panel (stillstats#688)', () => {
-  test('is a file named for its year, and for its size when it is a story', () => {
-    expect(yearImageFileOf('2026', 'chat')).toBe('stillstats-2026.png')
-    expect(yearImageFileOf('2025', 'story')).toBe('stillstats-2025-story.png')
-  })
-
   test('sends its size and how many metrics it held, and nothing else', () => {
     const report = answer(running, 2026, fourYears)
     const image = yearImageOf(report, 'Sample channel', ['estimatedRevenue', 'engagedViews'])

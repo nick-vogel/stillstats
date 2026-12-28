@@ -102,7 +102,7 @@ afterEach(() => {
   process.off('unhandledRejection', recordUnhandled)
 })
 
-const installSteps = ['openFirstRun', 'usageEventsAllowed', 'readChannels', 'sendEvent'] as const
+const installSteps = ['usageEventsAllowed', 'readChannels', 'sendEvent'] as const
 
 describe('the first-run page opens on install only', () => {
   test('installing opens the first-run page once', async () => {
@@ -125,9 +125,12 @@ describe('the first-run page opens on install only', () => {
 
 describe('an install sends extension_installed once it reads the creator signed in', () => {
   test('a signed-in install sends extension_installed at once and holds nothing', async () => {
-    expect((await installedThenSignedIn({ reason: 'install' })).events).toEqual([
-      { name: 'extension_installed' },
-    ])
+    const { seen, done, later } = startInstall({ reason: 'install' })
+    await done
+    expect(seen.events).toEqual([{ name: 'extension_installed' }])
+
+    await later.sendOn(signedIn)
+    expect(seen.events).toEqual([{ name: 'extension_installed' }])
   })
 
   // A signed-out read is a new creator's. Withheld host access and a dropped request read as failed.
