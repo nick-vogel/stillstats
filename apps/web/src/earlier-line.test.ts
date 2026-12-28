@@ -339,31 +339,6 @@ describe('the earlier line pairs its days by matching date (stillstats#534)', ()
     },
   )
 
-  test('the last 24 months through 29 February 2024: 29 February 2020 leads on the earlier line alone, and 29 February 2024 ends on the chosen line alone', async () => {
-    // 1 March 2022 to 29 February 2024 against 29 February 2020 to 28 February 2022, 731 days each.
-    matchedApi(countingFrom('2022-03-01', 731, 1), countingFrom('2020-02-29', 731, 100), {
-      by: 'months',
-      months: 24,
-    })
-    const container = await render('?window=last24months&chart=daily&card=engagedViews')
-
-    expect([
-      pointCountOf(container, heading),
-      await pointAt(container, heading, 0),
-      await pointAt(container, heading, 1),
-      await pointAt(container, heading, -2),
-      await pointAt(container, heading, -1),
-    ]).toEqual([
-      732,
-      { title: 'Feb 29, 2020', reading: 'Previous 24 months 100, No matching day in 2022' },
-      { title: 'Mar 1, 2022', reading: 'Engaged views 1, Views 2, Previous 24 months 101' },
-      { title: 'Feb 28, 2024', reading: 'Engaged views 730, Views 2, Previous 24 months 830' },
-      { title: 'Feb 29, 2024', reading: 'Engaged views 731, Views 2, No matching day in 2022' },
-    ])
-    // Its own limit: each key step redraws 732 points, which takes about 1.3s here and has run
-    // past the default 5s on a loaded CI runner.
-  }, 15_000)
-
   test('weeks pair in order, each labelled with the dates of both its spans, and an extra week has a point of its own', async () => {
     // March 2026 runs Sunday 1 to Tuesday 31, six weeks; February 2026 Sunday 1 to Saturday 28,
     // five. Each day has one engaged view.

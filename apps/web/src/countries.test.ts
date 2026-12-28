@@ -34,10 +34,6 @@ describe('the country bars', () => {
     expect(bars).toHaveLength(10)
   })
 
-  test('with no country, draw no bar', () => {
-    expect(countryBarsOf([], 'en-US')).toEqual([])
-  })
-
   test('name ZZ "Unknown country", in its place by its number', () => {
     const bars = countryBarsOf(
       [

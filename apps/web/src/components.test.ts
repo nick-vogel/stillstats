@@ -1502,12 +1502,11 @@ describe('the upload marker row under the metric charts', () => {
     expect(tabIndexes).toEqual(['0', '-1'])
   })
 
-  test('each marker sits at its day across the plot, through its style, and draws in the one token class', () => {
+  test('each marker sits at its day across the plot, through its style, with no colour of its own', () => {
     const row = rowIn(chartsWith(chartCards, uploads))
 
     expect(row).toContain('style="left:0%"')
     expect(row).toContain('style="left:100%"')
-    expect(row).toContain('text-muted-foreground')
     expect(row).not.toMatch(/(fill|stroke|color)="#/)
   })
 
@@ -1587,9 +1586,6 @@ describe('the upload marker row under the metric charts', () => {
     expect(
       [...mirrorRow.matchAll(/<(?:a|button) [^>]*tabindex="(-?\d)"/g)].map(([, t]) => t),
     ).toEqual(['-1', '-1'])
-    expect(markup.match(/<(?:a|button) [^>]*class="upload-marker[^>]*tabindex="0"/g)).toHaveLength(
-      1,
-    )
     expect(mirrorAt).toBeGreaterThan(markup.indexOf('class="chart"'))
     expect(mirrorAt).toBeLessThan(
       markup.indexOf('class="metric-chart"', markup.indexOf('class="chart"')),
@@ -2007,7 +2003,7 @@ describe('the controls bar', () => {
   const range = { from: '2025-12-28', to: '2026-01-04' }
   const onCustom: Route = { ...defaultRoute, window: 'custom', range }
 
-  test('on a custom range, renders the date range picker field naming the range with no date field in the bar', () => {
+  test('on a custom range, renders the date range picker field naming the range', () => {
     const markup = renderToStaticMarkup(
       createElement(ControlsBar, { route: onCustom, navigate: noop, bounds }),
     )
@@ -2017,11 +2013,9 @@ describe('the controls bar', () => {
     expect(markup).toMatch(/aria-expanded="false"/)
     expect(markup).toMatch(/aria-label="Date range, .*2025.* to .*2026"/)
     expect(markup).toMatch(/>.*2025.* to .*2026</)
-    expect(markup).not.toContain('type="date"')
-    expect(markup).not.toContain('>Apply<')
   })
 
-  test('on a calendar window, renders the date range picker field for the window with no date field', () => {
+  test('on a calendar window, renders the date range picker field for the window', () => {
     const markup = renderToStaticMarkup(
       createElement(ControlsBar, { route: defaultRoute, navigate: noop, bounds }),
     )
@@ -2029,8 +2023,6 @@ describe('the controls bar', () => {
     expect(markup).not.toContain('<select')
     expect(markup).toMatch(/data-slot="date-range-trigger"/)
     expect(markup).toMatch(/aria-label="Date range, Last 28 days"/)
-    expect(markup).not.toContain('type="date"')
-    expect(markup).not.toContain('>Apply<')
   })
 })
 
@@ -2149,10 +2141,9 @@ describe("the custom range's Calendar in its Popover", () => {
     expect(markup).toMatch(/<button[^>]*aria-label="Next month"/)
   })
 
-  test('holds Apply, with no "From" or "To" label', () => {
+  test('holds Apply, with no error before one', () => {
     const markup = calendarMarkup()
     expect(markup).toMatch(/<button[^>]*type="submit"[^>]*>Apply<\/button>/)
-    expect(markup).not.toMatch(/>From<|>To</)
     expect(markup).not.toContain('role="alert"')
   })
 

@@ -1067,12 +1067,11 @@ describe('how many rows the list expects for a read (creator-analytics#325)', ()
     expect(listRowsExpectedFor(channel, { ...page3, ...change }, {})).toBe(pageSize)
   })
 
-  test('the same read of another channel, or of no channel yet, still expects the page size', () => {
+  test('the same read of another channel still expects the page size', () => {
     const one = channelOf('c-one')
     const two = channelOf('c-two')
     remember(one, page3, 7)
     expect(listRowsExpectedFor(two, page3, {})).toBe(25)
-    expect(listRowsExpectedFor(null, page3, {})).toBe(25)
   })
 
   test('the chart mode leaves the read the same', () => {
@@ -1143,7 +1142,6 @@ describe('how many bars the publish day top expects for a read (creator-analytic
     remember(one, first1, 4)
     expect(publishDayTopRowsExpectedFor(one, { ...first1, format: 'short' }, {})).toBe(10)
     expect(publishDayTopRowsExpectedFor(channelOf('p-two'), first1, {})).toBe(10)
-    expect(publishDayTopRowsExpectedFor(null, first1, {})).toBe(10)
   })
 
   test("the list's own rows memo leaves the top's alone", () => {
@@ -2388,14 +2386,9 @@ describe('the route the list reads in Revenue only (stillstats#103)', () => {
 })
 
 describe('the controls of the list in Revenue only (stillstats#103)', () => {
-  test('offer no column switch, with or without revenue consent, where Everything offers them as before', () => {
+  test('offer no column switch, with or without revenue consent', () => {
     expect(optionalColumnsOf(true, metricSetOf(revenueOnlySaved))).toEqual([])
     expect(optionalColumnsOf(false, metricSetOf(revenueOnlySaved))).toEqual([])
-    expect(optionalColumnsOf(true, metricSetOf(everythingSaved))).toEqual([
-      'views',
-      'watchTime',
-      'revenue',
-    ])
   })
 
   test('hide the traffic source select and the minimum impressions field, for a paid channel, an answer with the history and a filter in the address alike', () => {

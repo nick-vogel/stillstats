@@ -263,7 +263,7 @@ describe("the creator's channel tabs", () => {
     ['Home', 'channel-home'],
     ['Live', 'channel-streams'],
   ] as const)(
-    "on the %s tab, each pill follows YouTube's lockup spacing, the one space its delimiter puts between the count and the date, with no dot, and stays the view count's next sibling",
+    "on the %s tab, each pill follows YouTube's lockup spacing, the one space its delimiter puts between the count and the date, with no dot and no capsule, and stays the view count's next sibling",
     async (_, name) => {
       load(name)
 
@@ -271,17 +271,12 @@ describe("the creator's channel tabs", () => {
 
       const pilled = videoTiles().filter((tile) => hostBeside(tile) !== undefined)
       expect(pilled.length).toBeGreaterThan(0)
-      for (const tile of pilled)
+      for (const tile of pilled) {
         expect(separatorOf(tile)).toEqual({ text: '\u00a0', hidden: 'true' })
+        expect(capsuleOf(hostBeside(tile))).toEqual([])
+      }
     },
   )
-
-  test("each pill reads as one of the line's metadata items: no capsule around it", async () => {
-    await showPage()
-
-    expect(pilled()).not.toEqual([])
-    for (const tile of pilled()) expect(capsuleOf(hostBeside(tile))).toEqual([])
-  })
 
   test('a playlist tile shows no pill, even drawn with a view count', async () => {
     load('channel-home')

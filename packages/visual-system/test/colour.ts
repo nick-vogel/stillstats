@@ -132,14 +132,15 @@ export function declarationsIn(css: string): { property: string; colours: Colour
 /**
  * Every colour written in a stylesheet or an SVG, in OKLab. Hex and `oklch()` are read. Any other
  * colour function, and a named or system colour keyword in a declaration value or an SVG colour
- * attribute, throws, so a colour the rules cannot read never passes them unseen.
+ * attribute, throws, so a colour the rules cannot read never passes them unseen. A comment paints
+ * nothing, and an issue number in one, such as #128, would read as a hex colour.
  */
 export function coloursIn(css: string): Colour[] {
   for (const { property, value } of declarationsWritten(css)) rejectColourKeyword(property, value)
   for (const [, attribute = '', , value = ''] of css.matchAll(svgColourAttributePattern)) {
     rejectColourKeyword(attribute, value)
   }
-  return readColours(css)
+  return readColours(css.replace(/\/\*[\s\S]*?\*\//g, ' '))
 }
 
 /**

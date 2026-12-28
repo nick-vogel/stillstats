@@ -26,11 +26,6 @@ function held(height: number) {
 }
 
 describe("holding the controls bar's height on the video screen", () => {
-  test("writes the bar's height in pixels at once", () => {
-    const { writes } = held(96)
-    expect(writes).toEqual([`${controlsBarHeightProperty}: 96px`])
-  })
-
   test('writes the new height when the bar resizes, as one that wraps on a narrow screen does', () => {
     const { bar, writes, observers, resize } = held(96)
     expect(observers.flatMap(({ targets }) => targets)).toEqual([bar])

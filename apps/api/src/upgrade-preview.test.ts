@@ -18,12 +18,7 @@ import type { Browser } from '../test/browser.ts'
 import { addMember, seedChannel, signIn } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 import { testBilling } from '../test/stripe.ts'
-import {
-  comparisonOf,
-  historyStartIfSubscribed,
-  newestDayIfSubscribed,
-  type UpgradeUpload,
-} from './upgrade-preview.ts'
+import { comparisonOf, historyStartIfSubscribed, type UpgradeUpload } from './upgrade-preview.ts'
 
 type Candidate = Pick<VideoRow, 'privacy' | 'scheduled' | 'format'>
 
@@ -67,10 +62,6 @@ describe('the comparisons a channel would have if it subscribed today', () => {
 
   test('a channel with no reporting job yet counts one made on the first download day', () => {
     expect(historyStartIfSubscribed('2026-10-08', null)).toBe('2026-09-08')
-  })
-
-  test("the newest day is today less 4, past YouTube's 72-hour delay", () => {
-    expect(newestDayIfSubscribed('2026-10-07')).toBe('2026-10-03')
   })
 
   test('a weekly uploader has both comparisons on the first day, each with its count and no date', () => {

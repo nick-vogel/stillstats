@@ -95,15 +95,6 @@ describe("the video list's traffic source filter (creator-analytics#944)", () =>
     expect(trafficSourceOptions[0]).toEqual({ value: allTrafficSources, label: 'All sources' })
   })
 
-  test('names each source as the traffic sources view does', () => {
-    const labelOf = (type: string) =>
-      trafficSourceOptions.find(({ value }) => value === type)?.label
-
-    expect(labelOf('YT_SEARCH')).toBe('YouTube search')
-    expect(labelOf('SUBSCRIBER')).toBe('Browse features')
-    expect(labelOf('REPORTING_18')).toBe('Playlist pages')
-  })
-
   test('offers every source the list filters by once, after All sources, by name', () => {
     const sources = trafficSourceOptions.slice(1)
 

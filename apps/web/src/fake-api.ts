@@ -981,7 +981,7 @@ function adminAnswerOf(api: FakeApi, { method, path, query }: FakeRequest): Answ
 export const fakeGrantToday = '2026-11-27'
 
 /** The time the fake API's grant routes give a new grant. */
-export const fakeGrantCreatedAt = '2026-11-27T12:00:00.000Z'
+const fakeGrantCreatedAt = '2026-11-27T12:00:00.000Z'
 
 const grantRoutePattern = /^\/api\/admin\/grants\/([^/]+)$/
 

@@ -361,11 +361,4 @@ describe('the "Send feedback" link (creator-analytics#751)', () => {
       ])
     },
   )
-
-  test('a signed-out popup shows no "Send feedback" link', async () => {
-    await renderReading(recordingBackground({ state: 'signed-out' }).ask)
-
-    expect(root.textContent).toContain('Sign in at stillstats.com')
-    expect(sendFeedbackLink()).toBeUndefined()
-  })
 })

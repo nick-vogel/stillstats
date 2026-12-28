@@ -17,14 +17,7 @@ import {
 } from '@creator-analytics/database/testing'
 import { entitlementOf } from '@creator-analytics/entitlements'
 import { describe, expect } from 'vitest'
-import {
-  channelsOf,
-  connect,
-  connectEachItsOwnMinute,
-  seedChannel,
-  signIn,
-  userIdOf,
-} from '../test/flows.ts'
+import { connectEachItsOwnMinute, seedChannel, signIn, userIdOf } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 import {
   checkoutSessionEvent,
@@ -561,25 +554,17 @@ async function blockOwnerWithChannels(
   count: number,
 ) {
   const browser = await signIn(api, blockOwner)
-  const owned = await connectEachItsOwnMinute(clock, count, async (n) => {
-    const before = new Set((await channelsOf(browser)).channels.map(({ id }) => id))
-    api.google.pickChannel(`UC-block-${n}`)
-    await connect(browser)
-    const added = (await channelsOf(browser)).channels.find(({ id }) => !before.has(id))
-    if (!added) throw new Error('The connect flow connected no channel')
-    return added.id
-  })
+  const owned = await connectEachItsOwnMinute(clock, count, (n) =>
+    seedChannel(api, browser, `UC-block-${n}`),
+  )
   const userId = await userIdOf(web, blockOwner.email)
   const other = await signIn(api, owner)
-  api.google.pickChannel('UC-block-held')
-  await connect(other)
-  const [held] = (await channelsOf(other)).channels
-  if (!held) throw new Error('The connect flow connected no channel')
+  const held = await seedChannel(api, other, 'UC-block-held')
   // A membership with a role other than owner, inserted as `addMember` explains.
-  await worker.forChannel(held.id, (tx) =>
-    tx.sql.insert(memberships).values({ channelId: held.id, userId, role: 'member' as 'owner' }),
+  await worker.forChannel(held, (tx) =>
+    tx.sql.insert(memberships).values({ channelId: held, userId, role: 'member' as 'owner' }),
   )
-  return { userId, owned, held: held.id }
+  return { userId, owned, held }
 }
 
 describe("seam 1: a block of Pro covers up to 4 of the user's channels (stillstats#20)", () => {

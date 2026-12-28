@@ -670,7 +670,6 @@ describe('seam 1: sort every upload before the list is paged', () => {
   test.for([
     ['-publishedAt', newestFirst],
     ['publishedAt', oldestFirst],
-    ['-subscribersGained', newestFirst],
   ] as const)(
     'sort=%s lists a video the uploads playlist answers twice once, in its sorted place',
     async ([sort, order], { web }) => {

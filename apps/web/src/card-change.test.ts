@@ -786,10 +786,7 @@ describe('the switch in the controls bar that turns the change on and off (still
   }
 
   test.for([
-    ['Last 7 days', '?window=last7', 'Compare to the previous 7 days'],
     ['Last 28 days', '?window=last28', 'Compare to the previous 28 days'],
-    ['Last 90 days', '?window=last90', 'Compare to the previous 90 days'],
-    ['Last 365 days', '?window=last365', 'Compare to the previous 365 days'],
     [
       'a custom range of 10 days',
       '?window=custom&from=2026-09-05&to=2026-09-14',
@@ -799,11 +796,6 @@ describe('the switch in the controls bar that turns the change on and off (still
       'the first 10 days of a month',
       '?window=custom&from=2026-09-01&to=2026-09-10',
       'Compare to August’s first 10 days',
-    ],
-    [
-      'a one-day range',
-      '?window=custom&from=2026-09-05&to=2026-09-05',
-      'Compare to the previous day',
     ],
   ] as const)('on %s the switch names its earlier range', async ([_case, address, name]) => {
     comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })

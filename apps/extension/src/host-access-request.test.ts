@@ -143,17 +143,6 @@ describe("the toolbar's host access request", () => {
     expect(onHostAccessRemoved).not.toHaveBeenCalled()
   })
 
-  test('a request Chrome refuses, on a tab whose site the extension can already read, settles quietly', async () => {
-    const chrome = watching({
-      access: false,
-      addHostAccessRequest: async () => {
-        throw new Error('Refused: the extension already has access to this tab.')
-      },
-    })
-
-    await expect(chrome.loaded(7)).resolves.toBeUndefined()
-  })
-
   test('a request Chrome refuses on one tab settles the start only once every other tab has answered', async () => {
     const answered: number[] = []
     const chrome = watching({

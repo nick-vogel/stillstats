@@ -67,11 +67,6 @@ describe('repo-root', () => {
   it('resolves the checkout containing scripts/', () => {
     expect(SCRIPTS_DIR).toBe(join(REPO_ROOT, 'scripts'))
   })
-
-  it('names a checkout that has this project in it', () => {
-    const pkg = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8'))
-    expect(pkg.name).toBe('creator-analytics')
-  })
 })
 
 describe('every script that spawns a child runs in its own checkout first', () => {

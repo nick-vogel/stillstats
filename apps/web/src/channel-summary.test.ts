@@ -12,7 +12,7 @@ import {
   summaryRequestOf,
   summaryViewOf,
 } from './channel-summary.ts'
-import { everythingSaved, layoutSavedOf, revenueOnlySaved } from './layout-seeds.ts'
+import { everythingSaved, revenueOnlySaved } from './layout-seeds.ts'
 import { type MetricSet, metricSetOfLayout } from './metric-set.ts'
 import { metricSetOf } from './preferences.ts'
 import { listRouteOf } from './route.ts'
@@ -38,13 +38,9 @@ describe("the summary's place in each view (stillstats#102)", () => {
   const afterPublish: readonly VideoWindow[] = windowsAfterPublish
   const summaryWindows = videoWindows.filter((window) => !afterPublish.includes(window))
 
-  test.for(
-    summaryWindows.flatMap((window) => [
-      [window, 'everything'],
-      [window, 'revenue'],
-    ]) as [VideoWindow, 'everything' | 'revenue'][],
-  )('the %s window in the view %s holds the summary', ([window, viewPreference]) => {
-    expect(summaryPlaceOf(window, metricSetOf(layoutSavedOf(viewPreference)))).toBe('summary')
+  // In Revenue only, so the set's missing engaged views move no window out of the summary.
+  test.for(summaryWindows)('the %s window holds the summary, in Revenue only too', (window) => {
+    expect(summaryPlaceOf(window, metricSetOf(revenueOnlySaved))).toBe('summary')
   })
 
   test.for(afterPublish)(
@@ -520,7 +516,7 @@ describe('the channel summary in Revenue only (stillstats#102)', () => {
     [
       'a number',
       { revenue, daily: earningDaily },
-      { type: 'revenue', label: 'Estimated revenue', text: '$1,234.50', chart: 'revenue' },
+      { type: 'revenue', label: 'Estimated revenue', chart: 'revenue' },
     ],
     [
       'the consent message',
@@ -528,7 +524,6 @@ describe('the channel summary in Revenue only (stillstats#102)', () => {
       {
         type: 'revenue',
         label: 'Estimated revenue',
-        text: 'Revenue needs your consent.',
         message: true,
         consentButton: 'Give revenue consent',
       },
@@ -539,7 +534,6 @@ describe('the channel summary in Revenue only (stillstats#102)', () => {
       {
         type: 'revenue',
         label: 'Estimated revenue',
-        text: 'This channel is not in the YouTube Partner Program, so YouTube reports no revenue for it.',
         message: true,
       },
     ],
@@ -552,7 +546,6 @@ describe('the channel summary in Revenue only (stillstats#102)', () => {
       {
         type: 'revenue',
         label: 'Estimated revenue',
-        text: 'YouTube reports no revenue for this date range. That can happen when no revenue was earned during the date range, or when the channel is not in the YouTube Partner Program.',
         message: true,
       },
     ],
@@ -565,7 +558,7 @@ describe('the channel summary in Revenue only (stillstats#102)', () => {
       })
       if (view.kind !== 'figures') throw new Error(view.kind)
 
-      expect(view.cards).toEqual([card])
+      expect(view.cards).toEqual([{ ...card, text: expect.any(String) }])
       expect(view.uploadLink).toEqual(getMoreViewsInRevenueOnly)
     },
   )

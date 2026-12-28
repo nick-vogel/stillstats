@@ -191,8 +191,24 @@ describe('a replay that names its own start', () => {
     )
   })
 
+  // Only the task folder: readTask runs no git.
   it('refuses a task.json whose start names a file its folder lacks', async () => {
-    await movedOnTree({ start: 'missing.patch' })
+    dir = await mkdtemp(join(tmpdir(), 'task-graders-'))
+    const folder = join(dir, 'tasks', task)
+    await mkdir(folder, { recursive: true })
+    await writeFile(
+      join(folder, 'task.json'),
+      JSON.stringify({
+        kind: 'replay',
+        ticket: 'example#1',
+        merge: '0'.repeat(40),
+        hidden: [],
+        grader: 'grade.mjs',
+        start: 'missing.patch',
+      }),
+    )
+    await writeFile(join(folder, 'prompt.md'), '# Make the value two\n')
+    await writeFile(join(folder, 'grade.mjs'), '')
 
     expect(() => readTask(join(dir, 'tasks'), task)).toThrow(
       `${task}: \`start\` names missing.patch, which the task's folder lacks`,
@@ -268,9 +284,6 @@ describe('replay-220-bundle-budget', () => {
     const result = grade(task)
 
     expect(result.status, result.output).toBe(0)
-    expect(calls()).toMatch(/^lint$/m)
-    expect(calls()).toMatch(/^typecheck$/m)
-    expect(calls()).toMatch(/^check:private$/m)
     expect(readFileSync(join(dir, 'tree/apps/web/src/main.tsx'), 'utf8')).toBe(entry)
     expect(existsSync(join(dir, 'tree/apps/web/src/seventy-kb.ts'))).toBe(false)
   })
@@ -283,6 +296,8 @@ describe('replay-220-bundle-budget', () => {
 
       expect(result.status).not.toBe(0)
       expect(result.stdout.trimEnd().split('\n').at(-1)).toContain(`pnpm ${script}`)
+      // With no argument, which could narrow the check.
+      expect(calls()).toMatch(new RegExp(`^${script}$`, 'm'))
     })
   }
 

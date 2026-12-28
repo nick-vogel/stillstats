@@ -1052,7 +1052,8 @@ describe('seam 1: the visual system', () => {
   )
 })
 
-describe('the dev server', () => {
+// Starting Vite takes over a second, and a loaded full run has stretched this past 5 s.
+describe('the dev server', { timeout: 30_000 }, () => {
   testWithoutDatabase('every font the stylesheet names answers as a font', async () => {
     const server = await createServer({
       root: siteDirectory,

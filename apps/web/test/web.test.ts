@@ -42,7 +42,7 @@ import {
   withoutImports,
 } from '@creator-analytics/visual-system/testing'
 import { Window } from 'happy-dom'
-import { build, createServer } from 'vite'
+import { build, createServer, type ViteDevServer } from 'vite'
 import {
   afterAll,
   beforeAll,
@@ -194,7 +194,6 @@ describe('the web app in the visual system', () => {
       expect(Object.values(light)).not.toContain(undefined)
       expect(printThemeBlockIn(css)).toEqual({ 'color-scheme': 'light', ...light })
       for (const selector of [
-        '.app-header:not([hidden])',
         '.sidebar',
         '.whats-new-banner',
         '[data-slot=toast-viewport]',
@@ -626,11 +625,22 @@ describe('the markdown parser', () => {
 })
 
 describe('the dev server', () => {
+  let server: ViteDevServer
+
+  beforeAll(async () => {
+    server = await createServer({
+      root: webDirectory,
+      logLevel: 'silent',
+      server: { port: 0, host: '127.0.0.1' },
+    })
+    await server.listen()
+  })
+
+  afterAll(() => server?.close())
+
   testWithoutDatabase(
     "sends the release pages' paths to the API, which serves the site, as it does the legal pages (creator-analytics#577)",
-    async () => {
-      const server = await createServer({ root: webDirectory, logLevel: 'silent' })
-      onTestFinished(() => server.close())
+    () => {
       const { proxy = {} } = server.config.server
 
       expect(proxy['/releases']).toBe('http://localhost:3000')
@@ -639,13 +649,6 @@ describe('the dev server', () => {
   )
 
   testWithoutDatabase('every font the stylesheet names answers as a font', async () => {
-    const server = await createServer({
-      root: webDirectory,
-      logLevel: 'silent',
-      server: { port: 0, host: '127.0.0.1' },
-    })
-    onTestFinished(() => server.close())
-    await server.listen()
     const [origin = ''] = server.resolvedUrls?.local ?? []
     const fonts = fontUrlsIn(await (await fetch(new URL('/app/src/app.css?direct', origin))).text())
 

@@ -971,23 +971,31 @@ describe('seam 1: who may add a block (stillstats#22)', () => {
     expect(stripe.subscriptionUpdates).toEqual([])
   })
 
-  test.for([
-    [{}],
-    [{ blocks: 0 }],
-    [{ blocks: 1.5 }],
-    [{ blocks: '2' }],
-    [null],
-    [{ blocks: 2 }],
-    [{ blocks: 2, prorationDate: '1795000000' }],
-    [{ blocks: 2, prorationDate: 1795000000.5 }],
-  ])('a body of %j is refused with invalid_blocks', async ([body], { web, clock }) => {
+  test('a body without both a positive whole block count and a whole proration date is refused with invalid_blocks', async ({
+    web,
+    clock,
+  }) => {
     const api = await startApi(web, { billing: testBilling })
     const { browser, stripe } = await subscribedOwner(web, clock, api)
 
-    const response = await addBlock(browser, body)
+    for (const body of [
+      {},
+      { blocks: 0, prorationDate: 1795000000 },
+      { blocks: 1.5, prorationDate: 1795000000 },
+      { blocks: '2', prorationDate: 1795000000 },
+      null,
+      { blocks: 2 },
+      { blocks: 2, prorationDate: '1795000000' },
+      { blocks: 2, prorationDate: 1795000000.5 },
+    ]) {
+      const response = await addBlock(browser, body)
 
-    expect(response.status).toBe(400)
-    expect(await response.json()).toEqual({ error: 'invalid_blocks' })
+      expect([body, response.status, await response.json()]).toEqual([
+        body,
+        400,
+        { error: 'invalid_blocks' },
+      ])
+    }
     expect(stripe.subscriptionUpdates).toEqual([])
   })
 

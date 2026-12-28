@@ -39,7 +39,6 @@ import { lineClicks } from './line-clicks.ts'
 import { giveUpAfterMs, passEveryMs, reportThrough, watchPage } from './page-watcher.ts'
 import { loadStudioPage, studioPageUrl } from './saved-pages.ts'
 import {
-  advanceWhileRunning,
   answerWith,
   clicks,
   clicksIn,
@@ -757,18 +756,13 @@ describe('reads', () => {
     expect(readsAsked()).toHaveLength(2)
   })
 
-  // On WXT's poll path (no Navigation API), which reports the URL once a second. The test lets an
-  // hour and ten minutes pass on that poll: some 4,300 timers, each followed by a turn of the event
-  // loop, and a pass over the saved page each minute. That is real work, about 0.6 s of CPU alone,
-  // which a loaded full run stretched past vitest's 5 s default, so its timeout is its own.
+  // On WXT's poll path (no Navigation API), which reports the URL once a second.
   test.for([
     ['0.6 s, between two of its polls, so WXT never reports it', 600],
     ['1.4 s, across one of its polls', 1_400],
   ] as const)(
-    'a list visit of %s, then a return to the same videos 10 minutes later, reads the rows again and shows the new figures for the hour the creator stays',
-    { timeout: 30_000 },
-    async ([, visitMs], { signal }) => {
-      const advance = advanceWhileRunning(signal)
+    'a list visit of %s, then a return to the same videos 10 minutes later, reads the rows again and shows the new figures for the five minutes the creator stays',
+    async ([, visitMs]) => {
       const dashboard = `https://studio.youtube.com/channel/${channelId}/dashboard`
       history.replaceState(null, '', dashboard)
       asked = []
@@ -786,22 +780,22 @@ describe('reads', () => {
         report: reportThrough(ask),
       })
       stop = wxt.stop
-      await advance(6_100)
+      await vi.advanceTimersByTimeAsync(6_100)
 
       wxt.moveTo(fixtureUrl)
       studioChanges()
-      await advance(visitMs)
+      await vi.advanceTimersByTimeAsync(visitMs)
       wxt.moveTo(dashboard)
       studioChanges()
-      await advance(10 * 60_000)
+      await vi.advanceTimersByTimeAsync(10 * 60_000)
       expect(readsAsked()).toHaveLength(1)
 
       // Studio draws the list afresh, on the same videos.
       loadStudioPage('content-list')
       wxt.moveTo(fixtureUrl)
-      for (let minute = 0; minute < 60; minute += 1) {
+      for (let minute = 0; minute < 5; minute += 1) {
         studioChanges()
-        await advance(60_000)
+        await vi.advanceTimersByTimeAsync(60_000)
       }
 
       expect(readsAsked()).toHaveLength(2)

@@ -41,6 +41,60 @@ describe("the Subscribers card's chart", () => {
   })
 })
 
+describe("the Subscribers card's line to the next threshold (stillstats#153)", () => {
+  test.for([
+    { total: 999, figure: '999', shown: '1 to 1,000 subscribers' },
+    {
+      total: 1_230,
+      figure: '1.23K',
+      shown: '~98.8K to a Silver plaque',
+      spoken: 'about 98.8 thousand to a Silver plaque',
+    },
+    {
+      total: 87_600,
+      figure: '87.6K',
+      shown: '~12.4K to a Silver plaque',
+      spoken: 'about 12.4 thousand to a Silver plaque',
+    },
+    {
+      total: 100_000,
+      figure: '100K',
+      shown: '~900K to a Gold plaque',
+      spoken: 'about 900 thousand to a Gold plaque',
+    },
+    {
+      total: 588_000,
+      figure: '588K',
+      shown: '~412K to a Gold plaque',
+      spoken: 'about 412 thousand to a Gold plaque',
+    },
+    {
+      total: 5_880_000,
+      figure: '5.88M',
+      shown: '~4.12M to a Diamond plaque',
+      spoken: 'about 4.12 million to a Diamond plaque',
+    },
+    {
+      total: 87_600_000,
+      figure: '87.6M',
+      shown: '~12.4M to a Red Diamond plaque',
+      spoken: 'about 12.4 million to a Red Diamond plaque',
+    },
+  ])(
+    'a subscriber total of $total reads "$shown" under the figure',
+    ({ total, figure, shown, spoken = shown }) => {
+      const { text, ratio } = subscribersCardOf(total, 'en-US')
+
+      expect({ text, ratio }).toEqual({ text: figure, ratio: { text: shown, spoken } })
+    },
+  )
+
+  test('under 1,000, the line groups its numbers as the locale does', () => {
+    // fr-FR groups the thousands with a narrow no-break space.
+    expect(subscribersCardOf(588, 'fr-FR').ratio?.text).toBe('412 to 1\u202f000 subscribers')
+  })
+})
+
 describe('the views, subscribers gained and average view duration cards (stillstats#133)', () => {
   // The views card toggles the views chart (stillstats#293), the
   // subscribers gained card its own chart (stillstats#294), and the average view duration card its

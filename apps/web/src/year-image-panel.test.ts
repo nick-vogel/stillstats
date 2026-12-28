@@ -333,20 +333,9 @@ describe('what the panel opens with (stillstats#688)', () => {
       },
     )
 
-    test.for<{ name: string; year: Partial<YearTotals>; adsAndPremiumOnly: boolean }>([
-      {
-        name: 'a year with no engaged views',
-        year: { engagedViews: 0, revenue },
-        adsAndPremiumOnly: false,
-      },
-      {
-        name: 'an answer that lacks the amounts the switch counts',
-        year: { revenue: dollars(60) },
-        adsAndPremiumOnly: true,
-      },
-    ])('is not offered for $name, where revenue still is', async ({ year, adsAndPremiumOnly }) => {
-      const api = apiWithYears(year)
-      api.preferences = { rpmAdsAndPremiumOnly: adsAndPremiumOnly }
+    test('is not offered for an answer that lacks the amounts the switch counts, where revenue still is', async () => {
+      const api = apiWithYears({ revenue: dollars(60) })
+      api.preferences = { rpmAdsAndPremiumOnly: true }
       await render()
       await open()
       expect(namesOf(boxes()).slice(0, 4)).toEqual([

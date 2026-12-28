@@ -939,24 +939,17 @@ describe('seam 1: what a block removal refuses (stillstats#23)', () => {
     [{ blocks: 1, leaving: 'x' }],
     [{ blocks: 1, leaving: ['not-a-channel'] }],
     [null],
-  ])('a body of %j is refused with invalid_removal', async ([body], { web, clock }) => {
+    // A channel named twice.
+    [{ blocks: 1, leaving: Array(2).fill('0b2f0e5e-7a4c-4f57-9d55-6b1d2b0a4c11') }],
+  ])('a body of %j is refused with invalid_removal', async ([body], { web }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, stripe } = await subscribedOwner(web, clock, api)
+    const browser = await signIn(api, owner)
 
     const response = await confirm(browser, body)
 
     expect(response.status).toBe(400)
     expect(await response.json()).toEqual({ error: 'invalid_removal' })
-    expect(stripe.scheduleRequests).toEqual([])
-  })
-
-  test('a channel named twice is refused with invalid_removal', async ({ web, clock }) => {
-    const api = await startApi(web, { billing: testBilling })
-    const { browser, owned } = await subscribedOwner(web, clock, api)
-
-    const response = await confirm(browser, { blocks: 1, leaving: [owned[5], owned[5]] })
-
-    expect(response.status).toBe(400)
+    expect(fakeStripeOf(api).scheduleRequests).toEqual([])
   })
 
   test('"Keep the block" with no removal pending is refused with no_removal', async ({

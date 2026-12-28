@@ -8,6 +8,7 @@
 import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
+import { pickerModelOf, recentDatesOf } from './date-range-picker.ts'
 import {
   click,
   pickerApi,
@@ -22,6 +23,8 @@ import {
   setViewport,
 } from './fake-api.ts'
 import { revenueOnlySaved } from './layout-seeds.ts'
+import { metricSetOf } from './preferences.ts'
+import { defaultRoute } from './route.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
@@ -221,23 +224,17 @@ describe('the date range picker (stillstats#498)', () => {
     rendered.unmount()
     rendered = null
 
-    pickerApi({ lastProcessedDay: '2026-12-12', creationDay: '2019-02-28' }, revenueOnlySaved)
-    rendered = await renderApp('?window=first7')
-    await click(requirePickerField())
-    dialog = requirePickerDialog()
-    expect(buttonByLabel(dialog, 'First 7 days after publish').getAttribute('aria-pressed')).toBe(
-      'true',
+    const bounds = { lastProcessedDay: '2026-12-12', creationDay: '2019-02-28' }
+    const revenueOnly = metricSetOf(revenueOnlySaved)
+    const onFirst7 = pickerModelOf({ ...defaultRoute, window: 'first7' }, bounds, revenueOnly)
+    expect(onFirst7.afterPublish.map(({ value }) => value)).toEqual(['first7'])
+    const detail = pickerModelOf(
+      { ...defaultRoute, window: 'last28', video: 'video-1' },
+      bounds,
+      revenueOnly,
     )
-    rendered.unmount()
-    rendered = null
-
-    pickerApi({ lastProcessedDay: '2026-12-12', creationDay: '2019-02-28' }, revenueOnlySaved)
-    rendered = await renderApp('videos/video-1?window=last28')
-    await click(requirePickerField())
-    dialog = requirePickerDialog()
-    expect(dialog.textContent).toContain('Data through 12 December 2026')
-    expect(dialog.textContent).toContain('Lifetime')
-    expect(actionLabelsOf(dialog)).toEqual(['Custom range', 'After publish'])
+    expect(detail.recent.map(({ value }) => value)).toContain('lifetime')
+    expect(detail.showAfterPublish).toBe(true)
   })
 
   test('reopening with First 28 days after publish selected opens After publish with it checked and focused, and picking another applies at once', async () => {
@@ -575,47 +572,25 @@ describe('the date range picker (stillstats#498)', () => {
     expect(document.activeElement).toBe(other)
   })
 
-  test('a young channel clips Recent previews to its creation day', async () => {
-    readerLocale('en-GB')
-    pickerApi({ lastProcessedDay: '2026-12-12', creationDay: '2026-05-03' })
-    rendered = await renderApp('?window=last28')
-    await click(requirePickerField())
-    const dialog = requirePickerDialog()
-    expect(
-      buttonByLabel(dialog, 'Last 12 months')
-        .querySelector('[data-slot="picker-row-dates"]')
-        ?.textContent?.trim(),
-    ).toBe('From 3 May 2026')
+  test('a young channel clips Recent previews to its creation day', () => {
+    const bounds = { lastProcessedDay: '2026-12-12', creationDay: '2026-05-03' }
+    expect(recentDatesOf('last12months', bounds, 'en-GB')?.visible).toBe('From 3 May 2026')
   })
 
-  test('a channel awaiting its first processed day shows no date previews', async () => {
-    readerLocale('en-GB')
-    pickerApi({ lastProcessedDay: '2026-12-12', creationDay: '2026-12-15' })
-    rendered = await renderApp('?window=last28')
-    await click(requirePickerField())
-    const dialog = requirePickerDialog()
-    expect(dialog.querySelector('[data-slot="picker-row-dates"]')).toBeNull()
+  test('a channel awaiting its first processed day shows no date previews', () => {
+    const bounds = { lastProcessedDay: '2026-12-12', creationDay: '2026-12-15' }
+    expect(recentDatesOf('last28', bounds, 'en-GB')).toBeNull()
   })
 
-  test('rolling previews that cross a calendar year include the year on both ends', async () => {
-    readerLocale('en-GB')
-    pickerApi({ lastProcessedDay: '2026-01-10', creationDay: '2019-02-28' })
-    rendered = await renderApp('?window=last28')
-    await click(requirePickerField())
-    const dialog = requirePickerDialog()
-
-    const rows = [
-      ...dialog.querySelectorAll<HTMLButtonElement>('[data-slot="picker-recent"] button'),
-    ].slice(0, 3)
-    expect(
-      rows.map((row) => ({
-        label: row.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim(),
-        dates: row.querySelector('[data-slot="picker-row-dates"]')?.textContent?.trim(),
-      })),
-    ).toEqual([
-      { label: 'Last 7 days', dates: '4 to 10 Jan' },
-      { label: 'Last 28 days', dates: '14 Dec 2025 to 10 Jan 2026' },
-      { label: 'Last 90 days', dates: '13 Oct 2025 to 10 Jan 2026' },
+  test('rolling previews that cross a calendar year include the year on both ends', () => {
+    const bounds = { lastProcessedDay: '2026-01-10', creationDay: '2019-02-28' }
+    const previews = (['last7', 'last28', 'last90'] as const).map(
+      (window) => recentDatesOf(window, bounds, 'en-GB')?.visible,
+    )
+    expect(previews).toEqual([
+      '4 to 10 Jan',
+      '14 Dec 2025 to 10 Jan 2026',
+      '13 Oct 2025 to 10 Jan 2026',
     ])
   })
 })

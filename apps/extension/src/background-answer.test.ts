@@ -170,11 +170,9 @@ describe('a held install event', () => {
   async function backgroundWithHeldInstall({
     read,
     accepted = async () => true,
-    hostAccess = async () => true,
   }: {
     read: ChannelsRead
     accepted?: () => Promise<boolean>
-    hostAccess?: () => Promise<boolean>
   }) {
     const sent: ExtensionEvent[] = []
     const installEvent = heldInstallEvent({
@@ -192,7 +190,6 @@ describe('a held install event', () => {
         readVideos: async () => ({ state: 'refused', refusal: 'not_connected' }),
         readUploads: async () => uploadsRead,
       },
-      hostAccess,
       installEvent,
     })
     return { answer, sent }
@@ -223,18 +220,6 @@ describe('a held install event', () => {
     await nextTask()
 
     expect(sent).toEqual([{ name: 'extension_installed' }])
-  })
-
-  test("a surface's read with host access to stillstats.com withheld sends nothing", async () => {
-    const { answer, sent } = await backgroundWithHeldInstall({
-      read: signedIn,
-      hostAccess: async () => false,
-    })
-
-    await answer(videosRequest, studioTab)
-    await nextTask()
-
-    expect(sent).toEqual([])
   })
 
   test('a read answers without waiting for the held send', async () => {

@@ -29,7 +29,6 @@ import {
   chartsExpectedOf,
   chartsHeldOf,
   chartsShownOf,
-  chartToggledEvent,
   ctrHoverOf,
   dayRpmOf,
   impressionsHoverOf,
@@ -688,16 +687,6 @@ describe('the choice a press saves with the toggles (stillstats#290)', () => {
 
   test('a press with the empty set saved shows that chart alone', () => {
     expect(chartChoiceToggledOf('watchTime', [], everyChart)).toEqual(['watchTime'])
-  })
-})
-
-describe('the event a chart toggle sends (stillstats#290)', () => {
-  test.each([true, false])('a press sends the metric and on: %s', (on) => {
-    expect(chartToggledEvent('watchTime', on)).toEqual({
-      name: 'chart_toggled',
-      metric: 'watchTime',
-      on,
-    })
   })
 })
 

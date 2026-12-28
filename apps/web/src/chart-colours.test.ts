@@ -181,14 +181,13 @@ describe("every chart's colours", () => {
     expect(straysAmong(colours)).toEqual([])
   })
 
-  test.each([
-    ['a spacing token', 'var(--gutter)'],
-    ['a font token', 'var(--font-body)'],
-    ['none', 'none'],
-  ])('count a line stroked with %s as a stray', (_, stroke) => {
-    const planted = coloursUnder({ nodes: [{ style: { stroke } }] })
+  test('count a stroke of a token that is no colour, or of none, as a stray', () => {
+    const planted = coloursUnder({
+      nodes: [{ style: { stroke: 'var(--gutter)' } }, { style: { stroke: 'none' } }],
+    })
 
-    expect(straysAmong(planted)).toEqual([{ key: 'stroke', colour: stroke }])
+    expect(straysAmong(planted)).toEqual(planted)
+    expect(planted).toHaveLength(2)
   })
 
   test('separate the grouped dots from their lines with the background colour', () => {
