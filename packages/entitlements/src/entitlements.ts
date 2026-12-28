@@ -601,6 +601,11 @@ export interface SubscriptionRecord {
   outcome: RecordedSubscription
   /** The schedule of the subscription's block removal still pending after it; null for none. */
   pendingSchedule: string | null
+  /**
+   * Whether an event already recorded for the same second says another day, or none, for the
+   * subscription's end. That one's stays until `settleCancellation` stores what Stripe holds.
+   */
+  cancellationConflict: boolean
 }
 
 // The short throttle per channel of the shape agreed on #1034. It is not what stops a repeated or
@@ -648,13 +653,32 @@ export async function recordSubscription(
     outcome: RecordedSubscription
     turned_pro: string[]
     pending_schedule: string | null
+    cancel_conflict: boolean
   }>(
-    sql`select outcome, turned_pro, pending_schedule from record_user_subscription(${userId}, ${legacyChannelId}::uuid, ${customer}, ${subscription}, ${plan}, ${status}, ${periodEnd?.toISOString() ?? null}::timestamptz, ${quantity}::integer, ${purgeAfter?.toISOString() ?? null}::timestamptz, ${eventCreated.toISOString()}::timestamptz, ${cancellation !== null}::boolean, ${cancellation?.at?.toISOString() ?? null}::timestamptz)`,
+    sql`select outcome, turned_pro, pending_schedule, cancel_conflict from record_user_subscription(${userId}, ${legacyChannelId}::uuid, ${customer}, ${subscription}, ${plan}, ${status}, ${periodEnd?.toISOString() ?? null}::timestamptz, ${quantity}::integer, ${purgeAfter?.toISOString() ?? null}::timestamptz, ${eventCreated.toISOString()}::timestamptz, ${cancellation !== null}::boolean, ${cancellation?.at?.toISOString() ?? null}::timestamptz)`,
   )
   const [answer] = result.rows
   if (!answer?.outcome) throw new Error('record_user_subscription answered no outcome')
   await sendTurnedProDownloads(tx, answer.turned_pro ?? [])
-  return { outcome: answer.outcome, pendingSchedule: answer.pending_schedule }
+  return {
+    outcome: answer.outcome,
+    pendingSchedule: answer.pending_schedule,
+    cancellationConflict: answer.cancel_conflict,
+  }
+}
+
+/**
+ * Stores when the subscription ends, `at` null while it renews, as Stripe holds it after two events
+ * of the second `asOf` disagreed, through the settle_cancellation function (migration 0065). A
+ * newer event recorded meanwhile says more, and stays.
+ */
+export async function settleCancellation(
+  tx: Scoped<'anonymous'>,
+  { subscription, asOf, at }: { subscription: string; asOf: Date; at: Date | null },
+): Promise<void> {
+  await tx.sql.execute(
+    sql`select settled from settle_cancellation(${subscription}, ${asOf.toISOString()}::timestamptz, ${at?.toISOString() ?? null}::timestamptz)`,
+  )
 }
 
 /**

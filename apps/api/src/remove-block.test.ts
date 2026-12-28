@@ -1046,6 +1046,7 @@ describe("seam 1: a removal whose schedule was released in Stripe's dashboard (s
 })
 
 describe('seam 1: the entitlements answer names the day a subscription ends (stillstats#57)', () => {
+  const secondsFromNow = (seconds: number) => new Date(Date.now() + seconds * 1000)
   const cancelAt = new Date('2026-12-05T09:00:00.000Z')
 
   test.for([
@@ -1059,20 +1060,81 @@ describe('seam 1: the entitlements answer names the day a subscription ends (sti
       const { browser, userId } = await subscribedOwner(web, clock, api)
       expect((await entitlementsOf(browser)).cancelsAt).toBeNull()
       const update = { userId, quantity: 2, price: keptPrice, periodEnd }
+      const [cancelled, renewed] = [secondsFromNow(1), secondsFromNow(2)]
 
       await deliverStripeEvent(
         api,
-        subscriptionUpdatedEvent({ ...update, cancelAtPeriodEnd, cancelAt }),
+        subscriptionUpdatedEvent({ ...update, cancelAtPeriodEnd, cancelAt, created: cancelled }),
       )
       expect(await entitlementsOf(browser)).toMatchObject({
         blocks: 2,
         cancelsAt: day.toISOString(),
       })
 
-      await deliverStripeEvent(api, subscriptionUpdatedEvent(update))
+      await deliverStripeEvent(api, subscriptionUpdatedEvent({ ...update, created: renewed }))
       expect((await entitlementsOf(browser)).cancelsAt).toBeNull()
     },
   )
+
+  /**
+   * An owner with a cancellation and a renewal of the subscription in one second, as events, and
+   * Stripe holding the subscription as `cancelling` says.
+   */
+  async function sameSecond(web: WebDatabase, clock: TestClock, cancelling: boolean) {
+    const api = await startApi(web, { billing: testBilling })
+    const { browser, userId, stripe } = await subscribedOwner(web, clock, api)
+    seedStripeSubscription(stripe, {
+      userId,
+      price: keptPrice,
+      periodEnd,
+      quantity: 2,
+      cancelAtPeriodEnd: cancelling,
+    })
+    const update = { userId, quantity: 2, price: keptPrice, periodEnd, created: secondsFromNow(1) }
+    return {
+      browser,
+      stripe,
+      cancels: () =>
+        deliverStripeEvent(api, subscriptionUpdatedEvent({ ...update, cancelAtPeriodEnd: true })),
+      renews: () => deliverStripeEvent(api, subscriptionUpdatedEvent(update)),
+      day: async () => (await entitlementsOf(browser)).cancelsAt,
+    }
+  }
+
+  test.for([
+    { holds: 'the cancellation', cancelling: true, day: periodEnd.toISOString() },
+    { holds: 'the renewal', cancelling: false, day: null },
+  ])(
+    'as Stripe holds it, $holds, when both came in one second, in either order',
+    async ({ cancelling, day }, { web, clock }) => {
+      const events = await sameSecond(web, clock, cancelling)
+
+      const answers = []
+      for (const deliver of [events.cancels, events.renews, events.cancels]) {
+        answers.push({ status: (await deliver()).status, day: await events.day() })
+      }
+
+      const settled = { status: 200, day }
+      // The first of them is all Stillstats has heard, so it stands until the second.
+      expect(answers).toEqual([{ status: 200, day: periodEnd.toISOString() }, settled, settled])
+    },
+  )
+
+  test('as it was while Stripe cannot say which of the two holds, and the redelivery settles it', async ({
+    web,
+    clock,
+  }) => {
+    const { stripe, cancels, renews, day } = await sameSecond(web, clock, false)
+    await cancels()
+
+    stripe.failAll(500)
+    expect((await renews()).status).toBe(500)
+    expect(await day()).toBe(periodEnd.toISOString())
+
+    stripe.failAll(null)
+    expect((await renews()).status).toBe(200)
+    expect(await day()).toBeNull()
+  })
 })
 
 describe('seam 1: what a block removal refuses (stillstats#23)', () => {

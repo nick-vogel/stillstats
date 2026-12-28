@@ -38,6 +38,7 @@ export {
   type SubscriptionFields,
   type SubscriptionRecord,
   scheduleBlockRemoval,
+  settleCancellation,
   slotsPerBlock,
   stripeCustomerOf,
   type Tier,

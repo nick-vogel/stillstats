@@ -72,7 +72,8 @@ test('a "Keep the block" in flight leaves alone a removal made since on another 
     seedStripeSubscription(stripe, { userId, quantity: 2 })
     for (let n = 0; n < 6; n++) await seedChannel(api, browser, `UC-keep-race-${n}`)
     await deliverStripeEvent(api, subscriptionUpdatedEvent({ userId, quantity: 2 }))
-    const preview: BlockRemovalPreviewAnswer = await (await browser.fetch(removalPath)).json()
+    const previewed = await browser.fetch(removalPath)
+    const preview = (await previewed.json()) as BlockRemovalPreviewAnswer
     expect(preview.channels).toHaveLength(6)
     const remove = async (leaving: string[]) => {
       const answer = await browser.postJson(removalPath, { blocks: 1, leaving })

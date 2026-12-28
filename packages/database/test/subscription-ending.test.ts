@@ -27,8 +27,12 @@ async function record(web: WebDatabase, userId: string, event: Ending) {
   const { subscription = `sub_${userId}`, status = 'active', quantity = 2, minute } = event
   const cancellation = event.cancellation?.toISOString() ?? null
   const { rows } = await web.asAnonymous((scope) =>
-    scope.sql.execute<{ outcome: string; pending_schedule: string | null }>(
-      sql`select outcome, pending_schedule from record_user_subscription(${userId}, null::uuid, ${`cus_${userId}`}, ${subscription}, 'monthly', ${status}, null::timestamptz, ${quantity}::integer, null::timestamptz, ${at(minute).toISOString()}::timestamptz, ${event.cancellation !== undefined}::boolean, ${cancellation}::timestamptz)`,
+    scope.sql.execute<{
+      outcome: string
+      pending_schedule: string | null
+      cancel_conflict: boolean
+    }>(
+      sql`select outcome, pending_schedule, cancel_conflict from record_user_subscription(${userId}, null::uuid, ${`cus_${userId}`}, ${subscription}, 'monthly', ${status}, null::timestamptz, ${quantity}::integer, null::timestamptz, ${at(minute).toISOString()}::timestamptz, ${event.cancellation !== undefined}::boolean, ${cancellation}::timestamptz)`,
     ),
   )
   return rows[0]
@@ -101,6 +105,104 @@ describe('record_user_subscription keeps the day a subscription ends (stillstats
 
     await record(web, ownerId, { minute: 3, subscription: 'sub_ending_again', quantity: null })
     expect(await cancelsAtOf(web, ownerId)).toBeNull()
+  })
+})
+
+// Stripe stamps its events with a second, which does not say which of two in it came first.
+describe('two events of one second that disagree on the cancellation (stillstats#57)', () => {
+  test.for([
+    { stored: 'the day it ends', first: endsAt, second: null },
+    { stored: 'that it renews', first: null, second: endsAt },
+    { stored: 'another day', first: endsAt, second: at(30) },
+  ])(
+    'keep $stored, as stored, and answer the conflict, and the rest of the second one lands',
+    async ({ first, second }, { web }) => {
+      await seedUser(web, ownerId)
+      await record(web, ownerId, { minute: 1, cancellation: first })
+
+      const answer = await record(web, ownerId, { minute: 1, quantity: 3, cancellation: second })
+
+      expect(answer).toMatchObject({ outcome: 'recorded', cancel_conflict: true })
+      expect(await cancelsAtOf(web, ownerId)).toEqual(first)
+      const [row] = await web.asUser(ownerId, (scope) =>
+        scope.sql.select({ quantity: userSubscriptions.quantity }).from(userSubscriptions),
+      )
+      expect(row).toEqual({ quantity: 3 })
+    },
+  )
+
+  test('answer no conflict when they agree, when one says nothing of it, or when a second passed', async ({
+    web,
+  }) => {
+    await seedUser(web, ownerId)
+    const conflicts = []
+    for (const event of [
+      { minute: 1, cancellation: endsAt },
+      { minute: 1, cancellation: endsAt },
+      { minute: 1 },
+      { minute: 2, cancellation: null },
+      { minute: 1, cancellation: endsAt },
+      { minute: 2, status: 'canceled', cancellation: endsAt },
+    ]) {
+      conflicts.push((await record(web, ownerId, event))?.cancel_conflict)
+    }
+
+    expect(conflicts).toEqual([false, false, false, false, false, false])
+  })
+})
+
+const settle =
+  (userId: string, minute: number, cancellation: Date | null) => (scope: Scoped<'anonymous'>) =>
+    scope.sql
+      .execute<{ settled: boolean }>(
+        sql`select settled from settle_cancellation(${`sub_${userId}`}, ${at(minute).toISOString()}::timestamptz, ${cancellation?.toISOString() ?? null}::timestamptz)`,
+      )
+      .then(({ rows }) => rows[0]?.settled)
+
+describe('settle_cancellation, what Stripe answers after such a conflict (stillstats#57)', () => {
+  test("stores the day of that subscription as of that second, takes it back, and leaves another user's", async ({
+    web,
+  }) => {
+    for (const userId of [ownerId, otherId]) {
+      await seedUser(web, userId)
+      await record(web, userId, { minute: 1, cancellation: null })
+    }
+
+    expect(await web.asAnonymous(settle(ownerId, 1, endsAt))).toBe(true)
+    expect(await cancelsAtOf(web, ownerId)).toEqual(endsAt)
+    expect(await cancelsAtOf(web, otherId)).toBeNull()
+
+    expect(await web.asAnonymous(settle(ownerId, 1, null))).toBe(true)
+    expect(await cancelsAtOf(web, ownerId)).toBeNull()
+  })
+
+  test('changes nothing once a newer event landed, or the subscription ended', async ({ web }) => {
+    await seedUser(web, ownerId)
+    await record(web, ownerId, { minute: 1, cancellation: null })
+    await record(web, ownerId, { minute: 2, cancellation: endsAt })
+
+    expect(await web.asAnonymous(settle(ownerId, 1, null))).toBe(false)
+    expect(await cancelsAtOf(web, ownerId)).toEqual(endsAt)
+
+    await record(web, ownerId, { minute: 3, status: 'canceled' })
+    expect(await web.asAnonymous(settle(ownerId, 3, endsAt))).toBe(false)
+    expect(await cancelsAtOf(web, ownerId)).toBeNull()
+  })
+
+  test('runs only in the anonymous scope', async ({ web, worker }) => {
+    await seedUser(web, ownerId)
+    const settling = settle(ownerId, 1, endsAt)
+
+    await expect(
+      web.asUser(ownerId, (scope) => settling(scope as unknown as Scoped<'anonymous'>)),
+    ).rejects.toMatchObject({
+      cause: { message: 'settle_cancellation runs only in the anonymous scope' },
+    })
+    await expect(
+      worker.asSystem((scope) => settling(scope as unknown as Scoped<'anonymous'>)),
+    ).rejects.toMatchObject({
+      cause: { message: 'permission denied for function settle_cancellation' },
+    })
   })
 })
 

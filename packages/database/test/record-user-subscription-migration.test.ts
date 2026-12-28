@@ -63,7 +63,7 @@ async function readFunctionMetadata(pool: pg.Pool): Promise<FunctionMetadata> {
 function withEnding(before: FunctionMetadata): FunctionMetadata {
   const cancellation = 'says_cancel boolean, cancel_time timestamp with time zone'
   const args = before.args.replace('OUT outcome', `${cancellation}, OUT outcome`)
-  return { ...before, args: `${args}, OUT pending_schedule text` }
+  return { ...before, args: `${args}, OUT pending_schedule text, OUT cancel_conflict boolean` }
 }
 
 async function waitForLock(

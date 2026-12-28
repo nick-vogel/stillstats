@@ -1,4 +1,8 @@
-import { endedStatuses, recordSubscription } from '@creator-analytics/entitlements'
+import {
+  endedStatuses,
+  recordSubscription,
+  settleCancellation,
+} from '@creator-analytics/entitlements'
 import type { Hono } from 'hono'
 import type Stripe from 'stripe'
 import type { ApiDependencies } from '../app.ts'
@@ -10,6 +14,7 @@ import {
   releasedScheduleOf,
   subscriptionEventOf,
   subscriptionPaymentOf,
+  subscriptionSnapshotOf,
 } from '../stripe-events.ts'
 import { recordSubscriptionPayment } from '../subscription-payments.ts'
 import type { SupportSettings } from '../support.ts'
@@ -93,7 +98,9 @@ async function receiveTip(
  * release throws, so the 500 makes Stripe deliver again, and the write then changes nothing. The
  * schedule of a missing user's subscription is left alone. An event that no longer carries the
  * schedule of the pending block removal has that schedule read from Stripe, whatever order the
- * events come in, and one released outside Stillstats clears the removal (stillstats#57).
+ * events come in, and one released outside Stillstats clears the removal (stillstats#57). When two
+ * events of one second disagree on when the subscription ends, the day Stripe holds is stored; a
+ * failed read throws, and the redelivery finds the same conflict.
  */
 async function receiveSubscription(
   event: Stripe.Event,
@@ -108,7 +115,7 @@ async function receiveSubscription(
     })
   }
   if (subscribed.kind !== 'subscription') return
-  const { outcome, pendingSchedule } = await database.asAnonymous((tx) =>
+  const { outcome, pendingSchedule, cancellationConflict } = await database.asAnonymous((tx) =>
     recordSubscription(tx, subscribed.fields),
   )
   if (subscribed.unexpectedInterval && outcome !== 'no_user') {
@@ -141,6 +148,14 @@ async function receiveSubscription(
       message: 'A live Stripe subscription differs from the one on file',
       context: { stripeObject: subscribed.stripeObject },
     })
+  }
+  if (cancellationConflict) {
+    const { subscription, eventCreated: asOf } = subscribed.fields
+    const held = subscriptionSnapshotOf(await billing.readSubscription(subscription), asOf)
+    if (held?.cancellation) {
+      const { at } = held.cancellation
+      await database.asAnonymous((tx) => settleCancellation(tx, { subscription, asOf, at }))
+    }
   }
   if (subscribed.schedule !== null && outcome !== 'no_user') {
     await billing.releaseFinishedRemoval(subscribed.schedule)

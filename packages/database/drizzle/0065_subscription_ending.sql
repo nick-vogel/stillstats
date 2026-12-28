@@ -6,7 +6,8 @@
 -- runs before this deploy, or after a rollback, keeps calling it with ten. says_cancel tells an
 -- event that carries no cancellation, such as a Checkout, which keeps the stored day, from one that
 -- says the subscription renews, which clears it. It also answers the schedule of the block removal
--- still pending after the write, for the webhook to check.
+-- still pending after the write, and whether another event of the same second disagrees on the
+-- cancellation, for the webhook to ask Stripe about.
 ALTER TABLE "user_subscriptions" ADD COLUMN "cancels_at" timestamp with time zone;--> statement-breakpoint
 DROP FUNCTION record_user_subscription(text, uuid, text, text, text, text, timestamptz, integer, timestamptz, timestamptz);--> statement-breakpoint
 CREATE FUNCTION record_user_subscription(
@@ -24,7 +25,8 @@ CREATE FUNCTION record_user_subscription(
   cancel_time timestamptz DEFAULT NULL,
   OUT outcome text,
   OUT turned_pro uuid[],
-  OUT pending_schedule text
+  OUT pending_schedule text,
+  OUT cancel_conflict boolean
 )
 LANGUAGE plpgsql
 VOLATILE
@@ -53,6 +55,7 @@ BEGIN
     RAISE EXCEPTION 'record_user_subscription runs only in the anonymous scope';
   END IF;
   turned_pro := array[]::uuid[];
+  cancel_conflict := false;
 
   IF user_key IS NULL AND legacy_channel IS NOT NULL THEN
     SELECT m.user_id INTO user_key FROM memberships m
@@ -112,7 +115,12 @@ BEGIN
         ELSE coalesce(subscription_status, stored.status) END;
       next.quantity := coalesce(chosen_quantity, stored.quantity);
       next.current_period_end := coalesce(period_end, stored.current_period_end);
-      next.cancels_at := CASE WHEN says_cancel THEN cancel_time ELSE stored.cancels_at END;
+      -- Stripe stamps an event with a second, so of two in one second that disagree neither is
+      -- known to be the later: the stored one stays, and the webhook asks Stripe.
+      cancel_conflict := says_cancel AND next.status = ANY (paid_statuses)
+        AND event_created = stored.updated_at AND cancel_time IS DISTINCT FROM stored.cancels_at;
+      next.cancels_at := CASE WHEN says_cancel AND NOT cancel_conflict THEN cancel_time
+        ELSE stored.cancels_at END;
     ELSIF NOT was_paid
       AND subscription_status IS DISTINCT FROM 'canceled'
       AND event_created >= stored.updated_at THEN
@@ -381,6 +389,32 @@ END
 $$;--> statement-breakpoint
 REVOKE ALL ON FUNCTION record_user_subscription(text, uuid, text, text, text, text, timestamptz, integer, timestamptz, timestamptz, boolean, timestamptz) FROM PUBLIC;--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION record_user_subscription(text, uuid, text, text, text, text, timestamptz, integer, timestamptz, timestamptz, boolean, timestamptz) TO app_web;--> statement-breakpoint
+-- The webhook stores what Stripe answered after such a conflict, in the anonymous scope only, while
+-- the row is still that subscription's as of that second. A newer event says more, and stays.
+CREATE FUNCTION settle_cancellation(
+  subscription text,
+  as_of timestamptz,
+  cancel_time timestamptz,
+  OUT settled boolean
+)
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $$
+BEGIN
+  IF nullif(current_setting('app.scope', true), '') IS DISTINCT FROM 'anonymous' THEN
+    RAISE EXCEPTION 'settle_cancellation runs only in the anonymous scope';
+  END IF;
+
+  UPDATE user_subscriptions SET cancels_at = cancel_time
+    WHERE stripe_subscription_id = subscription AND updated_at = as_of
+      AND status IN ('active', 'past_due');
+  settled := FOUND;
+END
+$$;--> statement-breakpoint
+REVOKE ALL ON FUNCTION settle_cancellation(text, timestamptz, timestamptz) FROM PUBLIC;--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION settle_cancellation(text, timestamptz, timestamptz) TO app_web;--> statement-breakpoint
 -- The webhook clears a block removal whose schedule was released outside Stillstats, in the
 -- anonymous scope only, as cancel_block_removal does for its owner, with the same locks. It names
 -- the schedule, so a removal made since is left alone.
@@ -460,5 +494,6 @@ GRANT EXECUTE ON FUNCTION cancel_block_removal(text) TO app_web;--> statement-br
 GRANT CREATE ON SCHEMA public TO app_billing, app_pro_pick;--> statement-breakpoint
 ALTER FUNCTION record_user_subscription(text, uuid, text, text, text, text, timestamptz, integer, timestamptz, timestamptz, boolean, timestamptz) OWNER TO app_billing;--> statement-breakpoint
 ALTER FUNCTION clear_released_removal(text) OWNER TO app_billing;--> statement-breakpoint
+ALTER FUNCTION settle_cancellation(text, timestamptz, timestamptz) OWNER TO app_billing;--> statement-breakpoint
 ALTER FUNCTION cancel_block_removal(text) OWNER TO app_pro_pick;--> statement-breakpoint
 REVOKE CREATE ON SCHEMA public FROM app_billing, app_pro_pick;

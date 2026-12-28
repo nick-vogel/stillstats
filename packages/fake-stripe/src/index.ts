@@ -225,7 +225,7 @@ export interface FakePrice {
   /** `usd` unless given. */
   currency?: string
   /** `month` unless given. */
-  interval?: 'month' | 'year'
+  interval?: 'week' | 'month' | 'year'
   /** The product it prices, `prod_fake_stillstats` unless given. */
   product?: string
 }
