@@ -2,7 +2,7 @@ import * as Sentry from '@sentry/node'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { errorTrackingReporter, initErrorTracking } from './index.ts'
 import { createLogger } from './logger.ts'
-import { accessToken, channelId, recordingTransport, views } from './test-support.ts'
+import { accessToken, channelId, recordingTransport, sentEvents, views } from './test-support.ts'
 
 // The recording transport stands where the SDK's HTTP transport would, so these tests observe what
 // would leave the process. They cover only that the scrubbing hook is installed and runs on it;
@@ -10,15 +10,6 @@ import { accessToken, channelId, recordingTransport, views } from './test-suppor
 // reaching a live GlitchTip project is checked by hand after #21 provisions it.
 
 const dsn = 'https://publickey@glitchtip.example.com/1'
-
-/** The events in the envelopes. An envelope line can also hold source lines around a frame. */
-function sentEvents(envelopes: string[]): Sentry.ErrorEvent[] {
-  return envelopes.flatMap((envelope) => {
-    const lines = envelope.split('\n')
-    const at = lines.indexOf('{"type":"event"}')
-    return at === -1 ? [] : [JSON.parse(lines[at + 1] ?? '{}')]
-  })
-}
 
 const silentLogger = createLogger(() => {})
 

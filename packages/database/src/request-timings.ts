@@ -6,13 +6,12 @@ import {
   index,
   integer,
   jsonb,
-  pgPolicy,
   pgTable,
   text,
   timestamp,
   uuid,
 } from 'drizzle-orm/pg-core'
-import { adminSelectPolicy, inScope, olderThan, webRole, workerScopePolicy } from './access.ts'
+import { adminSelectPolicy, anonymousInsertPolicy, olderThan, workerScopePolicy } from './access.ts'
 
 /**
  * One finished request under /api/: when it finished, method, matched route pattern (never its
@@ -35,11 +34,7 @@ export const requestTimings = pgTable(
     check('request_timings_total_ms', sql`${t.totalMs} >= 0`),
     check('request_timings_reads', sql`jsonb_typeof(${t.reads}) = 'array'`),
     index('request_timings_finished_at_idx').on(t.finishedAt),
-    pgPolicy('request_timings_anonymous_insert', {
-      for: 'insert',
-      to: webRole,
-      withCheck: inScope('anonymous'),
-    }),
+    anonymousInsertPolicy('request_timings'),
     adminSelectPolicy('request_timings'),
     workerScopePolicy('request_timings', 'system', 'delete', olderThan(t.finishedAt, '30 days')),
   ],

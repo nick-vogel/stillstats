@@ -1,5 +1,4 @@
-import { metricsOf } from './result-table.ts'
-import { listedVideosRead } from './video-metrics.ts'
+import { daysByVideo, listedVideosRead } from './video-metrics.ts'
 
 /** One video's numbers on one day. */
 export interface VideoDailyRow {
@@ -30,18 +29,8 @@ export type DailyRowsByVideo = Record<string, VideoDailyRow[]>
 // 2026-10-07), and this report did not refuse past it.
 export const videoDailyRows = listedVideosRead<DailyRowsByVideo>({
   readName: 'video daily rows',
-  // Versioned since the value gained watch time: a value cached in the old shape, with no
-  // minutes, is never read as the new one.
   cacheKeyPrefix: 'videoDailyRows:v2',
   dimensions: 'video,day',
   metrics: dailyRowMetricNames.join(','),
-  toValue(records) {
-    const byVideo: DailyRowsByVideo = {}
-    for (const record of records) {
-      const videoId = String(record.video)
-      byVideo[videoId] ??= []
-      byVideo[videoId].push({ day: String(record.day), ...metricsOf(record, dailyRowMetricNames) })
-    }
-    return byVideo
-  },
+  toValue: (records) => daysByVideo(records, dailyRowMetricNames),
 })

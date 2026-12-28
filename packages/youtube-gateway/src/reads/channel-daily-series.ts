@@ -36,9 +36,6 @@ export interface ChannelDayTotals extends Record<(typeof channelDayMetricNames)[
  */
 export const channelDailySeries: ReadDefinition<ChannelRangeRequest, ChannelDayTotals[]> = {
   needs: ['yt-analytics.readonly'],
-  // Versioned since the value gained watch time, then subscribers gained, subscribers lost and
-  // average view duration, then average view percentage (stillstats#634): a value cached in an old
-  // shape is never read as the new one.
   cacheKey: (request) => channelRangeKeyOf('channelDailySeries:v4', request),
   cacheWindowMs: 6 * hourMs,
   fetch: (google, request) => channelDailyMetrics(google, request, channelDayMetricNames),

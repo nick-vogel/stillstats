@@ -41,12 +41,7 @@ export async function startFakeGlitchTip(): Promise<FakeGlitchTip> {
   const { port } = server.address() as AddressInfo
   return {
     dsn: `http://publickey@127.0.0.1:${port}/1`,
-    events: () =>
-      envelopes.flatMap((envelope) => {
-        const lines = envelope.split('\n')
-        const at = lines.findIndex((line) => line.startsWith('{"type":"event"'))
-        return at === -1 ? [] : [JSON.parse(lines[at + 1] ?? '{}') as SentEvent]
-      }),
+    events: () => sentEvents(envelopes),
     close: () => new Promise((resolve) => server.close(() => resolve())),
   }
 }
@@ -60,6 +55,15 @@ export function recordingTransport() {
       return { statusCode: 200 }
     })
   return { envelopes, transport }
+}
+
+/** The events in the envelopes, oldest first. A real envelope's item header can carry more keys. */
+export function sentEvents(envelopes: readonly string[]): Sentry.ErrorEvent[] {
+  return envelopes.flatMap((envelope) => {
+    const lines = envelope.split('\n')
+    const at = lines.findIndex((line) => line.startsWith('{"type":"event"'))
+    return at === -1 ? [] : [JSON.parse(lines[at + 1] ?? '{}') as Sentry.ErrorEvent]
+  })
 }
 
 /** The transactions, the traces, in the envelopes a recording transport kept, oldest first. */

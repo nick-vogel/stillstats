@@ -11,13 +11,22 @@ import { recordsOf } from './result-table.ts'
 export type BreakdownNumbers = Record<string, EngagedViewsAndViews>
 
 /**
- * The whole channel's engaged views and views by one dimension over the range, or one format's, in
- * one query. A row of 0 engaged views and 0 views is dropped: nobody watched under that value.
+ * A read that makes one Analytics query of the whole channel by one dimension over the range, or of
+ * one format's. With `filters`, the read sends them in place of the format's.
  */
-export function channelBreakdownRead(
-  name: string,
-  dimension: string,
-): ReadDefinition<ChannelRangeRequest, BreakdownNumbers> {
+export function channelDimensionRead<V>({
+  name,
+  dimension,
+  metrics,
+  filters,
+  toValue,
+}: {
+  name: string
+  dimension: string
+  metrics: string
+  filters?: string
+  toValue(records: Record<string, unknown>[]): V
+}): ReadDefinition<ChannelRangeRequest, V> {
   return {
     needs: ['yt-analytics.readonly'],
     cacheKey: (request) => channelRangeKeyOf(name, request),
@@ -30,19 +39,38 @@ export function channelBreakdownRead(
           startDate,
           endDate,
           dimensions: dimension,
-          metrics: 'engagedViews,views',
-          ...contentTypeFiltersOf(request),
+          metrics,
+          ...(filters === undefined ? contentTypeFiltersOf(request) : { filters }),
         }),
       )
-      return Object.fromEntries(
-        recordsOf(response.data).flatMap((record) => {
+      return toValue(recordsOf(response.data))
+    },
+  }
+}
+
+/**
+ * The whole channel's engaged views and views by one dimension over the range, or one format's, in
+ * one query. A row of 0 engaged views and 0 views is dropped: nobody watched under that value.
+ */
+export function channelBreakdownRead(
+  name: string,
+  dimension: string,
+  filters?: string,
+): ReadDefinition<ChannelRangeRequest, BreakdownNumbers> {
+  return channelDimensionRead({
+    name,
+    dimension,
+    metrics: 'engagedViews,views',
+    ...(filters === undefined ? {} : { filters }),
+    toValue: (records) =>
+      Object.fromEntries(
+        records.flatMap((record) => {
           const engagedViews = Number(record.engagedViews ?? 0)
           const views = Number(record.views ?? 0)
           return engagedViews || views ? [[String(record[dimension]), { engagedViews, views }]] : []
         }),
-      )
-    },
-  }
+      ),
+  })
 }
 
 // A live check on Nick's channel on 2026-10-19 answered Shorts rows for the last 28 days to each of

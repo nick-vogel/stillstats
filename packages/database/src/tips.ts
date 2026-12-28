@@ -1,5 +1,5 @@
-import { index, pgPolicy, pgTable, text, timestamp } from 'drizzle-orm/pg-core'
-import { inScope, ownRowsPolicies, webRole } from './access.ts'
+import { index, pgTable, text, timestamp } from 'drizzle-orm/pg-core'
+import { anonymousInsertPolicy, ownRowsPolicies } from './access.ts'
 import { users } from './auth.ts'
 
 /**
@@ -20,11 +20,7 @@ export const tips = pgTable(
   },
   (t) => [
     index('tips_user_id_idx').on(t.userId),
-    pgPolicy('tips_anonymous_insert', {
-      for: 'insert',
-      to: webRole,
-      withCheck: inScope('anonymous'),
-    }),
+    anonymousInsertPolicy('tips'),
     ...ownRowsPolicies('tips', t.userId),
   ],
 )
