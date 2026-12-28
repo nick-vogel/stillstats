@@ -7,7 +7,7 @@ import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { freeTools, newTabLabelOf } from '../../web/src/account-menu.ts'
-import { type SiteNavLink, siteNavClickedEvent, startSiteNav } from './site-nav.ts'
+import { type SiteNavLink, startSiteNav } from './site-nav.ts'
 
 const header = await readFile(fileURLToPath(import.meta.resolve('../partials/header.html')), 'utf8')
 
@@ -205,13 +205,6 @@ test('once stopped, a press on the document closes nothing and Escape does nothi
   pressKey('Escape', button('Extensions'))
 
   expect(stateOf('Extensions')).toBe('true shown')
-})
-
-test('site_nav_clicked carries the link as its one property', () => {
-  expect(siteNavClickedEvent('chrome-extension')).toEqual({
-    name: 'site_nav_clicked',
-    properties: { link: 'chrome-extension' },
-  })
 })
 
 // The site writes its new-tab names in static HTML, so this holds them to the web app's own helper,

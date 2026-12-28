@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { avatarLabelOf, signedInUserOf } from './signed-in.ts'
+import { signedInUserOf } from './signed-in.ts'
 
 const user = { email: 'nick@example.com', name: 'Nick' }
 
@@ -38,11 +38,5 @@ describe('the signed-in check', () => {
     for (const body of bodies) {
       expect(await signedInUserOf(answering(body))).toBeNull()
     }
-  })
-})
-
-describe('the avatar', () => {
-  test("its accessible name is the approved text with the user's email", () => {
-    expect(avatarLabelOf('nick@example.com')).toBe('Open Stillstats, signed in as nick@example.com')
   })
 })

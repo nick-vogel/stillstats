@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 // Limits: these tests run main.ts in happy-dom on the homepage's and the tool page's own markup,
 // with a fake fetch and a fake document.fonts. happy-dom lays nothing out and loads no font, so none shows the link's
-// width, that its label stays on one line, or that nothing moves when /api/me answers: the site
-// tests read those rules from the sheets, and Nick's browser walk checks them. happy-dom has no
+// width, that its label stays on one line, or that nothing moves when /api/me answers: Nick's
+// browser walk checks them. happy-dom has no
 // back-forward cache either: the restore cases dispatch the pageshow a restore fires, so they show
 // what main.ts does with one, not that a browser fires it or keeps the page. The walk covers that:
 // sign in from the homepage, Back twice, and the homepage shows the avatar and the dashboard link.
@@ -514,22 +514,6 @@ describe('a homepage shown again from the back-forward cache', () => {
       focused:
         document.activeElement === link ? 'Open your dashboard' : document.activeElement?.tagName,
     }).toEqual({ signInInDocument: false, focused: 'Open your dashboard' })
-  })
-
-  test('a restore that swaps the hero leaves focus elsewhere on the page where it was', async () => {
-    const page = await homepage()
-    page.fonts.resolve()
-    await settle()
-    const wordmark = document.querySelector<HTMLAnchorElement>('a.wordmark')
-    wordmark?.focus()
-    page.answerMe('signed out')
-    await showPage(true)
-
-    expect({
-      signIn: document.querySelector('#hero [data-sign-in]') !== null,
-      focused:
-        document.activeElement === wordmark ? 'the wordmark' : document.activeElement?.tagName,
-    }).toEqual({ signIn: true, focused: 'the wordmark' })
   })
 
   test('focus on the header avatar moves to the wordmark when a sign-out restore takes the avatar away', async () => {

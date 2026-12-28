@@ -6,9 +6,6 @@ main {
   max-width: var(--measure);
   margin-inline: auto;
   padding-inline: var(--gutter);
-}
-
-main {
   flex: 1;
 }
 
@@ -208,18 +205,21 @@ a.button {
   padding-block: clamp(2.5rem, 7vw, 5rem) 0;
 }
 
-.legal h1 {
+.legal h1,
+.tool-page h1 {
   font-size: clamp(2.25rem, 6vw, 3.5rem);
 }
 
-.legal h2 {
+.legal h2,
+.tool-prose h2 {
   margin-top: 2.75rem;
   font-size: 1.5rem;
   letter-spacing: -0.02em;
 }
 
 .legal p,
-.legal ul {
+.legal ul,
+.tool-prose p {
   margin: 1rem 0 0;
 }
 
@@ -313,10 +313,6 @@ main.tool-page {
   max-width: 44rem;
 }
 
-.tool-page h1 {
-  font-size: clamp(2.25rem, 6vw, 3.5rem);
-}
-
 /* The gap above the tool is the privacy line's, not the mount's: focus mode hides the line, so the
    gap goes with it, and a margin on `#thumbnail-tool` would outrank the package's `.t-focus-host`
    and open the stage below a band of the page. */
@@ -396,16 +392,6 @@ main.tool-page {
 
 .tool-prose {
   margin-top: clamp(2.5rem, 6vw, 4rem);
-}
-
-.tool-prose h2 {
-  margin-top: 2.75rem;
-  font-size: 1.5rem;
-  letter-spacing: -0.02em;
-}
-
-.tool-prose p {
-  margin: 1rem 0 0;
 }
 
 .sign-in-band {

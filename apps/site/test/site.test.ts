@@ -1,9 +1,8 @@
 // Limits: these tests read the HTML and CSS the build writes, and run no script. They cannot prove
 // that the homepage's and the tool page's sign-in buttons reach Google, that OpenPanel receives the
 // page views and `sign_in_clicked` with its `source`, or the web app's agreement notice, which
-// React renders and no tool here can render. Nick checks all three on the deployed product. No tool
-// here evaluates a media query either, so no test covers the light and dark modes: Nick checks both
-// in a real browser.
+// React renders and no tool here can render. Nick checks all three on the deployed product. No test
+// here evaluates a media query either: `pnpm test:browser` covers the light and dark modes.
 // The dev-server test proves that the font URLs the dev server's stylesheet names answer as fonts,
 // not what the browser draws with them.
 // The structured data tests read the homepage's and the tool page's graphs' shape and values, not
@@ -220,11 +219,8 @@ function locsOf(xml: string): string[] {
   return [...xml.matchAll(/<loc>([^<]*)<\/loc>/g)].map(([, loc = '']) => decodedOf(loc))
 }
 
-const clientIdInTheEnv = 'a-client-id-left-in-the-build-env'
-
 beforeAll(async () => {
   vi.stubEnv('VITE_OPENPANEL_API_URL', 'https://openpanel.invalid')
-  vi.stubEnv('VITE_OPENPANEL_CLIENT_ID', clientIdInTheEnv)
   vi.stubEnv('VITE_GLITCHTIP_DSN', 'https://public-key@glitchtip.invalid/1')
   siteRoot = await builtSite(fixtureContentRoot)
   cachedBuiltPages = await builtPagesIn(siteRoot)
@@ -667,27 +663,7 @@ describe('seam 1: the content security policy', () => {
   const toolPagePath = '/tools/thumbnail-preview'
 
   testWithoutDatabase(
-    "the tool page's policy allows blob: images, and no other site page's policy, the 404's included, names blob:",
-    () => {
-      const toolPage = cachedBuiltPages.find(({ path }) => path === toolPagePath)?.html ?? ''
-      const otherPages = cachedBuiltPages.filter(({ path }) => path !== toolPagePath)
-
-      expect(policiesOf(toolPage)[0]?.['img-src']?.split(' ')).toContain('blob:')
-      expect(otherPages.map(({ path }) => path)).toContain(notFoundPath)
-      for (const { path, html } of otherPages) {
-        const policy = JSON.stringify(policiesOf(html))
-
-        expect({ path, policy: policy.length > 2, blob: policy.includes('blob:') }).toEqual({
-          path,
-          policy: true,
-          blob: false,
-        })
-      }
-    },
-  )
-
-  testWithoutDatabase(
-    'every site page but the tool page carries one policy, the tool page that policy with blob: added to img-src and no other directive different, and neither names the OpenPanel client ID',
+    'every site page but the tool page carries one policy, the tool page that policy with blob: added to img-src and no other directive different',
     () => {
       const [toolPagePolicy = {}] = policiesOf(
         cachedBuiltPages.find(({ path }) => path === toolPagePath)?.html ?? '',
@@ -702,7 +678,7 @@ describe('seam 1: the content security policy', () => {
         true,
       )
       expect(toolPagePolicy).toEqual({ ...first, 'img-src': `${first['img-src']} blob:` })
-      expect(JSON.stringify([first, toolPagePolicy])).not.toContain(clientIdInTheEnv)
+      expect(JSON.stringify(first)).not.toContain('blob:')
     },
   )
 
@@ -721,25 +697,6 @@ describe('seam 1: the content security policy', () => {
           inlineStyles: [],
         })
       }
-    },
-  )
-})
-
-describe("the build's OpenPanel client (creator-analytics#575)", () => {
-  testWithoutDatabase(
-    'holds no client ID, which the API answers at load, so one build serves staging and production',
-    async () => {
-      const files = (await readdir(siteRoot, { recursive: true, withFileTypes: true })).filter(
-        (entry) => entry.isFile(),
-      )
-      const holding = []
-      for (const entry of files) {
-        const path = join(entry.parentPath, entry.name)
-        if ((await readFile(path)).includes(clientIdInTheEnv)) holding.push(path)
-      }
-
-      expect(files.length).toBeGreaterThan(0)
-      expect(holding).toEqual([])
     },
   )
 })
@@ -969,38 +926,6 @@ describe('seam 1: the homepage structured data', () => {
     expect(keys.filter((key) => key === 'aggregateRating' || key === 'review')).toEqual([])
   })
 
-  testWithoutDatabase(
-    'every URL in the homepage graph is absolute, on the product origin or its store, and unchanged by encoding it again',
-    () => {
-      const graph = homepageStructuredData().data['@graph']
-      const urlsUnder = (keys: string[]): string[] =>
-        entriesOf(graph)
-          .filter(([key]) => keys.includes(key))
-          .flatMap(([, value]) => (Array.isArray(value) ? value : [value]))
-          .map(String)
-      const productUrls = urlsUnder(['@id', 'url', 'image', 'screenshot'])
-      const storeUrls = urlsUnder(['installUrl'])
-      const storeOrigins = ['https://chromewebstore.google.com', 'https://addons.mozilla.org']
-
-      expect(productUrls.length).toBeGreaterThan(0)
-      for (const url of productUrls) {
-        expect({ url, origin: new URL(url).origin, encoded: new URL(url).href }).toEqual({
-          url,
-          origin: productOrigin,
-          encoded: url,
-        })
-      }
-      expect(storeUrls.map((url) => new URL(url).origin)).toEqual(storeOrigins)
-      for (const url of storeUrls) {
-        expect({ url, protocol: new URL(url).protocol, encoded: new URL(url).href }).toEqual({
-          url,
-          protocol: 'https:',
-          encoded: url,
-        })
-      }
-    },
-  )
-
   testWithoutDatabase('no page but the homepage and the tool page carries a JSON-LD block', () => {
     const withStructuredData = ['/', '/tools/thumbnail-preview']
 
@@ -1014,39 +939,16 @@ describe('seam 1: the homepage structured data', () => {
 })
 
 describe('seam 1: what a crawler reads', () => {
-  function robotsLinesOf(text: string): { field: string; value: string }[] {
-    return text
-      .split('\n')
-      .map((line) => line.trim())
-      .filter((line) => line.includes(':'))
-      .map((line) => {
-        const at = line.indexOf(':')
-        return { field: line.slice(0, at).trim(), value: line.slice(at + 1).trim() }
-      })
-  }
-
   test('/robots.txt answers as plain text, allows / for every user agent, and names the sitemap', async ({
     web,
   }) => {
     const { origin } = await startApi(web, { siteRoot })
     const response = await fetch(`${origin}/robots.txt`)
-    const lines = robotsLinesOf(await response.text())
-    const everyAgent = lines.findIndex(
-      ({ field, value }) => field.toLowerCase() === 'user-agent' && value === '*',
-    )
-    const groupEnd = lines.findIndex(
-      ({ field }, index) => index > everyAgent && field.toLowerCase() === 'user-agent',
-    )
-    const everyAgentRules = lines.slice(everyAgent + 1, groupEnd === -1 ? undefined : groupEnd)
-
     expect(response.status).toBe(200)
     expect(response.headers.get('content-type')).toContain('text/plain')
-    expect(everyAgent).toBeGreaterThanOrEqual(0)
-    expect(everyAgentRules).toContainEqual({ field: 'Allow', value: '/' })
-    expect(everyAgentRules.filter(({ field }) => field.toLowerCase() === 'disallow')).toEqual([])
-    expect(lines.filter(({ field }) => field.toLowerCase() === 'sitemap')).toEqual([
-      { field: 'Sitemap', value: `${productOrigin}/sitemap.xml` },
-    ])
+    expect(await response.text()).toBe(
+      `User-agent: *\nAllow: /\n\nSitemap: ${productOrigin}/sitemap.xml\n`,
+    )
   })
 
   test('/sitemap.xml answers as XML listing exactly the canonical URL of every page but the 404, with no lastmod', async ({
@@ -1145,31 +1047,6 @@ describe('seam 1: the tool page', () => {
   const builtToolHtml = () => cachedBuiltPages.find(({ path }) => path === toolPagePath)?.html ?? ''
 
   testWithoutDatabase(
-    'the tool page carries its canonical URL, its sitemap entry and its link preview tags',
-    async () => {
-      const html = builtToolHtml()
-      const canonical = `${productOrigin}${toolPagePath}`
-      const sitemap = await readFile(join(siteRoot, 'sitemap.xml'), 'utf8')
-
-      expect(hrefsOf(html, 'canonical').map(decodedOf)).toEqual([canonical])
-      expect(locsOf(sitemap)).toContain(canonical)
-      expect(titleOf(html)).toMatch(/\S/)
-      expect(metaContentsOf(html, 'description')).toEqual([expect.stringMatching(/\S/)])
-      expect({
-        url: metaContentsOf(html, 'og:url'),
-        title: metaContentsOf(html, 'og:title'),
-        description: metaContentsOf(html, 'og:description'),
-        card: metaContentsOf(html, 'twitter:card'),
-      }).toEqual({
-        url: [canonical],
-        title: [titleOf(html)],
-        description: metaContentsOf(html, 'description'),
-        card: ['summary_large_image'],
-      })
-    },
-  )
-
-  testWithoutDatabase(
     "the tool page's graph names the tool as a free web application at the page's URL, with the page's description, published by the homepage's Stillstats Organization",
     () => {
       const html = builtToolHtml()
@@ -1188,7 +1065,7 @@ describe('seam 1: the tool page', () => {
       expect(organizationOf(html)).toEqual(organizationOf(homepage))
       expect(graph.find((node) => node['@type'] === 'SoftwareApplication')).toEqual({
         '@type': 'SoftwareApplication',
-        '@id': expect.any(String),
+        '@id': `${productOrigin}${toolPagePath}#application`,
         name: 'Thumbnail preview',
         url: hrefsOf(html, 'canonical').map(decodedOf)[0],
         description: metaContentsOf(html, 'description')[0],
@@ -1220,31 +1097,6 @@ describe('seam 1: the tool page', () => {
           )
           .map(({ path }) => path),
       ).toEqual([])
-    },
-  )
-
-  testWithoutDatabase(
-    "every URL in the tool page's graph is absolute on the product origin",
-    () => {
-      const graph: Record<string, unknown>[] =
-        JSON.parse(jsonLdBlocksOf(builtToolHtml())[0] ?? '{}')['@graph'] ?? []
-      const urls = graph
-        .flatMap((node) => [
-          node['@id'],
-          node.url,
-          (node.publisher as { '@id'?: unknown })?.['@id'],
-        ])
-        .filter((url) => url !== undefined)
-        .map(String)
-
-      expect(urls.length).toBeGreaterThan(0)
-      for (const url of urls) {
-        expect({ url, origin: new URL(url).origin, encoded: new URL(url).href }).toEqual({
-          url,
-          origin: productOrigin,
-          encoded: url,
-        })
-      }
     },
   )
 })

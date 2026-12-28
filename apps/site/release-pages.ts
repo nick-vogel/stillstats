@@ -10,8 +10,8 @@ const htmlEntities: Record<string, string> = {
   "'": '&#39;',
 }
 
-/** Text escaped for HTML, in an element or a quoted attribute alike. */
-function escaped(text: string): string {
+/** Text escaped for HTML or XML, in an element or a quoted attribute alike. */
+export function escaped(text: string): string {
   return text.replace(/[&<>"']/g, (character) => htmlEntities[character] ?? character)
 }
 
