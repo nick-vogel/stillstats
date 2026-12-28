@@ -402,16 +402,14 @@ export function billingRoute(
 
   signedIn.delete('/me/block-removal', async (c) => {
     const userId = c.get('user').id
-    const removal = await database.asUser(userId, blockRemovalOf)
-    if (removal?.schedule == null) return refuse(c, 'no_removal')
+    const schedule = (await database.asUser(userId, blockRemovalOf))?.schedule
+    if (!schedule) return refuse(c, 'no_removal')
     // Outside the transaction, as the Checkout's.
-    if ((await billing.keepBlock({ scheduleId: removal.schedule })) === 'block_ended') {
+    if ((await billing.keepBlock({ scheduleId: schedule })) === 'block_ended') {
       return refuse(c, 'block_ended')
     }
     const answer = await database.asUser(userId, async (tx) => {
-      // The release's own event can clear this removal first, and the owner can then make another.
-      const held = await blockRemovalOf(tx)
-      if (held?.schedule === removal.schedule) await cancelBlockRemoval(tx)
+      await cancelBlockRemoval(tx, schedule)
       return entitlementsAnswerOf(tx, billing)
     })
     return c.json(answer satisfies EntitlementsAnswer)

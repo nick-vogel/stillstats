@@ -389,15 +389,18 @@ export async function scheduleBlockRemoval(
 }
 
 /**
- * Clears the scope user's pending block removal once its schedule is released, through the
- * cancel_block_removal function (migration 0045), and answers the schedule it held; null for none
- * pending.
+ * Clears the scope user's pending block removal once its schedule is `released`, through the
+ * cancel_block_removal function (migrations 0045 and 0065), and answers that schedule; null with
+ * none pending, or with another, made since the release, which stays.
  */
-export async function cancelBlockRemoval(tx: Scoped<'user'>): Promise<string | null> {
+export async function cancelBlockRemoval(
+  tx: Scoped<'user'>,
+  released: string,
+): Promise<string | null> {
   const result = await tx.sql.execute<{
     outcome: 'cancelled' | 'unchanged'
     schedule: string | null
-  }>(sql`select outcome, schedule from cancel_block_removal()`)
+  }>(sql`select outcome, schedule from cancel_block_removal(${released})`)
   const [answer] = result.rows
   if (!answer?.outcome) throw new Error('cancel_block_removal answered no outcome')
   return answer.outcome === 'cancelled' ? answer.schedule : null

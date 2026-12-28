@@ -60,7 +60,7 @@ function proStatePolicy(table: string) {
 /**
  * Admits to `app_pro_pick` in a user scope the rows the condition names, for the command given.
  * pick_pro_channel and unpick_pro_channel (migration 0042), schedule_block_removal and
- * cancel_block_removal (migration 0045) run as `app_pro_pick`, and nothing else does.
+ * cancel_block_removal (migrations 0045 and 0065) run as `app_pro_pick`, and nothing else does.
  */
 function proPickPolicy(table: string, command: 'select' | 'update' | 'all', condition: SQL) {
   const admitted = inScope('user', condition)
@@ -86,7 +86,7 @@ function proPickPolicy(table: string, command: 'select' | 'update' | 'all', cond
  * A block removal pending at the period end (stillstats#23) is the Stripe subscription schedule
  * that cuts the quantity then, and the quantity after the cut. Stripe keeps `quantity` until the
  * schedule's next phase, so the blocks stay usable until then; the owner sets and clears it
- * through schedule_block_removal and cancel_block_removal (migration 0045), as `app_pro_pick` in
+ * through schedule_block_removal and cancel_block_removal (migrations 0045 and 0065), as `app_pro_pick` in
  * the user scope, and record_user_subscription clears it on any change of quantity or an end. The
  * webhook clears one whose schedule was released outside Stillstats through
  * clear_released_removal (migration 0065), as `app_billing` in the anonymous scope.

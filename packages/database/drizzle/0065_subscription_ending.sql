@@ -1,5 +1,6 @@
 -- stillstats#57: the day Stripe will end a subscription set to cancel, for Settings to show, and a
--- block removal that is cleared once its schedule is released outside Stillstats.
+-- block removal that is cleared once its schedule is released outside Stillstats, and undone by its
+-- owner only while it is the one they released.
 --
 -- record_user_subscription takes two more arguments, both with a default, so the API image that
 -- runs before this deploy, or after a rollback, keeps calling it with ten. says_cancel tells an
@@ -412,10 +413,52 @@ END
 $$;--> statement-breakpoint
 REVOKE ALL ON FUNCTION clear_released_removal(text) FROM PUBLIC;--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION clear_released_removal(text) TO app_web;--> statement-breakpoint
+-- "Keep the block" now names the schedule it released, as the webhook can clear that one first and
+-- the owner can then make another removal, which stays. An API image from before this migration, or
+-- after a rollback, names none, which clears whichever is pending, as before.
+DROP FUNCTION cancel_block_removal();--> statement-breakpoint
+CREATE FUNCTION cancel_block_removal(
+  released_schedule text DEFAULT NULL,
+  OUT outcome text,
+  OUT schedule text
+)
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $$
+DECLARE
+  user_key constant text := nullif(current_setting('app.user_id', true), '');
+  stored user_subscriptions%ROWTYPE;
+BEGIN
+  IF nullif(current_setting('app.scope', true), '') IS DISTINCT FROM 'user' OR user_key IS NULL THEN
+    RAISE EXCEPTION 'cancel_block_removal runs only in the user scope';
+  END IF;
+
+  SELECT * INTO stored FROM user_subscriptions WHERE user_id = user_key FOR UPDATE;
+  PERFORM 1 FROM pro_grants WHERE user_id = user_key ORDER BY id FOR UPDATE;
+  PERFORM 1 FROM pro_picks WHERE user_id = user_key ORDER BY channel_id FOR UPDATE;
+  IF stored.removal_schedule_id IS NULL
+    OR stored.removal_schedule_id <> released_schedule THEN
+    outcome := 'unchanged';
+    RETURN;
+  END IF;
+
+  schedule := stored.removal_schedule_id;
+  UPDATE user_subscriptions SET removal_schedule_id = NULL, removal_quantity = NULL
+    WHERE user_id = user_key;
+  UPDATE pro_picks SET leaves_with_removal = false
+    WHERE user_id = user_key AND leaves_with_removal;
+  outcome := 'cancelled';
+END
+$$;--> statement-breakpoint
+REVOKE ALL ON FUNCTION cancel_block_removal(text) FROM PUBLIC;--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION cancel_block_removal(text) TO app_web;--> statement-breakpoint
 -- As in 0030 and 0043: the migration role gives a function away only to a role it can SET ROLE to,
 -- and only when that role may create in the schema. The CREATE privilege is needed for this step
 -- alone.
-GRANT CREATE ON SCHEMA public TO app_billing;--> statement-breakpoint
+GRANT CREATE ON SCHEMA public TO app_billing, app_pro_pick;--> statement-breakpoint
 ALTER FUNCTION record_user_subscription(text, uuid, text, text, text, text, timestamptz, integer, timestamptz, timestamptz, boolean, timestamptz) OWNER TO app_billing;--> statement-breakpoint
 ALTER FUNCTION clear_released_removal(text) OWNER TO app_billing;--> statement-breakpoint
-REVOKE CREATE ON SCHEMA public FROM app_billing;
+ALTER FUNCTION cancel_block_removal(text) OWNER TO app_pro_pick;--> statement-breakpoint
+REVOKE CREATE ON SCHEMA public FROM app_billing, app_pro_pick;
