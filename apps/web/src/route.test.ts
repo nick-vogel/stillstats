@@ -934,11 +934,10 @@ describe('the retention comparison route (creator-analytics#951)', () => {
     expect(addressOf(routeWithCurves(retention, []))).toBe('retention?window=lifetime&page=2')
   })
 
-  test('the feedback form opened from it names the video list, the default screen', () => {
-    const retention = routeOf('retention', '?window=lifetime')
+  test('the feedback form opened from it names it, and never the videos picked on it', () => {
+    const retention = routeOf('retention', '?window=lifetime&curves=a,b')
 
-    expect(retention.retention).toBe(true)
-    expect(routeToFeedback(retention).feedback).toBe('video_list')
+    expect(addressOf(routeToFeedback(retention))).toBe('feedback?window=lifetime&screen=retention')
   })
 })
 
@@ -1177,6 +1176,9 @@ describe('the feedback route', () => {
     ['the Audience screen', 'audience', '', 'audience'],
     ['Settings', 'settings', '', 'settings'],
     ['the "What\'s new" screen', 'whats-new', '', 'whats_new'],
+    ['the retention comparison', 'retention', '', 'retention'],
+    ['the upgrade screen', 'upgrade', '', 'upgrade'],
+    ['the Year report', 'year-report', '?year=2025', 'year_report'],
     ['the form itself, opened from Audience', 'feedback', '?screen=audience', 'audience'],
     ['the extension popup', 'feedback', '?screen=extension', 'extension'],
   ] as const)('opened from %s, names that screen', (_, path, search, screen) => {
