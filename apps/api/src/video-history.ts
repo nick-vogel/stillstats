@@ -83,8 +83,8 @@ function dayCountOf({ startDate, endDate }: DateRange): number {
 /** How many of the range's days the history holds. */
 function heldCountOf(range: DateRange, held: ReadonlySet<string>): number {
   let count = 0
-  for (let day = range.startDate; day <= range.endDate; day = addDays(day, 1)) {
-    if (held.has(day)) count += 1
+  for (const day of held) {
+    if (day >= range.startDate && day <= range.endDate) count += 1
   }
   return count
 }
@@ -303,6 +303,16 @@ export function countedDaysOf(
   return videoRangeOf(span.calendar, publishDay)
 }
 
+/** A video's reach by traffic source: every type's, or with a `source`, that type's alone. */
+export function sourcesOf(
+  history: VideoHistoryRead,
+  videoId: string,
+  source: ReachTrafficSourceType | null,
+): SourceReach[] {
+  const sources = history.sourcesByVideo.get(videoId) ?? []
+  return source === null ? sources : sources.filter(({ type }) => type === source)
+}
+
 /**
  * A video's history fields over its counted days, as a list row and the video screen carry them:
  * every traffic source's reach added, or with a `source`, that type's alone. The held days are not
@@ -314,10 +324,7 @@ export function videoReachOf(
   counted: DateRange | null,
   source: ReachTrafficSourceType | null = null,
 ): { impressions: number; ctr: number | null; historyPartial?: PartialWindow } {
-  const sources = history.sourcesByVideo.get(videoId) ?? []
-  const reach = reachOfSources(
-    source === null ? sources : sources.filter(({ type }) => type === source),
-  )
+  const reach = reachOfSources(sourcesOf(history, videoId, source))
   const historyPartial = counted && historyPartialOf(counted, history.newestDay, history.held)
   return historyPartial ? { ...reach, historyPartial } : reach
 }

@@ -633,7 +633,11 @@ describe('the dev server', () => {
   testWithoutDatabase(
     "sends every site page the signed-out header and footer link to, the sidebar's tool among them, to the API, which serves the site's pages",
     async () => {
-      const api = createHttpServer((request, response) => response.end(`API ${request.url}`))
+      const asked: (string | undefined)[] = []
+      const api = createHttpServer((request, response) => {
+        asked.push(request.url)
+        response.end('API')
+      })
       await new Promise<void>((listening) => api.listen(0, '127.0.0.1', listening))
       onTestFinished(() => void api.close())
       const { port } = api.address() as AddressInfo
@@ -674,7 +678,8 @@ describe('the dev server', () => {
       const answers = await Promise.all(
         pages.map(async (path) => [path, await (await fetch(new URL(path, origin))).text()]),
       )
-      expect(answers).toEqual(pages.map((path) => [path, `API ${path}`]))
+      expect(answers).toEqual(pages.map((path) => [path, 'API']))
+      expect(asked.toSorted()).toEqual(pages.toSorted())
     },
   )
 
