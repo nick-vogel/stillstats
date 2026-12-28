@@ -34,7 +34,7 @@
 
 ## Confirmed Issues
 
-### 1. The `seenFlights` guard in `runWave` can never match, and the commit describes it as something it is not (LOW)
+### 1. The `seenFlights` guard in `runWave` can never match, and the commit describes it as something it is not — LOW
 
 - **Location:** `packages/youtube-gateway/src/youtube-gateway.ts:1350`, `:1367-1368`, `:1703`
 - **Attribution:** Introduced. `git show cdcd52f6:packages/youtube-gateway/src/youtube-gateway.ts | grep -n seenFlights` finds nothing; `e5c8634a` adds it.
@@ -80,7 +80,7 @@ if (existing && !seenFlights.has(existing)) {
 - **Do not touch:** the retry cap (finding 2 adds a test for it, it does not remove it).
 - **Proof:** a removal, so there is no red state. After the change, `grep -n seenFlights packages/youtube-gateway/src/youtube-gateway.ts` finds nothing and `pnpm exec vitest run apps/api/src/user-quota.test.ts apps/api/src/scoped-quota-concurrency.test.ts` stays green. Put both outputs in the commit message.
 
-### 2. The retry cap's direct-run path has no test (LOW)
+### 2. The retry cap's direct-run path has no test — LOW
 
 - **Location:** `packages/youtube-gateway/src/youtube-gateway.ts:462-466` (`maxCoalescedRetries`), `:1354` (`allowCoalesce = retries < maxCoalescedRetries`)
 - **Attribution:** Introduced. At base the retry ran once with `allowCoalesce = false` (`git show cdcd52f6:packages/youtube-gateway/src/youtube-gateway.ts | grep -n "runWave(retryFromJoined, false)"`); the cap is new in `e5c8634a`.
@@ -110,7 +110,7 @@ if (allowCoalesce) inFlight.set(flightKey, promise)
 - **Do not touch:** the duplicate Google call at the cap is accepted design, not a defect (Dismissed, "Retry cap duplicates a call").
 - **Proof:** the new test fails if `allowCoalesce` is forced to `true` at `:1354` (the members coalesce, Google is asked once, the count assertion fails) and passes on the fix. Run `pnpm exec vitest run apps/api/src/user-quota.test.ts -t "cap"`.
 
-### 3. Comment hygiene (LOW, aggregated)
+### 3. Comment hygiene — LOW (aggregated)
 
 - `packages/youtube-gateway/src/youtube-gateway.ts:1343-1345` - "waiting followers retry and coalesce onto one new leader instead of inheriting the leader's failure or duplicating the Google call." → "waiting followers retry and coalesce onto one new leader instead of inheriting the leader's failure. A leader refused on a later page has already paid for its earlier pages, so the new leader pays for them again, and a reader past `maxCoalescedRetries` runs on its own." (The old text claims no Google call is ever repeated; the multi-page test's path and the cap path both repeat one.)
 
