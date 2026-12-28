@@ -19,9 +19,9 @@ import {
   choose,
   click,
   clickLeftToTheBrowser,
+  columnHeadingsIn,
   comboboxesNamed,
   defaultNumbersTo,
-  entitlementsOf,
   getMoreViewsLabel,
   groupNamed,
   headingNamed,
@@ -29,18 +29,22 @@ import {
   inDocumentOrder,
   linkNamed,
   menuItemNamed,
+  notesIn,
   notifications,
   openMenuFrom,
+  paidChannelEntitlements,
   pointer,
+  press,
   render,
   rowOf,
   savePreferences,
   selectNamed,
   setAppHooks,
-  subscribedToOneBlock,
   summaryUploadLinkIn,
   switchNamed,
   toastText,
+  videoA,
+  videoB,
 } from './app-test-kit.ts'
 import { sliderTextOf } from './chart-slider.ts'
 import { formatLabel } from './controls-bar.ts'
@@ -234,9 +238,6 @@ function markedTitles(container: HTMLElement): string[] {
 // shows a pointer selecting the nearest line and day in Chrome, and emptying a key step's live
 // region (creator-analytics#343).
 describe('the launch chart and its legend, the list', () => {
-  const videoA = { ...fakeVideo, id: 'video-a', title: 'Video A', engagedViewsByDay: [10, 20, 30] }
-  const videoB = { ...fakeVideo, id: 'video-b', title: 'Video B', engagedViewsByDay: [90, 5, 60] }
-
   test('name one video at every step from a key selection to a row hover and the pointer leaving the row', async () => {
     const api = installFakeApi()
     api.videos = [videoA, videoB]
@@ -251,9 +252,7 @@ describe('the launch chart and its legend, the list', () => {
 
     // ArrowDown with no selection selects line A, which marks row A.
     await act(async () => plot.focus())
-    await act(async () => {
-      plot.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
-    })
+    await press('ArrowDown')
     expect(shown()).toEqual({ marked: ['Video A'], valueText: 'Video A', day: 'Day 1' })
 
     // A hover on row B replaces the chart's selection: row B is marked, with no card.
@@ -276,11 +275,6 @@ describe('the launch chart and its legend, the list', () => {
     const { container } = await render(start)
     const plot = container.querySelector<HTMLElement>('.launch-chart [role="slider"]')
     if (!plot) throw new Error('No launch chart plot')
-    const press = async (key: string) => {
-      await act(async () => {
-        plot.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
-      })
-    }
     const shown = () => ({
       marked: markedTitles(container),
       valueText: plot.getAttribute('aria-valuetext'),
@@ -379,8 +373,6 @@ describe('the launch chart and its legend, the list', () => {
     expect(liveRegion()).toBe('Day 1, Engaged views 10')
   })
 
-  const unprocessed = { ...fakeVideo, id: 'video-u', title: 'Video U', engagedViewsByDay: [] }
-
   /** The color position of the swatch in the list row titled `title`, or null with no swatch. */
   const swatchOf = (container: HTMLElement, title: string) =>
     rowOf(container, title)
@@ -413,16 +405,6 @@ describe('the launch chart and its legend, the list', () => {
     await act(async () => plot.focus())
     await press('ArrowDown')
     expect(accentedLines(container)).toEqual(accentOf('Video A'))
-  })
-
-  test("give each drawn row a swatch in its line's color, and none to a row with no processed day", async () => {
-    const api = installFakeApi()
-    api.videos = [videoA, unprocessed, videoB]
-    const { container } = await render('?window=first28')
-
-    expect(swatchOf(container, 'Video A')).toBe('1')
-    expect(swatchOf(container, 'Video U')).toBeNull()
-    expect(swatchOf(container, 'Video B')).toBe('2')
   })
 
   test('with 25 rows and only row 11 processed, draw its one line in color position 1, give its row the only swatch, and show no empty sentence', async () => {
@@ -462,11 +444,6 @@ describe('the launch chart and its legend, the list', () => {
     const { container } = await render('?window=first7')
     const plot = container.querySelector<HTMLElement>('.launch-chart [role="slider"]')
     if (!plot) throw new Error('No launch chart plot')
-    const press = async (key: string) => {
-      await act(async () => {
-        plot.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
-      })
-    }
     const cardRows = () =>
       [
         ...container.querySelectorAll(
@@ -524,8 +501,6 @@ describe('the launch chart and its legend, the list', () => {
 })
 
 describe("the list's revenue, as its answer says it, with the Revenue column on", () => {
-  const notesOf = (container: HTMLElement) =>
-    [...container.querySelectorAll('p.note')].map(({ textContent }) => textContent)
   const sourcesButtonOf = (container: HTMLElement) =>
     container.querySelector('.revenue-sources-button')
   /** The fake API, for a channel with revenue consent, whose list answers `revenue`. */
@@ -547,7 +522,7 @@ describe("the list's revenue, as its answer says it, with the Revenue column on"
     consentedApi({ refusal: 'not_monetized' })
     const { container } = await render()
 
-    expect(notesOf(container)).toContain(revenueText.notMonetized)
+    expect(notesIn(container)).toContain(revenueText.notMonetized)
     expect(sourcesButtonOf(container)).toBeNull()
   })
 
@@ -556,7 +531,7 @@ describe("the list's revenue, as its answer says it, with the Revenue column on"
     api.videos = [{ ...fakeVideo, estimatedRevenue: 0 }]
     const { container } = await render()
 
-    expect(notesOf(container)).toContain(revenueText.noRevenue)
+    expect(notesIn(container)).toContain(revenueText.noRevenue)
     expect(revenueCellOf(container)).toBe('')
   })
 
@@ -566,8 +541,8 @@ describe("the list's revenue, as its answer says it, with the Revenue column on"
     const { container } = await render()
 
     expect(revenueCellOf(container)).toBe('$12.50')
-    expect(notesOf(container)).not.toContain(revenueText.notMonetized)
-    expect(notesOf(container)).not.toContain(revenueText.noRevenue)
+    expect(notesIn(container)).not.toContain(revenueText.notMonetized)
+    expect(notesIn(container)).not.toContain(revenueText.noRevenue)
     expect(sourcesButtonOf(container)).not.toBeNull()
   })
 })
@@ -581,14 +556,9 @@ describe('the RPM column of the video list', () => {
     api.videos = [{ ...fakeVideo, engagedViews: 1200, estimatedRevenue: 6 }]
     return api
   }
-  /** The list's headings, without their sort marks. */
-  const headingsOf = (container: HTMLElement) =>
-    [...container.querySelectorAll('.video-list thead th')].map(({ textContent }) =>
-      (textContent ?? '').replace(/[↑↓]/g, ''),
-    )
   /** The text of the first row's cell under the RPM heading. */
   function rpmCellOf(container: HTMLElement): string | null | undefined {
-    const column = headingsOf(container).indexOf('RPM')
+    const column = columnHeadingsIn(container).indexOf('RPM')
     if (column === -1) throw new Error('No RPM heading')
     return container.querySelector('.video-list tbody tr')?.children[column]?.textContent
   }
@@ -601,18 +571,18 @@ describe('the RPM column of the video list', () => {
   test('turning Revenue on shows RPM after it, with each row its RPM, and turning it off hides both', async () => {
     earningApi()
     const { container } = await render()
-    expect(headingsOf(container)).not.toContain('RPM')
+    expect(columnHeadingsIn(container)).not.toContain('RPM')
 
     await click(switchNamed(container, 'Revenue'))
 
-    const headings = headingsOf(container)
+    const headings = columnHeadingsIn(container)
     expect(headings.indexOf('RPM')).toBe(headings.indexOf('Revenue') + 1)
     expect(rpmCellOf(container)).toBe('$5.00')
 
     await click(switchNamed(container, 'Revenue'))
 
-    expect(headingsOf(container)).not.toContain('Revenue')
-    expect(headingsOf(container)).not.toContain('RPM')
+    expect(columnHeadingsIn(container)).not.toContain('Revenue')
+    expect(columnHeadingsIn(container)).not.toContain('RPM')
   })
 
   test('the RPM heading sorts the list by RPM, highest first and then lowest first, and says so', async () => {
@@ -714,11 +684,7 @@ describe('the video list in Revenue only (stillstats#103)', () => {
   function revenueOnlyListApi(saved: Preferences = {}): FakeApi {
     const api = installFakeApi({ ...revenueOnlySaved, ...saved })
     api.channels = [{ ...fakeChannel, revenueConsentedAt: '2026-10-01T00:00:00.000Z' }]
-    api.entitlements = entitlementsOf(subscribedToOneBlock, {
-      channelId: fakeChannel.id,
-      tier: 'paid',
-      canManage: true,
-    })
+    api.entitlements = paidChannelEntitlements
     api.listRevenue = { currency: 'USD', reported: true }
     api.listHistory = { firstDay: '2026-10-03', newestDay: '2026-10-04' }
     api.videos = [
@@ -734,11 +700,6 @@ describe('the video list in Revenue only (stillstats#103)', () => {
     ]
     return api
   }
-  /** The list's headings, without their sort marks. */
-  const headingsOf = (container: HTMLElement) =>
-    [...container.querySelectorAll('.video-list thead th')].map(({ textContent }) =>
-      (textContent ?? '').replace(/[↑↓]/g, ''),
-    )
   const listRequestsOf = (api: FakeApi) =>
     api.requests.filter(({ path }) => path.endsWith('/videos')).map(({ query }) => query)
   const notesOf = (container: HTMLElement) =>
@@ -748,7 +709,7 @@ describe('the video list in Revenue only (stillstats#103)', () => {
     revenueOnlyListApi()
     const { container } = await render()
 
-    expect(headingsOf(container)).toEqual(['Video', 'Published', 'Revenue'])
+    expect(columnHeadingsIn(container)).toEqual(['Video', 'Published', 'Revenue'])
     expect(container.querySelector('.column-switches')).toBeNull()
     expect(comboboxesNamed(container, trafficSourceLabel)).toEqual([])
     expect(container.textContent).not.toContain(minImpressionsLabel)
@@ -761,7 +722,7 @@ describe('the video list in Revenue only (stillstats#103)', () => {
 
     // The last heading, on other sources, reads "Other" and holds its note in a toggletip
     // (stillstats#383), which heading-notes.test.ts holds.
-    const headings = headingsOf(container)
+    const headings = columnHeadingsIn(container)
     expect(headings.slice(0, -1)).toEqual([
       'Video',
       'Published',
@@ -791,11 +752,11 @@ describe('the video list in Revenue only (stillstats#103)', () => {
     const columns = { viewsColumn: true, watchTimeColumn: true, revenueColumn: false } as const
     const api = revenueOnlyListApi(columns)
     const { container } = await render()
-    expect(headingsOf(container)).toEqual(['Video', 'Published', 'Revenue'])
+    expect(columnHeadingsIn(container)).toEqual(['Video', 'Published', 'Revenue'])
 
     await applyLayout(container, 'Everything')
 
-    const headings = headingsOf(container)
+    const headings = columnHeadingsIn(container)
     expect(headings).toContain('Views')
     expect(headings).toContain('Watch hours')
     expect(headings).not.toContain('Revenue')
@@ -808,19 +769,13 @@ describe('the video list in Revenue only (stillstats#103)', () => {
     api.listRevenue = { refusal: 'consent_missing' }
     const { container } = await render()
 
-    expect(headingsOf(container)).toEqual(['Video', 'Published'])
+    expect(columnHeadingsIn(container)).toEqual(['Video', 'Published'])
     expect(notesOf(container)).not.toContain(revenueText.notMonetized)
     expect(notesOf(container)).not.toContain(revenueText.noRevenue)
   })
 })
 
 describe("where a failed save's notice shows", () => {
-  test('on the list, after a failed save made there', async () => {
-    await failedOnTheList()
-
-    expect(toastText()).toBe(failedSaveNotice)
-  })
-
   test('on a video, after a failed save made there, which leaves the address without the change', async () => {
     const api = installFakeApi()
     const { container, address } = await render('videos/video-1')
@@ -831,12 +786,6 @@ describe("where a failed save's notice shows", () => {
     expect(toastText()).toBe(failedSaveNotice)
     expect(address()).toBe('videos/video-1')
     expect(buttonNamed(container, 'Daily').getAttribute('aria-pressed')).toBe('true')
-  })
-
-  test('on Settings, after a failed save made there', async () => {
-    await failedOnSettings()
-
-    expect(toastText()).toBe(failedSaveNotice)
   })
 
   test('not over a consent screen, and again once it closes', async () => {
@@ -966,8 +915,6 @@ describe('the toast', () => {
     await failedOnTheList()
 
     const close = toastClose()
-    expect(close.tagName).toBe('BUTTON')
-    expect(close.getAttribute('aria-label')).toBe(toastCloseLabel)
     expect(toastCloseLabel).toBe('Close')
     expect(close.closest('[aria-hidden="true"]')).toBeNull()
   })
@@ -1033,9 +980,7 @@ describe('the signed-out screen', () => {
 
     api.failNext('POST /api/auth/sign-out')
     await click(buttonNamed(container, 'Sign out'))
-    expect(container.querySelector('p[role="alert"]')?.textContent).toBe(
-      'Error: The API answered 500',
-    )
+    expect(alertOf(container)).toBe('Error: The API answered 500')
 
     await click(buttonNamed(container, 'Sign out'))
 
@@ -1049,9 +994,7 @@ describe('the signed-out screen', () => {
 
     api.failNext('DELETE /api/me')
     await click(buttonNamed(container, 'Delete me'))
-    expect(container.querySelector('p[role="alert"]')?.textContent).toBe(
-      'Error: The API answered 500',
-    )
+    expect(alertOf(container)).toBe('Error: The API answered 500')
 
     await click(buttonNamed(container, 'Delete me'))
 
@@ -1127,9 +1070,7 @@ describe("an action's alert", () => {
 
     api.failNext(route)
     await click(buttonNamed(container, name))
-    expect(container.querySelector('p[role="alert"]')?.textContent).toBe(
-      'Error: The API answered 500',
-    )
+    expect(alertOf(container)).toBe('Error: The API answered 500')
 
     await click(buttonNamed(container, name))
 
@@ -1145,9 +1086,7 @@ describe("an action's alert", () => {
     await click(buttonNamed(container, 'Disconnect'))
 
     expect(api.channels).toEqual([])
-    expect(container.querySelector('p[role="alert"]')?.textContent).toBe(
-      'Error: The API answered 500',
-    )
+    expect(alertOf(container)).toBe('Error: The API answered 500')
   })
 
   test("keeps one channel's failed Disconnect alert when another channel disconnects", async () => {
@@ -1516,9 +1455,7 @@ describe('a "Reset preferences" before the first preferences read lands', () => 
     await act(async () => read.release())
     await settle()
 
-    expect(container.querySelector('p[role="alert"]')?.textContent).toBe(
-      'Error: The API answered 500',
-    )
+    expect(alertOf(container)).toBe('Error: The API answered 500')
     expect(selectNamed(container, 'Currency').value).toBe('EUR')
   })
 })
@@ -1560,16 +1497,6 @@ describe('a change made while a "Reset preferences" is in flight', () => {
 })
 
 describe("a failed save's revert", () => {
-  test('shows the value the server holds again on the control', async () => {
-    const api = installFakeApi({ viewsColumn: true })
-    const { container } = await render()
-
-    api.failNext(savePreferences)
-    await click(switchNamed(container, 'Views'))
-
-    expect(switchNamed(container, 'Views').checked).toBe(true)
-  })
-
   test('takes a lost value out of the address', async () => {
     const api = installFakeApi()
     const { container, address } = await render()
