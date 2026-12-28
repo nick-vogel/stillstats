@@ -2347,10 +2347,8 @@ describe('"Remove a block" in the Pro section (stillstats#23)', () => {
     async ({ blocks, flag }) => {
       const api = owner({ blocks })
       // Noon in the browser's own zone, so the day reads the same everywhere.
-      api.entitlements = {
-        ...api.entitlements,
-        cancelsAt: new Date(2027, 0, 17, 12).toISOString(),
-      }
+      const day = new Date(2027, 0, 17, 12)
+      api.entitlements = { ...api.entitlements, cancelsAt: day.toISOString() }
       api.clientSettings = {
         ...api.clientSettings,
         flags: { ...api.clientSettings.flags, release_subscription_ending: flag },
@@ -2358,7 +2356,8 @@ describe('"Remove a block" in the Pro section (stillstats#23)', () => {
       const { container } = await render('settings')
 
       const lines = proSectionLinesIn(container)
-      expect(lines.filter((line) => line?.includes('January 17, 2027'))).toHaveLength(flag ? 1 : 0)
+      const written = new Intl.DateTimeFormat(undefined, { dateStyle: 'long' }).format(day)
+      expect(lines.filter((line) => line?.includes(written))).toHaveLength(flag ? 1 : 0)
       expect(lines.includes(lastBlockText)).toBe(!flag && blocks === 1)
       expect(buttonsNamed(container, removeBlockText)).toHaveLength(!flag && blocks === 2 ? 1 : 0)
       expect(buttonsNamed(container, manageSubscriptionText)).toHaveLength(1)
