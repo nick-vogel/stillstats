@@ -26,6 +26,7 @@ import {
   videoSortKeys,
   type WindowChoice,
 } from '@creator-analytics/api-types'
+import { averageViewedTextOf } from './average-viewed.ts'
 import {
   otherSourcesHeading,
   otherSourcesNoteOf,
@@ -464,12 +465,6 @@ export interface DetailColumn extends Column {
   hasNoData?: (row: VideoRow) => boolean
 }
 
-function percentOf(value: number | undefined, locale?: string): string {
-  return value === undefined
-    ? ''
-    : (value / 100).toLocaleString(locale, { style: 'percent', maximumFractionDigits: 1 })
-}
-
 export const publishedColumn: DetailColumn = {
   label: 'Published',
   sortKey: 'publishedAt',
@@ -493,7 +488,8 @@ export const averageViewedColumn: Column<VideoRowNumbers> = {
   label: 'Average viewed',
   sortKey: 'averageViewPercentage',
   shownIn: needs('averageViewDuration'),
-  textOf: ({ averageViewPercentage }, locale) => percentOf(averageViewPercentage, locale),
+  textOf: ({ averageViewPercentage }, locale) =>
+    averageViewPercentage === undefined ? '' : averageViewedTextOf(averageViewPercentage, locale),
 }
 
 export const subscribersGainedColumn: Column<VideoRowNumbers> = {

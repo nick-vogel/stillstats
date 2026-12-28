@@ -403,14 +403,16 @@ export function impressionsChangeOf(impressions: number): ChangeFigure {
 /**
  * A difference in percentage points with one decimal place and no percent, "+1.0 pt", since a
  * percent of a rate reads as points. A difference that rounds to 0.0 is no change. A screen reader
- * reads "Up 1.0 point on the previous 28 days".
+ * reads "Up 1.0 point on the previous 28 days". The difference is cut to nine decimals before its
+ * one rounding to a tenth, as a subtraction in floating point can leave a half tenth a hair under it
+ * (41.25 less 41.2).
  */
 function pointsLineOf(difference: number, previous: string, locale?: string): ChangeLine {
   const points = new Intl.NumberFormat(locale, {
     minimumFractionDigits: 1,
     maximumFractionDigits: 1,
   })
-  const size = points.format(Math.abs(difference))
+  const size = points.format(Number(Math.abs(difference).toFixed(9)))
   if (size === points.format(0)) {
     return { text: `${size} pt`, spoken: `No change from ${previous}` }
   }
@@ -442,15 +444,13 @@ export function ctrChangeOf(ctr: number): ChangeFigure {
  * taken as it is, never times 100, and never divided by the earlier figure, since a percent of a
  * percent is a number YouTube never reported (ADR 0013). With no earlier views there is no earlier
  * figure, as for average view duration; earlier totals without one, as from an API image before
- * it, leave it unavailable. The difference is cut to nine decimals before its one rounding to a
- * tenth, as a subtraction in floating point can leave a half tenth a hair under it (41.25 less 41.2).
+ * it, leave it unavailable.
  */
 export function averageViewedChangeOf(percent: number): ChangeFigure {
   return {
     current: percent,
     earlierOf: ({ views, averageViewPercentage }) => (views === 0 ? null : averageViewPercentage),
-    lineOf: (current, before, previous, locale) =>
-      pointsLineOf(Number((current - before).toFixed(9)), previous, locale),
+    lineOf: (current, before, previous, locale) => pointsLineOf(current - before, previous, locale),
   }
 }
 

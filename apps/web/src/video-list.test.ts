@@ -293,6 +293,17 @@ describe('whether a row shows its numbers or the not-processed text', () => {
     })
   })
 
+  // Divided by 100, each is a hair under its half in floating point.
+  test.each([
+    [40.05, '40.1%'],
+    [34.15, '34.2%'],
+  ])('an average viewed of %d reads %s, as the summary card writes it', (percent, text) => {
+    const cells = metricCellsOf({ ...video, averageViewPercentage: percent }, bothOn, {
+      locale: 'en-US',
+    })
+    expect(cellNamed(cells, 'Average viewed')?.text).toBe(text)
+  })
+
   test("with revenue on, a processed video shows its revenue in the list's currency after watch hours", () => {
     const earning = { ...video, estimatedRevenue: 1234.5 }
     expect(
