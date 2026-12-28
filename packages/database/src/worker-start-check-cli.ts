@@ -5,7 +5,8 @@ import { checkWorkerStart, readWorkerStart } from './worker-start-check.ts'
 
 /**
  * The release and rollback workflows' check that the worker they deployed started. It connects as
- * the migration role, waits up to 5 minutes, and exits 1 with the reason on stderr.
+ * the migration role, waits up to 5 minutes, and exits 1 with the reason on stderr, as an
+ * error on the run's page.
  */
 const { values } = parseArgs({
   options: {
@@ -27,7 +28,13 @@ if (!url) {
   process.exit(1)
 }
 
-const pool = new pg.Pool({ connectionString: url, max: 1, connectionTimeoutMillis: 10_000 })
+const pool = new pg.Pool({
+  connectionString: url,
+  max: 1,
+  connectionTimeoutMillis: 10_000,
+  // A connection that went silent would hold one read past the whole wait.
+  query_timeout: 10_000,
+})
 // An idle connection the server drops emits here, and unheard it would end the process. The next
 // read opens a new one.
 pool.on('error', () => {})
@@ -42,7 +49,7 @@ try {
   })
   console.log(`The worker runs ${start.version}, started at ${start.startedAt.toISOString()}.`)
 } catch (error) {
-  console.error((error as Error).message)
+  console.error(`::error::${(error as Error).message}`)
   process.exitCode = 1
 } finally {
   await pool.end()

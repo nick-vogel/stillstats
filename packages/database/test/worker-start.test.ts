@@ -183,7 +183,10 @@ describe('the check command, as the migration role', () => {
     ])
 
     expect(asked).toMatchObject({ code: 0, stdout: expect.stringContaining('2026.12.27') })
-    expect(other).toMatchObject({ code: 1, stderr: expect.stringContaining('2026.12.28') })
+    expect(other).toMatchObject({
+      code: 1,
+      stderr: expect.stringMatching(/^::error::.*2026\.12\.28/),
+    })
   })
 
   plainTest.for([
