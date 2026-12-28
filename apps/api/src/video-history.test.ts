@@ -401,6 +401,30 @@ describe("seam 1: a paid channel's video list and video screen carry its impress
   )
 
   apiTest(
+    'impressions from one traffic source that add past a 32-bit integer are answered whole, on the list and on the video screen',
+    async ({ web, worker, clock }) => {
+      clock.set(noonToday)
+      const api = await startApi(web)
+      const { browser, channelId } = await connectedCreator(api)
+      await subscribeOwner(web, worker, channelId)
+      await storeReach(worker, channelId, [
+        ['v1', '2026-09-13', 2_000_000_000, 0.1],
+        ['v1', '2026-09-14', 2_000_000_000, 0.1],
+      ])
+
+      const list = await answerOf(browser, channelId, { window: 'last28' })
+      const detail = await detailOf(browser, channelId, 'v1', { window: 'last28' })
+
+      expect(list.status).toBe(200)
+      expect(reachOfRows(list.body as VideoListAnswer).v1).toMatchObject({
+        impressions: 4_000_000_000,
+        ctr: 0.1,
+      })
+      expect(detail.history).toMatchObject({ impressions: 4_000_000_000, ctr: 0.1 })
+    },
+  )
+
+  apiTest(
     'in the first 7 days, each row counts its own 7 days, and the newest average counts the uploads whose whole 7 the history holds, beside an unchanged engaged views average',
     async ({ web, worker, clock }) => {
       clock.set(noonToday)
@@ -928,6 +952,7 @@ describe('seam 1: the video list filters by traffic source and minimum impressio
         'minImpressions=-1',
         'minImpressions=1.5',
         'minImpressions=abc',
+        'minImpressions=9007199254740992',
         'minImpressions=100&minImpressions=100',
       ]) {
         const response = await browser.fetch(`/api/channels/${channelId}/videos?${search}`)
@@ -938,7 +963,7 @@ describe('seam 1: the video list filters by traffic source and minimum impressio
       expect(answers).toEqual([
         refusal('invalid_traffic_source'),
         refusal('invalid_traffic_source'),
-        ...Array.from({ length: 5 }, () => refusal('invalid_min_impressions')),
+        ...Array.from({ length: 6 }, () => refusal('invalid_min_impressions')),
       ])
     },
   )

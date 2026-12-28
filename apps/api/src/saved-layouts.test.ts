@@ -310,6 +310,18 @@ describe('seam 1: the signed-in user’s saved layouts (stillstats#131)', () => 
     expect(await list(browser)).toEqual({ status: 200, body: { layouts: [kept, other] } })
   })
 
+  test('a rename under the id in capitals, which names the same layout, is saved', async ({
+    web,
+  }) => {
+    const browser = await signIn(await startApi(web), creator)
+    const saved = await created(browser, { name: 'Weekly check', layout: everything })
+
+    expect(await update(browser, saved.id.toUpperCase(), { name: 'Money' })).toEqual({
+      status: 200,
+      body: { ...saved, name: 'Money' },
+    })
+  })
+
   // The ceiling keeps one account from growing the table, and the unpaged list, without bound.
   test('a creator holds at most 100 saved layouts: the 101st is refused as layout_limit_reached and saves nothing', async ({
     web,
@@ -352,6 +364,27 @@ describe('seam 1: the signed-in user’s saved layouts (stillstats#131)', () => 
       method === 'PUT' ? await update(browser, id, { name: 'Money' }) : await remove(browser, id)
 
     expect(answer).toEqual({ status: 404, body: { error: 'not_found' } })
+  })
+
+  test("a rename of another creator's layout, or of an id no layout holds, to a name the creator already uses answers not_found for both", async ({
+    web,
+  }) => {
+    const api = await startApi(web)
+    const browser = await signIn(api, creator)
+    const kept = await created(browser, { name: 'Weekly check', layout: everything })
+    const other = await signIn(api, otherCreator)
+    const theirs = await created(other, { name: 'Money', layout: ownLayout })
+
+    const answers = [
+      await update(browser, theirs.id, { name: 'weekly CHECK' }),
+      await update(browser, unknownId, { name: 'weekly CHECK' }),
+    ]
+
+    expect(answers).toEqual(
+      Array.from({ length: 2 }, () => ({ status: 404, body: { error: 'not_found' } })),
+    )
+    expect(await list(browser)).toEqual({ status: 200, body: { layouts: [kept] } })
+    expect(await list(other)).toEqual({ status: 200, body: { layouts: [theirs] } })
   })
 
   test('a signed-out GET, POST, PUT and DELETE are refused as unauthenticated', async ({ web }) => {
