@@ -909,6 +909,29 @@ describe("seam 1: a removal whose schedule was released in Stripe's dashboard (s
     ])
   })
 
+  test('a "Keep the block" that Stripe\'s event overtakes leaves alone a removal made since', async ({
+    web,
+    clock,
+  }) => {
+    const { database, beforeRecordAfter } = interposedDatabase(web)
+    const api = await startApi(database, { billing: testBilling })
+    const { browser, owned, stripe } = await subscribedOwner(web, clock, api)
+    const leaving = [owned[0] ?? '', owned[2] ?? '']
+    await confirm(browser, { blocks: 1, leaving })
+    const kept = scheduleOf(stripe)
+    // Between the release and its record: Stripe's event clears it, and another tab removes again.
+    beforeRecordAfter(stripe, 'release', async () => {
+      expect((await deliverStripeEvent(api, scheduleReleasedEvent(kept))).status).toBe(200)
+      expect((await confirm(browser, { blocks: 1, leaving })).status).toBe(200)
+    })
+
+    expect((await keep(browser)).status).toBe(200)
+
+    const answer = await entitlementsOf(browser)
+    expect(answer.removal).toEqual({ blocks: 1, endsAt: periodEnd.toISOString() })
+    expect(owned.filter((id) => channelOf(answer, id).leavesAt !== null)).toEqual(leaving)
+  })
+
   test('answers 500 while Stripe cannot say, and the redelivery clears it', async ({
     web,
     clock,

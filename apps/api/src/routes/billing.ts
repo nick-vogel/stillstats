@@ -409,7 +409,9 @@ export function billingRoute(
       return refuse(c, 'block_ended')
     }
     const answer = await database.asUser(userId, async (tx) => {
-      await cancelBlockRemoval(tx)
+      // The release's own event can clear this removal first, and the owner can then make another.
+      const held = await blockRemovalOf(tx)
+      if (held?.schedule === removal.schedule) await cancelBlockRemoval(tx)
       return entitlementsAnswerOf(tx, billing)
     })
     return c.json(answer satisfies EntitlementsAnswer)
