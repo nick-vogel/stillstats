@@ -23,7 +23,7 @@ import { signedInReadKeptMs } from './kept.ts'
  * `packages/event-relay/src/index.ts`). Short enough that a stalled API frees the tab's surfaces,
  * which the watch runs one pass at a time, within a few of Studio's draws.
  */
-export const apiAnswerWithinMs = 15_000
+const apiAnswerWithinMs = 15_000
 
 /** The video list's largest page, which an uploads read pages in. */
 const uploadsPageSize = 50
@@ -216,7 +216,7 @@ export function createProductApi({
     if (keptChannels && isFresh(keptChannels.at)) return keptChannels.read
     const read = await readSignedIn('/api/channels', async (response): Promise<ChannelsRead> => {
       if (!response.ok) return { state: 'failed' }
-      const body: unknown = await response.json().catch(() => null)
+      const body: unknown = await response.json()
       return isChannelsAnswer(body)
         ? { state: 'signed-in', channels: body.channels }
         : { state: 'failed' }
@@ -241,7 +241,7 @@ export function createProductApi({
     return readSignedIn(
       `/api/channels/${channel.id}/videos?${new URLSearchParams(parameters)}`,
       async (response): Promise<ApiVideosRead> => {
-        const body: unknown = await response.json().catch(() => null)
+        const body: unknown = await response.json()
         if (response.ok) {
           return isVideoListAnswer(body)
             ? { state: 'read', channelId: channel.id, answer: body }

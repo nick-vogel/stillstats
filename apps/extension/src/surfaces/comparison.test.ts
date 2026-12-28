@@ -1,25 +1,9 @@
-import type { VideoListAnswer, VideoRow } from '@creator-analytics/api-types'
+import type { VideoRow } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
-import type { VideosRead } from '../product-api.ts'
 import { comparisonOf, daysProcessedOf, windowCovering } from './comparison.ts'
+import { answerWith, videoOf } from './testing.ts'
 
-const newest: VideoRow = {
-  id: 'newest',
-  title: 'The newest upload',
-  thumbnailUrl: null,
-  thumbnails: [],
-  durationSeconds: null,
-  publishedAt: '2026-10-06T15:00:00Z',
-  scheduled: false,
-  privacy: 'public',
-  format: 'short',
-  engagedViews: 96,
-  views: 120,
-  averageViewPercentage: 41.2,
-  subscribersGained: 3,
-  estimatedMinutesWatched: 0,
-  awaitingProcessing: false,
-}
+const newest: VideoRow = { ...videoOf('newest', 96), format: 'short' }
 
 /** An older upload of the same format, with `engagedViewsByDay` from its publish day. */
 const older = (id: string, engagedViews: number, engagedViewsByDay: number[]): VideoRow => ({
@@ -31,21 +15,7 @@ const older = (id: string, engagedViews: number, engagedViewsByDay: number[]): V
 })
 
 /** The format read's answer in `first7`, newest first, as the API orders the newest uploads. */
-function formatRead(videos: VideoRow[]): VideosRead {
-  const answer: VideoListAnswer = {
-    videos,
-    window: 'first7',
-    page: 1,
-    pageSize: videos.length,
-    pageCount: 1,
-    revenue: { refusal: 'consent_missing' },
-    lastProcessedDay: '2026-10-07',
-    creationDay: null,
-    fetchedAt: '2026-10-10T12:00:00Z',
-    fromCache: false,
-  }
-  return { state: 'read', channelId: 'channel-1', answer }
-}
+const formatRead = (videos: VideoRow[]) => answerWith(videos, { window: 'first7' })
 
 describe('the days Google has processed for the newest upload, its publish day as day 1', () => {
   test.each([

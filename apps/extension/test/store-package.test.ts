@@ -9,17 +9,7 @@ import { join } from 'node:path'
 import { requireFontshareFiles } from '@creator-analytics/visual-system/fontshare'
 import { afterEach, expect, test } from 'vitest'
 import { zip } from 'wxt'
-
-const quiet = {
-  debug() {},
-  log() {},
-  info() {},
-  warn() {},
-  error() {},
-  fatal() {},
-  success() {},
-  level: 0,
-}
+import { quiet } from './quiet-logger.ts'
 
 const realExistsSync = fs.existsSync
 let outDir = ''
