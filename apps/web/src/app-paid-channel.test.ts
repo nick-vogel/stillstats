@@ -61,6 +61,7 @@ import {
   settle,
 } from './fake-api.ts'
 import { failedSaveNotice } from './preferences.ts'
+import { pickChannelText } from './pro-section.ts'
 import { longDateOf } from './processing.ts'
 import { comparisonText } from './retention-comparison.ts'
 import {
@@ -930,6 +931,23 @@ describe('an ended channel and the Customer Portal (creator-analytics#787)', () 
     expect({ offers, links, granted }).toEqual({ offers: 1, links: 1, granted: 0 })
     expect(upgrade.container.querySelectorAll('.upgrade-feature').length).toBeGreaterThan(0)
     expect(upgrade.container.querySelectorAll('.upgrade-plan')).toHaveLength(0)
+  })
+
+  test('an owner whose subscription is live and who took the channel out of its block sees the "Open Settings" link after the note, and Settings lets them pick the channel again (stillstats#834)', async () => {
+    const api = endedApi('owner')
+    api.entitlements = entitlementsOf(
+      { ...subscribedToOneBlock, slotsInUse: 0 },
+      { channelId: fakeChannel.id, tier: 'free', picked: false, purgeDate: '2026-12-17' },
+    )
+    const { container } = await render('?window=last28')
+
+    expect(purgeNotesIn(container)).toHaveLength(1)
+    const [link] = openSettingsLinksIn(container)
+    if (!link) throw new Error('No "Open Settings" link')
+    await click(link)
+
+    expect(rendered?.address()).toBe('settings')
+    expect(buttonsNamed(container, pickChannelText)).toHaveLength(1)
   })
 
   test('another member of an ended channel sees the note on its purge date and no "Open Settings" link', async () => {

@@ -14,7 +14,7 @@ import { type ComponentType, lazy, Suspense, useEffect, useMemo, useRef, useStat
 import { readAnswer } from './api.ts'
 import { MetricCard, ShortCard, ShortCardPlace } from './Cards.tsx'
 import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
-import { useCanUpgrade } from './can-upgrade.ts'
+import { useCanReturnToPro } from './can-upgrade.ts'
 import { changeShownOf } from './card-change.ts'
 import { cardNoteOf } from './card-notes.ts'
 import type { Card } from './cards.ts'
@@ -175,7 +175,7 @@ export interface SummaryStart {
  * the revenue tied to no format when there is any and the note on a paid channel's stored history,
  * is in its toggletip (`cardNoteOf`, stillstats#255), the line on other sources is in a revenue
  * heading's (`otherSourcesNoteOf`, stillstats#383), and an ended channel's note on its purge date,
- * with the subscribe-again link to Settings for its owner, follows the grid, so the screen's gap
+ * with the link to Settings for its owner, follows the grid, so the screen's gap
  * puts it 1.5rem under the grid's last card. Each metric card and the Subscribers card is as tall
  * as the lines its type can show, a row as its tallest card (stillstats#257). At every screen size,
  * the cards toggle the charts that show while the layout holds the charts card (`useChartToggles`,
@@ -232,7 +232,7 @@ function SummaryFiguresView({
     subscribersCard,
   )
   const Charts = useChartOfMount(LoadedMetricCharts, LazyMetricCharts)
-  const canUpgrade = useCanUpgrade()
+  const canReturnToPro = useCanReturnToPro()
   const revenueDrawn = daysCarryRevenue(view.daily)
   const historyDrawn = daysCarryHistory(view.daily)
   // Each part is a card of its own in the grid, so each waits for the lazy chart chunk behind its
@@ -290,9 +290,9 @@ function SummaryFiguresView({
   const purgeNote = view.purgeNote && (
     <p className="note">
       {view.purgeNote}
-      {/* Only an owner who can subscribe sees the link: Settings' plan buttons are where they put
-          the channel back on Pro. */}
-      {canUpgrade && (
+      {/* Only the owner sees the link: Settings is where they put the channel back on Pro, by a
+          plan button or, with a live subscription, by a pick (stillstats#834). */}
+      {canReturnToPro && (
         <>
           {' '}
           <RouteLink route={routeToSettings(route)} navigate={navigate}>

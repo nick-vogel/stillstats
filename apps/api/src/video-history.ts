@@ -83,8 +83,8 @@ function dayCountOf({ startDate, endDate }: DateRange): number {
 /** How many of the range's days the history holds. */
 function heldCountOf(range: DateRange, held: ReadonlySet<string>): number {
   let count = 0
-  for (let day = range.startDate; day <= range.endDate; day = addDays(day, 1)) {
-    if (held.has(day)) count += 1
+  for (const day of held) {
+    if (day >= range.startDate && day <= range.endDate) count += 1
   }
   return count
 }

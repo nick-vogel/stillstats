@@ -1,6 +1,12 @@
 import type { ChannelEntitlement, EntitlementsAnswer } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
-import { canUpgradeOf, channelPaidOf, historyReadableOf, upgradeOfferedFor } from './can-upgrade.ts'
+import {
+  canReturnToProOf,
+  canUpgradeOf,
+  channelPaidOf,
+  historyReadableOf,
+  upgradeOfferedFor,
+} from './can-upgrade.ts'
 
 /** A free channel the user owns, not picked for a slot, with no purge date. */
 const ownedFree: ChannelEntitlement = {
@@ -70,6 +76,32 @@ describe('whether the user may subscribe the channel on view', () => {
 
     expect(canUpgradeOf(free, 'c-1')).toBe(true)
     expect(canUpgradeOf(member, 'c-1')).toBe(false)
+  })
+})
+
+describe('whether Settings puts the channel on view back on Pro (stillstats#834)', () => {
+  /** The user's live subscription, the channel out of its block. */
+  const unpicked: EntitlementsAnswer = {
+    ...subscribed,
+    slotsInUse: 0,
+    channels: [{ ...ownedFree, canSubscribe: false }],
+  }
+
+  test.each([
+    ['an owner who may subscribe', free, 'c-1', true],
+    ['an owner whose subscription is live', unpicked, 'c-1', true],
+    [
+      'another member',
+      { ...unpicked, channels: [{ ...ownedFree, owner: false, canSubscribe: false }] },
+      'c-1',
+      false,
+    ],
+    ['a channel on Pro', subscribed, 'c-1', false],
+    ['Pro not offered', { ...unpicked, paidTierOffered: false }, 'c-1', false],
+    ['a channel the answer does not name', unpicked, 'c-2', false],
+    ['a page with no entitlements yet', null, 'c-1', false],
+  ])('%s', (_case, entitlements, channelId, returns) => {
+    expect(canReturnToProOf(entitlements, channelId)).toBe(returns)
   })
 })
 
