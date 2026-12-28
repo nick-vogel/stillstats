@@ -42,6 +42,21 @@ const windowsByDays: Record<string, VideoWindow> = {
   '365': 'last365',
 }
 
+const decimalDigit = /\p{Nd}/u
+
+/**
+ * `text` with every decimal digit written as 0 to 9, since Studio writes some languages' numbers in
+ * their own digits ("২৮" is 28). Unicode keeps each script's ten digits in a row, from its zero.
+ */
+function withAsciiDigits(text: string): string {
+  return text.replace(/\p{Nd}/gu, (digit) => {
+    const code = digit.codePointAt(0) ?? 0
+    let zero = code
+    while (decimalDigit.test(String.fromCodePoint(zero - 1))) zero -= 1
+    return String((code - zero) % 10)
+  })
+}
+
 /**
  * The API's window for the new page's selected period, or undefined for one it has none for. The
  * page names a period only in Studio's language, so it is known by the one number in its words. The
@@ -55,7 +70,7 @@ function hubWindowOf({
   words: string
   fromMenu: boolean
 }): VideoWindow | undefined {
-  const [days, ...others] = words.match(/\d+/g) ?? []
+  const [days, ...others] = withAsciiDigits(words).match(/\d+/g) ?? []
   if (days === undefined || others.length > 0 || (fromMenu && Number(days) <= 12)) return undefined
   return windowsByDays[days]
 }

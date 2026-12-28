@@ -144,6 +144,9 @@ describe("a video's new analytics page, against a save of each period", () => {
     ['July in Japanese', '7月', 'lifetime'],
     ['365 days', '365 days', 'last365'],
     ['90 days in French', '90 jours', 'last90'],
+    ['July in Japanese, in full-width digits', '７月', 'lifetime'],
+    ['90 days in Bengali', '৯০ দিন', 'last90'],
+    ['365 days in Persian', '۳۶۵ روز', 'last365'],
   ])('%s picked from the More menu ("%s") reads %s', async (_, words, window) => {
     loadStudioPage('video-analytics-hub-90-days')
     const chip = document.querySelector('chip-bar-view-model [role="combobox"] .ytChipShapeText')
@@ -153,6 +156,20 @@ describe("a video's new analytics page, against a save of each period", () => {
 
     expect(windowsAsked()).toEqual([window])
   })
+})
+
+test.each([
+  ['7 days in Bengali', '৭ দিন', 'last7'],
+  ['28 days in Marathi', '२८ दिवस', 'last28'],
+  ['28 days in Arabic', '٢٨ يومًا', 'last28'],
+])('a tab that says %s ("%s") reads %s', async (_, words, window) => {
+  loadStudioPage('video-analytics-hub-28-days')
+  const tab = document.querySelector('chip-bar-view-model [aria-selected="true"] .ytChipShapeText')
+  if (!tab) throw new Error('the save has no selected tab')
+  tab.textContent = words
+  await showPage(answered)
+
+  expect(windowsAsked()).toEqual([window])
 })
 
 describe('the creator picks another period on the new analytics page, whose URL stays the same', () => {
