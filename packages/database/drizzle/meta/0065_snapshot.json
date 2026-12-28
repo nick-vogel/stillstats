@@ -1,5 +1,5 @@
 {
-  "id": "d99fa680-c399-4ed4-8218-fc11e963e3f4",
+  "id": "486e5e14-5cc8-46e7-bacd-7d4c9f0271a8",
   "prevId": "787c95eb-b453-4a85-ba6d-67420f252358",
   "version": "7",
   "dialect": "postgresql",
@@ -1087,7 +1087,7 @@
         },
         "feedback_messages_screen": {
           "name": "feedback_messages_screen",
-          "value": "\"feedback_messages\".\"screen\" in ('video_list', 'video_detail', 'audience', 'settings', 'whats_new', 'extension', 'retention', 'upgrade')"
+          "value": "\"feedback_messages\".\"screen\" in ('video_list', 'video_detail', 'audience', 'settings', 'whats_new', 'extension', 'retention', 'upgrade', 'year_report')"
         }
       },
       "isRLSEnabled": false

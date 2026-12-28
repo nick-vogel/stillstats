@@ -1178,6 +1178,7 @@ describe('the feedback route', () => {
     ['the "What\'s new" screen', 'whats-new', '', 'whats_new'],
     ['the retention comparison', 'retention', '', 'retention'],
     ['the upgrade screen', 'upgrade', '', 'upgrade'],
+    ['the Year report', 'year-report', '?year=2025', 'year_report'],
     ['the form itself, opened from Audience', 'feedback', '?screen=audience', 'audience'],
     ['the extension popup', 'feedback', '?screen=extension', 'extension'],
   ] as const)('opened from %s, names that screen', (_, path, search, screen) => {

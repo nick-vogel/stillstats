@@ -25,6 +25,7 @@ const feedbackScreens = [
   'extension',
   'retention',
   'upgrade',
+  'year_report',
 ] as const
 
 /**
