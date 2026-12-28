@@ -66,6 +66,8 @@ function grade(task) {
     cwd: join(dir, 'tree'),
     encoding: 'utf8',
     env: { ...process.env, PATH: `${join(dir, 'bin')}:${process.env.PATH}` },
+    // The call blocks Vitest's own time limit, so a grader that hangs would hang the suite.
+    timeout: 60_000,
   })
   return { ...result, output: `${result.stdout}${result.stderr}` }
 }
