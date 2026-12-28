@@ -153,6 +153,16 @@ async function channelDeleted(
   ]
 }
 
+/**
+ * The amount of every refund a worker from before stillstats#837 reads as the end of its
+ * cancellation: it looks for this tag alone.
+ */
+function refundsAnOlderWorkerReadsAsDone(stripe: FakeStripe) {
+  return stripe.refunds
+    .filter((body) => body.has('metadata[stillstats_cancellation_id]'))
+    .map((body) => Number(body.get('amount')))
+}
+
 /** The PaymentIntent and amount of every refund Stripe accepted, in order. */
 function refundsOf(stripe: FakeStripe) {
   return stripe.refunds.map((body) => [body.get('payment_intent'), Number(body.get('amount'))])
@@ -816,6 +826,24 @@ describe('the Stripe canceller, on an invoice more than one payment paid', () =>
     return paymentIntents.map((paymentIntent) => paymentIntent ?? '')
   }
 
+  test('only the refund that finishes the cancellation carries the tag an older worker reads as done, so a rollback in between keeps the job pending', async ({
+    stripe,
+    canceller,
+  }) => {
+    const [, second] = splitSubscription(stripe, [{ amount: 300 }, { amount: 400 }])
+    const cancellation = { cancellationId: randomUUID() }
+
+    stripe.failRefunds(503, second)
+    await expect(canceller.cancelAndRefund('sub_split', cancellation)).rejects.toThrow()
+    expect(stripe.refunds).toHaveLength(1)
+    expect(refundsAnOlderWorkerReadsAsDone(stripe)).toEqual([])
+    stripe.failRefunds(null)
+    await canceller.cancelAndRefund('sub_split', cancellation)
+
+    expect(stripe.refunds).toHaveLength(2)
+    expect(refundsAnOlderWorkerReadsAsDone(stripe)).toEqual([167])
+  })
+
   /** Half the period is unused then, 350 of the 700. */
   const halfway = new Date(periodStart.getTime() + 15 * dayMs)
 
@@ -1000,6 +1028,7 @@ describe('the Stripe canceller, on an invoice more than one payment paid', () =>
     await expect(canceller.cancelAndRefund('sub_split', cancellation)).rejects.toThrow('167')
 
     expect(refundsOf(stripe)).toEqual([[collected, 300]])
+    expect(refundsAnOlderWorkerReadsAsDone(stripe)).toEqual([])
   })
 })
 

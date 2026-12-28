@@ -44,6 +44,10 @@ export function stripeSecretKeyOf(
 // (apps/api/src/billing.ts), and the one that ties a refund to the cancellation that made it.
 const channelMetadataKey = 'stillstats_channel_id'
 const cancellationMetadataKey = 'stillstats_cancellation_id'
+// In its place on a refund that leaves more of the unused part to return: a worker from before
+// stillstats#837 ends the cancellation at a refund that carries the key above, so after a rollback
+// it would drop the rest, and the alarm with it.
+const partMetadataKey = 'stillstats_partial_cancellation_id'
 
 /**
  * Stripe's rules here are from docs.stripe.com, checked 2026-11-17. Cancelling with `prorate` and
@@ -111,7 +115,7 @@ export function createStripeCanceller({
           // or `canceled` returned the money to the Stripe balance, so only other refunds lower
           // what is left to refund on the PaymentIntent. One of ours lowers it whatever its status,
           // since a person pays a failed one out (stillstats#671).
-          if (refund.metadata?.[cancellationMetadataKey]) {
+          if (refund.metadata?.[cancellationMetadataKey] || refund.metadata?.[partMetadataKey]) {
             returned += refund.amount
             refundedByUs = true
             left -= refund.amount
@@ -126,9 +130,22 @@ export function createStripeCanceller({
         else reopened.push({ paymentIntent, left: Math.min(left, givenBack) })
       }
 
+      let due = unused - returned
+      const planned: { paymentIntent: string; amount: number }[] = []
       for (const { paymentIntent, left } of [...open, ...reopened]) {
-        const amount = Math.min(unused - returned, left)
+        const amount = Math.min(due, left)
         if (amount <= 0) continue
+        planned.push({ paymentIntent, amount })
+        due -= amount
+      }
+      // What the invoice took outside a PaymentIntent, such as a payment Stripe only recorded,
+      // cannot be refunded here, so the alarm hands the share it covers to a person.
+      const elsewhere =
+        invoice.amount_paid - payments.reduce((sum, { amountPaid }) => sum + amountPaid, 0)
+      const uncovered = Math.min(due, elsewhere)
+
+      for (const [index, { paymentIntent, amount }] of planned.entries()) {
+        const finishes = index === planned.length - 1 && uncovered <= 0
         // docs.stripe.com/api/idempotent_requests and docs.stripe.com/error-low-level, read
         // 2026-12-27: Stripe caches a POST's result once execution starts, including 500 errors,
         // and refuses the same idempotency key with different parameters. Including the amount
@@ -145,7 +162,7 @@ export function createStripeCanceller({
             payment_intent: paymentIntent,
             amount,
             metadata: {
-              [cancellationMetadataKey]: cancellationId,
+              [finishes ? cancellationMetadataKey : partMetadataKey]: cancellationId,
               ...(channelId && { [channelMetadataKey]: channelId }),
             },
           },
@@ -154,11 +171,6 @@ export function createStripeCanceller({
         returned += amount
       }
 
-      // What the invoice took outside a PaymentIntent, such as a payment Stripe only recorded,
-      // cannot be refunded here, so the alarm hands the share it covers to a person.
-      const elsewhere =
-        invoice.amount_paid - payments.reduce((sum, { amountPaid }) => sum + amountPaid, 0)
-      const uncovered = Math.min(unused - returned, elsewhere)
       if (uncovered > 0) {
         throw new Error(
           `The paid invoice ${invoiceId} names no PaymentIntent to refund ${uncovered} of its unused part from`,
