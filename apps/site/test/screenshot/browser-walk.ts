@@ -5618,20 +5618,23 @@ try {
   // inside its box, which stays inside the page, and the page does not scroll sideways. The whole table
   // at 1280px is checked on staging by hand, as the stub's last28 table is narrower than the old
   // column. At both widths the video's own impressions and CTR are the last two of the headline cards,
-  // inside the page, with none left under the table (creator-analytics#1048).
+  // inside the page, with none left under the table (creator-analytics#1048). The locale is set, as the
+  // app formats its numbers in the browser's.
   await walk('state: impressions and CTR in the video list and traffic sources', () =>
     withFlags(productionFlags, async () => {
-      /** Whether a row's Impressions cell reads as a count and its CTR cell as a percentage. */
-      const holdsReach = ([impressions = '', ctr = '']: string[]) =>
-        /^[\d,]+$/.test(impressions) && /^[\d.,]+%$/.test(ctr)
-      for (const { metrics, flags, where } of [
-        { metrics: viewport, flags: productionFlags, where: 'at 1280px' },
-        { metrics: narrow, flags: {}, where: 'at 375px with the phone flags off' },
-      ]) {
-        stub.setFlags(flags)
-        await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-        await goTo({ path: '/app/', page: false })
-        const list = (await evaluate(`(() => {
+      await send('Emulation.setLocaleOverride', { locale: 'en-US' })
+      try {
+        /** Whether a row's Impressions cell reads as a count and its CTR cell as a percentage. */
+        const holdsReach = ([impressions = '', ctr = '']: string[]) =>
+          /^[\d,]+$/.test(impressions) && /^[\d.,]+%$/.test(ctr)
+        for (const { metrics, flags, where } of [
+          { metrics: viewport, flags: productionFlags, where: 'at 1280px' },
+          { metrics: narrow, flags: {}, where: 'at 375px with the phone flags off' },
+        ]) {
+          stub.setFlags(flags)
+          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+          await goTo({ path: '/app/', page: false })
+          const list = (await evaluate(`(() => {
         const rows = document.querySelector('.video-list-rows')
         const headings = [...rows.querySelectorAll('thead th')].map((th) => th.textContent)
         const at = headings.indexOf('Impressions')
@@ -5645,40 +5648,40 @@ try {
           inside: box.left >= -0.5 && box.right <= document.documentElement.clientWidth + 0.5,
         }
       })()`)) as { cells: string[][]; inside: boolean }
-        if (list.cells.length === 0 || list.cells.some((cells) => !holdsReach(cells)))
-          throw new Error(
-            `A list row ${where} has no impressions and CTR: ${JSON.stringify(list.cells)}`,
-          )
-        if (!list.inside) throw new Error(`The list's scroll box ${where} runs past the page`)
-      }
-      stub.setFlags(productionFlags)
-      await send('Emulation.setDeviceMetricsOverride', { ...narrow, mobile: false })
-      await goTo({ path: '/app/', page: false })
-      await waitFor(
-        `document.querySelector('.video-list-phone-row a') !== null`,
-        'No phone video row landed at 375px',
-      )
-      const phoneCells = (await phoneRowsRead()).map((row) =>
-        ['Impressions', 'CTR'].map((name) => row.find(([label]) => label === name)?.[1] ?? ''),
-      )
-      if (phoneCells.length === 0 || phoneCells.some((cells) => !holdsReach(cells)))
-        throw new Error(
-          `A phone list row at 375px has no impressions and CTR: ${JSON.stringify(phoneCells)}`,
+          if (list.cells.length === 0 || list.cells.some((cells) => !holdsReach(cells)))
+            throw new Error(
+              `A list row ${where} has no impressions and CTR: ${JSON.stringify(list.cells)}`,
+            )
+          if (!list.inside) throw new Error(`The list's scroll box ${where} runs past the page`)
+        }
+        stub.setFlags(productionFlags)
+        await send('Emulation.setDeviceMetricsOverride', { ...narrow, mobile: false })
+        await goTo({ path: '/app/', page: false })
+        await waitFor(
+          `document.querySelector('.video-list-phone-row a') !== null`,
+          'No phone video row landed at 375px',
         )
-      const phoneListInside = await evaluate(`(() => {
+        const phoneCells = (await phoneRowsRead()).map((row) =>
+          ['Impressions', 'CTR'].map((name) => row.find(([label]) => label === name)?.[1] ?? ''),
+        )
+        if (phoneCells.length === 0 || phoneCells.some((cells) => !holdsReach(cells)))
+          throw new Error(
+            `A phone list row at 375px has no impressions and CTR: ${JSON.stringify(phoneCells)}`,
+          )
+        const phoneListInside = await evaluate(`(() => {
       const page = document.documentElement
       const box = document.querySelector('.video-list-phone-rows').getBoundingClientRect()
       return page.scrollWidth <= page.clientWidth && box.left >= -0.5 && box.right <= page.clientWidth + 0.5
     })()`)
-      if (phoneListInside !== true) throw new Error('The phone list at 375px runs past the page')
-      for (const metrics of [viewport, narrow]) {
-        await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-        try {
-          await send('Page.navigate', {
-            url: `${stub.origin}/app/videos/${encodeURIComponent(newestLongVideo.id)}`,
-          })
-          await ready()
-          const reach = (await evaluate(`(() => {
+        if (phoneListInside !== true) throw new Error('The phone list at 375px runs past the page')
+        for (const metrics of [viewport, narrow]) {
+          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+          try {
+            await send('Page.navigate', {
+              url: `${stub.origin}/app/videos/${encodeURIComponent(newestLongVideo.id)}`,
+            })
+            await ready()
+            const reach = (await evaluate(`(() => {
           const table = document.querySelector('.traffic-reach')
           const section = table.closest('.video-detail-section')
           const grid = document.querySelector('.video-detail-breakdowns').getBoundingClientRect()
@@ -5706,43 +5709,48 @@ try {
             }),
           }
         })()`)) as {
-            rows: string[][]
-            row: {
-              ownRow: boolean
-              underGrid: boolean
-              fullWidth: boolean
-              inside: boolean
-              pageScrolls: boolean
+              rows: string[][]
+              row: {
+                ownRow: boolean
+                underGrid: boolean
+                fullWidth: boolean
+                inside: boolean
+                pageScrolls: boolean
+              }
+              cardsInRow: number
+              cards: { label: string; inside: boolean }[]
             }
-            cardsInRow: number
-            cards: { label: string; inside: boolean }[]
+            const where = `at ${metrics.width}px`
+            const rows = reach.rows.slice(1)
+            if (rows.length === 0 || rows.some((row) => !holdsReach(row.slice(1, 3))))
+              throw new Error(
+                `A traffic source ${where} has no impressions and CTR: ${JSON.stringify(rows)}`,
+              )
+            if (
+              !reach.row.ownRow ||
+              !reach.row.underGrid ||
+              !reach.row.fullWidth ||
+              !reach.row.inside ||
+              reach.row.pageScrolls
+            )
+              throw new Error(
+                `The impressions table's row ${where} is ${JSON.stringify(reach.row)}`,
+              )
+            if (
+              JSON.stringify(reach.cards.slice(-2).map(({ label }) => label)) !==
+                JSON.stringify(['Impressions', 'Impressions click-through rate']) ||
+              reach.cards.some(({ inside }) => !inside) ||
+              reach.cardsInRow !== 0
+            )
+              throw new Error(
+                `The video's own impressions and CTR cards ${where} are ${JSON.stringify(reach.cards)}`,
+              )
+          } finally {
+            await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
           }
-          const where = `at ${metrics.width}px`
-          const rows = reach.rows.slice(1)
-          if (rows.length === 0 || rows.some((row) => !holdsReach(row.slice(1, 3))))
-            throw new Error(
-              `A traffic source ${where} has no impressions and CTR: ${JSON.stringify(rows)}`,
-            )
-          if (
-            !reach.row.ownRow ||
-            !reach.row.underGrid ||
-            !reach.row.fullWidth ||
-            !reach.row.inside ||
-            reach.row.pageScrolls
-          )
-            throw new Error(`The impressions table's row ${where} is ${JSON.stringify(reach.row)}`)
-          if (
-            JSON.stringify(reach.cards.slice(-2).map(({ label }) => label)) !==
-              JSON.stringify(['Impressions', 'Impressions click-through rate']) ||
-            reach.cards.some(({ inside }) => !inside) ||
-            reach.cardsInRow !== 0
-          )
-            throw new Error(
-              `The video's own impressions and CTR cards ${where} are ${JSON.stringify(reach.cards)}`,
-            )
-        } finally {
-          await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
         }
+      } finally {
+        await send('Emulation.setLocaleOverride', {})
       }
     }),
   )
