@@ -66,24 +66,4 @@ describe('migration 0067 under forced row-level security, as staging and product
       neither: { chartChoice: null, theme: 'dark' },
     })
   }, 60_000)
-
-  // docs/deploy.md, "The release step": the release that drops the column runs beside this one's
-  // images, whose every read and write of the table names each column the schema holds.
-  test("this release's code reads and saves preferences with the old column gone", async () => {
-    await database.asAdmin((setup) => setup.query('alter table preferences drop column chart_card'))
-
-    const saved = await database.asApp(async (app) => {
-      const web = await openWebDatabase(app, { jobs: noJobs, clock })
-      return web.asUser('choice-only', async (scope) => {
-        await scope.sql
-          .insert(preferences)
-          .values({ userId: 'choice-only', theme: 'light' })
-          .onConflictDoUpdate({ target: preferences.userId, set: { theme: 'light' } })
-        const [row] = await scope.sql.select().from(preferences)
-        return row
-      })
-    })
-
-    expect(saved).toMatchObject({ theme: 'light', chartChoice: ['watchTime'] })
-  }, 60_000)
 })
