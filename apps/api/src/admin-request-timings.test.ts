@@ -274,13 +274,16 @@ describe('the admin route for request timings (stillstats#392)', () => {
     expect(stillOpen).toEqual(windowOpen)
   })
 
-  test('a query missing a bound or naming one twice answers 400 invalid_query', async ({ web }) => {
+  test('a query missing a bound, naming one twice or with a bound that is no timestamp answers 400 invalid_query', async ({
+    web,
+  }) => {
     const { admin } = await startWithAdmin(web)
 
     for (const query of [
       '',
       '?from=2026-12-10T00:00:00Z',
       '?to=2026-12-10T00:00:00Z',
+      '?from=2026-12-10&to=2026-12-11',
       '?from=2026-12-10T00:00:00Z&from=2026-12-10T01:00:00Z&to=2026-12-11T00:00:00Z',
       '?from=2026-12-10T00:00:00Z&to=2026-12-11T00:00:00Z&to=2026-12-12T00:00:00Z',
     ]) {

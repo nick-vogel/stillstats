@@ -171,10 +171,15 @@ describe('a change made in the bar', () => {
 describe('Apply on a custom range', () => {
   const bounds: RangeBounds = { creationDay: '2019-03-12', lastProcessedDay: '2026-10-07' }
 
-  test('a start day before the channel answers its error and no route, so nothing is read', () => {
-    expect(customApplyOf(channelScreen, '2019-03-11', '2026-10-01', bounds, 'en-GB')).toEqual({
-      error: 'The channel starts on 12 March 2019. Pick that day or a later one.',
-    })
+  test.each([
+    ['2026-10-02', '2026-10-01', 'The end day is before the start day.'],
+    [
+      '2019-03-11',
+      '2026-10-01',
+      'The channel starts on 12 March 2019. Pick that day or a later one.',
+    ],
+  ])('from %j to %j answers its error and no route, so nothing is read', (from, to, error) => {
+    expect(customApplyOf(channelScreen, from, to, bounds, 'en-GB')).toEqual({ error })
   })
 
   test('a valid range moves the list to it on the first page, and sends its length in days', () => {

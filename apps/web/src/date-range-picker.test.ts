@@ -225,6 +225,16 @@ describe('the date range picker (stillstats#498)', () => {
     rendered.unmount()
     rendered = null
 
+    pickerApi({ lastProcessedDay: '2026-12-12', creationDay: '2019-02-28' }, revenueOnlySaved)
+    rendered = await renderApp('?window=first7')
+    await click(requirePickerField())
+    dialog = requirePickerDialog()
+    expect(buttonByLabel(dialog, 'First 7 days after publish').getAttribute('aria-pressed')).toBe(
+      'true',
+    )
+    rendered.unmount()
+    rendered = null
+
     const bounds = { lastProcessedDay: '2026-12-12', creationDay: '2019-02-28' }
     const revenueOnly = metricSetOf(revenueOnlySaved)
     const onFirst7 = pickerModelOf({ ...defaultRoute, window: 'first7' }, bounds, revenueOnly)

@@ -724,6 +724,7 @@ describe('the upgrade screen of a free channel (creator-analytics#788)', () => {
       const places = () =>
         container.querySelectorAll('.upgrade [aria-busy="true"] .upgrade-plan-place').length
 
+      expect(container.querySelector('h1')?.textContent).toBe(upgradeText.heading)
       expect(places()).toBe(count)
       expect(pricingCardsIn(container)).toEqual([])
       expect(buttonsNamed(container, subscribeTexts.annual)).toEqual([])
@@ -1488,18 +1489,18 @@ describe('the Average viewed card (stillstats#634)', () => {
   )
 
   // Retention shows each video's own, whatever the metric set.
-  test('with the average view duration card removed, Retention still shows each video\'s own "Average viewed"', async () => {
-    const layout = everythingWithCard()
-    averageViewedApi({
-      ...layout,
-      cards: layout.cards.filter(({ type }) => type !== 'averageViewDuration'),
-    })
-    const { container } = await render('retention?window=lifetime')
+  test.each(['averageViewDuration', 'averageViewPercentage'])(
+    'with the %s card removed, Retention still shows each video\'s own "Average viewed"',
+    async (removed) => {
+      const layout = everythingWithCard()
+      averageViewedApi({ ...layout, cards: layout.cards.filter(({ type }) => type !== removed) })
+      const { container } = await render('retention?window=lifetime')
 
-    expect(container.querySelector('.comparison-video-numbers')?.textContent).toContain(
-      `${averageViewed} 42.5%`,
-    )
-  })
+      expect(container.querySelector('.comparison-video-numbers')?.textContent).toContain(
+        `${averageViewed} 42.5%`,
+      )
+    },
+  )
 })
 
 describe('Average viewed without a release flag (stillstats#638)', () => {

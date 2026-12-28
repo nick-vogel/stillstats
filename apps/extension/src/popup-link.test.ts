@@ -30,6 +30,15 @@ function auxClick(element: HTMLElement, button: number): void {
   element.dispatchEvent(new MouseEvent('auxclick', { bubbles: true, button }))
 }
 
+test('a middle-click, which opens the link in a new tab, asks for the event', () => {
+  const { asked, ask } = recordingAsk()
+  const link = linkOf({ state: 'signed-in', channels: [] })
+
+  auxClick(linkElement({ document, link, ask }), 1)
+
+  expect(asked).toHaveLength(1)
+})
+
 test('a middle-click on the sign-in link runs its click handler, as a click does', () => {
   const { ask } = recordingAsk()
   const link = linkOf({ state: 'signed-out' })
