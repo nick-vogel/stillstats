@@ -32,9 +32,6 @@ export function withAsciiDigits(text: string): string {
   })
 }
 
-const numbersIn = (label: string): number[] =>
-  (withAsciiDigits(label).match(/\d+/g) ?? []).map(Number)
-
 /** An Intl formatter's answer, or undefined for a language tag the browser refuses. */
 function known<Answer>(format: () => Answer): Answer | undefined {
   try {
@@ -80,36 +77,47 @@ export function scaleTopOf(labels: string[], language: string): number | undefin
     : undefined
 }
 
-/** The browser's ways to write a date in `language`, its month as a number, short and in full. */
-const writersOf = (language: string, fields: Intl.DateTimeFormatOptions): Intl.DateTimeFormat[] =>
-  (['numeric', 'short', 'long'] as const).map(
-    (month) =>
-      new Intl.DateTimeFormat(language, {
-        calendar: 'gregory',
-        year: 'numeric',
-        month,
-        day: 'numeric',
-        ...fields,
-      }),
+/**
+ * The browser's ways to write a date in `language`, its month as a number, short and in full, and
+ * with the time of day where `time` asks for it.
+ */
+function writersOf(
+  language: string,
+  { zone, time }: { zone: string | undefined; time: boolean },
+): Intl.DateTimeFormat[] {
+  const forms: Intl.DateTimeFormatOptions[] = [
+    ...(['numeric', 'short', 'long'] as const).map((month) => ({
+      year: 'numeric' as const,
+      month,
+      day: 'numeric' as const,
+      ...(time ? { hour: 'numeric' as const, minute: 'numeric' as const } : {}),
+    })),
+    ...(['medium', 'long'] as const).map((dateStyle) => ({
+      dateStyle,
+      ...(time ? { timeStyle: 'short' as const } : {}),
+    })),
+  ]
+  return forms.map(
+    (form) => new Intl.DateTimeFormat(language, { calendar: 'gregory', timeZone: zone, ...form }),
   )
+}
+
+/** The words and numbers of `text` in their order, without its spacing, punctuation or leading zeros. */
+const wordsAndNumbersIn = (text: string): string =>
+  (
+    withAsciiDigits(text)
+      .toLowerCase()
+      .match(/\d+|[\p{L}\p{M}]+/gu) ?? []
+  )
+    .map((run) => run.replace(/^0+(?=\d)/, ''))
+    .join(' ')
 
 /**
- * Whether `label` names the time `at` as one of `writers` writes it: the same numbers in the same
- * order, since 4:05 is not 5:04, with the month's and the half day's words in it.
+ * Whether `label` names the time `at` just as one of `writers` writes it. All of it is compared: 4:05
+ * is not 5:04, and a word of one label can sit inside a word of another.
  */
-function isWritten(label: string, at: number, writers: Intl.DateTimeFormat[]): boolean {
-  const numbers = numbersIn(label).join()
-  const words = label.toLowerCase()
-  return writers.some((writer) => {
-    const parts = writer.formatToParts(at).filter(({ type }) => type !== 'literal')
-    return (
-      parts.flatMap(({ value }) => numbersIn(value)).join() === numbers &&
-      parts
-        .filter(({ value }) => numbersIn(value).length === 0)
-        .every(({ value }) => words.includes(value.toLowerCase().replace(/\.$/, '')))
-    )
-  })
-}
+const isWritten = (label: string, at: number, writers: Intl.DateTimeFormat[]): boolean =>
+  writers.some((writer) => wordsAndNumbersIn(writer.format(at)) === wordsAndNumbersIn(label))
 
 const pacificDay = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'America/Los_Angeles',
@@ -141,7 +149,7 @@ export function lastDayOn({
   if (first === undefined || last === undefined || others.length > 0) return undefined
   const today = pacificDay.format(now)
   return known(() => {
-    const writers = writersOf(language, { timeZone: 'UTC' })
+    const writers = writersOf(language, { zone: 'UTC', time: false })
     const names = (label: string, day: string) => isWritten(label, Date.parse(day), writers)
     return [0, -1, -2, -3]
       .map((by) => dayFrom(today, by))
@@ -173,7 +181,7 @@ export function spanSincePublish({
   const from = publishedAt === null ? Number.NaN : Date.parse(publishedAt)
   if (Number.isNaN(from)) return undefined
   return known(() => {
-    const writers = writersOf(language, { timeZone: zone, hour: 'numeric', minute: 'numeric' })
+    const writers = writersOf(language, { zone, time: true })
     const names = (label: string, at: number) => isWritten(label, at, writers)
     if (!names(first, from)) return undefined
     const latest = Math.floor(now / minuteMs) * minuteMs

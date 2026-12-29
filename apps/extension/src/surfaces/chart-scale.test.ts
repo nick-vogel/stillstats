@@ -74,6 +74,18 @@ describe('the last day on the chart', () => {
   })
 
   test.each([
+    [
+      "a month whose name is in another's",
+      'sq',
+      ['14 gusht 2026', '20 gusht 2026'],
+      Date.parse('2026-09-21T22:14:00Z'),
+    ],
+    ['a month before the day', 'es', ['dic 21, 2026', 'dic 27, 2026'], now],
+  ])('is unknown for %s, in a language that writes it otherwise', (_, language, labels, at) => {
+    expect(lastDayOn({ labels, length: 7, now: at, language })).toBeUndefined()
+  })
+
+  test.each([
     ['the wrong way round', ['2026/12/21', '2026/27/12'], now],
     [
       'the wrong way round, over a range of half a year',
@@ -105,6 +117,13 @@ describe('the time a chart since publish covers', () => {
     )
   })
 
+  test("tells morning from evening where the evening's letter is in the month's name", () => {
+    const arabic = ['1 ديسمبر 2026، 9:30 ص', '28 ديسمبر 2026، 5:07 ص']
+    expect(spanSincePublish({ labels: arabic, publishedAt, now, language: 'ar', zone })?.to).toBe(
+      Date.parse('2026-12-28T10:07:00Z'),
+    )
+  })
+
   test('reads a 24-hour clock', () => {
     const german = ['1. Dez. 2026, 09:30', '28. Dez. 2026, 17:14']
     expect(spanSincePublish({ labels: german, publishedAt, now, language: 'de', zone })?.to).toBe(
@@ -130,6 +149,10 @@ describe('the time a chart since publish covers', () => {
   })
 
   test.each([
+    [
+      'a half day on a 24-hour clock',
+      { labels: ['1. Dez. 2026, 09:30', '28. Dez. 2026, 5:14 PM'], language: 'de' },
+    ],
     ['a publish month that differs', { labels: ['Jan 1, 2026, 9:30 AM', 'Dec 28, 2026, 5:14 PM'] }],
     ['a publish day and hour that swap', { publishedAt: '2026-12-09T06:30:00Z' }],
     [
