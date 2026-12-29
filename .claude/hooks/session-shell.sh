@@ -6,7 +6,8 @@
 # file: `grep -rn x --include=*.ts src` never searches, and says "no matches found", which reads like
 # an empty answer. Bash passes such a glob on as it stands, which is what the command was written
 # for, so this asks zsh to do the same.
-line='[ -z "$ZSH_VERSION" ] || setopt NO_NOMATCH'
+line='[ -z "${ZSH_VERSION:-}" ] || setopt NO_NOMATCH'
 [ -n "$CLAUDE_ENV_FILE" ] || exit 0
-# The hook runs again on a resume, a clear and a compaction, and the file stays.
-grep -qxF "$line" "$CLAUDE_ENV_FILE" 2>/dev/null || printf '%s\n' "$line" >>"$CLAUDE_ENV_FILE"
+# The hook runs again on a resume, a clear and a compaction, and the file stays. The line starts with
+# a line break, since another hook may have left the file without one.
+grep -qxF "$line" "$CLAUDE_ENV_FILE" 2>/dev/null || printf '\n%s\n' "$line" >>"$CLAUDE_ENV_FILE"

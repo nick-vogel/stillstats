@@ -8,39 +8,47 @@ import { testTempDir } from './lib/test-temp-dir.mjs'
 
 const hook = join(runFromRepoRoot(), '.claude/hooks/session-shell.sh')
 
-function envFileAfter(starts) {
+const line = '[ -z "${ZSH_VERSION:-}" ] || setopt NO_NOMATCH'
+
+function envFileAfter(starts, before = '') {
   const file = join(testTempDir('session-shell-'), 'env.sh')
+  writeFileSync(file, before)
   for (let start = 0; start < starts; start += 1) {
-    execFileSync(hook, { env: { ...process.env, CLAUDE_ENV_FILE: file } })
+    // What a SessionStart hook prints goes into the prompt.
+    expect(execFileSync(hook, { env: { ...process.env, CLAUDE_ENV_FILE: file } }).length).toBe(0)
   }
   return file
 }
 
 describe('the session shell hook', () => {
-  it('writes its line once, however often a session starts', () => {
-    expect(readFileSync(envFileAfter(3), 'utf8').trim().split('\n')).toHaveLength(1)
+  it('writes its line once, however often a session starts, after what another hook left', () => {
+    expect(readFileSync(envFileAfter(3, 'export A=1'), 'utf8')).toBe(`export A=1\n${line}\n`)
   })
 
   it('writes nothing and passes where Claude Code gives it no file', () => {
     const { CLAUDE_ENV_FILE: _, ...env } = process.env
 
-    expect(spawnSync(hook, { env }).status).toBe(0)
+    expect(spawnSync(hook, { env, encoding: 'utf8' })).toMatchObject({
+      status: 0,
+      stdout: '',
+      stderr: '',
+    })
   })
 
-  // CI's Linux image has no zsh, and there the Bash tool runs bash, which the line leaves alone.
+  // CI's Linux image has no zsh. There the Bash tool runs bash, which passes such a glob on without
+  // the line, so its run proves that the line leaves bash alone, with unset variables refused too.
   it.for(['/bin/zsh', '/bin/bash'].filter(existsSync))(
     'has %s run a command whose glob matches no file, and the rest of its line',
     (shell) => {
       const dir = testTempDir('session-shell-')
       writeFileSync(join(dir, 'a.ts'), 'needle\n')
       const command = 'grep -rl needle --include=*.nope --include=*.ts . ; echo after'
-      const result = spawnSync(shell, ['-c', `. ${envFileAfter(1)}; ${command}`], {
+      const result = spawnSync(shell, ['-u', '-c', `. "${envFileAfter(1)}"; ${command}`], {
         cwd: dir,
         encoding: 'utf8',
       })
 
-      expect(result.stderr).toBe('')
-      expect(result.stdout).toBe('./a.ts\nafter\n')
+      expect(result).toMatchObject({ status: 0, stdout: './a.ts\nafter\n', stderr: '' })
     },
   )
 })
