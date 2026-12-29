@@ -3,6 +3,7 @@ import { reportOf, type WalkRun } from './walk-report.ts'
 
 const clean: WalkRun = {
   sizes: { js: 412_000, jsGzip: 121_345, css: 64_000, cssGzip: 14_210 },
+  only: [],
   steps: ['route: /app/', 'state: account menu open'],
   violations: [],
   failedSteps: [],
@@ -97,5 +98,48 @@ describe('the browser walk report', () => {
     })
     expect(passed).toBe(true)
     expect(text).toContain('route: /app/: Failed to load resource')
+  })
+
+  test('a walk of picked steps never reads as the full walk', () => {
+    const full = reportOf(clean)
+    const part = reportOf({ ...clean, only: ['account menu'], steps: ['state: account menu open'] })
+    expect(full.text).toContain('The browser walk passed.')
+    expect(part.passed).toBe(true)
+    expect(part.text).not.toContain('The browser walk passed.')
+    expect(part.text).toContain('--only')
+  })
+
+  test('a failing walk of picked steps reports the failure and never reads as the full walk', () => {
+    const { passed, text } = reportOf({
+      ...clean,
+      only: ['account menu'],
+      steps: ['state: account menu open'],
+      violations: [
+        {
+          step: 'state: account menu open',
+          source: 'listener',
+          directive: 'style-src-attr',
+          blockedUri: 'inline',
+          sample: 'color:red',
+          location: '',
+        },
+      ],
+    })
+    expect(passed).toBe(false)
+    expect(text).toContain('state: account menu open: style-src-attr blocked inline')
+    expect(text).not.toContain('The browser walk failed.')
+    expect(text).toContain('--only')
+    expect(text).toContain('pull request')
+  })
+
+  test('a picked text that no step holds fails the walk and is named, so a typo never passes', () => {
+    const { passed, text } = reportOf({
+      ...clean,
+      only: ['account menu', 'acount menu'],
+      steps: ['state: account menu open'],
+    })
+    expect(passed).toBe(false)
+    expect(text).toContain('"acount menu"')
+    expect(text).not.toContain('"account menu"')
   })
 })
