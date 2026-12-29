@@ -46,13 +46,14 @@ export const channelTotals: ReadDefinition<ChannelRangeRequest, ChannelTotals> =
 
 /**
  * `channelTotals` over the earlier range a channel summary compares with (stillstats#248), cached
- * for 24 hours, the most ADR 0006 allows, rather than 6: an earlier range lies wholly before the
- * range on view, so its numbers change little once read. Its own key, so an entry of the 6-hour
- * read is never answered for 24 hours, versioned since the value gained average view percentage
- * (stillstats#634), so a value cached without it is never read as the new shape.
+ * for 23 hours rather than 6: an earlier range lies wholly before the range on view, so its numbers
+ * change little once read. 23 and not 24, because the sweep that deletes an expired row runs once an
+ * hour, and expiry plus one sweep stays inside ADR 0006's 24 hours (ADR 0025). Its own key, so an
+ * entry of the 6-hour read is never answered for 23 hours, versioned since the value gained average
+ * view percentage (stillstats#634), so a value cached without it is never read as the new shape.
  */
 export const earlierChannelTotals: ReadDefinition<ChannelRangeRequest, ChannelTotals> = {
   ...channelTotals,
   cacheKey: (request) => channelRangeKeyOf('earlierChannelTotals:v2', request),
-  cacheWindowMs: 24 * hourMs,
+  cacheWindowMs: 23 * hourMs,
 }

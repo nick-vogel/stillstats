@@ -37,12 +37,12 @@ export const yearTotals: ReadDefinition<DateRange, YearFigures> = {
 }
 
 /**
- * `yearTotals` over the days of a year that has ended, cached for 24 hours, the most ADR 0006
- * allows, as `earlierChannelTotals` is: its numbers change little once read. Its own key, so an
- * entry of the 6-hour read is never answered for 24 hours.
+ * `yearTotals` over the days of a year that has ended, cached for 23 hours as
+ * `earlierChannelTotals` is, for the reason given there: its numbers change little once read. Its
+ * own key, so an entry of the 6-hour read is never answered for 23 hours.
  */
 export const endedYearTotals: ReadDefinition<DateRange, YearFigures> = {
   ...yearTotals,
   cacheKey: (request) => channelRangeKeyOf('endedYearTotals', request),
-  cacheWindowMs: 24 * hourMs,
+  cacheWindowMs: 23 * hourMs,
 }

@@ -33,13 +33,16 @@ export interface ReadDefinition<R, V> {
    * such as `:v2`, so a value cached in the old shape is never read as the new one.
    */
   cacheKey(request: R): string
-  /** How long a cached value answers before the read goes to Google again. */
+  /**
+   * How long a cached value answers before the read goes to Google again. With `staleWindowMs`, at
+   * most 23 hours: an expired row waits up to an hour for the sweep, and has to leave the table
+   * inside the 24-hour retention window (ADR 0006, ADR 0025).
+   */
   cacheWindowMs: number
   /**
    * How much longer, past `cacheWindowMs`, a cached value still answers at once while one read in
    * the background replaces it (ADR 0025). Unset, none: past its window the read waits on Google.
-   * With `cacheWindowMs`, inside the 24-hour retention window, which the read cache's constraint
-   * enforces.
+   * With `cacheWindowMs`, at most 23 hours, as said there.
    */
   staleWindowMs?: number
   /**

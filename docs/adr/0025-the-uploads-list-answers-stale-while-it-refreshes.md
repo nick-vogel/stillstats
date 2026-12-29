@@ -1,5 +1,7 @@
 # The uploads list answers stale for up to 23 hours while it refreshes
 
+Amended 2026-12-28 (stillstats#881): five Analytics reads kept a 24-hour window, so an expired row could stay up to an hour past the 24 until the next sweep. `earlierChannelTotals`, `earlierChannelDailySeries`, `earlierChannelRevenue`, `earlierChannelDailyRevenue` and `endedYearTotals` now expire after 23 hours too, for the reason below, and wait on Google past them. So reads are cached for at most six hours except the uploads list and these five, not the uploads list alone.
+
 The uploads read stays fresh for 6 hours, as before, and now stays in the read cache for 23. A read past its 6 hours answers the kept list at once, and one read in the background replaces it. Every other read keeps its window and still waits on Google past it.
 
 The reason is the baseline of creator-analytics#1037 (`docs/performance/baseline.md`, cause 1). A cold Google read is 33% of the wait a creator feels, and the uploads read is the largest one: 5.0 s of Google time for a channel of a few hundred uploads, 89% of a cold video list. Every video list, channel summary, video detail and retention comparison waits on it, because each one reads the uploads before the reads that batch by them. Google gives no way to read the list faster: its playlist pages come one after another, each one naming the next.

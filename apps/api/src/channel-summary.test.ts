@@ -2285,17 +2285,17 @@ describe('seam 1: the earlier range of the channel summary', () => {
     clock.set(noonToday)
     const api = await startApi(web)
     const { browser, channelId } = await earningCreator(api)
-    // The range's own reads are read again at 23.9 hours, so one second past 24 hours only the
+    // The range's own reads are read again at 22.9 hours, so one second past 23 hours only the
     // earlier range's two entries have expired, and only the earlier revenue read meets the 403.
     await readSummary(browser, channelId, { window: 'last7' })
-    clock.set(new Date(noonToday.getTime() + 23.9 * hourMs))
+    clock.set(new Date(noonToday.getTime() + 22.9 * hourMs))
     await readSummary(browser, channelId, { window: 'last7' })
-    clock.set(new Date(noonToday.getTime() + 24 * hourMs + 1000))
+    clock.set(new Date(noonToday.getTime() + 23 * hourMs + 1000))
     api.google.setPartnerProgram('UC-summariser', false)
     await readSummary(browser, channelId, { window: 'last7' })
     api.google.setPartnerProgram('UC-summariser', true)
-    // Past the range's own revenue entries, read at 23.9 hours, and past 6 hours of the refusal.
-    clock.set(new Date(noonToday.getTime() + 30.5 * hourMs))
+    // Past the range's own revenue entries, read at 22.9 hours, and past 6 hours of the refusal.
+    clock.set(new Date(noonToday.getTime() + 29.5 * hourMs))
 
     const summary = await readSummary(browser, channelId, { window: 'last7' })
 
@@ -2331,8 +2331,12 @@ describe('seam 1: the earlier range of the channel summary', () => {
     const { browser, channelId } = await connectedCreator(api)
     api.google.setLastProcessedDay('2026-10-04')
     await readSummary(browser, channelId, { window: 'last7' })
-    // Past every other read's window, the uploads' 6 hours and their 17 stale ones included.
-    clock.set(new Date(noonToday.getTime() + 23.5 * hourMs))
+    // The uploads list is kept as long as the earlier read, 23 hours, so a load at 7 hours replaces
+    // it. At 22 hours every other read is past its window or newer than the earlier one.
+    clock.set(new Date(noonToday.getTime() + 7 * hourMs))
+    await readSummary(browser, channelId, { window: 'last7' })
+    await api.gateway.refreshesSettled()
+    clock.set(new Date(noonToday.getTime() + 22 * hourMs))
 
     const summary = await readSummary(browser, channelId, { window: 'last7' })
 
@@ -2425,7 +2429,7 @@ describe("seam 1: the earlier range's days, for the charts' earlier line (stills
     )
   })
 
-  test('a cold summary makes two Analytics queries more than the cards alone, one within 24 hours makes none for the earlier range, and one 24 hours after its read reads it again', async ({
+  test('a cold summary makes two Analytics queries more than the cards alone, one within 23 hours makes none for the earlier range, and one 23 hours after its read reads it again', async ({
     web,
     clock,
   }) => {
@@ -2436,11 +2440,11 @@ describe("seam 1: the earlier range's days, for the charts' earlier line (stills
     await readSummary(browser, channelId, { window: 'last7' })
     const cold = api.google.analyticsRequests.length
     const coldQuota = await readAnalyticsQuota(web)
-    clock.set(new Date(noonToday.getTime() + 24 * hourMs - 1000))
+    clock.set(new Date(noonToday.getTime() + 23 * hourMs - 1000))
     await readSummary(browser, channelId, { window: 'last7' })
     const warm = dailyQueriesOver(api, earlier).length
     const warmWithTotals = queriesOver(api, earlier).length
-    clock.set(new Date(noonToday.getTime() + 24 * hourMs))
+    clock.set(new Date(noonToday.getTime() + 23 * hourMs))
     await readSummary(browser, channelId, { window: 'last7' })
 
     // The cards' eight, and the earlier range's daily series and daily revenue.
@@ -2448,7 +2452,7 @@ describe("seam 1: the earlier range's days, for the charts' earlier line (stills
     expect(coldQuota).toEqual([{ units: 10 }])
     expect(warm).toBe(2)
     expect(dailyQueriesOver(api, earlier)).toHaveLength(4)
-    // The cards' earlier totals and revenue keep the same 24 hours beside them (stillstats#248).
+    // The cards' earlier totals and revenue keep the same 23 hours beside them (stillstats#248).
     expect(warmWithTotals).toBe(4)
     expect(queriesOver(api, earlier)).toHaveLength(8)
   })

@@ -283,7 +283,7 @@ describe('seam 1: the year report (stillstats#677)', () => {
     expect(yearQueriesOf(api)).toHaveLength(10)
   })
 
-  test('a year that has ended is read once for 24 hours, picked or beside another, and a running one for 6', async ({
+  test('a year that has ended is read once for 23 hours, picked or beside another, and a running one for 6', async ({
     web,
     clock,
   }) => {
@@ -310,6 +310,21 @@ describe('seam 1: the year report (stillstats#677)', () => {
         .slice(beforeSevenHours)
         .map((query) => query.get('startDate')),
     ).toEqual(['2026-01-01', '2026-01-01'])
+
+    const startsAt = async (ms: number) => {
+      const before = yearQueriesOf(api).length
+      clock.set(new Date(noonToday.getTime() + ms))
+      await readReport(browser, channelId)
+      return yearQueriesOf(api)
+        .slice(before)
+        .map((query) => query.get('startDate')?.slice(0, 4))
+        .sort()
+    }
+    // Then the running year alone, and at 23 hours each ended year's totals and revenue.
+    expect(await startsAt(23 * hourMs - 1000)).toEqual(['2026', '2026'])
+    expect(await startsAt(23 * hourMs)).toEqual(
+      ['2022', '2023', '2024', '2025'].flatMap((year) => [year, year]),
+    )
   })
 })
 
