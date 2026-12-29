@@ -3,27 +3,18 @@
 
 const shell = /^(?:.*\/)?(?:ba|z|da)?sh$/
 
-/** The end of the `$(...)` or the backtick span that starts at `at`, past nested ones and quotes. */
-function endOfSubstitution(text, at) {
-  if (text[at] === '`') return text.indexOf('`', at + 1)
-  let depth = 0
-  for (let i = at + 1; i < text.length; i += 1) {
-    if (text[i] === '\\') i += 1
-    else if (text[i] === "'") i = text.indexOf("'", i + 1)
-    else if (text[i] === '(') depth += 1
-    else if (text[i] === ')') depth -= 1
-    if (i === -1) return -1
-    if (depth === 0) return i
-  }
-  return -1
-}
-
 /**
  * The simple commands of a command line, each a list of words `{ text, quoted }`, without redirects.
  * A word is quoted when any part of it is.
  */
 export function commandsOf(line) {
+  return read(line, 0, false).commands
+}
+
+/** Reads from `start` to the end, or to the `)` that closes the `$(` before it, and says where that is. */
+function read(line, start, inSubstitution) {
   const commands = []
+  let depth = 0
   let words = []
   let word = null
   let skip = false
@@ -52,14 +43,21 @@ export function commandsOf(line) {
   }
   /** Reads `$(...)` or a backtick span, and answers where it ends. */
   const substitute = (at, quoted) => {
-    const end = endOfSubstitution(line, at)
-    const last = end === -1 ? line.length : end
-    commands.push(...commandsOf(line.slice(line[at] === '`' ? at + 1 : at + 2, last)))
-    add(line.slice(at, last + 1), quoted)
-    return last
+    let end
+    if (line[at] === '`') {
+      const close = line.indexOf('`', at + 1)
+      end = close === -1 ? line.length : close
+      commands.push(...commandsOf(line.slice(at + 1, end)))
+    } else {
+      const inner = read(line, at + 2, true)
+      end = inner.end
+      commands.push(...inner.commands)
+    }
+    add(line.slice(at, end + 1), quoted)
+    return end
   }
 
-  for (let i = 0; i < line.length; i += 1) {
+  for (let i = start; i < line.length; i += 1) {
     const char = line[i]
     const heredoc = /^<<-?[ \t]*(?:\\?([\w-]+)|'([^'\n]+)'|"([^"\n]+)")/.exec(
       line.slice(i, i + 200),
@@ -98,6 +96,9 @@ export function commandsOf(line) {
       endWord()
     } else if (/[;&|()\n]/.test(char)) {
       endCommand()
+      if (char === '(') depth += 1
+      if (char === ')') depth -= 1
+      if (inSubstitution && depth < 0) return { commands, end: i }
       if (char === '\n') {
         for (const { end, command } of heredocs.splice(0)) {
           const rest = line.slice(i + 1)
@@ -111,5 +112,5 @@ export function commandsOf(line) {
     else add(char)
   }
   endCommand()
-  return commands
+  return { commands, end: line.length }
 }
