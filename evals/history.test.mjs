@@ -516,6 +516,7 @@ setTimeout(() => event({ type: 'result', subtype: 'success', usage: {} }), first
     ['with an output of its own', "start({ stdio: 'ignore' })", 'SIGHUP'],
     ['that leads a group of its own', "start({ stdio: 'ignore', detached: true })", 'SIGINT'],
     ['whose shell has ended, in a group of its own', 'startFromShell()', 'SIGTERM'],
+    ['whose shell has ended, in another folder', "startFromShell('/')", 'SIGTERM'],
     [
       'started while the session ends',
       "record(); process.on('SIGTERM', () => { startFromShell(); leaveAt(2) })",
@@ -538,8 +539,9 @@ const require = createRequire(import.meta.url)
 const program = ${JSON.stringify(stubborn)}
 const record = () => ${record}
 const start = (options) => spawn(process.execPath, ['-e', program], options).unref()
-const startFromShell = () =>
+const startFromShell = (cwd) =>
   spawn('sh', ['-c', '"$0" -e "$1" &', process.execPath, program], {
+    cwd,
     stdio: 'ignore',
     detached: true,
   }).unref()

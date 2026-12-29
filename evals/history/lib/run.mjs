@@ -11,6 +11,7 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
+  readFileSync,
   readlinkSync,
   realpathSync,
   rmSync,
@@ -210,45 +211,59 @@ export function sessionArgs({ model, effort, turns, user, systemPromptFile, clos
 
 const running = new Map()
 
-/** The folder each of these processes works in, for those the system tells it of. */
-function foldersOf(pids) {
+const read = (command, args) =>
+  spawnSync(command, args, { encoding: 'utf8', maxBuffer: Number.POSITIVE_INFINITY }).stdout ?? ''
+
+const markOf = (tree) => `SESSION_FOLDER=${tree}`
+
+/**
+ * Those of the processes that work in the session's folder or hold its mark in their environment.
+ * macOS shows no environment for its own programs, such as `sh`, and a server can change folder.
+ */
+function markedBy(tree, pids) {
+  const isInTree = (folder) => `${folder}/`.startsWith(`${tree}/`)
   if (process.platform === 'linux') {
-    return new Map(
-      pids.map((pid) => {
-        try {
-          return [pid, readlinkSync(`/proc/${pid}/cwd`)]
-        } catch {
-          // It has ended, or is another user's.
-          return [pid, '']
-        }
-      }),
-    )
+    return pids.filter((pid) => {
+      try {
+        if (isInTree(readlinkSync(`/proc/${pid}/cwd`))) return true
+        return readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').includes(markOf(tree))
+      } catch {
+        // It has ended, or is another user's.
+        return false
+      }
+    })
   }
-  const { stdout } = spawnSync('lsof', ['-a', '-d', 'cwd', '-Fpn'], { encoding: 'utf8' })
-  const found = (stdout ?? '').matchAll(/^p(\d+)\nfcwd\nn(.*)$/gm)
-  return new Map([...found].map(([, pid, folder]) => [Number(pid), folder]))
+  const folders = read('lsof', ['-a', '-d', 'cwd', '-Fpn']).matchAll(/^p(\d+)\nfcwd\nn(.*)$/gm)
+  const environments = read('ps', ['-axEww', '-o', 'pid=,command=']).split('\n')
+  return [
+    ...[...folders].filter(([, , folder]) => isInTree(folder)).map(([, pid]) => Number(pid)),
+    ...environments
+      .filter((line) => `${line} `.includes(` ${markOf(tree)} `))
+      .map((line) => Number.parseInt(line, 10)),
+  ]
 }
 
 /**
  * The process groups of a session as they stand. It leads its own, and a command it runs can lead
- * another. What it started goes by its parent, or by the folder it works in once that parent has
- * ended: `server &` outlives its shell, and macOS does not show the environment of its own programs.
+ * another. What it started goes by its parent, or by the session's mark once that parent has ended,
+ * as with `server &`, which outlives its shell.
  */
 function groupsOf(child, tree) {
-  const { stdout } = spawnSync('ps', ['-axo', 'pid=,ppid=,pgid='], { encoding: 'utf8' })
-  const processes = (stdout ?? '')
+  const processes = read('ps', ['-axo', 'pid=,ppid=,pgid='])
     .trim()
     .split('\n')
     .map((line) => line.trim().split(/\s+/).map(Number))
-  const folders = foldersOf(processes.map(([pid]) => pid))
-  const isInTree = (pid) => `${folders.get(pid) ?? ''}/`.startsWith(`${tree}/`)
-  const family = new Set([child.pid])
+  const marked = markedBy(
+    tree,
+    processes.map(([pid]) => pid),
+  )
+  const family = new Set([child.pid, ...marked])
   const groups = new Set([child.pid])
   // Until a pass finds no one new: `ps` does not list a parent before its children.
   for (let size = 0; size < family.size; ) {
     size = family.size
     for (const [pid, parent, group] of processes) {
-      if (!family.has(parent) && !isInTree(pid)) continue
+      if (!family.has(pid) && !family.has(parent)) continue
       family.add(pid)
       groups.add(group)
     }
@@ -331,7 +346,7 @@ export async function runSession({ command = 'claude', args, cwd, prompt, minute
   const tree = realpathSync.native(cwd)
   const child = spawn(command, args, {
     cwd,
-    env: sessionEnv(),
+    env: { ...sessionEnv(), SESSION_FOLDER: tree },
     stdio: ['pipe', 'pipe', 'pipe'],
     detached: true,
   })
