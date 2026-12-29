@@ -580,6 +580,20 @@ export function createApi({
     }),
   )
 
+  // Registered after every /app and /api route, so it sets the site's cache rules alone. A page kept
+  // from before a deploy names hashed files the server no longer has, so a browser checks each page
+  // again before it shows it (stillstats#860). `no-cache` and not `no-store`, which can keep a page
+  // out of the back/forward cache. Immutable caching applies only to files under /assets/ that were
+  // actually served. A file with no hash in its name gets no rule.
+  app.get('*', async (c, next) => {
+    await next()
+    if (c.req.path.startsWith('/assets/')) {
+      c.header('Cache-Control', c.res.ok ? 'public, max-age=31536000, immutable' : 'no-store')
+    } else if (c.res.headers.get('Content-Type')?.startsWith('text/html')) {
+      c.header('Cache-Control', 'no-cache')
+    }
+  })
+
   const notFoundPage = async (c: Context) =>
     c.html(await readFile(join(siteRoot, '404.html'), 'utf8'), 404)
   // Vite builds each page as a .html file, but a page answers only at its clean path: '/' for

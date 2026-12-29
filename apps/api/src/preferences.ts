@@ -10,7 +10,6 @@ import {
   pageSizes,
   preferencesAnswerOf,
   type RevenueCurrency,
-  singleChartCards,
   themes,
   viewPreferences,
   visibilities,
@@ -45,7 +44,6 @@ function isValueOf(
     revenueSources: isBoolean,
     rpmAdsAndPremiumOnly: isBoolean,
     chartMode: (value) => isOneOf(chartModes, value),
-    chartCard: (value) => isOneOf(singleChartCards, value),
     chartChoice: isChartChoice,
     compareToEarlierRange: isBoolean,
     chartGrouping: (value) => isOneOf(chartGroupings, value),
@@ -66,9 +64,8 @@ function isValueOf(
  * is no preference, or gives a value outside a preference's set. A null value is refused too: a
  * preference goes back to its default only through a reset. `appVersions` are the app versions
  * of the build's release notes: the "What's new" marker is accepted only as one of them. The old
- * `chartCard`, which the web app no longer writes (stillstats#298), is still accepted, as a tab
- * open on an earlier release sends it beside the chart choice, and refusing it would lose the
- * whole save.
+ * `chartCard` is left out and never saved (stillstats#628): a tab open on a release before
+ * 2026.12.21 sends it beside the chart choice, and refusing it would lose the whole save.
  */
 export function preferencesOf(
   body: unknown,
@@ -77,7 +74,7 @@ export function preferencesOf(
   if (typeof body !== 'object' || body === null || Array.isArray(body)) return undefined
   const checks = isValueOf(appVersions)
   const isPreference = (key: string): key is keyof Preferences => Object.hasOwn(checks, key)
-  const entries = Object.entries(body)
+  const entries = Object.entries(body).filter(([key]) => key !== 'chartCard')
   const valid = entries.every(([key, value]) => isPreference(key) && checks[key](value))
   return valid ? Object.fromEntries(entries) : undefined
 }
