@@ -241,3 +241,13 @@ Tests added: 11 (8 in `apps/site/test/screenshot/walk-only.test.ts`, 3 in `apps/
 
 - **Must fix before opening the PR (gate):** Finding 1 (MEDIUM, `walk-report.test.ts:112-121` passes green against `$BASE` and leaves the failed partial-walk verdict unasserted) and Finding 2 (MEDIUM, `walk-report.test.ts:131` negative assertion with stray comma cannot go red), plus a full `pnpm test:browser` pass on the final commit.
 - **Optional / follow-up:** Finding 3 (LOW, `walk-only.ts:11-22` handling of `--`).
+
+## Remediation — 2026-12-29
+
+| Finding    | Commit                                                                                  | Proof                                                                                                                                                                                                                                            | Comments added | Verify verdict                              |
+| ---------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------- | ------------------------------------------- |
+| 1 (MEDIUM) | `f5edc53f` a failing part of the walk could read as the full walk with every test green | red→green: with `walk-report.ts` from `2a9a682d`, the `--only` tests at `10b1407d` fail 2 of 3 and those at `f5edc53f` and later fail 3 of 3. `pnpm exec vitest run apps/site/test/screenshot/walk-report.test.ts` passes 10 of 10 on the branch | 0              | fixed                                       |
+| 2 (MEDIUM) | `613d51df` the test missed a text that picked a step being reported as picking none     | red→green: a report that also names a text that picked a step passed the old test and fails the new one. The same command passes 10 of 10                                                                                                        | 0              | fixed                                       |
+| 3 (LOW)    | not fixed                                                                               | none                                                                                                                                                                                                                                             | 0              | left as is: the gate fixes MEDIUM and above |
+
+Both fixes change `walk-report.test.ts` only. The full walk passed 325 steps at `10b1407d`, and nothing it runs has changed since.
