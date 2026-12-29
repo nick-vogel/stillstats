@@ -8,7 +8,7 @@ import { testTempDir } from './lib/test-temp-dir.mjs'
 
 const hook = join(runFromRepoRoot(), '.claude/hooks/session-shell.sh')
 
-const line = '[ -z "${ZSH_VERSION:-}" ] || setopt NO_NOMATCH'
+const line = 'builtin setopt NO_NOMATCH 2>/dev/null || :'
 
 function envFileAfter(starts, before = '') {
   const file = join(testTempDir('session-shell-'), 'env.sh')
@@ -36,15 +36,17 @@ describe('the session shell hook', () => {
   })
 
   // CI's Linux image has no zsh. There the Bash tool runs bash, which passes such a glob on without
-  // the line, so its run proves that the line leaves bash alone, with unset variables refused too.
+  // the line, so its run proves that the line leaves bash alone: with unset variables refused, with an
+  // exit at the first failure, and started from a zsh that exports its version.
   it.for(['/bin/zsh', '/bin/bash'].filter(existsSync))(
     'has %s run a command whose glob matches no file, and the rest of its line',
     (shell) => {
       const dir = testTempDir('session-shell-')
       writeFileSync(join(dir, 'a.ts'), 'needle\n')
       const command = 'grep -rl needle --include=*.nope --include=*.ts . ; echo after'
-      const result = spawnSync(shell, ['-u', '-c', `. "${envFileAfter(1)}"; ${command}`], {
+      const result = spawnSync(shell, ['-euc', `. "${envFileAfter(1)}"; ${command}`], {
         cwd: dir,
+        env: { ...process.env, ZSH_VERSION: '5.9' },
         encoding: 'utf8',
       })
 
