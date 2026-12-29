@@ -17,10 +17,11 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
 } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join, relative, resolve, sep } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import {
@@ -86,6 +87,11 @@ function isIn(folder, path) {
   return from === '' || (from !== '..' && !from.startsWith(`..${sep}`))
 }
 
+function identityOf(folder) {
+  const { dev, ino } = statSync(folder)
+  return `${dev}:${ino}`
+}
+
 /** Whether the path leads into a checkout of the repository, once every link in it is followed. */
 function isInRepo(path) {
   let found = resolve(path)
@@ -99,7 +105,12 @@ function isInRepo(path) {
       found = resolve(found, '..')
     }
   }
-  return [repo, gitDir, ...checkouts].some((folder) => isIn(folder, found))
+  // By identity and not by name: macOS has a second path to every folder, under /System/Volumes/Data.
+  const kept = new Set([repo, gitDir, ...checkouts].map(identityOf))
+  for (let folder = found; folder !== dirname(folder); folder = dirname(folder)) {
+    if (existsSync(folder) && kept.has(identityOf(folder))) return true
+  }
+  return false
 }
 const out = join(resolve(values.out), values.label)
 if (isInRepo(out)) refuse('--out is inside this repository, and a stream is private')

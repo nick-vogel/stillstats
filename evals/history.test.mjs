@@ -559,7 +559,13 @@ setInterval(() => {
     ['a label that is a link to it', (_, dir) => ['--out', dir, '--label', 'link']],
     ['another worktree of it', (_, dir) => ['--out', join(dir, 'worktree', 'results')]],
     ...(process.platform === 'darwin'
-      ? [['its path in another case', (_, dir) => ['--out', join(dir, 'REPO', 'results')]]]
+      ? [
+          ['its path in another case', (_, dir) => ['--out', join(dir, 'REPO', 'results')]],
+          [
+            'its second path on macOS',
+            (repo) => ['--out', join('/System/Volumes/Data', realpathSync.native(repo), 'results')],
+          ],
+        ]
       : []),
   ])('refuses to write its results into the repository: %s', ([, where]) => {
     const { dir, repo } = start()
