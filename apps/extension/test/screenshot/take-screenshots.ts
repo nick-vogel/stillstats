@@ -193,7 +193,7 @@ async function studioShots(
       })()`,
       // From Studio's page title to the Views column, which the extension's figures stand in.
       region: `(() => {
-        const title = document.querySelector('ytcp-content-section#video-list > ytcp-entity-page-header').getBoundingClientRect()
+        const title = document.querySelector('ytcp-content-section > ytcp-entity-page-header').getBoundingClientRect()
         const views = document.querySelector('[role="columnheader"].tablecell-views').getBoundingClientRect()
         const x = title.left - 16
         const width = views.right + 24 - x

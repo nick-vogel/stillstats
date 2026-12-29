@@ -203,7 +203,7 @@ export function Sidebar({
               <ExternalLink aria-hidden="true" className="sidebar-external-icon" />
             </SidebarMenuButton>
             {text === getMoreViewsText && !collapsed && (
-              <UploadLinkHelp layer="top" className="left-46" />
+              <UploadLinkHelp layer="top" className="left-45" />
             )}
           </SidebarMenuItem>
         ))}

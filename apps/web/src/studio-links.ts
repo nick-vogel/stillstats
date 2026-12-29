@@ -15,9 +15,9 @@ const studioUploadUrl = 'https://www.youtube.com/upload'
 // Approved word for word in stillstats#99/#100. Change them only with Nick.
 export const getMoreViewsText = 'Get more views'
 const getMoreViewsLabel = 'Get more views. Upload a video in YouTube Studio. Opens in a new tab.'
-// Approved word for word in stillstats#531. Change it only with Nick.
+// Nick's words of 2026-12-29 for stillstats#531. Change them only with Nick.
 export const getMoreViewsHelp =
-  "This leaves Stillstats and opens YouTube's upload screen in a new tab."
+  "This leaves Stillstats and opens YouTube's upload screen in a new tab. The best way to get more views is to upload more."
 
 /** Which YouTube screen a link opens. */
 export type StudioLinkTarget = 'upload' | 'edit'
