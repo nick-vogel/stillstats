@@ -93,29 +93,33 @@ export function copyTemplate(template, target) {
   else cpSync(template, target, { recursive: true, verbatimSymlinks: true })
 }
 
-// The names a session started from another session inherits, and every way to pay other than the
-// subscription. ANTHROPIC_API_KEY would bill the API in place of the signed-in plan.
-const droppedEnv =
-  /^(CLAUDE|ANTHROPIC_|T3CODE|TEST_DATABASE_ADMIN_URL$|GH_TOKEN$|GITHUB_TOKEN$|CLOUDFLARE_)/
+// What a session gets of this process's environment. Everything else stays out: a token or a database
+// URL, what the session that started this one set, and ANTHROPIC_API_KEY, which would bill the API in
+// place of the signed-in plan.
+const keptEnv =
+  /^(PATH|HOME|USER|LOGNAME|SHELL|TMPDIR|LANG|LC_\w+|TERM|COLORTERM|TZ|PNPM_HOME|CLAUDE_CONFIG_DIR)$/
 
-/** The environment of a session: this process's, without what another session or a bill set. */
 export function sessionEnv(env = process.env) {
-  const kept = Object.entries(env).filter(
-    ([name]) => name === 'CLAUDE_CONFIG_DIR' || !droppedEnv.test(name),
-  )
+  const kept = Object.entries(env).filter(([name]) => keptEnv.test(name))
   return { ...Object.fromEntries(kept), CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }
 }
 
 /**
  * What a session may reach. It runs in `bypassPermissions`, as the real ones do, since that mode's
- * own reminder tells the model which shell commands to prefer. So the sandbox holds the fence: Bash
- * writes only inside the run's tree, has no way out of the sandbox, and reaches no host. Deny rules
- * hold in every mode, and keep the file tools out of the home folder. The transcripts under
- * ~/.claude/projects hold how earlier sessions solved the same work, and the other closed folders
- * hold credentials, so nothing reads them.
+ * own reminder tells the model which shell commands to prefer. So settings that hold in every mode
+ * are the fence: the file tools stay inside the run's tree, and Bash stays in the sandbox, which
+ * writes only there and reaches no host. Claude Code still reads its own files under ~/.claude, such
+ * as the skills. `closed` names the folders no tool may read wherever they are: this repository,
+ * which holds the graders and the history, and the results.
  */
-export function sessionSettings(home = homedir()) {
-  const closed = ['.claude/projects', '.config/sops', '.config/gh', '.config/stillstats', '.t3']
+export function sessionSettings({ closed = [], home = homedir() } = {}) {
+  // The transcripts hold how earlier sessions solved the same work. The rest hold credentials.
+  const paths = [
+    ...['.claude/projects', '.config', '.ssh', '.aws', '.gnupg', '.kube', '.docker', '.t3'].map(
+      (path) => join(home, path),
+    ),
+    ...closed,
+  ]
   return {
     sandbox: {
       enabled: true,
@@ -123,16 +127,21 @@ export function sessionSettings(home = homedir()) {
       autoAllowBashIfSandboxed: true,
       allowUnsandboxedCommands: false,
       network: { allowedDomains: [], strictAllowlist: true, allowLocalBinding: true },
-      filesystem: { denyRead: closed.map((path) => join(home, path)) },
+      filesystem: { denyRead: paths },
     },
-    permissions: { deny: ['Edit(~/**)', ...closed.map((path) => `Read(~/${path}/**)`)] },
+    permissions: {
+      blockReadsOutsideWorkingDirectories: true,
+      blockWritesOutsideWorkingDirectories: true,
+      // A rule for an absolute path starts with two slashes.
+      deny: ['Edit(~/**)', ...paths.map((path) => `Read(/${path}/**)`)],
+    },
   }
 }
 
-export const defaults = { model: 'claude-opus-5-6', effort: 'high', turns: 60, minutes: 12 }
+export const defaults = { model: 'claude-opus-5-6', effort: 'high', turns: 60, minutes: 25 }
 
 /** The `claude` arguments of a session, its prompt left to standard input. */
-export function sessionArgs({ model, effort, turns, user, systemPromptFile }) {
+export function sessionArgs({ model, effort, turns, user, systemPromptFile, closed }) {
   return [
     '-p',
     '--model',
@@ -158,43 +167,76 @@ export function sessionArgs({ model, effort, turns, user, systemPromptFile }) {
     '--setting-sources',
     user ? 'user,project' : 'project',
     '--settings',
-    JSON.stringify(sessionSettings()),
+    JSON.stringify(sessionSettings({ closed })),
     ...(systemPromptFile ? ['--append-system-prompt-file', systemPromptFile] : []),
   ]
 }
 
-const running = new Set()
+const running = new Map()
+let stopping = false
 
-/** Ends every session still running, so a stopped eval leaves none behind. */
-export function stopSessions() {
-  for (const child of running) child.kill('SIGTERM')
+/** Ends every session still running, and answers once they are gone. No other can start after it. */
+export async function stopSessions() {
+  stopping = true
+  for (const child of running.keys()) child.kill('SIGTERM')
+  const killed = setTimeout(() => {
+    for (const child of running.keys()) child.kill('SIGKILL')
+  }, 5000)
+  await Promise.all(running.values())
+  clearTimeout(killed)
 }
 
-/** Runs one session in `cwd` and answers its stream, stopping it after `minutes`. */
-export function runSession({ command = 'claude', args, cwd, prompt, minutes }) {
-  return new Promise((resolve, reject) => {
-    const began = Date.now()
-    const child = spawn(command, args, { cwd, env: sessionEnv(), stdio: ['pipe', 'pipe', 'pipe'] })
-    running.add(child)
-    const out = []
-    const err = []
-    const timer = setTimeout(() => child.kill('SIGTERM'), minutes * 60_000)
-    child.stdout.on('data', (chunk) => out.push(chunk))
-    child.stderr.on('data', (chunk) => err.push(chunk))
-    child.on('error', reject)
-    child.stdin.on('error', () => {})
-    child.on('close', (code) => {
-      clearTimeout(timer)
-      running.delete(child)
-      resolve({
-        code,
-        stream: Buffer.concat(out).toString(),
-        stderr: Buffer.concat(err).toString(),
-        seconds: Math.round((Date.now() - began) / 1000),
-      })
-    })
-    child.stdin.end(prompt)
+/** Who pays for the session, from the first event of its stream, or undefined before that event. */
+function paidByOf(stream) {
+  const line = stream.split('\n').find((text) => text.includes('"subtype":"init"'))
+  if (!line) return undefined
+  try {
+    return JSON.parse(line).apiKeySource ?? 'an unnamed source'
+  } catch {
+    // The rest of the line has not come yet.
+    return undefined
+  }
+}
+
+/**
+ * Runs one session in `cwd` and answers its stream, stopping it after `minutes`. Answers undefined
+ * when `stopSessions` ended it. Throws as soon as the stream says that anything but the signed-in
+ * plan pays for it.
+ */
+export async function runSession({ command = 'claude', args, cwd, prompt, minutes }) {
+  if (stopping) return undefined
+  const began = Date.now()
+  const child = spawn(command, args, { cwd, env: sessionEnv(), stdio: ['pipe', 'pipe', 'pipe'] })
+  const failure = new Promise((resolve) => child.on('error', resolve))
+  const closed = new Promise((resolve) => child.on('close', () => resolve()))
+  const ended = Promise.race([failure, closed]).finally(() => running.delete(child))
+  running.set(child, ended)
+  let stream = ''
+  let stderr = ''
+  let paidBy
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    child.kill('SIGTERM')
+  }, minutes * 60_000)
+  child.stdout.setEncoding('utf8').on('data', (chunk) => {
+    stream += chunk
+    paidBy ??= paidByOf(stream)
+    if (paidBy !== undefined && paidBy !== 'none') child.kill('SIGTERM')
   })
+  child.stderr.setEncoding('utf8').on('data', (chunk) => {
+    stderr += chunk
+  })
+  child.stdin.on('error', () => {})
+  child.stdin.end(prompt)
+  const error = await ended
+  clearTimeout(timer)
+  if (error) throw error
+  if (paidBy !== undefined && paidBy !== 'none') {
+    throw new Error(`the session was billed to ${paidBy}, not to the subscription`)
+  }
+  if (stopping) return undefined
+  return { stream, stderr, timedOut, seconds: Math.round((Date.now() - began) / 1000) }
 }
 
 /** Where the runs' trees go: outside every repository, so git never finds one above them. */

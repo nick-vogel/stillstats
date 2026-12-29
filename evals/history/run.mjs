@@ -8,9 +8,17 @@
 // Each run writes `<label>/<task>-<trial>.jsonl`, the session's stream, and one row to
 // `<label>/rows.jsonl`. `--out` sits outside the repository, since a stream holds what the session
 // read from this machine.
-import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import {
+  appendFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+} from 'node:fs'
 import { writeFile } from 'node:fs/promises'
-import { join, relative, resolve } from 'node:path'
+import { join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import {
@@ -47,17 +55,46 @@ const { values } = parseArgs({
   },
 })
 
-const repo = sh('git', ['rev-parse', '--show-toplevel'])
-if (!values.out || !relative(repo, resolve(values.out)).startsWith('..')) {
-  console.error('--out <dir> names a folder outside this repository for the rows and the streams')
+function refuse(message) {
+  console.error(message)
   process.exit(2)
 }
+
+const repo = realpathSync(sh('git', ['rev-parse', '--show-toplevel']))
+const [trials, jobs] = [values.trials, values.jobs].map(Number)
+if (![trials, jobs].every((count) => Number.isInteger(count) && count > 0)) {
+  refuse('--trials and --jobs are whole numbers from 1')
+}
+if (!/^\w[\w.-]*$/.test(values.label)) refuse('--label is one folder name')
+if (!values.out) refuse('--out <dir> names a folder for the rows and the streams')
+/** Whether the folder is the repository or inside it, once every link in its path is followed. */
+function isInRepo(path) {
+  let real = resolve(path)
+  const missing = []
+  for (;;) {
+    try {
+      real = join(realpathSync(real), ...missing)
+      break
+    } catch {
+      missing.unshift(real.slice(real.lastIndexOf(sep) + 1))
+      real = resolve(real, '..')
+    }
+  }
+  const from = relative(repo, real)
+  return from === '' || (from !== '..' && !from.startsWith(`..${sep}`))
+}
+if (isInRepo(values.out)) refuse('--out is inside this repository, and a stream is private')
 const out = join(resolve(values.out), values.label)
 mkdirSync(out, { recursive: true })
 mkdirSync(scratchRoot, { recursive: true })
 const scratch = mkdtempSync(join(scratchRoot, 'run-'))
 
-const ids = values.task ?? readdirSync(values.tasks).sort()
+const ids =
+  values.task ??
+  readdirSync(values.tasks, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map(({ name }) => name)
+    .sort()
 const tasks = await Promise.all(
   ids.map(async (id) => {
     const dir = resolve(values.tasks, id)
@@ -71,14 +108,25 @@ const args = sessionArgs({
   effort: values.effort,
   turns: defaults.turns,
   user: !values['no-user'],
+  closed: [
+    repo,
+    realpathSync(sh('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'])),
+    realpathSync(out),
+  ],
   systemPromptFile:
     values['append-system-prompt-file'] && resolve(values['append-system-prompt-file']),
 })
 
+/** Ends what still runs, then removes the runs' trees, in that order: a live session writes to them. */
+async function cleanUp() {
+  await stopSessions()
+  if (values.keep) console.log(`The trees are in ${scratch}`)
+  else rmSync(scratch, { recursive: true, force: true, maxRetries: 5 })
+}
+
 for (const signal of ['SIGINT', 'SIGTERM']) {
-  process.on(signal, () => {
-    stopSessions()
-    if (!values.keep) rmSync(scratch, { recursive: true, force: true })
+  process.on(signal, async () => {
+    await cleanUp()
     process.exit(1)
   })
 }
@@ -100,18 +148,15 @@ async function runOne(template, treeId, task, trial) {
       prompt: task.prompt,
       minutes: defaults.minutes,
     })
+    if (!session) return
     const file = join(out, `${task.id}-${trial}.jsonl`)
     await writeFile(file, session.stream)
     const transcript = readTranscript(session.stream)
-    // Anything but the signed-in plan is a run that costs money, so it stops the whole eval.
-    const paidBy = transcript.init?.apiKeySource
-    if (paidBy !== undefined && paidBy !== 'none') {
-      throw new Error(`the session was billed to ${paidBy}, not to the subscription`)
-    }
+    const ended = session.timedOut ? `stopped after ${defaults.minutes} minutes` : transcript.ended
     const checks =
-      transcript.ended === 'success'
+      ended === 'success'
         ? await task.grade({ ...transcript, tree, start })
-        : [{ name: 'the session ends', pass: false, detail: transcript.ended + session.stderr }]
+        : [{ name: 'the session ends', pass: false, detail: `${ended} ${session.stderr}`.trim() }]
     const row = {
       label: values.label,
       task: task.id,
@@ -135,26 +180,25 @@ async function runOne(template, treeId, task, trial) {
         .join('')}`,
     )
   } finally {
-    if (!values.keep) rmSync(tree, { recursive: true, force: true })
+    if (!values.keep) rmSync(tree, { recursive: true, force: true, maxRetries: 5 })
   }
 }
 
 try {
   const { template, tree: treeId } = buildTemplate({ repo, arm: values.arm, scratch })
   const queue = []
-  for (let trial = 1; trial <= Number(values.trials); trial += 1) {
+  for (let trial = 1; trial <= trials; trial += 1) {
     for (const task of tasks) queue.push([task, trial])
   }
   await Promise.all(
-    Array.from({ length: Number(values.jobs) }, async () => {
+    Array.from({ length: jobs }, async () => {
       for (let next = queue.shift(); next; next = queue.shift()) {
         await runOne(template, treeId, ...next)
       }
     }),
   )
 } finally {
-  if (values.keep) console.log(`The trees are in ${scratch}`)
-  else rmSync(scratch, { recursive: true, force: true })
+  await cleanUp()
 }
 
 console.log(`\n${values.label}`)

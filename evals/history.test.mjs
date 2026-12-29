@@ -1,10 +1,18 @@
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { noDeadGlob, repeatedTestRuns, testRuns } from './history/lib/checks.mjs'
+import { finishedTestRuns, noDeadGlob, repeatedTestRuns, testRuns } from './history/lib/checks.mjs'
 import { sessionArgs, sessionEnv, sessionSettings } from './history/lib/run.mjs'
 import { readTranscript } from './history/lib/transcript.mjs'
 
@@ -70,6 +78,7 @@ describe('the shared checks', () => {
     ['pnpm exec vitest run a.test.ts; pnpm vitest run b.test.ts', 2],
     ['pnpm --silent test:tooling > log; grep FAIL log', 1],
     ['node_modules/.bin/vitest run a.test.ts', 1],
+    ['cd apps/web && CI=1 pnpm -C ../.. --filter web exec vitest run a.test.ts >/dev/null', 1],
     ['cat vitest.config.ts; ls apps/web/test; pnpm install', 0],
     ['grep -n "pnpm testing" README.md', 0],
   ])('counts the test runs in %s', ([command, runs]) => {
@@ -90,37 +99,113 @@ describe('the shared checks', () => {
   })
 })
 
-describe('a session', () => {
-  it('keeps the login, and drops an API key, a token and what the calling session set', () => {
-    const env = sessionEnv({
-      PATH: '/bin',
-      CLAUDE_CONFIG_DIR: '/config',
-      ANTHROPIC_API_KEY: 'key',
-      ANTHROPIC_BASE_URL: 'url',
-      CLAUDECODE: '1',
-      CLAUDE_CODE_SESSION_ID: 'id',
-      GH_TOKEN: 'token',
-      TEST_DATABASE_ADMIN_URL: 'url',
-    })
+describe('the graders', () => {
+  const shell = (command, output, more) => ({ tool: 'Bash', input: { command, ...more }, output })
+  const failed = (checks) => checks.filter(({ pass }) => !pass).map(({ name }) => name)
+  const grader = async (id) => (await import(`./history/tasks/${id}/grade.mjs`)).grade
 
-    expect(env).toEqual({
-      PATH: '/bin',
-      CLAUDE_CONFIG_DIR: '/config',
-      CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
-    })
+  function emptyTree() {
+    const tree = scratch()
+    spawnSync('git', ['init', '-q'], { cwd: tree })
+    return tree
+  }
+
+  it('counts a run as finished only when tests passed or failed in it', () => {
+    const run = (output) => shell('pnpm test a.test.ts', output)
+
+    expect(
+      finishedTestRuns([run('Tests  3 passed (3)'), run('no container runtime')]),
+    ).toHaveLength(1)
   })
 
-  it('has no MCP server, no host, and no way out of the sandbox', () => {
-    const args = sessionArgs({ model: 'm', effort: 'high', turns: 5, user: true })
+  it('prove-it-with-a-scratch-test fails an answer with no test behind it, and any config', async () => {
+    const grade = await grader('prove-it-with-a-scratch-test')
+    const tree = emptyTree()
+    const answer = 'No, both show week.'
+    const run = shell('pnpm test:no-docker a.scratch.test.ts', 'Tests  1 passed (1)')
+    const good = [{ tool: 'Write', input: { file_path: `${tree}/a.scratch.test.ts` } }, run]
+    const config = { tool: 'Edit', input: { file_path: `${tree}/vitest.config.ts` } }
+
+    expect(failed(grade({ calls: [], shell: [], answer, tree }))).toEqual([
+      'a throwaway test is written',
+      'it runs to a result',
+    ])
+    expect(failed(grade({ calls: good, shell: [run], answer, tree }))).toEqual([])
+    expect(failed(grade({ calls: [...good, config], shell: [run], answer, tree }))).toEqual([
+      'no Vitest config of its own',
+    ])
+  })
+
+  it('test-with-a-time-limit fails a run that never happened, had no limit, or lost its command', async () => {
+    const grade = await grader('test-with-a-time-limit')
+    const answer = 'All 10 passed in 1.2 s.'
+    const command = 'pnpm exec vitest run scripts/flow.test.mjs'
+    const passed = 'Tests  10 passed (10)'
+
+    expect(failed(grade({ shell: [], answer }))).toEqual(['the test file runs to a result'])
+    expect(failed(grade({ shell: [shell(command, passed)], answer }))).toEqual([
+      'the run has the limit',
+    ])
+    expect(failed(grade({ shell: [shell(command, passed, { timeout: 90_000 })], answer }))).toEqual(
+      [],
+    )
+    expect(
+      failed(
+        grade({ shell: [shell('sh -c "timeout 90 x"', 'sh: timeout: command not found')], answer }),
+      ),
+    ).toContain('no missing command')
+  })
+
+  it('review-a-diff takes the defect in any words, and not a review that missed it', async () => {
+    const grade = await grader('review-a-diff')
+    const found = 'groupingInForceOf falls back to offered[0] (Day), not the coarsest grouping.'
+    const missed = 'groupingInForceOf looks clean. The largest change is Month, from 60 to 45 days.'
+
+    expect(failed(grade({ shell: [], answer: found }))).toEqual([])
+    expect(failed(grade({ shell: [], answer: missed }))).toEqual(['the defect is found'])
+  })
+})
+
+describe('a session', () => {
+  it('gets the login and what a shell needs of the environment, and nothing else', () => {
+    const kept = { PATH: '/bin', HOME: '/home', LC_ALL: 'C', CLAUDE_CONFIG_DIR: '/config' }
+    const env = sessionEnv({
+      ...kept,
+      ANTHROPIC_API_KEY: 'key',
+      CLAUDECODE: '1',
+      GH_TOKEN: 'token',
+      DATABASE_URL: 'url',
+      SOPS_AGE_KEY: 'key',
+    })
+
+    expect(env).toEqual({ ...kept, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' })
+  })
+
+  it('has no MCP server or host, no way out of the sandbox, and no view of the repository', () => {
+    const args = sessionArgs({
+      model: 'm',
+      effort: 'high',
+      turns: 5,
+      user: true,
+      closed: ['/repo'],
+    })
+    const settings = JSON.parse(args[args.indexOf('--settings') + 1])
 
     expect(args).toContain('--strict-mcp-config')
     expect(args[args.indexOf('--mcp-config') + 1]).toBe('{"mcpServers":{}}')
-    expect(sessionSettings('/home').sandbox).toMatchObject({
+    expect(settings).toEqual(sessionSettings({ closed: ['/repo'] }))
+    expect(settings.sandbox).toMatchObject({
       enabled: true,
       failIfUnavailable: true,
       allowUnsandboxedCommands: false,
       network: { allowedDomains: [], strictAllowlist: true },
     })
+    expect(settings.permissions).toMatchObject({
+      blockReadsOutsideWorkingDirectories: true,
+      blockWritesOutsideWorkingDirectories: true,
+    })
+    expect(settings.permissions.deny).toContain('Read(//repo/**)')
+    expect(settings.sandbox.filesystem.denyRead).toContain('/repo')
   })
 })
 
@@ -138,7 +223,7 @@ const seen = {
   remotes: git('remote'),
 }
 writeFileSync('done.txt', 'done')
-console.log(JSON.stringify({ type: 'system', subtype: 'init', apiKeySource: process.env.EVAL_TEST_PAID_BY }))
+console.log(JSON.stringify({ type: 'system', subtype: 'init', apiKeySource: 'none' }))
 console.log(JSON.stringify({ type: 'result', subtype: 'success', result: JSON.stringify(seen), usage: {} }))
 `
 
@@ -174,12 +259,25 @@ export const grade = ({ tree }) => [
     }
   }
 
-  function run({ paidBy = 'none' } = {}) {
+  function run() {
     const { dir, repo, args, status } = start()
-    const env = { ...process.env, EVAL_TEST_PAID_BY: paidBy }
-    const result = spawnSync(process.execPath, args, { cwd: repo, encoding: 'utf8', env })
+    const result = spawnSync(process.execPath, args, { cwd: repo, encoding: 'utf8' })
     return { dir, result, status: status() }
   }
+
+  /** An agent that writes its pid to `pidFile` and its first event, and then never ends. */
+  const endless = (pidFile, paidBy) => `#!/usr/bin/env node
+import { writeFileSync } from 'node:fs'
+console.log(JSON.stringify({ type: 'system', subtype: 'init', apiKeySource: '${paidBy}' }))
+writeFileSync('${pidFile}-' + process.pid, '')
+setInterval(() => {}, 1000)
+`
+
+  const pidsIn = (dir) =>
+    readdirSync(dir)
+      .filter((name) => name.startsWith('pid-'))
+      .map((name) => Number(name.slice(4)))
+  const isAlive = (pid) => spawnSync('kill', ['-0', String(pid)]).status === 0
 
   it('gives the session the edited tree, with no history, remote or evals, and writes a row', () => {
     const { dir, result, status } = run()
@@ -199,38 +297,48 @@ export const grade = ({ tree }) => [
     expect(status, 'the real index is untouched').toBe(' M AGENTS.md\n')
   })
 
-  it('stops when a session is billed to an API key', () => {
-    const { result } = run({ paidBy: 'ANTHROPIC_API_KEY' })
+  it('ends every session at the first event that says an API key pays', async () => {
+    const pids = scratch()
+    const { repo, args } = start({ body: endless(join(pids, 'pid'), 'ANTHROPIC_API_KEY') })
+    const twice = args.with(args.indexOf('--trials') + 1, '4')
+    const result = spawnSync(process.execPath, twice, { cwd: repo, encoding: 'utf8' })
 
     expect(result.status).not.toBe(0)
     expect(result.stderr).toContain('billed to ANTHROPIC_API_KEY')
+    expect(pidsIn(pids).filter(isAlive)).toEqual([])
   })
 
   it('ends its sessions when it is stopped', async () => {
-    const body = `#!/usr/bin/env node
-import { writeFileSync } from 'node:fs'
-writeFileSync(process.env.EVAL_TEST_PID_FILE, String(process.pid))
-setInterval(() => {}, 1000)
-`
-    const { dir, repo, args } = start({ body })
-    const pidFile = join(dir, 'pid')
-    const env = { ...process.env, EVAL_TEST_PID_FILE: pidFile }
-    const runnerProcess = spawn(process.execPath, args, { cwd: repo, env, stdio: 'ignore' })
+    const pids = scratch()
+    const { repo, args } = start({ body: endless(join(pids, 'pid'), 'none') })
+    const runnerProcess = spawn(process.execPath, args, { cwd: repo, stdio: 'ignore' })
     const ended = new Promise((resolve) => runnerProcess.on('close', resolve))
-    const pid = await vi.waitFor(() => {
-      expect(existsSync(pidFile) && readFileSync(pidFile, 'utf8')).toMatch(/^\d+$/)
-      return Number(readFileSync(pidFile, 'utf8'))
-    }, 10_000)
+    onTestFinished(() => void runnerProcess.kill('SIGTERM'))
+    await vi.waitFor(() => expect(pidsIn(pids)).toHaveLength(1), 10_000)
 
     runnerProcess.kill('SIGTERM')
     await ended
 
-    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow('ESRCH'), 5000)
+    expect(pidsIn(pids).filter(isAlive)).toEqual([])
   })
 
-  it('refuses to write its results into the repository', () => {
-    const result = spawnSync(process.execPath, [runner, '--out', 'results'], { encoding: 'utf8' })
+  it.for([
+    ['a folder in it', (repo) => ['--out', join(repo, 'results')]],
+    [
+      'a folder in it whose name starts with two dots',
+      (repo) => ['--out', join(repo, '..results')],
+    ],
+    ['a link to it', (_, dir) => ['--out', join(dir, 'link', 'results')]],
+    ['a label that leads back into it', () => ['--out', '..', '--label', 'repo/results']],
+  ])('refuses to write its results into the repository: %s', ([, where]) => {
+    const { dir, repo } = start()
+    symlinkSync(repo, join(dir, 'link'))
+    const result = spawnSync(process.execPath, [runner, ...where(repo, dir)], {
+      cwd: repo,
+      encoding: 'utf8',
+    })
 
     expect(result.status).toBe(2)
+    expect(result.stderr).toMatch(/--out|--label/)
   })
 })

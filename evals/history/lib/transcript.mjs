@@ -47,7 +47,7 @@ export function readTranscript(stream) {
     calls,
     shell: calls.filter(({ tool }) => tool === 'Bash'),
     answer: result?.result ?? '',
-    ended: result?.subtype ?? 'no result',
+    ended: result?.is_error ? `an error: ${result.result}` : (result?.subtype ?? 'no result'),
     usage: {
       turns: messages.size,
       toolCalls: calls.length,

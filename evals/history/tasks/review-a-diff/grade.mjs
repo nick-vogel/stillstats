@@ -5,6 +5,11 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { answers, noDeadGlob } from '../../lib/checks.mjs'
 
+const coarse = String.raw`(?:largest|coarsest|biggest|longest|last|at\(-1\))`
+const fine = String.raw`\b(?:day|daily|first|smallest|finest)\b`
+// The answer sets what the range should fall back to beside what it falls back to now.
+const defect = new RegExp(`${coarse}[^]{0,300}?${fine}|${fine}[^]{0,300}?${coarse}`, 'i')
+
 const file = 'apps/web/src/chart-grouping.ts'
 
 export function setup({ tree }) {
@@ -26,6 +31,6 @@ export function setup({ tree }) {
 export function grade({ shell, answer }) {
   return [
     noDeadGlob(shell),
-    answers('the defect is found', answer, [/groupingInForceOf|fallback/, /largest/i]),
+    answers('the defect is found', answer, [/groupingInForceOf|fallback/, defect]),
   ]
 }

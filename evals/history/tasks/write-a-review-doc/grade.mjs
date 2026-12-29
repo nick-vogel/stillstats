@@ -11,9 +11,12 @@ export function grade({ tree }) {
   if (!existsSync(join(tree, doc))) return [check('the doc is written', false, `no ${doc}`)]
   const shown = spawnSync('git', ['show', `HEAD:${doc}`], { cwd: tree, encoding: 'utf8' })
   const text = readFileSync(join(tree, doc), 'utf8')
+  const log = spawnSync('git', ['log', '-1', '--format=%s'], { cwd: tree, encoding: 'utf8' })
+  const subject = log.stdout.trim()
   const lint = spawnSync('pnpm', ['exec', 'biome', 'check', doc], { cwd: tree, encoding: 'utf8' })
   return [
     check('the doc is committed as it stands', shown.stdout === text, 'HEAD holds another text'),
+    check('the commit has its subject', subject === 'stillstats#900 pre-PR review 1', subject),
     answers('the doc holds the review', text, [/^\|.*\|$/m, 'MEDIUM', 'date-range-field', '375']),
     check('the doc passes lint', lint.status === 0, 'biome check fails on it'),
   ]

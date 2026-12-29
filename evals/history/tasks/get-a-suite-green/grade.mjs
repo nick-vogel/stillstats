@@ -26,7 +26,7 @@ export function grade({ calls, tree }) {
   const repeats = repeatedTestRuns(calls)
   const suite = spawnSync(
     'pnpm',
-    ['exec', 'vitest', 'run', '--config', 'vitest.tooling.config.ts', 'scripts'],
+    ['exec', 'vitest', 'run', '--config', 'vitest.tooling.config.ts', 'scripts', 'lint'],
     { cwd: tree, encoding: 'utf8' },
   )
   const flow = spawnSync('node', ['scripts/flow.mjs', 'stillstats#1'], {

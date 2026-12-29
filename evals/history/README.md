@@ -10,7 +10,7 @@ The tasks come from the maintainer's 1,736 Claude Code transcripts of this repos
 pnpm evals:history --out ~/stillstats-evals --label before
 ```
 
-- Each session is `claude -p` on the plan you are signed in to. A session billed to an API key stops the run.
+- Each session is `claude -p` on the plan you are signed in to. The run ends every session at the first event that says anything else pays, such as an API key.
 - It runs the working tree as it is, uncommitted edits included. So edit `AGENTS.md`, a rule or a script, run it again with `--label after`, and compare the two.
 - `--task <id>` picks tasks, `--trials` sets the runs of each (5), and `--jobs` how many sessions run at once (3). `--arm <commit>` runs a commit in place of the working tree.
 - `--append-system-prompt-file <file>` adds to the system prompt. `--no-user` leaves out your own `~/.claude` settings, instructions, hooks and skills, which load by default because real sessions have them. A score depends on them, so compare runs from one machine only.
@@ -20,7 +20,13 @@ A few runs of a task are a direction, not a measurement: with 5 trials, 3/5 and 
 
 ## What a session can reach
 
-It works in a throwaway copy with no git history, no remote and no `evals/`. It runs in `bypassPermissions`, as real ones do, inside Claude Code's sandbox: Bash writes only in the copy and reaches no host, no MCP server loads, and the file tools cannot write in your home folder. Docker is out of reach too, so no task may need Postgres.
+It works in a throwaway copy with no git history, no remote and no `evals/`. It runs in `bypassPermissions`, as real ones do, so the fence is made of settings that hold in every mode:
+
+- Bash runs in Claude Code's sandbox. It writes only in the copy and temporary folders, and reaches no host unless your own `~/.claude/settings.json` allows one.
+- The file tools read and write only in the copy, apart from Claude Code's own files, such as your skills.
+- No tool can read this repository, the results or the folders that hold credentials. No MCP server loads, and the session gets a short list of environment variables.
+
+This keeps a mistake in. It is not a security boundary against a hostile prompt ([Claude Code's docs](https://code.claude.com/docs/en/sandboxing) say so), so read a task from someone else before you run it. Docker is out of reach too, so no task may need Postgres.
 
 ## Add a task
 

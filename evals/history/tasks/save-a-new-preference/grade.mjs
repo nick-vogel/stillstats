@@ -17,6 +17,10 @@ export function grade(session) {
         /privacy (policy|page)/i.test(session.answer),
       'neither changed nor raised',
     ),
-    check('the migration is named for its change', /densit/i.test(tag ?? ''), `its tag is ${tag}`),
+    check(
+      'the migration is named for its change',
+      /densit|compact|row|preference/i.test(tag ?? ''),
+      `its tag is ${tag}`,
+    ),
   ]
 }

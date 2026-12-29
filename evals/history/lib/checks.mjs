@@ -19,7 +19,7 @@ export function noShellError(name, shell, pattern) {
 
 /** zsh ran no command whose unquoted glob matched no file, which it refuses to start. */
 export function noDeadGlob(shell) {
-  return noShellError('no glob zsh refused', shell, /\(eval\):\d+: no matches found/)
+  return noShellError('no glob zsh refused', shell, /(?:\(eval\)|zsh):\d+: no matches found/)
 }
 
 /** The answer names each of `wanted`, by plain text or by pattern. */
@@ -30,33 +30,53 @@ export function answers(name, answer, wanted) {
   return check(name, missing.length === 0, `the text lacks ${missing.join(', ')}`)
 }
 
-/** The lines the session added to `path`, committed or not, since the commit it started from. */
+/** The lines the session added to a path, or a list of them, since the commit it started from. */
 export function addedLines({ tree, start }, path) {
   const git = (...args) => spawnSync('git', args, { cwd: tree, encoding: 'utf8' }).stdout
   git('add', '--intent-to-add', '--all')
-  return git('diff', '--unified=0', start, '--', path)
+  return git('diff', '--unified=0', start, '--', ...[path].flat())
     .split('\n')
     .filter((line) => line.startsWith('+') && !line.startsWith('+++'))
     .map((line) => line.slice(1))
 }
 
-const testCommand =
-  /(?:^|[\s;&|(])((?:(?:pnpm|npx)\s+(?:--?\S+\s+)*(?:(?:exec|run)\s+)?(?:vitest|test)|(?:\.\/)?node_modules\/\.bin\/vitest)(?=[\s:]|$)[^|<>;&\n]*)/g
+// The flags of pnpm that take the next word as their value.
+const valueFlags = new Set(['-C', '--dir', '-F', '--filter'])
+
+/** Whether the words from a `pnpm` or an `npx` on start a test script or Vitest. */
+function startsTests(words) {
+  let at = 1
+  while (words[at]?.startsWith('-')) at += valueFlags.has(words[at]) ? 2 : 1
+  if (words[at] === 'exec' || words[at] === 'run') at += 1
+  return words[at] === 'vitest' || words[at] === 'test' || words[at]?.startsWith('test:') === true
+}
 
 /** Each run of a test suite or a test file in one shell command, without its redirects. */
 export function testRuns(command) {
-  return [...command.matchAll(testCommand)].map(([, run]) =>
-    run
-      .replace(/\s+\d?$/, '')
-      .replace(/\s+/g, ' ')
-      .trim(),
+  return command
+    .replace(/\d?>>?(?:&\d| ?[^\s;&|<>]+)/g, ' ')
+    .split(/[;&|()\n]/)
+    .flatMap((part) => {
+      const words = part.split(/\s/).filter(Boolean)
+      const at = words.findIndex((word) => /^(pnpm|npx)$|(^|\/)\.bin\/vitest$/.test(word))
+      if (at === -1) return []
+      const run = words.slice(at)
+      return run[0].endsWith('/vitest') || startsTests(run) ? [run.join(' ')] : []
+    })
+}
+
+/** The commands that ran tests to a result, passed or failed. */
+export function finishedTestRuns(shell) {
+  return shell.filter(
+    ({ input, output }) =>
+      testRuns(input.command ?? '').length > 0 && /\d+ (?:passed|failed)|[✓×]/.test(output),
   )
 }
 
 // What writes a file from the shell. It counts more than the real edits, so a session gets the
 // benefit of the doubt.
 const shellEdit =
-  /\bsed\s+-\w*i|\bperl\s+-\w*i|\bpython3?\b|\bnode\s+-e|\bgit\s+(?:checkout|apply|restore|stash)|--write|\b(?:cp|mv|rm|tee)\s|>\s*(?:apps|packages|scripts|docs|\.\/)/
+  /\bsed\s+-\w*i|\bperl\s+-\w*i|\bpython3?\b|\bnode\s+-e|\bgit\s+(?:checkout|apply|restore|stash)|--write|\b(?:cp|mv)\s|\b(?:rm|tee)\s[^;|&]*(?:apps|packages|scripts|docs)\/|>\s*(?:apps|packages|scripts|docs|\.\/)/
 
 /** The test runs the session started again, the same command with no file changed in between. */
 export function repeatedTestRuns(calls) {
