@@ -228,3 +228,24 @@ Tests added/modified: 22 new tests (`apps/api/src/summary-before-uploads.test.ts
 
 - **Gate before PR:** Fix **Finding 1 (MEDIUM)** in `apps/api/src/summary-before-uploads.test.ts:341-360` so the unauthorized-user test asserts `uploadsPending: true` and `playlist.isHeld()` while `stranger` queries.
 - **Optional / follow-up:** Findings 2, 3, and 4 (all LOW) do not gate the PR.
+
+## Remediation, 2026-12-29
+
+| Finding | Commit | Proof | Comments added | Verify verdict |
+| --- | --- | --- | --- | --- |
+| 1 (MEDIUM) | `2dbdcbb9` stillstats#883 pre-PR review 1 finding 1: the stranger test passed without a deferred read in flight | red then green: `pnpm exec vitest run apps/api/src/summary-before-uploads.test.ts`. With the `deferMisses` line taken out of `apps/api/src/channel-summary.ts`, the old test passed and the new one failed on `uploadsPending`; with the line back, 16 passed. Full `pnpm test` on Node 24: 8456 passed, 2 expected fail | 0 | fixed, proved by execution |
+| 2 (LOW) | none, deferred | none | none | out of this pass's scope |
+| 3 (LOW) | none, deferred | none | none | out of this pass's scope |
+| 4 (LOW) | none, deferred | none | none | out of this pass's scope |
+
+### Known regressions, deferred
+
+None.
+
+### Rework briefs
+
+None.
+
+## Approach decisions
+
+- A test that needs a deferred read in flight proves it: it asserts `uploadsPending` on the first answer and `playlist.isHeld()` before the release, as the first test in `summary-before-uploads.test.ts` does.
