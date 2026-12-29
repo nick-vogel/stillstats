@@ -8,11 +8,12 @@ const twoDigits = (value: number) => String(value).padStart(2, '0')
 
 /**
  * What the Video length field shows for the text in it. The digits fill a time from the right, as
- * on a phone's timer, so a creator types `1234` and never a colon. `null` is one digit too many,
- * which the field refuses, since cutting it would leave another time.
+ * on a phone's timer, so a creator types `1234` and never a colon. `afterCaret` keeps its zeros:
+ * with the hour of `1:02:25` erased, the minutes still hold their place. `null` is one digit too
+ * many, which the field refuses, since cutting it would leave another time.
  */
-export function typedVideoLength(text: string): string | null {
-  const digits = text.replace(/\D/g, '').replace(/^0+/, '')
+export function typedVideoLength(beforeCaret: string, afterCaret = ''): string | null {
+  const digits = beforeCaret.replace(/\D/g, '').replace(/^0+/, '') + afterCaret.replace(/\D/g, '')
   if (digits.length > MOST_DIGITS) return null
   if (!digits) return ''
   return digits.padStart(3, '0').replace(/\B(?=(?:\d\d)+$)/g, ':')
@@ -20,14 +21,14 @@ export function typedVideoLength(text: string): string | null {
 
 /**
  * A `typedVideoLength` as YouTube writes it on the badge, where no unit passes 59: `0:90` is
- * `1:30`, and `75:30` is `1:15:30`. Empty stays empty.
+ * `1:30`, and `75:30` is `1:15:30`. Empty, or no time at all, is empty.
  */
 export function videoLengthText(typed: string): string {
-  if (!typed) return ''
   const seconds = Math.min(
     typed.split(':').reduce((total, unit) => total * 60 + Number(unit), 0),
     LONGEST_SECONDS,
   )
+  if (seconds === 0) return ''
   const hours = Math.floor(seconds / 3600)
   const minutes = Math.floor(seconds / 60) % 60
   return hours > 0

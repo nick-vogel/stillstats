@@ -49,7 +49,7 @@ const edit = (inputType: string, start: number, end: number, text = '') =>
     const next = field.value.slice(0, start) + text + field.value.slice(end)
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, next)
     field.setSelectionRange(start + text.length, start + text.length)
-    field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType }))
+    field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType, data: text || null }))
   })
 
 const caret = () => fieldShown().selectionStart ?? 0
@@ -79,6 +79,32 @@ test('an edit in the middle of the time keeps the caret where the creator is wor
   backspace()
   typeKeys('15')
   expect(fieldShown().value).toBe('1:15:25')
+})
+
+test('the hour can be replaced without moving the minutes and seconds after it', () => {
+  typeKeys('10225')
+  caretAt('1'.length)
+  backspace()
+  typeKeys('2')
+  expect(fieldShown().value).toBe('2:02:25')
+
+  caretAt('2'.length)
+  backspace()
+  act(() => fieldShown().blur())
+  expect(fieldShown().value).toBe('2:25')
+})
+
+test('the minutes can be replaced when the seconds are zero, and no time at all empties the field', () => {
+  typeKeys('100')
+  caretAt('1'.length)
+  backspace()
+  typeKeys('2')
+  expect(fieldShown().value).toBe('2:00')
+
+  caretAt('2'.length)
+  backspace()
+  act(() => fieldShown().blur())
+  expect(fieldShown().value).toBe('')
 })
 
 test('Backspace and Delete step over a colon rather than stick on it', () => {

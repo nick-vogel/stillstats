@@ -106,13 +106,14 @@ function VideoLengthField({
         onBlur={() => setTyping(false)}
         onChange={(event) => {
           const field = event.target
-          const digitsAfter = countDigits(field.value.slice(field.selectionEnd ?? undefined))
-          const next = typedVideoLength(field.value) ?? shown
+          const caretNow = field.selectionEnd ?? field.value.length
+          const afterCaret = field.value.slice(caretNow)
+          const next = typedVideoLength(field.value.slice(0, caretNow), afterCaret) ?? shown
           // The digits fill from the right, so the ones after the caret hold their place. Written
           // here and not after a render: a deleted colon comes back as the same value, which
           // renders nothing. The Delete key goes past that colon, or it would stick on it.
           const forward = (event.nativeEvent as InputEvent).inputType === 'deleteContentForward'
-          const caret = caretWithDigitsAfter(next, digitsAfter, forward)
+          const caret = caretWithDigitsAfter(next, countDigits(afterCaret), forward)
           field.value = next
           field.setSelectionRange(caret, caret)
           setTyping(true)
