@@ -131,6 +131,8 @@ describe('the graders', () => {
       'it runs to a result',
     ])
     expect(failed(grade({ calls: good, shell: [run], answer, tree }))).toEqual([])
+    const right = 'The app gets this right: the control says Week.'
+    expect(failed(grade({ calls: good, shell: [run], answer: right, tree }))).toEqual([])
     expect(failed(grade({ calls: [...good, config], shell: [run], answer, tree }))).toEqual([
       'no Vitest config of its own',
     ])
