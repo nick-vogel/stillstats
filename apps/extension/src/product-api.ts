@@ -236,10 +236,14 @@ export function createProductApi({
     return channel ?? { state: 'channel-not-in-stillstats' }
   }
 
-  /** One read of the channel's video list. */
+  /**
+   * One read of the channel's video list, every list the extension asks for. No surface shows
+   * revenue, so none waits for Google's revenue queries. An API that does not know the parameter
+   * ignores it, and answers with revenue as before (stillstats#873).
+   */
   function readVideoList(channel: ListedChannel, parameters: [string, string][]) {
     return readSignedIn(
-      `/api/channels/${channel.id}/videos?${new URLSearchParams(parameters)}`,
+      `/api/channels/${channel.id}/videos?${new URLSearchParams([...parameters, ['withoutRevenue', 'true']])}`,
       async (response): Promise<ApiVideosRead> => {
         const body: unknown = await response.json()
         if (response.ok) {

@@ -308,6 +308,14 @@ export interface VideoListQuery extends CustomRangeQuery {
    * `invalid_query`.
    */
   withRetentionCurve?: 'true' | 'false'
+  /**
+   * `true` leaves revenue out: the list does not read it, so it does not wait for Google's revenue
+   * queries, its rows carry none, and `revenue` says it was not read. With a `sort` by revenue, one
+   * of its sources or RPM it is still checked, and has no effect. Defaults to `false`, which adds no
+   * revenue to a list with `ids`. The API refuses any other value with `invalid_query`. The
+   * extension, which shows no revenue, sends it on every list (stillstats#873).
+   */
+  withoutRevenue?: 'true' | 'false'
 }
 
 /** One size of a video's thumbnail. */
@@ -437,8 +445,8 @@ export interface VideoListRevenue {
 
 /**
  * The video list's revenue when the list did not ask Google for it: the query named its videos with
- * `ids`, and its sort needs no revenue (stillstats#872). It says nothing about the channel's consent
- * or its earnings.
+ * `ids` (stillstats#872) or sent `withoutRevenue` (stillstats#873), and its sort needs no revenue. It
+ * says nothing about the channel's consent or its earnings.
  */
 export interface VideoListRevenueNotRead {
   notRead: true

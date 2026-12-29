@@ -69,12 +69,14 @@ function videoListRequestOf(
     format = 'all',
     visibility = 'public',
     withRetentionCurve = 'false',
+    withoutRevenue = 'false',
   } = query
   if (
     !page ||
     !pageSize ||
     (includeScheduled !== 'true' && includeScheduled !== 'false') ||
-    (withRetentionCurve !== 'true' && withRetentionCurve !== 'false')
+    (withRetentionCurve !== 'true' && withRetentionCurve !== 'false') ||
+    (withoutRevenue !== 'true' && withoutRevenue !== 'false')
   ) {
     return { ok: false, error: 'invalid_query' }
   }
@@ -112,6 +114,7 @@ function videoListRequestOf(
       trafficSource,
       minImpressions,
       withRetentionCurve: withRetentionCurve === 'true',
+      withoutRevenue: withoutRevenue === 'true',
     },
   }
 }
@@ -132,6 +135,7 @@ const repeatedRefusals = {
   trafficSource: 'invalid_traffic_source',
   minImpressions: 'invalid_min_impressions',
   withRetentionCurve: 'invalid_query',
+  withoutRevenue: 'invalid_query',
 } satisfies Record<keyof VideoListQuery, ErrorCode>
 
 /** GET /api/channels/:channelId/videos. */
