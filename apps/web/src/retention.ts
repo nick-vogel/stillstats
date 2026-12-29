@@ -1,6 +1,7 @@
 import type { AudienceRetentionPoint } from '@creator-analytics/api-types'
 import { axisTicksOf } from './chart-axis.ts'
 import type { HoverCard } from './chart-slider.ts'
+import { numberFormatOf } from './number-format.ts'
 
 /** The plot's height in the labels' place, as a percentage of it from its top edge. */
 const plotHeight = 100
@@ -66,8 +67,8 @@ interface PointText {
  * locale's own digits. With no locale, Intl takes the browser's language.
  */
 export function timeLabelOf(seconds: number, locale?: string): string {
-  const leading = new Intl.NumberFormat(locale, { useGrouping: false })
-  const twoDigit = new Intl.NumberFormat(locale, { minimumIntegerDigits: 2, useGrouping: false })
+  const leading = numberFormatOf({ useGrouping: false }, locale)
+  const twoDigit = numberFormatOf({ minimumIntegerDigits: 2, useGrouping: false }, locale)
   const whole = Math.max(0, Math.round(seconds))
   const hours = Math.floor(whole / 3600)
   const minutes = Math.floor((whole % 3600) / 60)
