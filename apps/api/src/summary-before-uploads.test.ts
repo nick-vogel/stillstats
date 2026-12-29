@@ -348,6 +348,35 @@ describe("the channel summary's numbers before its uploads are read (stillstats#
     expect(playlistReads(api)).toBe(1)
   })
 
+  test("a new channel's only day, shown before the cached last processed day moves on to it, takes no custom range, and its window answers its upload", async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId, runScope } = await connectedCreator(api, web)
+    api.google.setChannel('UC-numbers-first', {
+      ...channel,
+      createdAt: '2026-10-06T16:00:00Z',
+      uploads: [upload('v-new', '2026-10-06', 'videoOnDemand')],
+    })
+    await api.gateway.readScoped(runScope, channelId, 'lastProcessedDay', {
+      startDate: '2026-07-10',
+      endDate: '2026-10-07',
+    })
+    api.google.setLastProcessedDay('2026-10-06')
+
+    const { body } = await readSummary(browser, channelId, whenCached)
+    const day = '2026-10-06'
+    const byDays = await readMarkers(browser, channelId, { window: 'custom', from: day, to: day })
+    const byWindow = await readMarkers(browser, channelId)
+
+    expect(body.daily.map((each) => each.day)).toEqual([day])
+    expect(body.lastProcessedDay < day).toBe(true)
+    expect(byDays).toEqual({ status: 400, body: { error: 'invalid_range' } })
+    expect(byWindow.body.uploads?.map(({ id }) => id)).toEqual(['v-new'])
+  })
+
   test('the markers follow the visibility and the format asked for, and a list past its 6 hours answers them with no refresh', async ({
     web,
     clock,

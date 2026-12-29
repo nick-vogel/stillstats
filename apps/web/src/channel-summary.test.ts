@@ -832,7 +832,10 @@ describe('the query the channel summary is read with', () => {
 })
 
 describe('the query for the uploads alone of a summary whose uploads are pending (stillstats#883)', () => {
-  const days = [{ day: '2026-09-27' }, { day: '2026-09-28' }, { day: '2026-10-03' }]
+  const answered = {
+    daily: [{ day: '2026-09-27' }, { day: '2026-09-28' }, { day: '2026-10-03' }],
+    lastProcessedDay: '2026-10-03',
+  }
   const shown = 'window=custom&from=2026-09-27&to=2026-10-03'
 
   test.each([
@@ -852,12 +855,22 @@ describe('the query for the uploads alone of a summary whose uploads are pending
       'window=lifetime&uploads=only',
     ],
   ] as const)('%s', (_, summary, query) => {
-    expect(markersQueryOf(summary, days)?.toString()).toBe(query)
+    expect(markersQueryOf(summary, answered)?.toString()).toBe(query)
+  })
+
+  // A new channel's window is its creation day alone, and its row can land before the cached last
+  // processed day moves on to it.
+  test('a window whose last day shown is past the last processed day keeps its window, since the API refuses that range', () => {
+    const summary = { window: 'last7', format: 'all', visibility: 'all' } as const
+    const early = { ...answered, lastProcessedDay: '2026-10-02' }
+    expect(markersQueryOf(summary, early)?.toString()).toBe(
+      'window=last7&visibility=all&uploads=only',
+    )
   })
 
   test('with no day shown there is nothing to ask for', () => {
     const summary = { window: 'last28', format: 'all', visibility: 'public' } as const
-    expect(markersQueryOf(summary, [])).toBeNull()
+    expect(markersQueryOf(summary, { ...answered, daily: [] })).toBeNull()
   })
 })
 

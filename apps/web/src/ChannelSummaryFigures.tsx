@@ -155,16 +155,17 @@ async function readSummary(
 type LateUploads = { uploads: SummaryUpload[] | null }
 
 /**
- * Reads the uploads of a summary that answered `uploadsPending` over `days` (stillstats#883), and
- * nothing else of it. With no day there is no upload to read. The API joins the read already running, so this asks once and waits. A refusal, an error
- * or a list the API no longer reads is no uploads.
+ * Reads the uploads of a summary that `answered` with `uploadsPending` (stillstats#883), and
+ * nothing else of it. With no day there is no upload to read. The API joins the read already
+ * running, so this asks once and waits. A refusal, an error or a list the API no longer reads is no
+ * uploads.
  */
 async function readLateUploads(
   channelId: string,
   summary: SummaryRequest,
-  days: ChannelSummaryAnswer['daily'],
+  answered: ChannelSummaryAnswer,
 ): Promise<LateUploads> {
-  const query = markersQueryOf(summary, days)
+  const query = markersQueryOf(summary, answered)
   if (!query) return { uploads: [] }
   const body = await readAnswer<SummaryUploadsAnswer>(`/api/channels/${channelId}/summary?${query}`)
   return { uploads: 'uploads' in body ? body.uploads : null }
@@ -633,16 +634,16 @@ export function ChannelSummaryFigures({
   // A summary that landed without its uploads owes them: asked for once for each summary read, and
   // held apart from it, so the cards and the charts keep the answer they are built from. A failure
   // is not asked for again, and neither is a summary read again for its change (stillstats#883).
-  const daysOwed =
+  const withoutUploads =
     read?.kind === 'read' && read.key === readKey && 'uploadsPending' in read.body
-      ? read.body.daily
+      ? read.body
       : null
-  const uploadsOwed = daysOwed !== null
+  const uploadsOwed = withoutUploads !== null
   const [lateUploads, setLateUploads] = useRequestState<LateUploads>(readKey)
   // biome-ignore lint/correctness/useExhaustiveDependencies: `setLateUploads` is another one for each `readKey`, which names the channel and query the read asks for, and a summary read again for its change keeps the days first asked for
   useEffect(() => {
-    if (!daysOwed || !summary || channelId === null) return
-    return latestOnly(readLateUploads(channelId, summary, daysOwed), setLateUploads, () =>
+    if (!withoutUploads || !summary || channelId === null) return
+    return latestOnly(readLateUploads(channelId, summary, withoutUploads), setLateUploads, () =>
       setLateUploads({ uploads: null }),
     )
   }, [uploadsOwed, setLateUploads])
