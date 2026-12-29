@@ -560,3 +560,24 @@ Tests added: 72 (44 in `chart-scale.test.ts`, 17 in `chart-line.test.ts`, 5 in `
 ## Verdict
 
 **Not ready to open a PR.** Gate before opening the PR: fix **Finding 1 (HIGH)**, **Finding 2 (MEDIUM)**, and **Finding 3 (MEDIUM)**. Findings 4, 5, 6, and 7 (all **LOW**) are cheap to fold in alongside remediation or can ship as follow-ups.
+
+## Remediation — 2026-12-29
+
+| Finding      | Commit                        | Proof                                                                                                            | Comments added                | Verify verdict         |
+| ------------ | ----------------------------- | ---------------------------------------------------------------------------------------------------------------- | ----------------------------- | ---------------------- |
+| 1 (HIGH)     | `49807e45`, rework `1e07d97b` | red→green: `pnpm vitest run apps/extension/src/surfaces/chart-scale.test.ts`; `repro/chart-scale.test.ts` 8 of 8 | 3 doc comments on new helpers | half-fixed, then fixed |
+| 2 (MEDIUM)   | `4bbadca7`, rework `1e07d97b` | red→green: the same                                                                                              | 0                             | half-fixed, then fixed |
+| 3 (MEDIUM)   | `0a8ccd70`                    | with `chartLine.draw` off, all 7 tests that start from a drawn line fail                                         | 0                             | proved by execution    |
+| 4 to 7 (LOW) | not worked                    |                                                                                                                  |                               | deferred by design     |
+
+### Rework briefs
+
+- Findings 1 and 2: a label must equal, whole, what the browser writes for the time, since matching its words as substrings read an Arabic 5:07 AM as PM and accepted a month whose name sits inside another's. Preserve every language case in `chart-scale.test.ts`. Proof: the four tests the rework adds, red before it.
+
+### Known limits
+
+- In the hour repeated when clocks go back, a "Since published" label names two minutes, and the later one is taken, so the chart's end can be an hour off for a chart that ended in that hour.
+
+## Approach decisions
+
+- Chart labels: a label is never parsed. The browser writes each expected time in the page's language, and the label must equal one of its forms, less spacing, punctuation and leading zeros. `numberOn` reads the scale's labels the same way.
