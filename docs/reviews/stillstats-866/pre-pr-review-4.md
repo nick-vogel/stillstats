@@ -33,7 +33,7 @@
 
 ## Confirmed Issues
 
-None. Finding 3 is closed and no regressions were proved.
+None.
 
 ## Reviewed and Dismissed
 
@@ -45,5 +45,7 @@ None. Finding 3 is closed and no regressions were proved.
 - cleared: Key-without-line leak between `keyChartLine(figure, true)` at `apps/extension/src/surfaces/chart-line.ts:163` and `renderChartLine` at `apps/extension/src/surfaces/chart-line.ts:173` — the only early return in between (`chart-line.ts:170`) requires `up?.host.isConnected && up.figure === figure`, so a line is already mounted on `figure` whenever it returns; all other paths proceed directly to `renderChartLine`.
 
 ## Verdict
+
+Finding 3 is closed and no regressions were proved.
 
 No proven break: **0 CRITICAL, 0 HIGH, 0 MEDIUM, 0 LOW**. Finding 3 (HIGH) from `pre-pr-review-3.md` is closed with zero regressions proved against `e6d05abd^`. Deferred LOW Findings 1, 2, and 4 from `pre-pr-review-3.md` remain follow-ups.

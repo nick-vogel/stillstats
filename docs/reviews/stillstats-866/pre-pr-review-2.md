@@ -43,7 +43,7 @@
 
 ## Confirmed Issues
 
-None. All worked findings (1, 2, and 3) are closed, and no regressions were found.
+None.
 
 ## Needs Further Investigation
 
@@ -74,5 +74,7 @@ The fix commits added 11 unit tests to `apps/extension/src/surfaces/chart-scale.
 - **Likely reviewer asks:** Live Chrome hand check before flipping `release_studio_chart_line` to `true` (Needs Further Investigation A and B), and follow-up tracking for deferred LOW Findings 4–7 from `pre-pr-review-1.md`.
 
 ## Verdict
+
+All worked findings (1, 2, and 3) are closed, and no regressions were found.
 
 **Ready to open a PR** (ready with follow-ups). All three PR-gating findings from `pre-pr-review-1.md` (Findings 1, 2, and 3) are closed with zero regressions. Findings 4, 5, 6, and 7 (all LOW) remain deferred and can ship as follow-up tickets; live Chrome verification remains required before enabling `release_studio_chart_line`.
