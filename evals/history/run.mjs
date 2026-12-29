@@ -10,6 +10,7 @@
 // read from this machine.
 import {
   appendFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -60,28 +61,43 @@ function refuse(message) {
   process.exit(2)
 }
 
-const repo = realpathSync(sh('git', ['rev-parse', '--show-toplevel']))
+// The native call answers a path in the case it has on disk, where macOS opens it in any case.
+const real = realpathSync.native
+const repo = real(sh('git', ['rev-parse', '--show-toplevel']))
+const gitDir = real(sh('git', ['rev-parse', '--path-format=absolute', '--git-common-dir']))
+// Git lists a worktree until it is pruned, also when its folder is gone.
+const checkouts = sh('git', ['worktree', 'list', '--porcelain'])
+  .split('\n')
+  .filter((line) => line.startsWith('worktree '))
+  .map((line) => line.slice('worktree '.length))
+  .filter((path) => existsSync(path))
+  .map((path) => real(path))
 const [trials, jobs] = [values.trials, values.jobs].map(Number)
 if (![trials, jobs].every((count) => Number.isInteger(count) && count > 0)) {
   refuse('--trials and --jobs are whole numbers from 1')
 }
 if (!/^\w[\w.-]*$/.test(values.label)) refuse('--label is one folder name')
 if (!values.out) refuse('--out <dir> names a folder for the rows and the streams')
-/** Whether the folder is the repository or inside it, once every link in its path is followed. */
+/** Whether the path is the folder or inside it. Both are real paths. */
+function isIn(folder, path) {
+  const from = relative(folder, path)
+  return from === '' || (from !== '..' && !from.startsWith(`..${sep}`))
+}
+
+/** Whether the path leads into a checkout of the repository, once every link in it is followed. */
 function isInRepo(path) {
-  let real = resolve(path)
+  let found = resolve(path)
   const missing = []
   for (;;) {
     try {
-      real = join(realpathSync(real), ...missing)
+      found = join(real(found), ...missing)
       break
     } catch {
-      missing.unshift(real.slice(real.lastIndexOf(sep) + 1))
-      real = resolve(real, '..')
+      missing.unshift(found.slice(found.lastIndexOf(sep) + 1))
+      found = resolve(found, '..')
     }
   }
-  const from = relative(repo, real)
-  return from === '' || (from !== '..' && !from.startsWith(`..${sep}`))
+  return [repo, gitDir, ...checkouts].some((folder) => isIn(folder, found))
 }
 const out = join(resolve(values.out), values.label)
 if (isInRepo(out)) refuse('--out is inside this repository, and a stream is private')
@@ -108,11 +124,7 @@ const args = sessionArgs({
   effort: values.effort,
   turns: defaults.turns,
   user: !values['no-user'],
-  closed: [
-    repo,
-    realpathSync(sh('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'])),
-    realpathSync(out),
-  ],
+  closed: [repo, gitDir, real(out)],
   systemPromptFile:
     values['append-system-prompt-file'] && resolve(values['append-system-prompt-file']),
 })

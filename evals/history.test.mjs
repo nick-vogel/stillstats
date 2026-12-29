@@ -385,9 +385,14 @@ setInterval(() => {}, 1000)
     ['a label that leads back into it', () => ['--out', '..', '--label', 'repo/results']],
     ['a label that names it', () => ['--out', '..', '--label', 'repo']],
     ['a label that is a link to it', (_, dir) => ['--out', dir, '--label', 'link']],
+    ['another worktree of it', (_, dir) => ['--out', join(dir, 'worktree', 'results')]],
+    ...(process.platform === 'darwin'
+      ? [['its path in another case', (_, dir) => ['--out', join(dir, 'REPO', 'results')]]]
+      : []),
   ])('refuses to write its results into the repository: %s', ([, where]) => {
     const { dir, repo } = start()
     symlinkSync(repo, join(dir, 'link'))
+    spawnSync('git', ['worktree', 'add', '-q', join(dir, 'worktree')], { cwd: repo })
     const result = spawnSync(process.execPath, [runner, ...where(repo, dir)], {
       cwd: repo,
       encoding: 'utf8',
