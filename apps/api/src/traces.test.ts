@@ -68,6 +68,10 @@ async function traced(browser: Browser, paths: readonly string[]) {
   return { text: sent.join('\n'), traces: sentTransactions(sent) }
 }
 
+/** How many request lines the API logged that name a stored history read. */
+const requestLinesWithHistory = (logs: readonly string[]) =>
+  logs.filter((line) => line.includes('"name":"storedHistory"')).length
+
 describe('with a rate of 1.0', () => {
   test('each budget screen read sends one trace, named by its route pattern, with no channel, video or user ID and no email', async ({
     web,
@@ -145,6 +149,29 @@ describe('with a rate of 1.0', () => {
     const { traces } = await traced(browser, [path, path])
 
     expect(traces.map(({ contexts }) => contexts?.trace?.data?.cache)).toEqual(['miss', 'hit'])
+  })
+
+  test("a paid channel's stored history read has no part in the cache result, for all misses, all hits and a mix", async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api, creator, youtubeChannelId, uploads)
+    await subscribeOwner(web, worker, channelId)
+    // Named videos make the list skip its revenue read, which misses on every request.
+    const listIn = (window: string) =>
+      `/api/channels/${channelId}/videos?window=${window}&ids=${videoId}`
+
+    const { traces } = await traced(browser, [listIn('last28'), listIn('last28'), listIn('last90')])
+
+    expect(requestLinesWithHistory(api.logs)).toBe(3)
+    expect(traces.map(({ contexts }) => contexts?.trace?.data?.cache)).toEqual([
+      'miss',
+      'hit',
+      'mixed',
+    ])
   })
 
   test('a read answered stale is from the cache, so the trace carries hit, as a warm read', async ({
