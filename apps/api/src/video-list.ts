@@ -13,6 +13,7 @@ import {
   rpmRevenueOf,
   type VideoFormatFilter,
   type VideoListAnswer,
+  type VideoListRevenueNotRead,
   type VideoRow,
   type VideoRowNumbers,
   type VideoSortKey,
@@ -96,7 +97,8 @@ export type VideoListRequest = WindowChoice & {
   visibility: Visibility
   /**
    * Null lists every upload. A set lists only those of its ids among the uploads, in any visibility
-   * and scheduled ones included, whatever `visibility` and `includeScheduled` say.
+   * and scheduled ones included, whatever `visibility` and `includeScheduled` say, and reads no
+   * revenue unless the sort needs it.
    */
   ids: ReadonlySet<string> | null
   /** Null counts every traffic source in each row's impressions and CTR; a type counts it alone. */
@@ -105,6 +107,8 @@ export type VideoListRequest = WindowChoice & {
   minImpressions: number | null
   /** Lists only the videos with a stored retention curve that has points, before the sort and paging. */
   withRetentionCurve: boolean
+  /** Reads no revenue unless the sort needs it. */
+  withoutRevenue: boolean
 }
 
 // A scheduled video is private to Google, but `includeScheduled` alone decides whether it lists.
@@ -295,7 +299,9 @@ async function revenueAfterPublish(
 type RevenuePart =
   | {
       ok: true
-      revenue: { currency: RevenueCurrency; byVideo: Map<string, Revenue>; reported: boolean }
+      revenue:
+        | { currency: RevenueCurrency; byVideo: Map<string, Revenue>; reported: boolean }
+        | VideoListRevenueNotRead
     }
   | ReturnType<typeof refusedRevenue>
 
@@ -304,9 +310,10 @@ type RevenuePart =
  * window, in the creator's saved currency: by video id, a video Google answers no row for absent. A
  * read refused for want of consent or for a channel outside the YouTube Partner Program, which ends
  * at its first refused query, leaves the list answering without revenue; any other refusal refuses
- * the list.
+ * the list. A null read is one the list did not make, and its answer says so.
  */
-function revenuePartOf(currency: RevenueCurrency, revenue: RevenueRead): RevenuePart {
+function revenuePartOf(currency: RevenueCurrency, revenue: RevenueRead | null): RevenuePart {
+  if (!revenue) return { ok: true, revenue: { notRead: true } }
   if (!revenue.ok) return refusedRevenue(revenue.refusal)
   return { ok: true, revenue: { currency, byVideo: revenue.byVideo, reported: revenue.reported } }
 }
@@ -499,6 +506,7 @@ export async function listVideos(
     trafficSource,
     minImpressions,
     withRetentionCurve,
+    withoutRevenue,
   } = listRequest
   const { read, readMany, freshness } = scopedFreshnessTracker(gateway, runScope, channelId)
   const historySort = isOneOf(historySortKeys, sort.key)
@@ -529,6 +537,10 @@ export async function listVideos(
   const { now, saved } = preflight
   const today = reportingDayOf(now)
   const isAfterPublish = isOneOf(windowsAfterPublish, window)
+  // The extension shows no revenue, the slowest read of a lifetime list. Only it names its videos,
+  // and from stillstats#873 on it asks for no revenue on every list. A revenue sort still reads it,
+  // since it would order rows by zeros (stillstats#872).
+  const readsRevenue = (ids === null && !withoutRevenue) || isRevenueSortKey(sort.key)
 
   // Wave 1: read uploads, then lastProcessedDay, so a refused uploads read stops before the Analytics
   // query. Both are singleflight-shared with /summary.
@@ -548,9 +560,11 @@ export async function listVideos(
 
   // Kick off DB history + drawable-curves reads in parallel with Google reads, with rejection
   // handlers attached immediately so a DB error can never become an unhandled rejection or be
-  // swallowed behind a Google refusal.
+  // swallowed behind a Google refusal. A window after publish reads every upload's history, since
+  // the newest uploads' average counts videos `ids` leaves out. Any other reads the asked videos'.
   const historyWindows = new Map(
     [...publishDays].flatMap(([videoId, publishDay]): [string, DateRange][] => {
+      if (ids && !isAfterPublish && !ids.has(videoId)) return []
       const range = countedDaysOf(span, publishDay)
       return range ? [[videoId, range]] : []
     }),
@@ -569,7 +583,7 @@ export async function listVideos(
     return { history: historyOutcome.value, drawable: drawableOutcome.value }
   }
 
-  let revenueRead: RevenueRead
+  let revenueRead: RevenueRead | null
   let metrics:
     | {
         ok: true
@@ -590,7 +604,9 @@ export async function listVideos(
       return metrics
     }
     const [revRes, ctReads] = await Promise.all([
-      revenueAfterPublish(readMany, uploads, publishDays, span.afterPublish, today, currency),
+      readsRevenue
+        ? revenueAfterPublish(readMany, uploads, publishDays, span.afterPublish, today, currency)
+        : null,
       readMany(
         batches.map((videoIds) => ({
           name: 'videoContentTypes' as const,
@@ -604,7 +620,9 @@ export async function listVideos(
     // Calendar/lifetime window: batch ALL videoMetrics, ALL videoContentTypes, and ALL videoRevenue
     // batches together in ONE readMany (1 SQL query on warm cache; on cold cache, `gateMiss` stops
     // after 1 Analytics call on an outage and `probeMissGroup` stops after 1 revenue call when
-    // non-monetized).
+    // non-monetized). When Google has just answered `lastProcessedDay` in this request, that answer
+    // is the gate and every read runs at once (stillstats#871); a cached day says nothing of Google
+    // now, so the gate stays.
     const metricItems = batches.map((videoIds) => ({
       name: 'videoMetrics' as const,
       request: { ...span.calendar, videoIds },
@@ -613,13 +631,13 @@ export async function listVideos(
       name: 'videoContentTypes' as const,
       request: { ...lifetime, videoIds },
     }))
-    const revenueItems = batches.map((videoIds) => ({
+    const revenueItems = (readsRevenue ? batches : []).map((videoIds) => ({
       name: 'videoRevenue' as const,
       request: { ...span.calendar, videoIds, currency },
     }))
 
     const combined = await readMany([...metricItems, ...contentTypeItems, ...revenueItems], {
-      gateMiss: 'videoMetrics',
+      ...(lastProcessed.fromCache ? { gateMiss: 'videoMetrics' as const } : {}),
       probeMissGroup: new Set(['videoRevenue'] as const),
     })
     const metricResults = combined.slice(0, batches.length) as ReadResult<
@@ -634,7 +652,7 @@ export async function listVideos(
 
     metrics = mergeUploadBatches(metricResults)
     contentTypes = mergeUploadBatches(contentTypeResults)
-    revenueRead = reportedOf(mergeUploadBatches(revenueResults))
+    revenueRead = readsRevenue ? reportedOf(mergeUploadBatches(revenueResults)) : null
   }
 
   const revenuePart = revenuePartOf(currency, revenueRead)
@@ -653,12 +671,12 @@ export async function listVideos(
 
   const { revenue } = revenuePart
   const { rowRevenueOf, listRevenue } =
-    'refusal' in revenue
-      ? { rowRevenueOf: () => ({}), listRevenue: { refusal: revenue.refusal } }
-      : {
+    'byVideo' in revenue
+      ? {
           rowRevenueOf: (videoId: string) => revenue.byVideo.get(videoId) ?? noRevenue,
           listRevenue: { currency: revenue.currency, reported: revenue.reported },
         }
+      : { rowRevenueOf: () => ({}), listRevenue: revenue }
 
   const none = isAfterPublish ? noAddedMetrics : noMetrics
   const rows = uploads.map((upload): VideoRow => {

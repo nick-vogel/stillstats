@@ -16,7 +16,8 @@ import {
 import { reachHistory, reachHistoryDays, type Scoped } from '@creator-analytics/database'
 import { entitlementOf, historyReadable } from '@creator-analytics/entitlements'
 import type { DateRange } from '@creator-analytics/youtube-gateway'
-import { and, between, eq, max, min, sql } from 'drizzle-orm'
+import { and, between, eq, inArray, max, min, sql } from 'drizzle-orm'
+import { timedHistoryRead } from './request-timing.ts'
 import { newestFirst } from './uploads.ts'
 import { isOfFormat } from './video-format.ts'
 
@@ -198,10 +199,18 @@ export interface VideoHistoryRead {
 }
 
 /**
+ * The most videos whose rows the history query names by ID. With the IDs beside the channel,
+ * Postgres reads those videos' rows through the unique index, not every video's on the span's days.
+ * With every upload of a large channel named, it was faster on some histories and slower on others,
+ * so a larger set is read by its days alone.
+ */
+const maxVideosByIndex = 50
+
+/**
  * A paid or ended channel's history for each video over its own window, read in one query of the
  * stored rows, summed by video and traffic source type with each video's window applied in SQL, and
  * one of the held days over the windows' span. Undefined for a free channel, an ended one past its
- * purge date, or one whose history holds no day yet.
+ * purge date, or one whose history holds no day yet. Its time goes to the request's timing.
  */
 export async function readVideoHistory(
   tx: Scoped<'user'>,
@@ -209,6 +218,15 @@ export async function readVideoHistory(
   windows: ReadonlyMap<string, DateRange>,
 ): Promise<VideoHistoryRead | undefined> {
   if (!historyReadable(await entitlementOf(tx, channelId))) return undefined
+  return timedHistoryRead(() => readableVideoHistory(tx, channelId, windows))
+}
+
+/** `readVideoHistory`, once the channel's history is known to be readable. */
+async function readableVideoHistory(
+  tx: Scoped<'user'>,
+  channelId: string,
+  windows: ReadonlyMap<string, DateRange>,
+): Promise<VideoHistoryRead | undefined> {
   const [ends] = await tx.sql
     .select({ firstDay: min(reachHistoryDays.day), newestDay: max(reachHistoryDays.day) })
     .from(reachHistoryDays)
@@ -249,6 +267,7 @@ export async function readVideoHistory(
     .where(
       and(
         eq(reachHistory.channelId, channelId),
+        videoIds.length <= maxVideosByIndex ? inArray(reachHistory.videoId, videoIds) : undefined,
         between(reachHistory.day, spanStart, spanEnd),
         sql`exists (
           select 1

@@ -727,6 +727,152 @@ describe('seam 1: revenue in the video list', () => {
     expect(revenueOf(listed.body)).toEqual([['video-2', 0]])
     expect(listed.body.revenue).toEqual({ currency: 'USD', reported: true })
   })
+
+  /** The nth upload, with 10n engaged views and `revenue` in every window the tests below ask. */
+  const named = (n: number, revenue: number) =>
+    upload(n, `2026-09-0${n}`, revenue, {
+      rangeMetrics: [
+        {
+          startDate: '2026-09-10',
+          endDate: '2026-10-07',
+          metrics: { ...numbers(n), estimatedRevenue: revenue },
+        },
+      ],
+      days: [
+        {
+          day: `2026-09-0${n}`,
+          engagedViews: n * 10,
+          views: n * 20,
+          estimatedRevenue: revenue,
+        },
+      ],
+    })
+
+  test.for(['lifetime', 'last28', 'first7'] as const)(
+    "in %s, a list asked for named videos answers their own figures while Google fails every revenue query, says revenue was not read, and leaves the channel's full list its revenue (stillstats#872)",
+    async (window, { web, clock }) => {
+      clock.set(noonToday)
+      const api = await startApi(web)
+      const { browser, channelId } = await earningCreator(api, [named(1, 12.5), named(2, 3.25)])
+      let revenueFails = true
+      api.google.failAnalytics(
+        500,
+        undefined,
+        (query) => revenueFails && !!query.get('metrics')?.includes('estimatedRevenue'),
+      )
+
+      const listed = await listVideos(browser, channelId, { window, ids: 'video-1' })
+
+      expect(listed.status).toBe(200)
+      expect(listed.body.videos).toEqual([
+        expect.objectContaining({ id: 'video-1', engagedViews: 10, views: 20 }),
+      ])
+      expect(listed.body.revenue).toEqual({ notRead: true })
+      expect(Object.keys(listed.body.videos[0] ?? {})).not.toEqual(
+        expect.arrayContaining([expect.stringMatching(/revenue/i)]),
+      )
+      expect(revenueQueriesOf(api)).toEqual([])
+
+      revenueFails = false
+      const full = await listVideos(browser, channelId, { window })
+
+      expect(full.body.revenue).toEqual({ currency: 'USD', reported: true })
+      expect(revenueOf(full.body)).toEqual([
+        ['video-2', 3.25],
+        ['video-1', 12.5],
+      ])
+    },
+  )
+
+  test.for([
+    ['lifetime', '-estimatedRevenue', [1, 3, 2]],
+    ['last28', 'otherSources', [2, 3, 1]],
+    ['first7', '-rpm', [1, 2, 3]],
+  ] as const)(
+    'in %s, a list asked for named videos and sorted by %s reads their revenue and runs in its order',
+    async ([window, sort, order], { web, clock }) => {
+      clock.set(noonToday)
+      const api = await startApi(web)
+      // RPMs 1250, 162.5 and 133.3. The fourth video earns the most, and is not asked for.
+      const { browser, channelId } = await earningCreator(api, [
+        named(1, 12.5),
+        named(2, 3.25),
+        named(3, 4),
+        named(4, 90),
+      ])
+
+      const listed = await listVideos(browser, channelId, {
+        window,
+        sort,
+        ids: 'video-1,video-2,video-3',
+      })
+
+      const revenue = { 1: 12.5, 2: 3.25, 3: 4 }
+      expect(listed.body.revenue).toEqual({ currency: 'USD', reported: true })
+      expect(revenueOf(listed.body)).toEqual(order.map((n) => [`video-${n}`, revenue[n]]))
+    },
+  )
+
+  test.for(['lifetime', 'last28', 'first7'] as const)(
+    'in %s, a list asked for without revenue answers its other figures while Google fails every revenue query, says revenue was not read, and leaves the list that does not ask it its revenue (stillstats#873)',
+    async (window, { web, clock }) => {
+      clock.set(noonToday)
+      const api = await startApi(web)
+      const { browser, channelId } = await earningCreator(api, [named(1, 12.5), named(2, 3.25)])
+      let revenueFails = true
+      api.google.failAnalytics(
+        500,
+        undefined,
+        (query) => revenueFails && !!query.get('metrics')?.includes('estimatedRevenue'),
+      )
+
+      const listed = await listVideos(browser, channelId, { window, withoutRevenue: 'true' })
+
+      expect(listed.status).toBe(200)
+      expect(listed.body.videos).toEqual([
+        expect.objectContaining({ id: 'video-2', engagedViews: 20, views: 40 }),
+        expect.objectContaining({ id: 'video-1', engagedViews: 10, views: 20 }),
+      ])
+      expect(listed.body.revenue).toEqual({ notRead: true })
+      expect(Object.keys(listed.body.videos[0] ?? {})).not.toEqual(
+        expect.arrayContaining([expect.stringMatching(/revenue/i)]),
+      )
+      expect(revenueQueriesOf(api)).toEqual([])
+
+      revenueFails = false
+      const full = await listVideos(browser, channelId, { window, withoutRevenue: 'false' })
+
+      expect(full.body.revenue).toEqual({ currency: 'USD', reported: true })
+      expect(revenueOf(full.body)).toEqual([
+        ['video-2', 3.25],
+        ['video-1', 12.5],
+      ])
+    },
+  )
+
+  // Newest first, the order of rows that tie on 0 revenue, is 3, 2, 1.
+  test.for([
+    ['lifetime', '-estimatedRevenue', [1, 3, 2]],
+    ['last28', 'otherSources', [2, 3, 1]],
+    ['first7', '-rpm', [1, 2, 3]],
+  ] as const)(
+    'in %s, a list asked for without revenue and sorted by %s reads the revenue and runs in its order (stillstats#873)',
+    async ([window, sort, order], { web, clock }) => {
+      clock.set(noonToday)
+      const api = await startApi(web)
+      const revenue = { 1: 12.5, 2: 3.25, 3: 4 }
+      const { browser, channelId } = await earningCreator(api, [
+        named(1, revenue[1]),
+        named(2, revenue[2]),
+        named(3, revenue[3]),
+      ])
+
+      const listed = await listVideos(browser, channelId, { window, sort, withoutRevenue: 'true' })
+
+      expect(listed.body.revenue).toEqual({ currency: 'USD', reported: true })
+      expect(revenueOf(listed.body)).toEqual(order.map((n) => [`video-${n}`, revenue[n]]))
+    },
+  )
 })
 
 /** A video published on 2026-09-01, earning on two of its first days, and over its first 7 days. */

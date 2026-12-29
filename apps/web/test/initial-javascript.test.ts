@@ -66,6 +66,17 @@ describe("the web app's initial JavaScript, as the build writes it", () => {
     expect(initialJavaScriptOverBudget(files, initialJavaScriptBudget)).toBeUndefined()
   })
 
+  // The entry changes in every release. A browser keeps React across releases only while react-dom
+  // sits in its own chunk (stillstats#861). react-dom's production code links its errors to
+  // react.dev/errors, and nothing else in the initial JavaScript does.
+  test('holds react-dom in the react-vendor chunk, not in the entry', async () => {
+    const scripts = await builtInitialScripts()
+    const code = await Promise.all(scripts.map(builtFile))
+    const holders = scripts.filter((_, index) => code[index]?.includes('react.dev/errors'))
+
+    expect(holders).toEqual([expect.stringMatching(/\/react-vendor-[^/]+\.js$/)])
+  })
+
   // Only the lazy "What's new" screen reads a highlight's title and description. In the initial
   // JavaScript, every release's highlights would add to it for good.
   test("holds no highlight's description, which only the lazy What's new screen loads", async () => {

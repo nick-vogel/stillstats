@@ -21,6 +21,9 @@
  *    request timings before then.
  * 5. It exits 1 when OpenPanel's export still lacks rows after every paging, naming how many, so a
  *    short window is never read as whole.
+ *
+ * A `storedHistory` entry in a request's `reads` can run beside the gateway's reads, so leave it out
+ * of any sum of their Google or database time. Its own time is `elapsedMs`.
  */
 import { outRefusalOf, perfPull, perfPullSettingsOf, writePerfPull } from './perf-pull.ts'
 

@@ -33,7 +33,12 @@ import {
   type YouTubeGateway,
 } from '@creator-analytics/youtube-gateway'
 import { channelRangeScoped, dateRangeOf, rangeOf } from './calendar-range.ts'
-import { earlierHistoryDaysOf, earlierHistoryOf, withHistoryOf } from './channel-history.ts'
+import {
+  type CountedVideos,
+  earlierHistoryDaysOf,
+  earlierHistoryOf,
+  withHistoryOf,
+} from './channel-history.ts'
 import { everyDayOf, withRevenueOf } from './daily-series.ts'
 import { type ReadChannelMany, scopedFreshnessTracker, type UserScope } from './freshness.ts'
 import { readPreferences } from './preferences.ts'
@@ -191,11 +196,11 @@ async function earlierHistoryOrRefusal(
   runScope: UserScope,
   channelId: string,
   days: CustomRange,
-  countsVideo: (videoId: string) => boolean,
+  countedVideos: CountedVideos,
   reporter: Reporter,
 ): Promise<EarlierHistory | EarlierHistoryRefusal> {
   try {
-    return await runScope((tx) => earlierHistoryOf(tx, channelId, days, countsVideo))
+    return await runScope((tx) => earlierHistoryOf(tx, channelId, days, countedVideos))
   } catch (error) {
     reporter.report({ message: "The earlier range's stored history could not be read", error })
     return { refusal: 'history_failed' }
@@ -247,12 +252,12 @@ async function earlierDailyWithHistory(
   channelId: string,
   days: ChannelDay[],
   counted: CustomRange,
-  countsVideo: (videoId: string) => boolean,
+  countedVideos: CountedVideos,
   reporter: Reporter,
 ): Promise<ChannelDay[]> {
   try {
     const countedDays = days.filter(({ day }) => day >= counted.from && day <= counted.to)
-    const read = await runScope((tx) => withHistoryOf(tx, channelId, countedDays, countsVideo))
+    const read = await runScope((tx) => withHistoryOf(tx, channelId, countedDays, countedVideos))
     const held = new Map(read.daily.map((day) => [day.day, day]))
     return days.map((day) => held.get(day.day) ?? day)
   } catch (error) {
@@ -379,7 +384,8 @@ export async function summariseChannel(
 
   const channelRange = await channelRangeScoped(readMany, today, summary)
   if (!channelRange.ok) return channelRange
-  const { range, processedThrough, creationDay, subscriberTotal } = channelRange
+  const { range, processedThrough, creationDay, subscriberTotal, lastProcessedDayFromCache } =
+    channelRange
 
   const creatorContentType = contentTypeOfFormat[format]
   const request = creatorContentType ? { ...range, creatorContentType } : range
@@ -400,7 +406,9 @@ export async function summariseChannel(
   // check.
   // `gateMiss: 'channelTotals'` guarantees a failing Analytics API stops before spending any Data
   // API quota on `uploads` or extra Analytics calls; once `channelTotals` answers, the rest run
-  // concurrently (and `uploads` joins any concurrent `/videos` load via singleflight).
+  // concurrently (and `uploads` joins any concurrent `/videos` load via singleflight). When Google
+  // has just answered `lastProcessedDay` in this request, that answer is the gate and every read
+  // runs at once (stillstats#871); a cached day says nothing of Google now, so the gate stays.
   const [totals, series, revenueTotals, revenueDays, revenueByFormat, channelUploads] =
     await readMany(
       [
@@ -411,7 +419,10 @@ export async function summariseChannel(
         { name: 'channelRevenueByFormat', request: byFormatRequest },
         { name: 'uploads', request: {} },
       ] as const,
-      { gateMiss: 'channelTotals', probeMissGroup: summaryRevenueProbe },
+      {
+        ...(lastProcessedDayFromCache ? { gateMiss: 'channelTotals' as const } : {}),
+        probeMissGroup: summaryRevenueProbe,
+      },
     )
   if (!totals.ok) return totals
   if (!series.ok) return series
@@ -493,11 +504,13 @@ export async function summariseChannel(
         : earlierDays && earlierTotals && earlierRevenue
           ? earlierPartOf(earlierDays, earlierTotals, earlierRevenue, currency)
           : undefined
-  const countsVideo = (videoId: string) => {
-    const videoFormat = uploads.formatByVideo.get(videoId)
-    return format === 'all' || (videoFormat !== undefined && isOfFormat(videoFormat, format))
-  }
-  const history = await runScope((tx) => withHistoryOf(tx, channelId, withRevenue, countsVideo))
+  const countedVideos =
+    format === 'all'
+      ? format
+      : [...uploads.formatByVideo].flatMap(([videoId, videoFormat]) =>
+          isOfFormat(videoFormat, format) ? [videoId] : [],
+        )
+  const history = await runScope((tx) => withHistoryOf(tx, channelId, withRevenue, countedVideos))
   // The earlier days whose impressions and CTR count, for the earlier totals and the earlier line.
   const earlierCounted =
     history.history && earlierDays
@@ -513,7 +526,7 @@ export async function summariseChannel(
               runScope,
               channelId,
               earlierCounted,
-              countsVideo,
+              countedVideos,
               reporter,
             ),
           },
@@ -535,7 +548,7 @@ export async function summariseChannel(
                 channelId,
                 earlierEveryDay.daily,
                 earlierCounted,
-                countsVideo,
+                countedVideos,
                 reporter,
               )
             : earlierEveryDay.daily,

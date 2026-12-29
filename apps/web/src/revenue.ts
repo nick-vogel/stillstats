@@ -1,4 +1,5 @@
 import type { RevenueAmounts, RevenueCurrency } from '@creator-analytics/api-types'
+import { numberFormatOf } from './number-format.ts'
 
 // The text is approved word for word in creator-analytics#78. Change it only with Nick.
 export const revenueText = {
@@ -22,7 +23,7 @@ function moneyFormatOf(
   options: Intl.NumberFormatOptions = {},
 ): Intl.NumberFormat {
   const style = { style: 'currency', currency, signDisplay: 'negative' } as const
-  return new Intl.NumberFormat(locale, { ...style, ...options })
+  return numberFormatOf({ ...style, ...options }, locale)
 }
 
 /**

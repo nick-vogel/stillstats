@@ -52,29 +52,17 @@ describe("the charts' mode", () => {
   })
 })
 
-// The chart choice became a set in stillstats#289. The old single chart card, which the app no
-// longer writes (stillstats#298) but a creator may still hold, stands in for a set nobody saved.
 describe('the chart choice, the set of charts the creator chose', () => {
-  test('is the saved set over a different saved chart card', () => {
-    expect(chartChoiceOf(defaultRoute, { chartChoice: ['ctr'], chartCard: 'revenue' })).toEqual([
-      'ctr',
-    ])
-  })
-
-  test('is the saved chart card as a set of one when no set is saved', () => {
-    expect(chartChoiceOf(defaultRoute, { chartCard: 'revenue' })).toEqual(['revenue'])
-  })
-
-  test('is no choice when neither a set nor a chart card is saved', () => {
+  test('is no choice when no set is saved', () => {
     expect(chartChoiceOf(defaultRoute, {})).toBeUndefined()
   })
 
-  test('is a saved set of no chart, not the old chart card', () => {
-    expect(chartChoiceOf(defaultRoute, { chartChoice: [], chartCard: 'rpm' })).toEqual([])
+  test('is a saved set of no chart, every chart turned off', () => {
+    expect(chartChoiceOf(defaultRoute, { chartChoice: [] })).toEqual([])
   })
 
-  test("is the address's set over a saved set and a saved chart card", () => {
-    const saved: Preferences = { chartChoice: ['ctr'], chartCard: 'revenue' }
+  test("is the address's set over a saved set", () => {
+    const saved: Preferences = { chartChoice: ['ctr'] }
     expect(chartChoiceOf(listRouteOf('?card=rpm,watchTime'), saved)).toEqual(['watchTime', 'rpm'])
   })
 })
@@ -402,7 +390,7 @@ describe('the screen after a save of a value the address carries failed', () => 
     {
       change: { chartChoice: watchTimeChosen },
       route: { ...defaultRoute, chartChoice: watchTimeInTheAddress },
-      confirmed: { chartChoice: noChart, chartCard: 'rpm' },
+      confirmed: { chartChoice: noChart },
       // The saved set of no chart, every chart turned off.
       shown: (route: Route, saved: Preferences) => chartChoiceOf(route, saved),
       expected: [],

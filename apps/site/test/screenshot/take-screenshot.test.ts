@@ -9,29 +9,15 @@ import {
 } from '@creator-analytics/api-types'
 import { readReleaseContent } from '@creator-analytics/releases'
 import { afterAll, describe, expect, test } from 'vitest'
+import { webpSizeOf } from '../webp-size.ts'
 import { startStubApi } from './stub-api.ts'
-import { screenshotLayout, screenshotStubOptions } from './take-screenshot.ts'
+import { screenshotFiles, screenshotLayout, screenshotStubOptions } from './take-screenshot.ts'
 
-const screenshotPath = fileURLToPath(new URL('../../public/app-screenshot.webp', import.meta.url))
+const publicFolder = new URL('../../public/', import.meta.url)
 const productionFlagsPath = fileURLToPath(
   new URL('../../../api/flags/production.json', import.meta.url),
 )
 const tempDirs: string[] = []
-
-/** A WebP's width and height from its RIFF header, for the extended kind (VP8X) the screenshot is. */
-function webpSizeOf(bytes: Buffer): { width: number; height: number } {
-  if (bytes.toString('ascii', 0, 4) !== 'RIFF' || bytes.toString('ascii', 8, 12) !== 'WEBP') {
-    throw new Error('Not a WebP image')
-  }
-  const chunk = bytes.toString('ascii', 12, 16)
-  if (chunk === 'VP8X') {
-    return {
-      width: 1 + ((bytes[24] ?? 0) | ((bytes[25] ?? 0) << 8) | ((bytes[26] ?? 0) << 16)),
-      height: 1 + ((bytes[27] ?? 0) | ((bytes[28] ?? 0) << 8) | ((bytes[29] ?? 0) << 16)),
-    }
-  }
-  throw new Error(`Unsupported WebP chunk: ${chunk}`)
-}
 
 afterAll(async () => {
   await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
@@ -133,9 +119,17 @@ describe('the homepage screenshot stub and the "What\'s new" banner (stillstats#
     ])
   })
 
-  test('the committed homepage screenshot is 1920 by 1848 WebP (stillstats#730)', async () => {
-    const bytes = await readFile(screenshotPath)
+  test('the retake writes a 1920 by 1848 and a 1280 by 1232 WebP, and both are committed (stillstats#879)', async () => {
+    const sizes = await Promise.all(
+      screenshotFiles.map(async ({ name }) => ({
+        name,
+        ...webpSizeOf(await readFile(new URL(name, publicFolder))),
+      })),
+    )
 
-    expect(webpSizeOf(bytes)).toEqual({ width: 1920, height: 1848 })
+    expect(sizes).toEqual([
+      { name: 'app-screenshot.webp', width: 1920, height: 1848 },
+      { name: 'app-screenshot-1280.webp', width: 1280, height: 1232 },
+    ])
   })
 })
