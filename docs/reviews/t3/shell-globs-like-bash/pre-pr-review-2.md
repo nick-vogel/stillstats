@@ -155,3 +155,12 @@ Pass the file path as a separate [child process argument](https://nodejs.org/api
 ## Verdict
 
 One MEDIUM merge blocker (#1) and three LOW follow-ups (#2 to #4). Zero CRITICAL or HIGH findings. Re-run the mixed-shell proof and the tooling suite before merge.
+
+## Remediation — 2026-12-29
+
+| Finding       | Commit    | Proof                                                                                                                                         | Verify verdict                              |
+| ------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| 1 (MEDIUM)    | 99d067bf  | red→green: repro/inherited.sh, and the bash case of scripts/session-shell.test.mjs with an inherited version and an exit at the first failure | proved by execution                         |
+| 2, 3, 4 (LOW) | not fixed | none                                                                                                                                          | left as is: the gate fixes MEDIUM and above |
+
+The line now asks the running shell for the builtin and reads no variable. The brief for finding 1 asks to keep the version check beside a capability check. The builtin alone answers both, since a function or a program named setopt is not one.
