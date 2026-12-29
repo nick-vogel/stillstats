@@ -20,9 +20,10 @@ import { readTranscript } from './history/lib/transcript.mjs'
 
 const runner = fileURLToPath(new URL('./history/run.mjs', import.meta.url))
 
-function scratch() {
+/** A folder that goes when the test ends. A concurrent test has to pass its own hook. */
+function scratch(whenDone = onTestFinished) {
   const dir = mkdtempSync(join(tmpdir(), 'evals-history-'))
-  onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+  whenDone(() => rmSync(dir, { recursive: true, force: true }))
   return dir
 }
 
@@ -318,8 +319,8 @@ console.log(JSON.stringify({ type: 'system', subtype: 'init', apiKeySource: 'non
 console.log(JSON.stringify({ type: 'result', subtype: 'success', result: JSON.stringify(seen), usage: {} }))
 `
 
-  function start({ body = agent } = {}) {
-    const dir = scratch()
+  function start({ body = agent, whenDone } = {}) {
+    const dir = scratch(whenDone)
     const repo = join(dir, 'repo')
     const task = join(dir, 'tasks', 'one')
     mkdirSync(join(repo, 'evals'), { recursive: true })
@@ -502,30 +503,49 @@ setTimeout(() => event({ type: 'result', subtype: 'success', usage: {} }), first
     expect(pidsIn(pids).filter(isAlive)).toEqual([])
   }, 20_000)
 
-  it('ends what a session started too, also when that ignores the first signal', async () => {
-    const pids = scratch()
-    const stubborn = `process.on('SIGTERM', () => {})
+  // The time limit ends a session the same way (`end`), and so does the end of a session itself.
+  // Together, since each waits for the five seconds a process gets.
+  it.concurrent.for([
+    ['that shares its output', { stdio: 'inherit' }, 'SIGTERM'],
+    ['with an output of its own', { stdio: 'ignore' }, 'SIGHUP'],
+    ['that leads a group of its own', { stdio: 'ignore', detached: true }, 'SIGINT'],
+    ['left behind by a session that ended', { stdio: 'inherit' }, null],
+  ])(
+    'ends a stubborn process %s',
+    async ([, options, stop], { onTestFinished: whenDone }) => {
+      const pids = scratch(whenDone)
+      const stubborn = `process.on('SIGTERM', () => {})
 require('node:fs').writeFileSync('${join(pids, 'pid')}-' + process.pid, '')
 setInterval(() => {}, 1000)`
-    const { dir, repo, args } = start({
-      body: `#!/usr/bin/env node
+      const { dir, repo, args } = start({
+        whenDone,
+        body: `#!/usr/bin/env node
 import { spawn } from 'node:child_process'
-spawn(process.execPath, ['-e', ${JSON.stringify(stubborn)}], { stdio: 'inherit' })
-setInterval(() => {}, 1000)
+import { readdirSync } from 'node:fs'
+const child = spawn(process.execPath, ['-e', ${JSON.stringify(stubborn)}], ${JSON.stringify(options)})
+child.unref()
+setInterval(() => {
+  if (${stop === null} && readdirSync('${pids}').length > 0) process.exit()
+}, 50)
 `,
-    })
-    const env = { ...process.env, TMPDIR: dir }
-    const runnerProcess = spawn(process.execPath, args, { cwd: repo, env, stdio: 'ignore' })
-    const ended = new Promise((resolve) => runnerProcess.on('close', resolve))
-    onTestFinished(() => void runnerProcess.kill('SIGTERM'))
-    await vi.waitFor(() => expect(pidsIn(pids)).toHaveLength(1), 10_000)
+      })
+      const env = { ...process.env, TMPDIR: dir }
+      const runnerProcess = spawn(process.execPath, args, { cwd: repo, env, stdio: 'ignore' })
+      const ended = new Promise((resolve) => runnerProcess.on('close', resolve))
+      whenDone(() => {
+        runnerProcess.kill('SIGKILL')
+        for (const pid of pidsIn(pids).filter(isAlive)) process.kill(pid, 'SIGKILL')
+      })
+      await vi.waitFor(() => expect(pidsIn(pids)).toHaveLength(1), 10_000)
 
-    runnerProcess.kill('SIGTERM')
-    await ended
+      if (stop) runnerProcess.kill(stop)
+      await ended
 
-    expect(pidsIn(pids).filter(isAlive)).toEqual([])
-    expect(readdirSync(join(dir, 'stillstats-history-evals'))).toEqual([])
-  }, 25_000)
+      expect(pidsIn(pids).filter(isAlive)).toEqual([])
+      expect(readdirSync(join(dir, 'stillstats-history-evals'))).toEqual([])
+    },
+    25_000,
+  )
 
   it.for([
     ['a folder in it', (repo) => ['--out', join(repo, 'results')]],

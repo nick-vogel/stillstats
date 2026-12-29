@@ -154,15 +154,25 @@ const args = sessionArgs({
 /** The runs still to start. */
 const queue = []
 
+/** Removes a folder, and only says so when it cannot: the error that ended the run matters more. */
+function remove(folder) {
+  try {
+    rmSync(folder, { recursive: true, force: true, maxRetries: 5 })
+  } catch (error) {
+    console.error(`Left behind: ${error.message}`)
+  }
+}
+
 /** Ends what still runs, then removes the runs' trees, in that order: a live session writes to them. */
 async function cleanUp() {
   queue.length = 0
   await stopSessions()
   if (values.keep) console.log(`The trees are in ${scratch}`)
-  else rmSync(scratch, { recursive: true, force: true, maxRetries: 5 })
+  else remove(scratch)
 }
 
-for (const signal of ['SIGINT', 'SIGTERM']) {
+// A session does not share the terminal's process group, so a closed terminal has to end it here.
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT']) {
   process.on(signal, async () => {
     await cleanUp()
     process.exit(1)
@@ -218,7 +228,7 @@ async function runOne(template, treeId, task, trial) {
         .join('')}`,
     )
   } finally {
-    if (!values.keep) rmSync(tree, { recursive: true, force: true, maxRetries: 5 })
+    if (!values.keep) remove(tree)
   }
 }
 

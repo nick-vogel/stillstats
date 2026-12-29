@@ -8,6 +8,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 
 /** Runs a command to its end and answers its standard output, or throws with what it wrote. */
 export function sh(command, args, { cwd, env, input } = {}) {
@@ -200,26 +201,59 @@ export function sessionArgs({ model, effort, turns, user, systemPromptFile, clos
 
 const running = new Map()
 
-/** Signals a session and what it started. Its process leads a group of their own. */
-function signal(child, name) {
+/**
+ * The process groups of a session. It leads its own, and a command it runs can lead another, which
+ * only its parent tells, so this has to run while the session does.
+ */
+function groupsOf(child) {
+  const processes = sh('ps', ['-axo', 'pid=,ppid=,pgid='])
+    .split('\n')
+    .map((line) => line.trim().split(/\s+/).map(Number))
+  const family = new Set([child.pid])
+  const groups = new Set([child.pid])
+  // Until a pass finds no one new: `ps` does not list a parent before its children.
+  for (let size = 0; size < family.size; ) {
+    size = family.size
+    for (const [pid, parent, group] of processes) {
+      if (!family.has(parent)) continue
+      family.add(pid)
+      groups.add(group)
+    }
+  }
+  return [...groups]
+}
+
+/** Signals a process group, and answers whether any of it was still there. */
+function signal(group, name) {
   try {
-    process.kill(-child.pid, name)
+    return process.kill(-group, name)
   } catch {
-    // The whole group has ended.
+    return false
   }
 }
 
-/** Asks a session to end, and ends it five seconds later when it has not. */
+const ending = new Map()
+
+/** Ends a session and all it started: asks first, and stops asking after five seconds. */
 function end(child) {
-  signal(child, 'SIGTERM')
-  const kill = setTimeout(() => {
-    signal(child, 'SIGKILL')
-    // A process that left the group can still hold these open, and `close` waits for them.
-    child.stdout.destroy()
-    child.stderr.destroy()
-  }, 5000)
-  // Not on `exit`: what the session started can outlive it.
-  child.once('close', () => clearTimeout(kill))
+  if (!ending.has(child)) ending.set(child, endGroups(child, groupsOf(child)))
+  return ending.get(child)
+}
+
+async function endGroups(child, groups) {
+  const began = Date.now()
+  let left = groups.filter((group) => signal(group, 'SIGTERM'))
+  // Ten seconds in all: nothing ends a process that is stuck in the kernel.
+  while (left.length > 0 && Date.now() - began < 10_000) {
+    await sleep(50)
+    left = left.filter((group) => signal(group, Date.now() - began < 5000 ? 0 : 'SIGKILL'))
+  }
+  // What the session wrote last can still be on its way. A process that got away can hold these open
+  // for good, and `close` waits for them.
+  const late = Date.now() + 5000
+  while (!(child.stdout.closed && child.stderr.closed) && Date.now() < late) await sleep(50)
+  child.stdout.destroy()
+  child.stderr.destroy()
 }
 
 let stopping = false
@@ -229,7 +263,7 @@ export const isStopping = () => stopping
 /** Ends every session still running, and answers once they are gone. No other can start after it. */
 export async function stopSessions() {
   stopping = true
-  for (const child of running.keys()) end(child)
+  await Promise.all([...running.keys()].map(end))
   await Promise.all(running.values())
 }
 
@@ -261,7 +295,11 @@ export async function runSession({ command = 'claude', args, cwd, prompt, minute
   })
   const failure = new Promise((resolve) => child.on('error', resolve))
   const closed = new Promise((resolve) => child.on('close', () => resolve()))
-  const ended = Promise.race([failure, closed]).finally(() => running.delete(child))
+  // A session that ends by itself can leave a server behind too.
+  child.on('exit', () => void end(child))
+  const ended = Promise.race([failure, closed.then(() => end(child))]).finally(() =>
+    running.delete(child),
+  )
   running.set(child, ended)
   let stream = ''
   let stderr = ''
@@ -269,7 +307,7 @@ export async function runSession({ command = 'claude', args, cwd, prompt, minute
   let timedOut = false
   const timer = setTimeout(() => {
     timedOut = true
-    end(child)
+    void end(child)
   }, minutes * 60_000)
   child.stdout.setEncoding('utf8').on('data', (chunk) => {
     stream += chunk
