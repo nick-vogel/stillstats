@@ -94,7 +94,7 @@ afterEach(() => {
 
 test.each([
   ['another period', () => fixtureUrl.replace(/period-quarter$/, 'period-week'), 'window=last90'],
-  ['another video', () => fixtureUrl.replace('NDha0z6zDA8', 'AAAAAAAAAAA'), 'NDha0z6zDA8'],
+  ['another video', () => fixtureUrl.replace('ownvideo002', 'AAAAAAAAAAA'), 'ownvideo002'],
 ])(
   'finding 1: a move to %s that redraws the whole key metric card leaves no link of the page before up while the new read is out',
   async (_, next, before) => {

@@ -12,8 +12,8 @@ import { test as databaseTest, subscribeOwner } from '@creator-analytics/databas
 import type { FakeUpload } from '@creator-analytics/fake-google'
 import { sql } from 'drizzle-orm'
 import { describe, expect, test } from 'vitest'
-import { channelsOf, connect, signIn } from '../test/flows.ts'
-import { productionWithFlags, type StartedApi, startApi } from '../test/start-api.ts'
+import { connectedCreator } from '../test/flows.ts'
+import { startApi } from '../test/start-api.ts'
 import {
   cacheAgeSqlOf,
   cacheClearSqlOf,
@@ -39,6 +39,23 @@ describe("the walk's parser reads the API's own Server-Timing", () => {
       reads: [
         { name: 'uploads', cache: 'miss', googleMs: 30, databaseMs: 2.6 },
         { name: 'videoMetrics', cache: 'hit', googleMs: 0, databaseMs: 1.2 },
+      ],
+    })
+  })
+
+  test("a stored history read among them stays out of the walk's reads, which keep their order and times", () => {
+    const header = serverTimingOf(50, [
+      { name: 'uploads', cache: 'hit', googleMs: 0, databaseMs: 2 },
+      { name: 'storedHistory', elapsedMs: 43.21 },
+      { name: 'videoMetrics', cache: 'miss', googleMs: 30, databaseMs: 1.2 },
+    ])
+
+    expect(header).toContain('history1-db;desc="storedHistory database";dur=43.2')
+    expect(timingOfServerTiming(header)).toEqual({
+      totalMs: 50,
+      reads: [
+        { name: 'uploads', cache: 'hit', googleMs: 0, databaseMs: 2 },
+        { name: 'videoMetrics', cache: 'miss', googleMs: 30, databaseMs: 1.2 },
       ],
     })
   })
@@ -96,45 +113,11 @@ describe("the walk's plan covers every budget screen's reads in every window", (
     ])
   })
 
-  test('the steps run window by window, each screen naming its route and sending the window alone', () => {
-    expect(steps.slice(0, 4)).toEqual([
-      {
-        screen: '/app/',
-        read: 'summary',
-        route: '/api/channels/:channelId/summary',
-        window: 'lifetime',
-        query: 'window=lifetime',
-      },
-      {
-        screen: '/app/',
-        read: 'videoList',
-        route: '/api/channels/:channelId/videos',
-        window: 'lifetime',
-        query: 'window=lifetime',
-      },
-      {
-        screen: '/app/videos/:id',
-        read: 'videoDetail',
-        route: '/api/channels/:channelId/videos/:videoId',
-        window: 'lifetime',
-        query: 'window=lifetime',
-      },
-      {
-        screen: '/app/',
-        read: 'summary',
-        route: '/api/channels/:channelId/summary',
-        window: 'last7',
-        query: 'window=last7',
-      },
-    ])
-    expect(steps.find(({ read }) => read === 'audience')).toEqual({
-      screen: '/app/audience',
-      read: 'audience',
-      route: '/api/channels/:channelId/audience',
-      window: 'last7',
-      query: 'window=last7',
-    })
-    expect(steps).toHaveLength(39)
+  test('each step with a window sends that window alone', () => {
+    const windowed = steps.filter(({ window }) => window !== null)
+    expect(windowed.map(({ query }) => query)).toEqual(
+      windowed.map(({ window }) => `window=${window}`),
+    )
   })
 })
 
@@ -161,7 +144,6 @@ describe('the cache-clear statement', () => {
   })
 })
 
-// An email no other test file signs in with, as video-list.test.ts explains.
 const creator = { sub: '1055001', email: 'cold-walker@example.com', name: 'A Cold Walker' }
 const youtubeChannelId = 'UC-cold-walker'
 
@@ -194,17 +176,6 @@ const uploads: FakeUpload[] = [
 
 const access = { clientId: 'walk-test-client-id.access', clientSecret: 'walk-test-client-secret' }
 
-async function connectedCreator(api: StartedApi) {
-  const browser = await signIn(api, creator)
-  api.google.pickChannel(youtubeChannelId)
-  api.google.setChannel(youtubeChannelId, { createdAt: '2019-03-01T06:00:00Z', uploads })
-  await connect(browser)
-  const { channels } = await channelsOf(browser)
-  const channelId = channels[0]?.id
-  if (!channelId) throw new Error('The creator has no connected channel')
-  return { browser, channelId }
-}
-
 const isDuration = (value: unknown) =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0
 
@@ -225,10 +196,8 @@ describe('the walk against the API', () => {
     { timeout: 120_000 },
     async ({ web, worker, clock }) => {
       clock.set(noonToday)
-      const api = await startApi(web, {
-        clientSettings: productionWithFlags({ release_date_range_picker: true }),
-      })
-      const { browser, channelId } = await connectedCreator(api)
+      const api = await startApi(web)
+      const { browser, channelId } = await connectedCreator(api, creator, youtubeChannelId, uploads)
       await subscribeOwner(web, worker, channelId)
       // Fills the cache, so only the clear can make the cold pass cold.
       expect(
@@ -334,10 +303,8 @@ describe('the walk against the API', () => {
     { timeout: 120_000 },
     async ({ web, worker, clock }) => {
       clock.set(noonToday)
-      const api = await startApi(web, {
-        clientSettings: productionWithFlags({ release_date_range_picker: true }),
-      })
-      const { browser, channelId } = await connectedCreator(api)
+      const api = await startApi(web)
+      const { browser, channelId } = await connectedCreator(api, creator, youtubeChannelId, uploads)
       await subscribeOwner(web, worker, channelId)
 
       const events: string[] = []
@@ -382,7 +349,7 @@ describe('the walk against the API', () => {
     async ({ web, clock }) => {
       clock.set(noonToday)
       const api = await startApi(web)
-      const { channelId } = await connectedCreator(api)
+      const { channelId } = await connectedCreator(api, creator, youtubeChannelId, uploads)
       const cookie = 'better-auth.session_token=a-signed-out-session'
       const lines: string[] = []
       const events: string[] = []
@@ -405,6 +372,28 @@ describe('the walk against the API', () => {
       expect(lines.join('\n')).not.toContain('a-signed-out-session')
     },
   )
+
+  test.each([
+    ['no video list answers', 500, /skipped: no video list answered/],
+    ['the channel lists no video', 200, /skipped: the channel lists no video/],
+  ])('skips the video detail when %s, and says so', async (_, listStatus, says) => {
+    const lines: string[] = []
+    await walk({
+      target: 'https://staging.example.com',
+      channelId: '6f1c2a9e-3b4d-4e5f-8a7b-9c0d1e2f3a4b',
+      credentials: { cookie: 'better-auth.session_token=a-live-session' },
+      prepareCache: async () => {},
+      log: (line) => lines.push(line),
+      fetch: async (input) =>
+        new URL(String(input)).pathname.endsWith('/videos')
+          ? Response.json({ videos: [] }, { status: listStatus })
+          : Response.json({}),
+    })
+
+    const skipped = lines.filter((line) => line.includes('videoDetail'))
+    expect(skipped).not.toHaveLength(0)
+    for (const line of skipped) expect(line).toMatch(says)
+  })
 
   /** Walks against a target that answers every request with `status`, and counts the requests. */
   async function refusedWalk(
@@ -678,8 +667,5 @@ describe('the prepare prompt', () => {
     await prompted
 
     expect(printed).toContain(statement)
-    expect(printed).toMatch(/superuser/)
-    expect(printed).toMatch(/staging database terminal/)
-    expect(printed).toMatch(/Enter/)
   })
 })

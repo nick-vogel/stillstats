@@ -22,6 +22,19 @@ export interface RequestRead {
 }
 
 /**
+ * One read of a channel's stored history in an API request, and how long it took. It is no
+ * gateway read, so it has no cache result, and it can run beside the gateway's reads: its time has a
+ * name of its own, so that no sum of theirs counts it.
+ */
+export interface StoredHistoryRead {
+  name: 'storedHistory'
+  elapsedMs: number
+}
+
+/** One entry of a request's `reads`: a gateway read, or a read of the stored history. */
+export type RequestTimingEntry = RequestRead | StoredHistoryRead
+
+/**
  * An API request's one line: its route's pattern (never its path), its status, its time in
  * milliseconds and its reads in the order they finished. The channel appears by its internal id
  * only, and only on this line, which stays on main-box.
@@ -32,7 +45,7 @@ export interface RequestLogLine {
   status: number
   totalMs: number
   channelId?: string | undefined
-  reads: readonly RequestRead[]
+  reads: readonly RequestTimingEntry[]
 }
 
 /**
@@ -78,12 +91,16 @@ export function createLogger(sink: LogSink = consoleSink): Logger {
           status,
           totalMs,
           ...(isInternalId(channelId) ? { channelId } : {}),
-          reads: reads.map(({ name, cache, googleMs, databaseMs }) => ({
-            name: maskSecrets(name),
-            cache,
-            googleMs,
-            databaseMs,
-          })),
+          reads: reads.map((read) =>
+            'cache' in read
+              ? {
+                  name: maskSecrets(read.name),
+                  cache: read.cache,
+                  googleMs: read.googleMs,
+                  databaseMs: read.databaseMs,
+                }
+              : { name: read.name, elapsedMs: read.elapsedMs },
+          ),
         },
       }),
     )

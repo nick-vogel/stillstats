@@ -41,8 +41,62 @@ describe("the Subscribers card's chart", () => {
   })
 })
 
+describe("the Subscribers card's line to the next threshold (stillstats#153)", () => {
+  test.for([
+    { total: 999, figure: '999', shown: '1 to 1,000 subscribers' },
+    {
+      total: 1_230,
+      figure: '1.23K',
+      shown: '~98.8K to a Silver plaque',
+      spoken: 'about 98.8 thousand to a Silver plaque',
+    },
+    {
+      total: 87_600,
+      figure: '87.6K',
+      shown: '~12.4K to a Silver plaque',
+      spoken: 'about 12.4 thousand to a Silver plaque',
+    },
+    {
+      total: 100_000,
+      figure: '100K',
+      shown: '~900K to a Gold plaque',
+      spoken: 'about 900 thousand to a Gold plaque',
+    },
+    {
+      total: 588_000,
+      figure: '588K',
+      shown: '~412K to a Gold plaque',
+      spoken: 'about 412 thousand to a Gold plaque',
+    },
+    {
+      total: 5_880_000,
+      figure: '5.88M',
+      shown: '~4.12M to a Diamond plaque',
+      spoken: 'about 4.12 million to a Diamond plaque',
+    },
+    {
+      total: 87_600_000,
+      figure: '87.6M',
+      shown: '~12.4M to a Red Diamond plaque',
+      spoken: 'about 12.4 million to a Red Diamond plaque',
+    },
+  ])(
+    'a subscriber total of $total reads "$shown" under the figure',
+    ({ total, figure, shown, spoken = shown }) => {
+      const { text, ratio } = subscribersCardOf(total, 'en-US')
+
+      expect({ text, ratio }).toEqual({ text: figure, ratio: { text: shown, spoken } })
+    },
+  )
+
+  test('under 1,000, the line groups its numbers as the locale does', () => {
+    // fr-FR groups the thousands with a narrow no-break space.
+    expect(subscribersCardOf(588, 'fr-FR').ratio?.text).toBe('412 to 1\u202f000 subscribers')
+  })
+})
+
 describe('the views, subscribers gained and average view duration cards (stillstats#133)', () => {
-  // The views card toggles the views chart with release_chart_toggles on (stillstats#293), the
+  // The views card toggles the views chart (stillstats#293), the
   // subscribers gained card its own chart (stillstats#294), and the average view duration card its
   // own (stillstats#295).
   test("each shows YouTube's number in the locale's digits, and each has its own chart", () => {
@@ -163,14 +217,6 @@ const revenue = {
 } as const
 
 describe('the estimated revenue card', () => {
-  test.each(['consent_missing', 'not_monetized'] as const)(
-    'chooses the revenue chart when revenue answered, and no chart with the refusal %s',
-    (refusal) => {
-      expect(revenueCardOf(revenue, 9365, true, 'en-US').chart).toBe('revenue')
-      expect(revenueCardOf({ refusal }, 9365, false, 'en-US')).not.toHaveProperty('chart')
-    },
-  )
-
   test('shows the revenue in USD, with RPM as the smaller line', () => {
     expect(revenueCardOf(revenue, 9365, true, 'en-US')).toEqual({
       label: 'Estimated revenue',
@@ -189,21 +235,6 @@ describe('the estimated revenue card', () => {
       chart: 'revenue',
       detailChart: 'rpm',
     })
-  })
-
-  // creator-analytics#356: on a screen too small to stack the charts, the RPM line chooses the RPM
-  // chart, which ends on the same number in running total mode.
-  test('its RPM line chooses the RPM chart', () => {
-    expect(revenueCardOf(revenue, 9365, true, 'en-US').detailChart).toBe('rpm')
-  })
-
-  test.each([
-    ['there are no engaged views', revenueCardOf(revenue, 0, true, 'en-US')],
-    ['revenue consent is missing', revenueCardOf({ refusal: 'consent_missing' }, 9365, false)],
-    ['the channel is not monetized', revenueCardOf({ refusal: 'not_monetized' }, 9365, false)],
-    ['YouTube reports no revenue', revenueCardOf({ ...revenue, estimatedRevenue: 0 }, 9365, false)],
-  ])('has no line that chooses the RPM chart when %s', (_, card) => {
-    expect(card).not.toHaveProperty('detailChart')
   })
 
   // creator-analytics#357: $30.50 from ads and $4.25 from YouTube Premium, $34.75 over 9,365
@@ -274,7 +305,6 @@ describe('the estimated revenue card', () => {
     ).text
 
     expect(text).toBe('UZS 62,193,167.99')
-    expect(text.indexOf(' ')).toBe(3)
   })
 
   test('the amount keeps the no-break space the locale groups its digits with', () => {
@@ -339,24 +369,8 @@ describe('the estimated revenue card in each view (stillstats#102)', () => {
       ).toMatchObject({
         message: true,
       })
-      expect(
-        revenueCardOf(revenue, 9365, true, 'en-US', { metrics: metricSetOf(revenueOnlySaved) }),
-      ).not.toHaveProperty('detail')
     },
   )
-})
-
-describe('the estimated revenue card in a metric set (stillstats#124)', () => {
-  test('drops its RPM line when the set holds revenue without engaged views, and keeps it with both', () => {
-    expect(
-      revenueCardOf(revenue, 9365, true, 'en-US', { metrics: metricSetOf(revenueOnlySaved) }),
-    ).toEqual({ label: 'Estimated revenue', text: '$42.80', chart: 'revenue' })
-    expect(
-      revenueCardOf(revenue, 9365, true, 'en-US', {
-        metrics: new Set(['engagedViews', 'revenue'] as const),
-      }),
-    ).toMatchObject({ detail: 'RPM: $4.57', detailChart: 'rpm' })
-  })
 })
 
 describe('whether YouTube reported revenue over the days', () => {

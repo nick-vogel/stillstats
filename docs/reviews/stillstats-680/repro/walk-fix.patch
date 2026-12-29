@@ -1,0 +1,87 @@
+diff --git a/apps/site/test/screenshot/browser-walk.ts b/apps/site/test/screenshot/browser-walk.ts
+index 4e6e0276..24d8f307 100644
+--- a/apps/site/test/screenshot/browser-walk.ts
++++ b/apps/site/test/screenshot/browser-walk.ts
+@@ -176,7 +176,7 @@
+ // button, or that note opens under the pointer alone (stillstats#679); when "Save as PDF" does not
+ // open the print dialog by the mouse and the keyboard, or the page does not print on one sheet of A4
+ // and of Letter, light, with its own lines, no control and the selected year apart in grey, at five
+-// years and 1, 3, 6, 9 and 11 metrics (stillstats#680); and with the flag off, when
++// years and 1, 3, 5, 6, 9 and 11 metrics (stillstats#680); and with the flag off, when
+ // the page's address does not open the video list (stillstats#677). It fails when Last 28 days under
+ // Week draws the engaged views line's segment into the partial last week solid (stillstats#249), or,
+ // on any plot, an upload marker or upload line off the point of a week that holds an upload
+@@ -8367,11 +8367,11 @@ try {
+   )
+ 
+   // stillstats#680: the page of a channel that takes the most room, with five years, a long name and a
+-  // long currency, printed with 1, 3, 6, 9 and 11 metrics: from the light theme beside the open sidebar
++  // long currency, printed with 1, 3, 5, 6, 9 and 11 metrics: from the light theme beside the open sidebar
+   // with the checklist open, and from the dark one beside the collapsed sidebar and on a phone, where
+   // the channel started partway through the first of the five years. Each is scrolled to its end. Each
+   // prints on one sheet of A4 and of Letter, with the same ink whether or not the browser prints
+-  // backgrounds, so the bars never need them and the sheet is white. At the width of A4 less its
++  // backgrounds, so the bars never need them. At the width of A4 less its
+   // margins, the cards keep the rules of the screen: full rows, and each bar its year's share.
+   await walk('state: the Year report prints on one sheet (stillstats#680)', () =>
+     withFlags({ release_year_report: true, release_phone_controls: true }, async () => {
+@@ -8384,7 +8384,7 @@ try {
+         ]) {
+           stub.setFullYearReport(since)
+           const features = [{ name: 'prefers-color-scheme', value: scheme }]
+-          for (const cards of [1, 3, 6, 9, 11]) {
++          for (const cards of [1, 3, 5, 6, 9, 11]) {
+             stub.setYearReportChoice(yearReportMetrics.slice(0, cards))
+             await send('Emulation.setEmulatedMedia', { media: '', features })
+             await send('Emulation.setDeviceMetricsOverride', {
+@@ -8473,27 +8473,35 @@ try {
+       const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+       // A colour's grey as a printer with no colours mixes it, 0 for black and 255 for white.
+       const greyOf = (colour) => {
+-        canvas.fillStyle = colour
+-        canvas.fillRect(0, 0, 1, 1)
++        for (const fill of ['white', colour]) {
++          canvas.fillStyle = fill
++          canvas.fillRect(0, 0, 1, 1)
++        }
+         const [red, green, blue] = canvas.getImageData(0, 0, 1, 1).data
+         return 0.299 * red + 0.587 * green + 0.114 * blue
+       }
+-      const barsOf = (selector) =>
+-        [...document.querySelectorAll(selector)].map((bar) => greyOf(getComputedStyle(bar).backgroundColor))
++      const fillsOf = (selector) =>
++        [...document.querySelectorAll(selector)].map((element) => greyOf(getComputedStyle(element).backgroundColor))
+       return {
+         text: document.body.innerText,
+         lastDay: new Date('${lastProcessedDay}').toLocaleDateString(undefined, { dateStyle: 'long', timeZone: 'UTC' }),
+         controls: [...document.querySelectorAll('button, select, input, a, nav, header, [role="dialog"]')]
+           .filter((control) => control.checkVisibility())
+           .map((control) => control.getAttribute('aria-label') ?? control.textContent),
++        cut: [...document.querySelectorAll('.year-head > .year-print-only')]
++          .filter((line) => line.scrollWidth > line.clientWidth)
++          .map((line) => line.textContent),
++        sheet: Math.min(...fillsOf('html, body, .app, .year-report, .year-cards > .card')),
+         ink: greyOf(getComputedStyle(document.querySelector('.year-head h1')).color),
+-        selected: Math.max(...barsOf('.year-selected .year-bar')),
+-        others: Math.min(...barsOf('tr:not(.year-selected) .year-bar')),
++        selected: Math.max(...fillsOf('.year-selected .year-bar')),
++        others: Math.min(...fillsOf('tr:not(.year-selected) .year-bar')),
+       }
+     })()`)) as {
+       text: string
+       lastDay: string
+       controls: string[]
++      cut: string[]
++      sheet: number
+       ink: number
+       selected: number
+       others: number
+@@ -8510,6 +8518,8 @@ try {
+     if (read.controls.length > 0) {
+       problems.push(`${where}, the sheet holds ${read.controls.join(', ')}`)
+     }
++    if (read.cut.length > 0) problems.push(`${where}, the sheet cuts ${read.cut.join(', ')}`)
++    if (read.sheet < 240) problems.push(`${where}, the sheet is not white, ${read.sheet}`)
+     if (read.ink > 80) problems.push(`${where}, the year prints in a light grey, ${read.ink}`)
+     if (read.others - read.selected < 100) {
+       problems.push(

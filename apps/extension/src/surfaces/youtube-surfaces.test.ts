@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// @vitest-environment-options {"url": "https://www.youtube.com/channel/UC8mOjhMBTyPPScCF9vYtwFg/shorts"}
+// @vitest-environment-options {"url": "https://www.youtube.com/channel/UCsampleOwnChannel00001x/shorts"}
 // Limits: these run the watch over the surfaces the youtube.com content script registers, on one
 // saved Shorts tab, one saved Shorts player, the saved home feed and the saved watch page, so they
 // show that the Shorts and feed surfaces are among them, and place two surfaces on one document to
@@ -7,7 +7,7 @@
 // What each surface draws is held by its own test file, and src/youtube-access-removed.test.ts runs
 // the content script itself; creator-analytics#143 walks real youtube.com.
 
-import type { ExtensionSurface, ListedChannel } from '@creator-analytics/api-types'
+import type { ExtensionSurface } from '@creator-analytics/api-types'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { UploadsRead } from '../product-api.ts'
 import { giveUpAfterMs, passEveryMs, reportThrough, shownFrom, watchPage } from './page-watcher.ts'
@@ -15,27 +15,14 @@ import { loadYouTubePage, savedVideoIds, savedYouTubeElement } from './saved-pag
 import {
   eventsIn,
   fakeYouTubeBackground,
+  nick,
   shownOn,
+  someoneElse,
   uploadsAskedIn,
   uploadsOf,
   videoIdsSentIn,
 } from './testing.ts'
 import { youtubeSurfaces } from './youtube-surfaces.ts'
-
-const nick: ListedChannel = {
-  id: 'channel-1',
-  youtubeChannelId: 'UC8mOjhMBTyPPScCF9vYtwFg',
-  title: 'Nick Vogel',
-  handle: '@nick_vogel',
-  revenueConsentedAt: null,
-}
-const someoneElse: ListedChannel = {
-  id: 'channel-2',
-  youtubeChannelId: 'UCaaaaaaaaaaaaaaaaaaaaaa',
-  title: 'Someone else',
-  handle: '@someone_else',
-  revenueConsentedAt: null,
-}
 
 let stop: () => void = () => {}
 
@@ -56,17 +43,10 @@ test.each([
   const { ask, asked } = fakeYouTubeBackground({
     channels: [nick],
     // The player's Short is the one its URL plays, which no link in the save names.
-    uploads: { [nick.youtubeChannelId]: [...savedVideoIds(name), 'h1jr1K82xuQ'] },
+    uploads: { [nick.youtubeChannelId]: [...savedVideoIds(name), 'ownshort001'] },
   })
 
-  const watcher = watchPage({
-    document,
-    url: () => location.href,
-    surfaces: youtubeSurfaces({ ask, origin: '', locale: 'en-US' }),
-    report: reportThrough(ask),
-  })
-  stop = watcher.stop
-  await vi.advanceTimersByTimeAsync(giveUpAfterMs)
+  await watchRegistered(ask)
 
   expect(document.querySelectorAll('[data-stillstats-surface="shorts"]')).not.toHaveLength(0)
   expect(videoIdsSentIn(asked)).toEqual([])
@@ -90,7 +70,7 @@ test("the home feed, one of its videos among the creator's uploads, shows the fe
   history.replaceState(null, '', loadYouTubePage('home-feed'))
   const { ask, asked } = fakeYouTubeBackground({
     channels: [nick],
-    uploads: { [nick.youtubeChannelId]: ['j3QaHCS3KB0'] },
+    uploads: { [nick.youtubeChannelId]: ['homefeed003'] },
   })
 
   await watchRegistered(ask)
@@ -104,8 +84,8 @@ test("the watch page shows its own pill and the sidebar's, reading each held cha
   const { ask, asked } = fakeYouTubeBackground({
     channels: [nick, someoneElse],
     uploads: {
-      [nick.youtubeChannelId]: ['9SvyFna2XGM', 'YZ8MdtxvqiM', 'Mzjtul0G5T4'],
-      [someoneElse.youtubeChannelId]: ['HTLu3CX1Ysw'],
+      [nick.youtubeChannelId]: ['ownvideo001', 'ownvideo006', 'ownvideo004'],
+      [someoneElse.youtubeChannelId]: ['ownvideo005'],
     },
   })
 
@@ -141,13 +121,13 @@ test("the surfaces share one read of the held channels' uploads per navigation",
 
   const placed = await Promise.all([
     channelPage?.place(page(`https://www.youtube.com/channel/${nick.youtubeChannelId}/videos`, 1)),
-    watchPageSurface?.place(page('https://www.youtube.com/watch?v=9SvyFna2XGM', 1)),
+    watchPageSurface?.place(page('https://www.youtube.com/watch?v=ownvideo001', 1)),
   ])
   // Both are drawn from the one read, so both carry its cache result.
   expect(placed).toEqual([shownFrom(true), shownFrom(true)])
   expect(uploadsAskedIn(asked)).toEqual([nick.youtubeChannelId])
 
-  await watchPageSurface?.place(page('https://www.youtube.com/watch?v=9SvyFna2XGM', 2))
+  await watchPageSurface?.place(page('https://www.youtube.com/watch?v=ownvideo001', 2))
   expect(uploadsAskedIn(asked)).toEqual([nick.youtubeChannelId, nick.youtubeChannelId])
   expect(videoIdsSentIn(asked)).toEqual([])
 })
@@ -189,7 +169,7 @@ test.each([
     const savedUrl = loadYouTubePage(name)
     // The page is drawn while the URL is still one no surface is on, as WXT's 1 s poll lets it be.
     history.replaceState(null, '', '/account')
-    const ids = [...savedVideoIds(name), '9SvyFna2XGM', 'h1jr1K82xuQ']
+    const ids = [...savedVideoIds(name), 'ownvideo001', 'ownshort001']
     const { ask, asked } = fakeYouTubeBackground({
       channels: [nick],
       uploads: {

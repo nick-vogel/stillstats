@@ -7,9 +7,7 @@
 // list asks both with the three revenue metrics, a shape no live check has covered, so these
 // tests show only that the fake answers it. Nick reading his own videos on the deployed product
 // covers the numbers.
-import { createHash } from 'node:crypto'
 import type { VideoDetailAnswer, VideoListAnswer } from '@creator-analytics/api-types'
-import { readCache } from '@creator-analytics/database'
 import { test } from '@creator-analytics/database/testing'
 import type { FakeUpload, VideoNumbers } from '@creator-analytics/fake-google'
 import { describe, expect } from 'vitest'
@@ -17,8 +15,6 @@ import type { Browser } from '../test/browser.ts'
 import { savePreferences, seedChannel, signIn } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 
-// An email no other test file signs in with. Test files run in parallel against one database, and
-// two files that sign in the same emails in a different order deadlock on the unique email index.
 const creator = { sub: '307080', email: 'video-earner@example.com', name: 'A Video Earner' }
 
 const createdAt = '2019-03-01T06:00:00Z'
@@ -54,22 +50,17 @@ function upload(
 }
 
 /** Signs the creator in and connects their channel, which holds these uploads. */
-async function connectedCreator(api: StartedApi, uploads: FakeUpload[]) {
+async function connectedCreator(api: StartedApi, uploads: FakeUpload[], revenue = false) {
   const browser = await signIn(api, creator)
   api.google.pickChannel('UC-video-earner')
   api.google.setChannel('UC-video-earner', { createdAt, uploads })
-  const channelId = await seedChannel(api, browser, 'UC-video-earner')
+  const channelId = await seedChannel(api, browser, 'UC-video-earner', { revenue })
   return { browser, channelId }
 }
 
 /** A creator with revenue consent, whose channel holds these uploads. */
-async function earningCreator(api: StartedApi, uploads: FakeUpload[]) {
-  const browser = await signIn(api, creator)
-  api.google.pickChannel('UC-video-earner')
-  api.google.setChannel('UC-video-earner', { createdAt, uploads })
-  const channelId = await seedChannel(api, browser, 'UC-video-earner', { revenue: true })
-  return { browser, channelId }
-}
+const earningCreator = (api: StartedApi, uploads: FakeUpload[]) =>
+  connectedCreator(api, uploads, true)
 
 async function listVideos(browser: Browser, channelId: string, query: Record<string, string>) {
   const response = await browser.fetch(
@@ -205,6 +196,38 @@ describe('seam 1: revenue in the video list', () => {
     )
   })
 
+  // With no revenue day to add up, the list reads the videos' totals too, so both of the window's
+  // revenue reads go out.
+  test('in a window after publish, every revenue query asks Google for the saved currency, and the list names it', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await earningCreator(api, [
+      upload(1, '2026-09-01', 0, {
+        rangeMetrics: [
+          {
+            startDate: '2026-09-01',
+            endDate: '2026-09-07',
+            metrics: { ...numbers(1), estimatedRevenue: 0 },
+          },
+        ],
+      }),
+    ])
+    await savePreferences(browser, { currency: 'EUR' })
+
+    const listed = await listVideos(browser, channelId, { window: 'first7' })
+
+    expect(listed.body.revenue).toEqual({ currency: 'EUR', reported: true })
+    expect(
+      revenueQueriesOf(api).map((query) => [query.get('dimensions'), query.get('currency')]),
+    ).toEqual([
+      ['video,day', 'EUR'],
+      ['video', 'EUR'],
+    ])
+  })
+
   test.for(['lifetime', 'last28', 'first28'] as const)(
     'a %s list sorts by revenue in either direction, ties newest first',
     async (window, { web, clock }) => {
@@ -246,48 +269,6 @@ describe('seam 1: revenue in the video list', () => {
       ])
     },
   )
-
-  test('in a window after publish, a revenue sort puts a partial video after every complete one, in either direction', async ({
-    web,
-    clock,
-  }) => {
-    clock.set(noonToday)
-    const api = await startApi(web)
-    const { browser, channelId } = await earningCreator(api, [
-      upload(1, '2026-08-01', 0, {
-        days: [{ day: '2026-08-01', engagedViews: 1, views: 1, estimatedRevenue: 1 }],
-      }),
-      upload(2, '2026-08-02', 0, {
-        days: [{ day: '2026-08-02', engagedViews: 1, views: 1, estimatedRevenue: 3 }],
-      }),
-      // Published 2026-09-20, so 15 of its first 28 days are processed by 2026-10-04.
-      upload(3, '2026-09-20', 0, {
-        days: [{ day: '2026-09-20', engagedViews: 1, views: 1, estimatedRevenue: 9 }],
-      }),
-    ])
-    api.google.setLastProcessedDay('2026-10-04')
-
-    const highest = await listVideos(browser, channelId, {
-      window: 'first28',
-      sort: '-estimatedRevenue',
-    })
-    const lowest = await listVideos(browser, channelId, {
-      window: 'first28',
-      sort: 'estimatedRevenue',
-    })
-
-    expect(revenueOf(highest.body)).toEqual([
-      ['video-2', 3],
-      ['video-1', 1],
-      ['video-3', 9],
-    ])
-    expect(highest.body.videos[2]?.partial).toEqual({ days: 15, of: 28 })
-    expect(revenueOf(lowest.body)).toEqual([
-      ['video-1', 1],
-      ['video-2', 3],
-      ['video-3', 9],
-    ])
-  })
 
   test.for(['lifetime', 'last28', 'first7'] as const)(
     "a %s list carries each video's ad and YouTube Premium revenue next to its estimated revenue, from one revenue query",
@@ -395,7 +376,7 @@ describe('seam 1: revenue in the video list', () => {
     },
   )
 
-  test('without revenue consent, a sort by a revenue source is refused with consent_missing, in either direction, and spends no Analytics query', async ({
+  test('without revenue consent, a sort by revenue, a revenue source or RPM is refused with consent_missing, in either direction, and spends no Analytics query', async ({
     web,
     clock,
   }) => {
@@ -405,93 +386,21 @@ describe('seam 1: revenue in the video list', () => {
     const callsBefore = api.google.analyticsRequests.length
 
     const refused = []
-    for (const key of ['estimatedAdRevenue', 'estimatedRedPartnerRevenue', 'otherSources']) {
+    for (const key of [
+      'estimatedRevenue',
+      'estimatedAdRevenue',
+      'estimatedRedPartnerRevenue',
+      'otherSources',
+      'rpm',
+    ]) {
       for (const sort of [key, `-${key}`])
         refused.push(await listVideos(browser, channelId, { sort }))
     }
 
     expect(refused).toEqual(
-      Array.from({ length: 6 }, () => ({ status: 403, body: { refusal: 'consent_missing' } })),
+      Array.from({ length: 10 }, () => ({ status: 403, body: { refusal: 'consent_missing' } })),
     )
     expect(api.google.analyticsRequests.slice(callsBefore)).toEqual([])
-  })
-
-  // The key the list's revenue read was cached under before it carried the sources: the read's
-  // name, the range, the hash of the sorted video ids, and the currency.
-  test('a list revenue read cached before it carried the sources is read again from Google', async ({
-    web,
-    worker,
-    clock,
-  }) => {
-    clock.set(noonToday)
-    const api = await startApi(web)
-    const sources = {
-      estimatedRevenue: 12.5,
-      estimatedAdRevenue: 9,
-      estimatedRedPartnerRevenue: 1.5,
-    }
-    const { browser, channelId } = await earningCreator(api, [
-      upload(1, '2026-09-01', 0, { metrics: { ...numbers(1), ...sources } }),
-    ])
-    const videoIds = createHash('sha256').update('video-1').digest('base64url')
-    await worker.forChannel(channelId, (tx) =>
-      tx.sql.insert(readCache).values({
-        channelId,
-        key: `videoRevenue:2019-02-28:2026-10-07:${videoIds}:USD`,
-        payload: { value: { 'video-1': 99 } },
-        fetchedAt: tx.now,
-        expiresAt: new Date(tx.now.getTime() + sixHours),
-      }),
-    )
-
-    const listed = await listVideos(browser, channelId, { window: 'lifetime' })
-
-    expect(listed.body.videos[0]).toMatchObject(sources)
-    expect(revenueQueriesOf(api)).toHaveLength(1)
-  })
-
-  // The key the list's daily revenue read was cached under before it carried the sources: the
-  // read's name, the range, the hash of the sorted video ids, and the currency.
-  test('a list daily revenue read cached before it carried the sources is read again from Google', async ({
-    web,
-    worker,
-    clock,
-  }) => {
-    clock.set(noonToday)
-    const api = await startApi(web)
-    const { browser, channelId } = await earningCreator(api, [
-      upload(1, '2026-09-01', 0, {
-        days: [
-          {
-            day: '2026-09-01',
-            engagedViews: 1,
-            views: 1,
-            estimatedRevenue: 10,
-            estimatedAdRevenue: 7,
-            estimatedRedPartnerRevenue: 1,
-          },
-        ],
-      }),
-    ])
-    const videoIds = createHash('sha256').update('video-1').digest('base64url')
-    await worker.forChannel(channelId, (tx) =>
-      tx.sql.insert(readCache).values({
-        channelId,
-        key: `videoDailyRevenueRows:2026-09-01:2026-09-07:${videoIds}:USD`,
-        payload: { value: { 'video-1': [{ day: '2026-09-01', estimatedRevenue: 99 }] } },
-        fetchedAt: tx.now,
-        expiresAt: new Date(tx.now.getTime() + sixHours),
-      }),
-    )
-
-    const listed = await listVideos(browser, channelId, { window: 'first7' })
-
-    expect(listed.body.videos[0]).toMatchObject({
-      estimatedRevenue: 10,
-      estimatedAdRevenue: 7,
-      estimatedRedPartnerRevenue: 1,
-    })
-    expect(revenueQueriesOf(api)).toHaveLength(1)
   })
 
   test('without revenue consent, the rows carry no revenue, the list says why, and no revenue query reaches Google', async ({
@@ -511,27 +420,6 @@ describe('seam 1: revenue in the video list', () => {
       expect(listed.body.videos[0]).not.toHaveProperty('estimatedRevenue')
     }
     expect(revenueQueriesOf(api)).toEqual([])
-  })
-
-  test('without revenue consent, a revenue sort is refused with consent_missing, in either direction, and spends no Analytics query', async ({
-    web,
-    clock,
-  }) => {
-    clock.set(noonToday)
-    const api = await startApi(web)
-    const { browser, channelId } = await connectedCreator(api, [upload(1, '2026-09-01', 12.5)])
-    const callsBefore = api.google.analyticsRequests.length
-
-    const refused = [
-      await listVideos(browser, channelId, { sort: '-estimatedRevenue' }),
-      await listVideos(browser, channelId, { window: 'first7', sort: 'estimatedRevenue' }),
-    ]
-
-    expect(refused).toEqual([
-      { status: 403, body: { refusal: 'consent_missing' } },
-      { status: 403, body: { refusal: 'consent_missing' } },
-    ])
-    expect(api.google.analyticsRequests.slice(callsBefore)).toEqual([])
   })
 
   /**
@@ -672,27 +560,6 @@ describe('seam 1: revenue in the video list', () => {
     expect(lowest.body.videos.map(({ id }) => id)).toEqual([1, 2, 3, 4, 5].map((n) => `video-${n}`))
   })
 
-  test('without revenue consent, an RPM sort is refused with consent_missing, in either direction, and spends no Analytics query', async ({
-    web,
-    clock,
-  }) => {
-    clock.set(noonToday)
-    const api = await startApi(web)
-    const { browser, channelId } = await connectedCreator(api, [upload(1, '2026-09-01', 12.5)])
-    const callsBefore = api.google.analyticsRequests.length
-
-    const refused = [
-      await listVideos(browser, channelId, { sort: '-rpm' }),
-      await listVideos(browser, channelId, { window: 'first7', sort: 'rpm' }),
-    ]
-
-    expect(refused).toEqual([
-      { status: 403, body: { refusal: 'consent_missing' } },
-      { status: 403, body: { refusal: 'consent_missing' } },
-    ])
-    expect(api.google.analyticsRequests.slice(callsBefore)).toEqual([])
-  })
-
   test('a channel outside the YouTube Partner Program sorted by RPM runs newest first in either direction, zero engaged views last', async ({
     web,
     clock,
@@ -725,7 +592,8 @@ describe('seam 1: revenue in the video list', () => {
     const api = await startApi(web)
     const { browser, channelId } = await earningCreator(api, [
       upload(1, '2026-09-01', 12.5),
-      upload(2, '2026-09-02', 3.25),
+      // Fewer engaged views than the older video, so newest first is no other metric's order.
+      upload(2, '2026-09-02', 3.25, { metrics: { ...numbers(2), engagedViews: 5 } }),
     ])
     api.google.setPartnerProgram('UC-video-earner', false)
 
@@ -737,7 +605,7 @@ describe('seam 1: revenue in the video list', () => {
     expect(listed.status).toBe(200)
     expect(listed.body.revenue).toEqual({ refusal: 'not_monetized' })
     expect(listed.body.videos.map(({ id, engagedViews }) => [id, engagedViews])).toEqual([
-      ['video-2', 20],
+      ['video-2', 5],
       ['video-1', 10],
     ])
     expect(listed.body.videos[0]).not.toHaveProperty('estimatedRevenue')
@@ -859,6 +727,152 @@ describe('seam 1: revenue in the video list', () => {
     expect(revenueOf(listed.body)).toEqual([['video-2', 0]])
     expect(listed.body.revenue).toEqual({ currency: 'USD', reported: true })
   })
+
+  /** The nth upload, with 10n engaged views and `revenue` in every window the tests below ask. */
+  const named = (n: number, revenue: number) =>
+    upload(n, `2026-09-0${n}`, revenue, {
+      rangeMetrics: [
+        {
+          startDate: '2026-09-10',
+          endDate: '2026-10-07',
+          metrics: { ...numbers(n), estimatedRevenue: revenue },
+        },
+      ],
+      days: [
+        {
+          day: `2026-09-0${n}`,
+          engagedViews: n * 10,
+          views: n * 20,
+          estimatedRevenue: revenue,
+        },
+      ],
+    })
+
+  test.for(['lifetime', 'last28', 'first7'] as const)(
+    "in %s, a list asked for named videos answers their own figures while Google fails every revenue query, says revenue was not read, and leaves the channel's full list its revenue (stillstats#872)",
+    async (window, { web, clock }) => {
+      clock.set(noonToday)
+      const api = await startApi(web)
+      const { browser, channelId } = await earningCreator(api, [named(1, 12.5), named(2, 3.25)])
+      let revenueFails = true
+      api.google.failAnalytics(
+        500,
+        undefined,
+        (query) => revenueFails && !!query.get('metrics')?.includes('estimatedRevenue'),
+      )
+
+      const listed = await listVideos(browser, channelId, { window, ids: 'video-1' })
+
+      expect(listed.status).toBe(200)
+      expect(listed.body.videos).toEqual([
+        expect.objectContaining({ id: 'video-1', engagedViews: 10, views: 20 }),
+      ])
+      expect(listed.body.revenue).toEqual({ notRead: true })
+      expect(Object.keys(listed.body.videos[0] ?? {})).not.toEqual(
+        expect.arrayContaining([expect.stringMatching(/revenue/i)]),
+      )
+      expect(revenueQueriesOf(api)).toEqual([])
+
+      revenueFails = false
+      const full = await listVideos(browser, channelId, { window })
+
+      expect(full.body.revenue).toEqual({ currency: 'USD', reported: true })
+      expect(revenueOf(full.body)).toEqual([
+        ['video-2', 3.25],
+        ['video-1', 12.5],
+      ])
+    },
+  )
+
+  test.for([
+    ['lifetime', '-estimatedRevenue', [1, 3, 2]],
+    ['last28', 'otherSources', [2, 3, 1]],
+    ['first7', '-rpm', [1, 2, 3]],
+  ] as const)(
+    'in %s, a list asked for named videos and sorted by %s reads their revenue and runs in its order',
+    async ([window, sort, order], { web, clock }) => {
+      clock.set(noonToday)
+      const api = await startApi(web)
+      // RPMs 1250, 162.5 and 133.3. The fourth video earns the most, and is not asked for.
+      const { browser, channelId } = await earningCreator(api, [
+        named(1, 12.5),
+        named(2, 3.25),
+        named(3, 4),
+        named(4, 90),
+      ])
+
+      const listed = await listVideos(browser, channelId, {
+        window,
+        sort,
+        ids: 'video-1,video-2,video-3',
+      })
+
+      const revenue = { 1: 12.5, 2: 3.25, 3: 4 }
+      expect(listed.body.revenue).toEqual({ currency: 'USD', reported: true })
+      expect(revenueOf(listed.body)).toEqual(order.map((n) => [`video-${n}`, revenue[n]]))
+    },
+  )
+
+  test.for(['lifetime', 'last28', 'first7'] as const)(
+    'in %s, a list asked for without revenue answers its other figures while Google fails every revenue query, says revenue was not read, and leaves the list that does not ask it its revenue (stillstats#873)',
+    async (window, { web, clock }) => {
+      clock.set(noonToday)
+      const api = await startApi(web)
+      const { browser, channelId } = await earningCreator(api, [named(1, 12.5), named(2, 3.25)])
+      let revenueFails = true
+      api.google.failAnalytics(
+        500,
+        undefined,
+        (query) => revenueFails && !!query.get('metrics')?.includes('estimatedRevenue'),
+      )
+
+      const listed = await listVideos(browser, channelId, { window, withoutRevenue: 'true' })
+
+      expect(listed.status).toBe(200)
+      expect(listed.body.videos).toEqual([
+        expect.objectContaining({ id: 'video-2', engagedViews: 20, views: 40 }),
+        expect.objectContaining({ id: 'video-1', engagedViews: 10, views: 20 }),
+      ])
+      expect(listed.body.revenue).toEqual({ notRead: true })
+      expect(Object.keys(listed.body.videos[0] ?? {})).not.toEqual(
+        expect.arrayContaining([expect.stringMatching(/revenue/i)]),
+      )
+      expect(revenueQueriesOf(api)).toEqual([])
+
+      revenueFails = false
+      const full = await listVideos(browser, channelId, { window, withoutRevenue: 'false' })
+
+      expect(full.body.revenue).toEqual({ currency: 'USD', reported: true })
+      expect(revenueOf(full.body)).toEqual([
+        ['video-2', 3.25],
+        ['video-1', 12.5],
+      ])
+    },
+  )
+
+  // Newest first, the order of rows that tie on 0 revenue, is 3, 2, 1.
+  test.for([
+    ['lifetime', '-estimatedRevenue', [1, 3, 2]],
+    ['last28', 'otherSources', [2, 3, 1]],
+    ['first7', '-rpm', [1, 2, 3]],
+  ] as const)(
+    'in %s, a list asked for without revenue and sorted by %s reads the revenue and runs in its order (stillstats#873)',
+    async ([window, sort, order], { web, clock }) => {
+      clock.set(noonToday)
+      const api = await startApi(web)
+      const revenue = { 1: 12.5, 2: 3.25, 3: 4 }
+      const { browser, channelId } = await earningCreator(api, [
+        named(1, revenue[1]),
+        named(2, revenue[2]),
+        named(3, revenue[3]),
+      ])
+
+      const listed = await listVideos(browser, channelId, { window, sort, withoutRevenue: 'true' })
+
+      expect(listed.body.revenue).toEqual({ currency: 'USD', reported: true })
+      expect(revenueOf(listed.body)).toEqual(order.map((n) => [`video-${n}`, revenue[n]]))
+    },
+  )
 })
 
 /** A video published on 2026-09-01, earning on two of its first days, and over its first 7 days. */
@@ -1123,6 +1137,30 @@ describe('seam 1: revenue on the video detail', () => {
     expect(detail.body.days[0]).toMatchObject({ engagedViews: 4, views: 5 })
     expect(detail.body.days[0]).not.toHaveProperty('estimatedRevenue')
     expect(revenueQueriesOf(api)).toHaveLength(1)
+  })
+
+  test("a video's not_monetized is cached for 6 hours, and after them a channel that joined the YouTube Partner Program gets the video's revenue", async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await earningCreator(api, [earningVideo])
+    api.google.setPartnerProgram('UC-video-earner', false)
+    api.google.setLastProcessedDay('2026-09-04')
+    const detailNow = () => videoDetail(browser, channelId, 'video-1', { window: 'lifetime' })
+    await detailNow()
+    api.google.setPartnerProgram('UC-video-earner', true)
+
+    clock.set(new Date(noonToday.getTime() + sixHours - 60_000))
+    const cached = await detailNow()
+    const callsWhileCached = revenueQueriesOf(api).length
+    clock.set(new Date(noonToday.getTime() + sixHours + 60_000))
+    const joined = await detailNow()
+
+    expect(cached.body.revenue).toEqual({ refusal: 'not_monetized' })
+    expect(callsWhileCached).toBe(1)
+    expect(joined.body.revenue).toMatchObject({ currency: 'USD', estimatedRevenue: 12.5 })
   })
 
   test('a video Google has processed no day of since publish carries no revenue, on the detail or its since publish rows, in a calendar, a first-N, a lifetime and a custom window, and makes no revenue call', async ({

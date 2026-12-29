@@ -25,9 +25,11 @@
           <img
             class="app-screenshot"
             src="/app-screenshot.webp"
+            srcset="/app-screenshot-1280.webp 1280w, /app-screenshot.webp 1920w"
+            sizes="(min-width: 70rem) 63rem, calc(100vw - 2.5rem)"
             width="1920"
             height="1848"
-            alt="The Stillstats channel screen at /app, signed in, showing a sample channel's last 28 days: engaged views and views, watch hours, estimated revenue with its RPM, and daily charts of engaged views and views, watch hours, estimated revenue and RPM."
+            alt="The Stillstats channel screen at /app, signed in, showing a sample channel's last 28 days compared to the previous 28 days: cards for engaged views, watch hours, estimated revenue with its RPM, views, subscribers gained and average view duration, and the daily chart of engaged views and views."
           />
           <figcaption>Sample data</figcaption>
         </figure>
@@ -108,7 +110,10 @@
           </div>
           <div>
             <dt>24 hours</dt>
-            <dd>To delete a channel's data after you disconnect it or delete yourself.</dd>
+            <dd>
+              To delete Stillstats's copy of a channel's data after you disconnect it or delete
+              yourself. Nothing on YouTube changes.
+            </dd>
           </div>
           <div>
             <dt>5 days</dt>

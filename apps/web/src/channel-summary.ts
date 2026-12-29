@@ -17,17 +17,19 @@ import type {
 } from '@creator-analytics/api-types'
 import {
   averageViewDurationChangeOf,
+  averageViewedChangeOf,
   type ChangeFigure,
   changeLineOf,
   countChangeOf,
   ctrChangeOf,
-  earlierLineNameOf,
+  earlierWordsOf,
   impressionsChangeOf,
   revenueChangeOf,
   watchHoursChangeOf,
 } from './card-change.ts'
 import {
   averageViewDurationCardOf,
+  averageViewedCardOf,
   type Card,
   type CardOptions,
   ctrCardOf,
@@ -47,6 +49,7 @@ import {
   daysCarryHistory,
   historyNoteOf,
   historyPartialOf,
+  historyPendingText,
   impressionsOf,
   purgeNoteOf,
 } from './history.ts'
@@ -134,10 +137,15 @@ export type SummaryView =
        */
       historyNote: string | null
       /**
-       * The note on an ended channel's history: its subscription has ended, and the day the
-       * history is deleted on. Null for any other channel.
+       * The note on an ended channel's history: the channel is no longer on Pro, and the day
+       * the history is deleted on. Null for any other channel.
        */
       purgeNote: string | null
+      /**
+       * The note on a Pro channel whose history holds no day yet, that it is on its way, whatever
+       * the metric set (stillstats#835). Null for any other channel.
+       */
+      historyPendingNote: string | null
       /**
        * The days the charts draw, each with its net subscribers when it carries subscribers
        * (`withNetSubscribersOf`, stillstats#294): with a format chosen, the whole channel's.
@@ -156,8 +164,11 @@ export type SummaryView =
       earlier: EarlierLine | null
       total: ViewsTotal
       bounds: RangeBounds
-      /** The uploads of the window, newest first, which the upload markers show. */
-      uploads: SummaryUpload[]
+      /**
+       * The uploads of the window, newest first, which the upload markers show, or null while the
+       * API is still reading the channel's list (stillstats#883).
+       */
+      uploads: SummaryUpload[] | null
     }
   | { kind: 'refused'; message: string }
   | RefusedRangeView
@@ -176,7 +187,7 @@ export interface EarlierLine {
 /**
  * The summary's query: a custom range's start and end after the window. Every format leaves the
  * format out, which the API reads as `all`, and public uploads leave the visibility out, which the
- * API reads as `public`.
+ * API reads as `public`. The API answers this query with its uploads, however long they take.
  */
 export function summaryQueryOf({
   window,
@@ -187,6 +198,44 @@ export function summaryQueryOf({
   const query = new URLSearchParams({ window, ...range })
   if (format !== 'all') query.set('format', format)
   if (visibility !== 'public') query.set('visibility', visibility)
+  return query
+}
+
+/**
+ * The query the page first reads a summary with (stillstats#883): `summaryQueryOf`, with the
+ * uploads only when the API has their list in its cache. Without it, every format's summary answers
+ * its numbers at once and `uploadsPending`, and `markersQueryOf` then reads the uploads. The API's
+ * preload of the page's first read (`preloadUrlsFor`) writes the same query.
+ */
+export function numbersFirstQueryOf(summary: SummaryRequest): URLSearchParams {
+  const query = summaryQueryOf(summary)
+  query.set('uploads', 'when-cached')
+  return query
+}
+
+/**
+ * The query for the uploads alone of a summary that answered `uploadsPending` (stillstats#883), or
+ * null with no day to mark. It names the days answered, since a calendar window moves on when
+ * Google processes a day or Pacific midnight passes between the two requests. Lifetime keeps its
+ * window, and so does a new channel's whose last day is past the last processed one, which the API
+ * takes no custom range to: both start on the creation day, which never moves, and an upload past
+ * the charts' days draws no marker.
+ */
+export function markersQueryOf(
+  { window, format, visibility }: SummaryRequest,
+  {
+    daily,
+    lastProcessedDay,
+  }: Pick<ChannelSummaryAnswer, 'lastProcessedDay'> & { daily: readonly { day: string }[] },
+): URLSearchParams | null {
+  const [from, to] = [daily.at(0)?.day, daily.at(-1)?.day]
+  if (from === undefined || to === undefined) return null
+  const query = summaryQueryOf(
+    window !== 'custom' && (window === 'lifetime' || to > lastProcessedDay)
+      ? { window, format, visibility }
+      : { window: 'custom', range: { from, to }, format, visibility },
+  )
+  query.set('uploads', 'only')
   return query
 }
 
@@ -212,27 +261,9 @@ function sourcesOf({
 export type SummaryOptions = CardOptions & { view?: ViewPreference; compare?: boolean }
 
 /**
- * What the summary shows for the API's answer: YouTube's own totals for the channel as cards,
- * engaged views with views under them and how many times engaged views the views are, watch hours,
- * estimated revenue with its RPM, or why there is none, then views, subscribers gained and average
- * view duration (stillstats#133); "Get more views" under the cards, whatever the revenue card shows
- * (stillstats#100, stillstats#123); the note on the revenue tied to no format and the note on the
- * currency; the days the charts draw, the totals their numbers table ends on, revenue and its
- * currency included when it answered and YouTube reports some over the span the revenue card
- * reads, the last processed day the note under the charts names, and the window's uploads, which
- * the upload markers show. Then the impressions and CTR cards: a paid channel's from its stored
- * history, with their partial label when the range starts before the history start, the note on
- * the history, and the history's totals for the numbers table, and an ended channel's note on its
- * purge date too; with no stored history, as on a free channel, or none of the range's days, each
- * says so in place of a number, with no note on the history (stillstats#133). Or a refusal's text
- * and no figure. Every amount of revenue shows in the answer's currency. The RPM follows the RPM
- * switch (`options`), off by default, and "Get more views" sends the user's view (`options.view`),
- * Everything by default. Each card shows only when its metric is in the metric set
- * (`options.metrics`, every metric by default, stillstats#124), in the same order, and the note on
- * the history only with impressions or CTR in it; the revenue card's RPM line needs engaged views
- * too. So in Revenue only the cards are the revenue card alone, with no RPM line, and no note on
- * the history; the notes on the currency, the no-format revenue and the purge date, the days, the
- * totals and the uploads are as in Everything (stillstats#102).
+ * What the summary shows for the API's answer (`SummaryView`). The metric set (`metrics`,
+ * stillstats#124) decides which cards it holds, in one fixed order the layout then places, and the
+ * RPM line needs engaged views in the set too.
  */
 export function summaryViewOf(
   body: ChannelSummaryAnswer | RefusalAnswer | ErrorAnswer,
@@ -289,22 +320,32 @@ export function summaryViewOf(
       ...changeOf(countChangeOf('views', body.views)),
     })
   }
-  // The previous API image answers neither total, as after a rollback or for a moment during a
-  // deploy, so a missing total leaves its card out rather than show a number YouTube never gave.
-  if (metrics.has('subscribersGained') && typeof body.subscribersGained === 'number') {
+  if (metrics.has('subscribersGained')) {
     cards.push({
       type: 'subscribersGained',
       ...subscribersGainedCardOf(body.subscribersGained, locale),
       ...changeOf(countChangeOf('subscribersGained', body.subscribersGained)),
     })
   }
-  if (metrics.has('averageViewDuration') && typeof body.averageViewDuration === 'number') {
+  if (metrics.has('averageViewDuration')) {
     cards.push({
       type: 'averageViewDuration',
       ...averageViewDurationCardOf(body.averageViewDuration, locale),
       ...(body.views === 0
         ? earlier && { change: null }
         : changeOf(averageViewDurationChangeOf(body.averageViewDuration))),
+    })
+  }
+  // YouTube's own average view percentage (stillstats#634), which an answer from the previous API
+  // image leaves out, and so the card, rather than show a number YouTube never gave. With no views
+  // in the range it keeps its change line empty, as the average view duration card does.
+  if (metrics.has('averageViewPercentage') && typeof body.averageViewPercentage === 'number') {
+    cards.push({
+      type: 'averageViewPercentage',
+      ...averageViewedCardOf(body.averageViewPercentage, locale),
+      ...(body.views === 0
+        ? earlier && { change: null }
+        : changeOf(averageViewedChangeOf(body.averageViewPercentage))),
     })
   }
   const { history } = body
@@ -372,7 +413,7 @@ export function summaryViewOf(
   const earlierLine: EarlierLine | null = earlier?.daily
     ? {
         days: chartDaysOf(earlier.daily),
-        name: earlierLineNameOf(earlier, locale),
+        name: earlierWordsOf(earlier, locale).title,
         ...(earlier.match ? { match: earlier.match } : {}),
       }
     : null
@@ -388,6 +429,7 @@ export function summaryViewOf(
     currencyNote: revenueShown && metrics.has('revenue') ? revenueText.currencyNote : null,
     historyNote: history && historyShown ? historyNoteOf(body.daily, history, locale) : null,
     purgeNote: history ? purgeNoteOf(history, locale) : null,
+    historyPendingNote: body.historyPending ? historyPendingText : null,
     daily: chartDaysOf(body.daily, body.everyFormatSubscribers),
     netSubscribersEveryFormat: body.format !== 'all' && body.everyFormatSubscribers !== undefined,
     earlier: earlierLine,
@@ -395,10 +437,18 @@ export function summaryViewOf(
       engagedViews: body.engagedViews,
       views: body.views,
       estimatedMinutesWatched: body.estimatedMinutesWatched,
+      // YouTube's own figures for the range, as the cards show them, for the average columns' total
+      // row (stillstats#636, stillstats#591); an answer from before the field carries no percentage.
+      averageViewDuration: body.averageViewDuration,
+      ...(typeof body.averageViewPercentage === 'number'
+        ? { averageViewPercentage: body.averageViewPercentage }
+        : {}),
       ...(revenueShown ? sourcesOf(revenue) : {}),
-      ...(history ? { impressions: history.impressions, ctr: history.ctr } : {}),
+      ...(history
+        ? { impressions: history.impressions, ctr: history.ctr, firstDay: history.firstDay }
+        : {}),
     },
     bounds: boundsOf(body),
-    uploads: body.uploads,
+    uploads: body.uploads ?? null,
   }
 }

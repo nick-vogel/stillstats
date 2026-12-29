@@ -1,0 +1,88 @@
+diff --git a/apps/web/src/app.css b/apps/web/src/app.css
+index f7897155..4c3f38e5 100644
+--- a/apps/web/src/app.css
++++ b/apps/web/src/app.css
+@@ -5600,7 +5600,6 @@
+   padding: 0;
+   font-weight: 400;
+   text-align: start;
+-  vertical-align: top;
+ }
+ 
+ .year-table tbody th {
+diff --git a/apps/web/src/year-image-layout.test.ts b/apps/web/src/year-image-layout.test.ts
+index 79fbbc27..7a28bf4b 100644
+--- a/apps/web/src/year-image-layout.test.ts
++++ b/apps/web/src/year-image-layout.test.ts
+@@ -206,10 +206,6 @@ const reports: Record<string, { years: [YearTotals, ...Year[]]; from?: string; n
+   'two years only': { years: [totals(12), totals(11)], from: '2025-01-01' },
+   'a year before with part of its days': { years: [totals(12), totals(3)], from: '2025-05-12' },
+   'a first year with part of its days': { years: [totals(12)], from: '2026-09-14' },
+-  'a first year of four with part of its days': {
+-    years: [totals(12), totals(15), totals(6), totals(8)],
+-    from: '2023-05-12',
+-  },
+   'net subscribers below zero': {
+     years: [
+       totals(12, lost(312)),
+@@ -252,7 +248,7 @@ const reports: Record<string, { years: [YearTotals, ...Year[]]; from?: string; n
+       totals(4, lost(1_000_001)),
+     ],
+   },
+-  'net subscribers close to zero, then below it in a first year with part of its days': {
++  'net subscribers close to zero, then below it in a first year': {
+     years: [
+       totals(12, lost(3)),
+       totals(15, lost(-13_000)),
+@@ -260,7 +256,6 @@ const reports: Record<string, { years: [YearTotals, ...Year[]]; from?: string; n
+       totals(3, lost(-2)),
+       totals(4, lost(12_345)),
+     ],
+-    from: '2022-05-12',
+   },
+   'revenue and net subscribers below zero': {
+     years: [
+@@ -269,7 +264,6 @@ const reports: Record<string, { years: [YearTotals, ...Year[]]; from?: string; n
+       totals(6, { ...lost(8), revenue: { refusal: 'google_failed' } }),
+       totals(3, { ...lost(-90), revenue: dollars(-60.4) }),
+     ],
+-    from: '2023-05-12',
+   },
+   'average view percentages at zero, over 100% and refused': {
+     years: [
+@@ -279,7 +273,6 @@ const reports: Record<string, { years: [YearTotals, ...Year[]]; from?: string; n
+       totals(3, { averageViewPercentage: 1034.5 }),
+       { refusal: 'google_failed' },
+     ],
+-    from: '2022-05-12',
+   },
+   'a very long name': { years: [totals(12), totals(15), totals(6)], name: longName },
+   'a very long currency': {
+@@ -301,7 +294,6 @@ const reports: Record<string, { years: [YearTotals, ...Year[]]; from?: string; n
+       totals(329, longSums(-1_631_196.16)),
+       totals(371, longSums(18_730_800)),
+     ],
+-    from: '2022-05-12',
+   },
+   'an RPM of years before with no engaged views': {
+     years: [
+@@ -309,7 +301,6 @@ const reports: Record<string, { years: [YearTotals, ...Year[]]; from?: string; n
+       totals(0, { revenue: dollars(3) }),
+       totals(0, { revenue: dollars(1) }),
+     ],
+-    from: '2024-05-12',
+   },
+   'a refused year before': { years: [totals(12), { refusal: 'google_failed' }, totals(6)] },
+   'a refused revenue read before': {
+@@ -337,9 +328,9 @@ function layoutOf(name: string, metrics: YearReportMetric[], size: YearImageSize
+ function chatOfThree(
+   years: [YearTotals, ...Year[]],
+   metrics: YearReportMetric[],
+-  { locale = 'en-US', from = '2019-03-01' } = {},
++  { locale = 'en-US' } = {},
+ ): YearImageLayout {
+-  const report = answer({ ...running, creationDay: from }, 2026, years)
++  const report = answer(running, 2026, years)
+   return yearImageLayoutOf(yearImageOf(report, 'Sample channel', metrics, locale), 'chat', ruler)
+ }
+ 

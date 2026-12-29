@@ -18,6 +18,7 @@ import {
   savedLayouts,
   sponsorReportFigureChoices,
   subscriptions,
+  yearReportMetricChoices,
 } from '@creator-analytics/database'
 import {
   channelRowCounts,
@@ -28,9 +29,10 @@ import {
 } from '@creator-analytics/database/testing'
 import { recordingReporter } from '@creator-analytics/reporter'
 import { createRetention, deletionJobData } from '@creator-analytics/retention-engine'
+import { eq } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
-import { channelsOf, connect, savePreferences, signIn, userIdOf } from '../test/flows.ts'
+import { channelsOf, connectedChannel, savePreferences, signIn, userIdOf } from '../test/flows.ts'
 import { startApi } from '../test/start-api.ts'
 import { recordSubscriptionPayment } from './subscription-payments.ts'
 
@@ -39,14 +41,6 @@ const otherCreator = { sub: '405729', email: 'delete-user-other@example.com', na
 
 function deleteUser(browser: Browser): Promise<Response> {
   return browser.fetch('/api/me', { method: 'DELETE' })
-}
-
-async function connectedChannel(browser: Browser): Promise<string> {
-  const before = new Set((await channelsOf(browser)).channels.map((channel) => channel.id))
-  await connect(browser)
-  const added = (await channelsOf(browser)).channels.find((channel) => !before.has(channel.id))
-  if (!added) throw new Error('The connect flow connected no channel')
-  return added.id
 }
 
 describe('seam 1: user deletion', () => {
@@ -268,6 +262,9 @@ describe('seam 1: user deletion', () => {
       await tx.sql
         .insert(sponsorReportFigureChoices)
         .values({ channelId, figures: ['views'], updatedAt: tx.now })
+      await tx.sql
+        .insert(yearReportMetricChoices)
+        .values({ channelId, metrics: ['views'], updatedAt: tx.now })
       await tx.sql.insert(fixtureNotes).values({ channelId, body: 'end-state' })
     })
     // The channel's pick, which a purchase makes and its end leaves, and its end of Pro.
@@ -285,7 +282,7 @@ describe('seam 1: user deletion', () => {
       await recordUserSubscription(tx, { ...event, status: 'canceled' })
     })
     await worker.forChannel(channelId, (tx) =>
-      tx.sql.insert(proEnds).values({ channelId, endedAt: tx.now, purgeAfter: null }),
+      tx.sql.update(proEnds).set({ purgeAfter: null }).where(eq(proEnds.channelId, channelId)),
     )
     await web.asAnonymous((tx) =>
       recordSubscriptionPayment(tx, {

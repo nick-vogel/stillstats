@@ -3,34 +3,38 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql'
 import { generateDrizzleJson, generateMigration } from 'drizzle-kit/api'
-import pg from 'pg'
+import type pg from 'pg'
 import type { TestProject } from 'vitest/node'
+import { jobSchema } from '../src/jobs.ts'
 import { forceRowLevelSecurity, migrate } from '../src/migrate.ts'
 import * as schema from '../src/schema.ts'
 import type { DatabaseUrls } from './database-urls.ts'
 import * as fixtures from './fixtures.ts'
+import { urlOf, withPool } from './pools.ts'
+import { droppedRoles } from './roles.ts'
 
 const database = 'creator_analytics_test'
 const workerDatabasePrefix = `${database}_worker_`
-const roles = ['app_test', 'bypass_test', 'app_web', 'app_worker', 'app_claim', 'app_migrator']
 
-function urlFor(adminUrl: string, role?: string, name = database): string {
-  const url = new URL(adminUrl)
-  url.pathname = `/${name}`
-  if (role) {
-    url.username = role
-    url.password = role
-  }
-  return url.toString()
-}
-
-async function withPool(url: string, work: (pool: pg.Pool) => Promise<void>): Promise<void> {
-  const pool = new pg.Pool({ connectionString: url })
-  try {
-    await work(pool)
-  } finally {
-    await pool.end()
-  }
+/**
+ * pg-boss reads its clock through `job_now()`, Postgres's `now()` as installed: a job's throttle
+ * slot and its creation time come from it, whatever start time the job carries. A test moves the
+ * scope's clock, which Postgres's never follows, so here `job_now()` reads the scope's `app.now`
+ * when one is set and Postgres's `now()` otherwise (stillstats#540). Production keeps pg-boss's own
+ * body, since its scope clock is the system clock. Same signature, LANGUAGE and volatility as
+ * pg-boss's, so CREATE OR REPLACE keeps the function's owner and every caller.
+ */
+async function readScopeClockInJobs(migrator: pg.Pool): Promise<void> {
+  await migrator.query(`
+    create or replace function ${jobSchema}.job_now()
+    returns timestamp with time zone as
+    $$
+      select coalesce(
+        nullif(pg_catalog.current_setting('app.now', true), '')::timestamptz,
+        pg_catalog.now()
+      );
+    $$
+    language sql stable`)
 }
 
 async function prepare(adminUrl: string, workers: number): Promise<DatabaseUrls[]> {
@@ -41,14 +45,14 @@ async function prepare(adminUrl: string, workers: number): Promise<DatabaseUrls[
     )
     for (const { datname } of rows) await admin.query(`drop database ${datname} with (force)`)
     await admin.query(`drop database if exists ${database} with (force)`)
-    for (const role of roles) await admin.query(`drop role if exists ${role}`)
+    for (const role of droppedRoles) await admin.query(`drop role if exists ${role}`)
     await admin.query(`create role app_migrator login createrole password 'app_migrator'`)
     await admin.query(`create role app_test login password 'app_test'`)
     await admin.query(`create role bypass_test login bypassrls password 'bypass_test'`)
     await admin.query(`create database ${database} owner app_migrator`)
   })
 
-  await withPool(urlFor(adminUrl, 'app_migrator'), async (migrator) => {
+  await withPool(urlOf(adminUrl, database, 'app_migrator'), async (migrator) => {
     await migrate(migrator)
     const statements = await generateMigration(
       generateDrizzleJson(schema),
@@ -56,9 +60,10 @@ async function prepare(adminUrl: string, workers: number): Promise<DatabaseUrls[
     )
     for (const statement of statements) await migrator.query(statement)
     await forceRowLevelSecurity(migrator)
+    await readScopeClockInJobs(migrator)
   })
 
-  await withPool(urlFor(adminUrl), async (admin) => {
+  await withPool(urlOf(adminUrl, database), async (admin) => {
     await admin.query('grant app_web, app_worker to app_test')
   })
 
@@ -75,10 +80,10 @@ async function prepare(adminUrl: string, workers: number): Promise<DatabaseUrls[
   })
 
   return names.map((name) => ({
-    admin: urlFor(adminUrl, undefined, name),
-    migrator: urlFor(adminUrl, 'app_migrator', name),
-    app: urlFor(adminUrl, 'app_test', name),
-    bypass: urlFor(adminUrl, 'bypass_test', name),
+    admin: urlOf(adminUrl, name),
+    migrator: urlOf(adminUrl, name, 'app_migrator'),
+    app: urlOf(adminUrl, name, 'app_test'),
+    bypass: urlOf(adminUrl, name, 'bypass_test'),
   }))
 }
 

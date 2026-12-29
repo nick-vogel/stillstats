@@ -13,16 +13,6 @@ import {
 } from '../saved-layouts.ts'
 import type { SignedIn } from '../signed-in.ts'
 
-// Parsed here rather than by c.req.json(), whose error on malformed JSON would reach onError and
-// answer 500 where the body is the client's mistake.
-function jsonOf(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return undefined
-  }
-}
-
 function invalid(c: Context): Response {
   return c.json({ error: 'invalid_saved_layout' } satisfies ErrorAnswer, 400)
 }
@@ -59,7 +49,7 @@ export function savedLayoutsRoute(
     return c.json({ layouts } satisfies SavedLayoutsAnswer)
   })
   signedIn.post('/me/layouts', async (c) => {
-    const values = savedLayoutCreateOf(jsonOf(await c.req.text()))
+    const values = savedLayoutCreateOf(await c.req.json().catch(() => undefined))
     if (!values) return invalid(c)
     const saved = await database.asUser(c.get('user').id, (tx) => createSavedLayout(tx, values))
     if (saved === 'name_taken') return nameTaken(c)
@@ -69,7 +59,7 @@ export function savedLayoutsRoute(
   signedIn.put('/me/layouts/:id', async (c) => {
     const id = idOf(c)
     if (!id) return notFound(c)
-    const values = savedLayoutUpdateOf(jsonOf(await c.req.text()))
+    const values = savedLayoutUpdateOf(await c.req.json().catch(() => undefined))
     if (!values) return invalid(c)
     let updated: Awaited<ReturnType<typeof updateSavedLayout>>
     try {

@@ -23,6 +23,8 @@ export const missingField = {
   format: 'all',
   engagedViews: 1,
   estimatedMinutesWatched: 1,
+  subscribersGained: 1,
+  averageViewDuration: 1,
   revenue: { refusal: 'consent_missing' },
   daily: [],
   uploads: [],
@@ -39,6 +41,8 @@ export const wrongType = {
   engagedViews: 1,
   views: 1,
   estimatedMinutesWatched: 1,
+  subscribersGained: 1,
+  averageViewDuration: 1,
   revenue: { refusal: 'consent_missing' },
   daily: [],
   uploads: [],
@@ -64,6 +68,7 @@ export const rowWithoutScheduled = {
       thumbnails: [],
       durationSeconds: null,
       publishedAt: null,
+      privacy: 'public',
       format: null,
       engagedViews: 0,
       views: 0,
@@ -73,6 +78,7 @@ export const rowWithoutScheduled = {
       awaitingProcessing: false,
     },
   ],
+  window: 'lifetime',
   page: 1,
   pageSize: 50,
   pageCount: 1,
@@ -93,6 +99,7 @@ export const googleFormatName = {
       durationSeconds: null,
       publishedAt: null,
       scheduled: false,
+      privacy: 'public',
       // @ts-expect-error The web app knows the product's formats, never Google's content types.
       format: 'shorts',
       engagedViews: 0,
@@ -153,6 +160,11 @@ export const listRevenueRefusedWithCurrency = {
   revenue: { refusal: 'not_monetized', currency: 'USD', reported: true },
 } satisfies Pick<VideoListAnswer, 'revenue'>
 
+export const listRevenueNotReadWithRefusal = {
+  // @ts-expect-error A list that read no revenue knows no reason why the channel has none.
+  revenue: { notRead: true, refusal: 'not_monetized' },
+} satisfies Pick<VideoListAnswer, 'revenue'>
+
 export const summaryRevenueRefusedWithCurrency = {
   revenue: {
     refusal: 'not_monetized',
@@ -184,6 +196,8 @@ export const summaryAfterPublish = {
   engagedViews: 0,
   views: 0,
   estimatedMinutesWatched: 0,
+  subscribersGained: 0,
+  averageViewDuration: 0,
   revenue: { refusal: 'consent_missing' },
   daily: [],
   uploads: [],
@@ -196,6 +210,7 @@ export const summaryAfterPublish = {
 export const revenueWithoutNoFormatAmount = {
   // @ts-expect-error Revenue that answered carries the amount tied to no format, so the note can show it.
   revenue: {
+    currency: 'USD',
     estimatedRevenue: 42.8,
     estimatedAdRevenue: 30.5,
     estimatedRedPartnerRevenue: 4.25,
@@ -222,7 +237,7 @@ export const detailTotalsWithoutPercentage = {
 export const wrongChannel = {
   channels: [
     // @ts-expect-error A channel without revenueConsentedAt leaves the web app guessing.
-    { id: 'c', youtubeChannelId: 'UC' },
+    { id: 'c', youtubeChannelId: 'UC', title: null, handle: null },
   ],
 } satisfies ChannelsAnswer
 

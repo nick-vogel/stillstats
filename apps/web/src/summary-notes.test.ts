@@ -1,7 +1,5 @@
 // @vitest-environment happy-dom
-// Limits: these tests render App in happy-dom against a fake API (`fake-api.ts`), with
-// `release_chart_toggles` off in the info button tests, whose cards' labels it makes toggles. The
-// other tests take the suite's `release_chart_toggles`, as they hold under both. happy-dom lays
+// Limits: these tests render App in happy-dom against a fake API (`fake-api.ts`). happy-dom lays
 // nothing out, so no test here sees where a toggletip sits, that it stays inside the window, or that
 // the purge note sits 1.5rem under the numbers table; the browser walk checks the toggletip's place
 // at 1440px and 375px in Chrome. How happy-dom stands in for a press, Enter and a press outside,
@@ -12,7 +10,14 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { type FakeApi, installFakeApi, type RenderedApp, renderApp } from './fake-api.ts'
 import { longDateOf } from './processing.ts'
 import { revenueText } from './revenue.ts'
-import { click, openToggletips, press, pressEnter, pressOutside } from './toggletip-presses.ts'
+import {
+  click,
+  openToggletips,
+  press,
+  pressEnter,
+  pressOutside,
+  timesShown,
+} from './toggletip-presses.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
@@ -29,7 +34,7 @@ afterEach(() => {
 const currencyNote = revenueText.currencyNote
 const noFormatNote = "YouTube ties $0.50 of this channel's revenue to no video or format."
 const historyNote = 'In this range, impressions and click-through rate run to October 4, 2026.'
-const purgeNote = `Your subscription has ended. This history is deleted on ${longDateOf('2026-12-17')}.`
+const purgeNote = `This channel is no longer on Pro. This history is deleted on ${longDateOf('2026-12-17')}.`
 const cardNotes = [currencyNote, noFormatNote, historyNote]
 
 /**
@@ -113,14 +118,19 @@ function gridChild(container: HTMLElement, type: CardType): HTMLElement {
   return child
 }
 
-/** Each button on the summary's cards, as its card type and its accessible name. */
+/**
+ * Each button on the summary's cards other than its chart toggles (stillstats#290), as its card type
+ * and its accessible name.
+ */
 function cardButtonsIn(container: HTMLElement): [string | undefined, string | null][] {
-  return [...container.querySelectorAll<HTMLButtonElement>('.summary-grid .card button')].map(
-    (button) => [
-      button.closest<HTMLElement>('[data-card-type]')?.dataset.cardType,
-      button.getAttribute('aria-label') ?? button.textContent,
-    ],
-  )
+  return [
+    ...container.querySelectorAll<HTMLButtonElement>(
+      '.summary-grid .card button:not(.card-choose, .card-choose-detail)',
+    ),
+  ].map((button) => [
+    button.closest<HTMLElement>('[data-card-type]')?.dataset.cardType,
+    button.getAttribute('aria-label') ?? button.textContent,
+  ])
 }
 
 /** The info button named `name` on the card of this type. */
@@ -143,11 +153,6 @@ function openToggletipDescriptions(): (string | null | undefined)[][] {
       .filter(Boolean)
       .map((id) => document.getElementById(id)?.textContent),
   )
-}
-
-/** How many times `text` shows in the document. */
-function timesShown(text: string): number {
-  return document.body.textContent?.split(text).length - 1
 }
 
 /** Whether each element comes after the one before it in the document. */
@@ -208,15 +213,8 @@ describe("the summary's notes on their cards (stillstats#255)", () => {
     }
   })
 
-  // Pinned to release_chart_toggles off, where a card's label is no chart toggle. The rule outlives
-  // the flag: when #297 removes it, keep this test, drop the pin, and leave the chart toggle buttons
-  // out of what it reads.
   test('only the revenue, impressions and CTR cards carry an info button, each with its approved name', async () => {
-    const api = everyNoteApi()
-    api.clientSettings = {
-      ...api.clientSettings,
-      flags: { ...api.clientSettings.flags, release_chart_toggles: false },
-    }
+    everyNoteApi()
     const container = await render()
 
     expect(cardButtonsIn(container)).toEqual([
@@ -226,15 +224,8 @@ describe("the summary's notes on their cards (stillstats#255)", () => {
     ])
   })
 
-  // Pinned to release_chart_toggles off, where a card's label is no chart toggle. The rule outlives
-  // the flag: when #297 removes it, keep this test, drop the pin, and leave the chart toggle buttons
-  // out of what it reads.
   test('the revenue card carries no info button when no revenue note shows', async () => {
     const api = everyNoteApi()
-    api.clientSettings = {
-      ...api.clientSettings,
-      flags: { ...api.clientSettings.flags, release_chart_toggles: false },
-    }
     api.channels = api.channels.map((channel) => ({ ...channel, revenueConsentedAt: null }))
     api.summaryRevenue = { refusal: 'consent_missing' }
     const container = await render()
@@ -291,14 +282,14 @@ describe("the summary's notes on their cards (stillstats#255)", () => {
     })
   })
 
-  test('the purge note and its subscribe-again link follow the numbers table, shown with no press, and no notes row shows', async () => {
+  test('the purge note and its "Open Settings" link follow the numbers table, shown with no press, and no notes row shows', async () => {
     everyNoteApi()
     const container = await render()
     const note = purgeNoteIn(container)
     const link = [...note.querySelectorAll('a')].find(
-      ({ textContent }) => textContent === 'Subscribe again',
+      ({ textContent }) => textContent === 'Open Settings',
     )
-    if (!link) throw new Error('No subscribe-again link in the purge note')
+    if (!link) throw new Error('No "Open Settings" link in the purge note')
 
     expect(inDocumentOrder([gridChild(container, 'numbersTable'), note])).toBe(true)
     expect(container.querySelector('.summary-grid')?.contains(note)).toBe(false)

@@ -12,6 +12,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core'
 import {
+  billingRole,
   inScope,
   isScopeChannel,
   olderThan,
@@ -106,12 +107,11 @@ export const deletionLog = pgTable(
 )
 
 /**
- * A Stripe subscription a channel deletion still has to cancel and refund. The deletion writes it
- * before it deletes the channel's rows, which take the channel's subscriptions row with them, so
- * it outlives its channel and its channel id has no foreign key. It exists only while the
- * cancellation is pending: the cancellation job deletes it once Stripe accepts the cancellation
- * and the refund, so no Stripe id outlives a completed cancellation. Only the deletion's channel
- * scope reads or writes it.
+ * A Stripe subscription a channel deletion of the release before blocks still had to cancel and
+ * refund. This release reads and writes none of it (stillstats#52): the previous release's worker
+ * still reads it during and after a deploy (docs/deploy.md, "The release step"), migration 0068
+ * stops the release while a row is pending, and the remove release drops it. It outlives its
+ * channel, so its channel id has no foreign key.
  */
 export const subscriptionCancellations = pgTable(
   'subscription_cancellations',
@@ -130,15 +130,16 @@ export const subscriptionCancellations = pgTable(
  * (stillstats#20, ADR 0024). The deletion writes it in the user's scope, before it deletes the user
  * row, which takes the user's subscription row with it, so it outlives its user and holds no user
  * id. A user pends only their own: the insert's check reads `user_subscriptions` under the user's
- * own policy. It exists only while the cancellation is pending: the system scope's cancellation
- * job deletes it once Stripe accepts the cancellation and the refund, so no Stripe id outlives a
+ * own policy. A subscription of a user already gone is pended by pend_account_cancellation
+ * (migration 0061), which never pends one a user still holds. A subscription is pended once at a
+ * time. The row exists only while the cancellation is pending: the system scope's cancellation job deletes it once Stripe accepts the cancellation and the refund, so no Stripe id outlives a
  * completed cancellation. The user scope writes it and cannot read it back.
  */
 export const accountCancellations = pgTable(
   'account_cancellations',
   {
     id: uuid('id').primaryKey(),
-    stripeSubscriptionId: text('stripe_subscription_id').notNull(),
+    stripeSubscriptionId: text('stripe_subscription_id').notNull().unique(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
   },
   (t) => [
@@ -148,6 +149,12 @@ export const accountCancellations = pgTable(
       sql`${t.stripeSubscriptionId} in (select s.stripe_subscription_id from user_subscriptions s)`,
       'account_cancellations_web_insert',
     ),
+    // Only pend_account_cancellation runs as app_billing here, and it only inserts.
+    pgPolicy('account_cancellations_billing', {
+      for: 'insert',
+      to: billingRole,
+      withCheck: inScope('anonymous'),
+    }),
     workerScopePolicy('account_cancellations', 'system', 'select'),
     workerScopePolicy('account_cancellations', 'system', 'delete'),
   ],

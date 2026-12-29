@@ -24,16 +24,15 @@ export interface OpsFlag {
 export type FlagDefinition = ReleaseFlag | OpsFlag
 
 /**
- * The registry: every flag Stillstats has. The API reads each one's value, and the web app reads
- * the values from the client settings. Each release flag leaves with its epic's removal ticket.
+ * The registry: every flag Stillstats has. The API reads each one's value, and the web app and the
+ * extension's background read the values from the client settings. Each release flag leaves with its
+ * epic's removal ticket.
  */
 export const flags = [
-  { name: 'release_chart_toggles', kind: 'release', default: false, epic: 'stillstats#246' },
-  { name: 'release_card_comparison', kind: 'release', default: false, epic: 'stillstats#245' },
-  { name: 'release_chart_grouping', kind: 'release', default: false, epic: 'stillstats#245' },
-  // On in staging from its first ticket, by Nick's call on 2026-12-14 (stillstats#495), so each
-  // ticket of the epic shows there as it merges.
-  { name: 'release_date_range_picker', kind: 'release', default: false, epic: 'stillstats#493' },
+  // Read by the extension, not the web app: the engaged views pill's new places on www.youtube.com.
+  { name: 'release_more_page_pills', kind: 'release', default: false, epic: 'stillstats#760' },
+  // Settings' line on the day a cancelled subscription ends, which hides "Remove a block" with it.
+  { name: 'release_subscription_ending', kind: 'release', default: false, epic: 'stillstats#671' },
 ] as const satisfies readonly FlagDefinition[]
 
 export type FlagName = (typeof flags)[number]['name']

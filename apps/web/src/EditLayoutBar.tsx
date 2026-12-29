@@ -16,7 +16,8 @@ import { Switch } from './Switch.tsx'
  * "Add card" (`AddCardMenu`), a menu of the catalog's card types in their groups, each held one
  * offered disabled; the Audience and Retention switches; "Save layout", only while the current layout came from a
  * saved layout the creator still holds, and "Save as new layout" (stillstats#131); and "Done". It holds the cards' keyboard instructions, which
- * each card is described by, and the live region that says each edit. Focus goes to "Add card"
+ * each card is described by, and the live region that says each edit, in a new node each time, so a
+ * press that changes nothing at either end is said again (stillstats#189). Focus goes to "Add card"
  * when the request to focus (`focus`) names no card, as after the last card's removal.
  */
 export function EditLayoutBar({
@@ -43,8 +44,9 @@ export function EditLayoutBar({
   /** Updates the saved layout the current layout came from; null when there is none to update. */
   onSaveLayout: (() => void) | null
   /**
-   * Whether "Save layout"'s or "Done"'s write is on its way, which disables both; focus goes back
-   * to the one pressed when it ends with edit mode still on view.
+   * Whether a save of the draft is on its way, which disables "Save layout", "Save as new layout"
+   * and "Done"; focus goes back to the one of "Save layout" and "Done" pressed when it ends with
+   * edit mode still on view.
    */
   saving: boolean
   /** Asks a name and saves the draft as a new saved layout; given the button, focus's way back. */
@@ -97,6 +99,7 @@ export function EditLayoutBar({
       <button
         type="button"
         className="button"
+        disabled={saving}
         onClick={(event) => onSaveAsNew(event.currentTarget)}
       >
         {saveAsNewLayoutText}
@@ -116,7 +119,7 @@ export function EditLayoutBar({
         {editInstructions}
       </p>
       <p className="visually-hidden" aria-live="polite">
-        {announcement}
+        <span key={focus.request}>{announcement}</span>
       </p>
     </section>
   )

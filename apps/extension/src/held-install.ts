@@ -1,4 +1,5 @@
 import type { ExtensionEvent } from '@creator-analytics/api-types'
+import { indexedDbStore } from './indexed-db.ts'
 import type { ChannelsRead, UploadsRead, VideosRead } from './product-api.ts'
 import { showsSignedIn } from './signed-in-read.ts'
 
@@ -82,38 +83,8 @@ export function heldInstallEvent({
   }
 }
 
-const holdDatabase = 'stillstats'
-const holdStore = 'held-events'
+const holdPlace = { database: 'stillstats', store: 'held-events' }
 const installPendingKey = 'extension-installed-pending'
-
-function openedHoldDatabase(indexedDB: IDBFactory): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(holdDatabase, 1)
-    request.onupgradeneeded = () => request.result.createObjectStore(holdStore)
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error)
-  })
-}
-
-/** Resolves with the request's result once its transaction commits, and rejects if it aborts. */
-async function inHoldStore<T>(
-  indexedDB: IDBFactory,
-  mode: IDBTransactionMode,
-  requestOf: (store: IDBObjectStore) => IDBRequest<T>,
-): Promise<T> {
-  const database = await openedHoldDatabase(indexedDB)
-  try {
-    return await new Promise<T>((resolve, reject) => {
-      // Strict, so a hold counts as kept only once it is on disk, not just handed to the OS.
-      const transaction = database.transaction(holdStore, mode, { durability: 'strict' })
-      const request = requestOf(transaction.objectStore(holdStore))
-      transaction.oncomplete = () => resolve(request.result)
-      transaction.onabort = () => reject(transaction.error)
-    })
-  } finally {
-    database.close()
-  }
-}
 
 /**
  * The hold in the extension origin's IndexedDB, which Chrome's background service worker and
@@ -124,14 +95,15 @@ async function inHoldStore<T>(
  * `storage.local` only, so a Firefox creator who clears site data may lose a hold.
  */
 export function indexedDbInstallHold(indexedDB: IDBFactory): InstallHold {
+  const inHoldStore = indexedDbStore(indexedDB, holdPlace)
   return {
     held: async () =>
-      (await inHoldStore(indexedDB, 'readonly', (store) => store.count(installPendingKey))) > 0,
+      (await inHoldStore('readonly', (store) => store.count(installPendingKey))) > 0,
     hold: async () => {
-      await inHoldStore(indexedDB, 'readwrite', (store) => store.put(true, installPendingKey))
+      await inHoldStore('readwrite', (store) => store.put(true, installPendingKey))
     },
     release: async () => {
-      await inHoldStore(indexedDB, 'readwrite', (store) => store.delete(installPendingKey))
+      await inHoldStore('readwrite', (store) => store.delete(installPendingKey))
     },
   }
 }

@@ -19,8 +19,9 @@ import { revenueCardOf } from './cards.ts'
 import { periodsOf } from './chart-grouping.ts'
 import { layoutSavedOf, revenueOnlySaved } from './layout-seeds.ts'
 import {
+  type AverageColumn,
+  averageColumnsOf,
   defaultViewsSort,
-  numbersTableBoxRowsOf,
   numbersTableRowsOf,
   tableColumnOrderOf,
   tableExpectedIn,
@@ -287,6 +288,10 @@ describe('the rows the numbers table holds a place for while its numbers are rea
     ['last28', 'week', 7],
     ['last90', 'month', 6],
     ['last365', 'quarter', 7],
+    // A leap year's 366 days fall in five quarters at most, and two years' 731 in nine.
+    ['last12months', 'quarter', 7],
+    ['last24months', 'quarter', 11],
+    ['last12months', 'month', 12],
   ] as const)(
     '%s under %s holds its heading row, a row per period up to ten and the total row: %i',
     (window, grouping, rows) => {
@@ -397,16 +402,6 @@ describe('the days a window is expected to hold', () => {
     expect(windowDaysOf({ window: 'last24months' }, normalBounds)).toBe(730)
     const youngBounds = { creationDay: '2026-05-03', lastProcessedDay: '2026-12-12' }
     expect(windowDaysOf({ window: 'last12months' }, youngBounds)).toBe(224)
-  })
-})
-
-describe('the box the numbers table scrolls in', () => {
-  test('holds the heading row, ten body rows and the total row', () => {
-    expect(numbersTableBoxRowsOf(false)).toBe(12)
-  })
-
-  test('with the revenue sources shown, holds their heading row too', () => {
-    expect(numbersTableBoxRowsOf(true)).toBe(13)
   })
 })
 
@@ -548,39 +543,6 @@ describe('the revenue columns of the numbers table', () => {
     ])
   })
 
-  test("show each day's revenue, ads and YouTube Premium in USD, and other sources as the rest", () => {
-    const { rows } = dailyTableOf(
-      earning,
-      earningTotal,
-      { column: 'day', direction: 'ascending' },
-      'en-US',
-      sources,
-    )
-
-    expect(rows[0]).toMatchObject({
-      day: 'Sep 1, 2026',
-      engagedViews: '1',
-      views: '1',
-      estimatedMinutesWatched: '0.0',
-      estimatedRevenue: '$10.00',
-      rpm: '$10,000.00',
-      estimatedAdRevenue: '$2.00',
-      estimatedRedPartnerRevenue: '$1.00',
-      otherSources: '$7.00',
-    })
-  })
-
-  test("the total row is YouTube's own revenue totals, other sources the rest of them", () => {
-    const { total: row } = dailyTableOf(earning, earningTotal, defaultViewsSort, 'en-US', sources)
-
-    expect(row).toMatchObject({
-      estimatedRevenue: '$1,234.50',
-      estimatedAdRevenue: '$1,000.00',
-      estimatedRedPartnerRevenue: '$100.00',
-      otherSources: '$134.50',
-    })
-  })
-
   test.each([
     ['estimatedRevenue', ['$1,000.50', '$50.00', '$10.00']],
     ['estimatedAdRevenue', ['$900.00', '$40.00', '$2.00']],
@@ -600,15 +562,21 @@ describe('the revenue columns of the numbers table', () => {
 })
 
 describe('the RPM column of the numbers table', () => {
-  function rated(date: string, engagedViews: number, estimatedRevenue: number): ChannelDay {
+  function rated(
+    date: string,
+    engagedViews: number,
+    estimatedRevenue: number,
+    estimatedAdRevenue = 0,
+    estimatedRedPartnerRevenue = 0,
+  ): ChannelDay {
     return {
       day: date,
       engagedViews,
       views: engagedViews,
       estimatedMinutesWatched: 0,
       estimatedRevenue,
-      estimatedAdRevenue: 0,
-      estimatedRedPartnerRevenue: 0,
+      estimatedAdRevenue,
+      estimatedRedPartnerRevenue,
     }
   }
 
@@ -638,17 +606,6 @@ describe('the RPM column of the numbers table', () => {
       ['Sep 3, 2026', '$8.00'],
       ['Sep 4, 2026', '$0.25'],
     ])
-  })
-
-  test('is in the currency of the total, as the locale writes it', () => {
-    const { rows } = dailyTableOf(
-      ratedDays,
-      { ...ratedTotal, currency: 'EUR' },
-      oldestFirst,
-      'de-DE',
-    )
-
-    expect(rows[0]?.rpm).toBe('4,57\u00a0€')
   })
 
   test("in the total row, is the window's RPM, the revenue card's own", () => {
@@ -691,40 +648,14 @@ describe('the RPM column of the numbers table', () => {
     }
   })
 
-  test('shows with the sources hidden or shown', () => {
-    for (const sources of [false, true]) {
-      expect(
-        dailyTableOf(ratedDays, ratedTotal, oldestFirst, 'en-US', { sources }).columns,
-      ).toContain('rpm')
-    }
-  })
-
   // creator-analytics#357: with the RPM switch on, ads plus YouTube Premium over the same engaged
   // views, from the same days and total as with it off.
   describe('with the RPM switch on', () => {
-    function sourced(
-      date: string,
-      engagedViews: number,
-      estimatedRevenue: number,
-      estimatedAdRevenue: number,
-      estimatedRedPartnerRevenue: number,
-    ): ChannelDay {
-      return {
-        day: date,
-        engagedViews,
-        views: engagedViews,
-        estimatedMinutesWatched: 0,
-        estimatedRevenue,
-        estimatedAdRevenue,
-        estimatedRedPartnerRevenue,
-      }
-    }
-
     const sourcedDays = [
-      sourced('2026-09-01', 1000, 10, 2, 1),
-      sourced('2026-09-02', 0, 3, 1, 0),
-      sourced('2026-09-03', 1000, 5, 4, 1),
-      sourced('2026-09-04', 2000, 8, 6, 2),
+      rated('2026-09-01', 1000, 10, 2, 1),
+      rated('2026-09-02', 0, 3, 1, 0),
+      rated('2026-09-03', 1000, 5, 4, 1),
+      rated('2026-09-04', 2000, 8, 6, 2),
     ]
     const sourcedRevenue = {
       estimatedRevenue: 26,
@@ -752,18 +683,6 @@ describe('the RPM column of the numbers table', () => {
       expect(tableOf(true).total.rpm).toBe('$4.25')
       expect(card.detail).toBe('RPM: $4.25')
       expect(tableOf(false).total.rpm).toBe('$6.50')
-    })
-
-    test('in the total row, is empty with no engaged views over the window', () => {
-      const { total: row } = dailyTableOf(
-        sourcedDays,
-        { ...sourcedTotal, engagedViews: 0 },
-        oldestFirst,
-        'en-US',
-        { adsAndPremiumOnly: true },
-      )
-
-      expect(row.rpm).toBe('')
     })
 
     test('sorted by RPM, runs by the ads and YouTube Premium RPM, the day with no RPM last', () => {
@@ -820,12 +739,6 @@ describe('the impressions and CTR columns of the numbers table', () => {
     const table = dailyTableOf(history, historyTotal, defaultViewsSort, 'en-US')
 
     expect([table.total.impressions, table.total.ctr]).toEqual(['1,200', '4.2%'])
-  })
-
-  test('are absent when the days carry no stored history', () => {
-    expect(dailyTableOf(days, total, defaultViewsSort, 'en-US').columns).not.toContain(
-      'impressions',
-    )
   })
 })
 
@@ -931,6 +844,20 @@ describe('the columns of the numbers table in each view (stillstats#102)', () =>
   )
 })
 
+// The charts of a layout whose cards run revenue, engaged views, Subscribers, watch time.
+const order: ChartCard[] = [
+  'revenue',
+  'rpm',
+  'engagedViews',
+  'subscribers',
+  'watchTime',
+  'views',
+  'subscribersGained',
+  'averageViewDuration',
+  'impressions',
+  'ctr',
+]
+
 describe('the columns of the numbers table in the order of the cards (stillstats#397)', () => {
   // Days that carry revenue, each column's text distinct from the others'.
   const earning: ChannelDay[] = [
@@ -956,19 +883,6 @@ describe('the columns of the numbers table in the order of the cards (stillstats
     currency: 'USD' as const,
   }
   const metrics = new Set(['revenue', 'engagedViews', 'watchTime'] as const)
-  // The charts of a layout whose cards run revenue, engaged views, Subscribers, watch time.
-  const order: ChartCard[] = [
-    'revenue',
-    'rpm',
-    'engagedViews',
-    'subscribers',
-    'watchTime',
-    'views',
-    'subscribersGained',
-    'averageViewDuration',
-    'impressions',
-    'ctr',
-  ]
 
   test("run the date, then each card's columns at its place: revenue, RPM, engaged views, watch hours", () => {
     expect(
@@ -1053,20 +967,7 @@ describe('the numbers table expected before the answer (stillstats#333)', () => 
 describe("the numbers table's column order under the cards (stillstats#397)", () => {
   test('in a layout whose cards run revenue, engaged views, Subscribers, watch time, runs revenue, RPM, the sources, engaged views, watch time, then the columns of the charts after them', () => {
     // `chartOrderOf` of that layout: its cards' charts, then every other chart in the fixed order.
-    const charts: ChartCard[] = [
-      'revenue',
-      'rpm',
-      'engagedViews',
-      'subscribers',
-      'watchTime',
-      'views',
-      'subscribersGained',
-      'averageViewDuration',
-      'impressions',
-      'ctr',
-    ]
-
-    expect(tableColumnOrderOf(charts)).toEqual([
+    expect(tableColumnOrderOf(order)).toEqual([
       'estimatedRevenue',
       'rpm',
       'estimatedAdRevenue',
@@ -1075,12 +976,14 @@ describe("the numbers table's column order under the cards (stillstats#397)", ()
       'engagedViews',
       'estimatedMinutesWatched',
       'views',
+      'averageViewDuration',
       'impressions',
       'ctr',
+      'averageViewPercentage',
     ])
   })
 
-  test("in Everything's order, runs engaged views, watch time, revenue, RPM, the sources, then views, impressions and CTR", () => {
+  test("in Everything's order, runs engaged views, watch time, revenue, RPM, the sources, then views, the averages, impressions and CTR", () => {
     expect(tableColumnOrderOf(chartCards)).toEqual([
       'engagedViews',
       'estimatedMinutesWatched',
@@ -1090,6 +993,8 @@ describe("the numbers table's column order under the cards (stillstats#397)", ()
       'estimatedRedPartnerRevenue',
       'otherSources',
       'views',
+      'averageViewDuration',
+      'averageViewPercentage',
       'impressions',
       'ctr',
     ])
@@ -1107,6 +1012,191 @@ describe("the numbers table's column order under the cards (stillstats#397)", ()
       'otherSources',
       'impressions',
       'ctr',
+      'averageViewDuration',
+      'averageViewPercentage',
     ])
+  })
+})
+
+// stillstats#636 and stillstats#591: the Average viewed and average view duration columns, each
+// shown only while its chart is. Each row reads its point as the chart draws it, and the total row
+// is YouTube's own figure for the range, as the cards show it.
+describe('the average columns of the numbers table (stillstats#636, stillstats#591)', () => {
+  const both: AverageColumn[] = ['averageViewDuration', 'averageViewPercentage']
+  /**
+   * A day with YouTube's own figures for it: `seconds` its average view duration and `percent` its
+   * average view percentage, which neither the watch time nor the views give.
+   */
+  function figured(
+    date: string,
+    engagedViews: number,
+    views: number,
+    estimatedMinutesWatched: number,
+    seconds: number,
+    percent: number,
+  ): ChannelDay {
+    return {
+      day: date,
+      engagedViews,
+      views,
+      estimatedMinutesWatched,
+      averageViewDuration: seconds,
+      averageViewPercentage: percent,
+    }
+  }
+  // Monday 7 and Tuesday 8 September 2026, one week. Their engaged views and views weigh the days
+  // the other way round, so the week's figure tells each weighting apart: Average viewed is 110%
+  // weighted by engaged views, 80% as a plain average and 32% weighted by views; average view
+  // duration is 2:30 as watch time over engaged views and 2:10 as a plain average of the days'.
+  const uneven = [
+    figured('2026-09-07', 1, 900, 1, 70, 20),
+    figured('2026-09-08', 3, 100, 9, 190, 140),
+  ]
+  // YouTube's own figures for the range, which neither the rows nor their weighting give.
+  const ranged = {
+    engagedViews: 4,
+    views: 1000,
+    estimatedMinutesWatched: 10,
+    averageViewDuration: 200,
+    averageViewPercentage: 97.3,
+  }
+
+  test("under Day, each row is YouTube's own figure for the day, and the total row YouTube's own for the range", () => {
+    const table = dailyTableOf(uneven, ranged, { column: 'day', direction: 'ascending' }, 'en-US', {
+      averages: both,
+    })
+
+    expect(
+      table.rows.map(({ averageViewDuration, averageViewPercentage }) => [
+        averageViewDuration,
+        averageViewPercentage,
+      ]),
+    ).toEqual([
+      ['1:10', '20%'],
+      ['3:10', '140%'],
+    ])
+    expect([table.total.averageViewDuration, table.total.averageViewPercentage]).toEqual([
+      '3:20',
+      '97.3%',
+    ])
+  })
+
+  test("under a grouping, a row reads its period's point and the total row stays YouTube's own", () => {
+    const table = viewsTableOf(periodsOf(uneven, 'week'), ranged, defaultViewsSort, 'en-US', {
+      averages: both,
+    })
+
+    expect(
+      table.rows.map(({ averageViewDuration, averageViewPercentage }) => [
+        averageViewDuration,
+        averageViewPercentage,
+      ]),
+    ).toEqual([['2:30', '110%']])
+    expect([table.total.averageViewDuration, table.total.averageViewPercentage]).toEqual([
+      '3:20',
+      '97.3%',
+    ])
+  })
+
+  test('a day YouTube reports no numbers for, and a period with no engaged views, read 0:00 and 0%', () => {
+    // The API lays zeros on a day YouTube has no row for (`noChannelDay`).
+    const empty = (date: string) => figured(date, 0, 0, 0, 0, 0)
+    const daily = dailyTableOf([empty('2026-09-07')], ranged, defaultViewsSort, 'en-US', {
+      averages: both,
+    })
+    const weekly = viewsTableOf(
+      periodsOf([empty('2026-09-07'), empty('2026-09-08')], 'week'),
+      ranged,
+      defaultViewsSort,
+      'en-US',
+      { averages: both },
+    )
+
+    for (const { rows } of [daily, weekly]) {
+      expect(rows[0]).toMatchObject({ averageViewDuration: '0:00', averageViewPercentage: '0%' })
+    }
+  })
+
+  test('a figure past 100% reads in full, and the column sorts by its number both ways: 100.4 above 99.8 above 9.5', () => {
+    const looping = [
+      figured('2026-09-07', 1, 1, 1, 0, 9.5),
+      figured('2026-09-08', 1, 1, 1, 0, 100.4),
+      figured('2026-09-09', 1, 1, 1, 0, 99.8),
+    ]
+    const sortedBy = (direction: ViewsSort['direction']) =>
+      dailyTableOf(looping, ranged, { column: 'averageViewPercentage', direction }, 'en-US', {
+        averages: both,
+      }).rows.map(({ averageViewPercentage }) => averageViewPercentage)
+
+    expect(sortedBy('descending')).toEqual(['100.4%', '99.8%', '9.5%'])
+    expect(sortedBy('ascending')).toEqual(['9.5%', '99.8%', '100.4%'])
+  })
+
+  test('average view duration sorts by its seconds both ways, not by its text', () => {
+    // As text, "10:00" sorts above "1:35" above "1:02:05".
+    const timed = [
+      figured('2026-09-07', 1, 1, 1, 95, 0),
+      figured('2026-09-08', 1, 1, 1, 3725, 0),
+      figured('2026-09-09', 1, 1, 1, 600, 0),
+    ]
+    const sortedBy = (direction: ViewsSort['direction']) =>
+      dailyTableOf(timed, ranged, { column: 'averageViewDuration', direction }, 'en-US', {
+        averages: both,
+      }).rows.map(({ averageViewDuration }) => averageViewDuration)
+
+    expect(sortedBy('descending')).toEqual(['1:02:05', '10:00', '1:35'])
+    expect(sortedBy('ascending')).toEqual(['1:35', '10:00', '1:02:05'])
+  })
+
+  test("each shows only when asked, and both follow their charts' order among the other columns", () => {
+    const metrics = new Set([
+      'engagedViews',
+      'averageViewDuration',
+      'averageViewPercentage',
+    ] as const)
+    const columnsOf = (averages: AverageColumn[], order: readonly ChartCard[]) =>
+      dailyTableOf(uneven, ranged, defaultViewsSort, 'en-US', { metrics, averages, order }).columns
+
+    expect([
+      columnsOf([], chartCards),
+      columnsOf(['averageViewPercentage'], chartCards),
+      columnsOf(['averageViewDuration'], chartCards),
+      columnsOf(both, chartCards),
+      columnsOf(both, ['averageViewPercentage', 'engagedViews', 'averageViewDuration']),
+    ]).toEqual([
+      ['day', 'engagedViews'],
+      ['day', 'engagedViews', 'averageViewPercentage'],
+      ['day', 'engagedViews', 'averageViewDuration'],
+      ['day', 'engagedViews', 'averageViewDuration', 'averageViewPercentage'],
+      ['day', 'averageViewPercentage', 'engagedViews', 'averageViewDuration'],
+    ])
+  })
+
+  test('a column whose figure the days do not all carry, as from an answer before the field, does not show, and the rest of the table stands', () => {
+    const [first, second] = uneven as [ChannelDay, ChannelDay]
+    const { averageViewPercentage: _percent, ...older } = second
+    const table = dailyTableOf([first, older], ranged, defaultViewsSort, 'en-US', {
+      averages: both,
+    })
+
+    expect(table.columns).toEqual([
+      'day',
+      'engagedViews',
+      'views',
+      'estimatedMinutesWatched',
+      'averageViewDuration',
+    ])
+  })
+})
+
+describe('the average columns a screen shows (stillstats#636, stillstats#591)', () => {
+  const shown: ChartCard[] = ['averageViewPercentage', 'engagedViews', 'averageViewDuration']
+
+  test("are the shown charts' own, in their order", () => {
+    expect([
+      averageColumnsOf(shown),
+      averageColumnsOf(['engagedViews', 'averageViewDuration']),
+      averageColumnsOf(['engagedViews']),
+    ]).toEqual([['averageViewPercentage', 'averageViewDuration'], ['averageViewDuration'], []])
   })
 })

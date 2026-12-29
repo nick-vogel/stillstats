@@ -1,64 +1,56 @@
-// Limits: these tests cover the events' payloads, as values. No test here renders the screen, so
-// none shows that the event goes once each time the Settings screen opens (not again under
+// Limits: these tests cover the screen's texts and choices, as values. No test here renders the
+// screen or sends an event, so none shows that the event goes once each time the Settings screen opens (not again under
 // StrictMode, nor after a consent screen's Cancel), the focus on the heading, or the layout at 375
 // pixels wide. None shows the reset's confirmation, that a cancel sends nothing, or that the reset
-// sends its event only after the preferences are cleared. `app.test.ts` renders App and shows the
+// sends its event only after the preferences are cleared. `app-*.test.ts` renders App and shows the
 // toast a reset and a currency change raise, but no test shows the one a disconnect raises. Nick
 // checks those at /app/settings in a real browser.
-import type { ChannelEntitlement, EntitlementsAnswer } from '@creator-analytics/api-types'
-import { describe, expect, test } from 'vitest'
-import { preferencesResetEvent } from './preferences.ts'
+import type {
+  BlockRemovalPreviewAnswer,
+  ChannelEntitlement,
+  EntitlementsAnswer,
+} from '@creator-analytics/api-types'
+import { describe, expect, onTestFinished, test, vi } from 'vitest'
 import {
-  channelsLoadingTextOf,
-  consentGivenTextOf,
-  currencyChangedEvent,
-  currencyOptionsOf,
-  grantedBlocksTextOf,
-  proChannelSelectedEvent,
-  proPurgeTextOf,
-  proSlotsTextOf,
-  rpmSourcesToggledEvent,
-  settingsOpenedEvent,
-} from './settings.ts'
-import {
-  addBlockQuestionOf,
-  addBlockText,
-  blockAddDeclinedEvent,
-  blockAddedEvent,
-  blockAddedTextOf,
-  blockAddNeedsAuthenticationEvent,
-  blockKeptText,
-  blockRemovedEvent,
-  blockRemovedTextOf,
   blocksChangedText,
+  changeOpenText,
+  keepBeforeAddText,
+  lastBlockRefusedText,
+  lastBlockText,
+  lastPaidBlockText,
+  paymentDeclinedText,
+  previewExpiredText,
+  removalRefusalTexts,
+  subscriptionEndedText,
+  subscriptionInactiveText,
+} from './block-refusals.ts'
+import {
   cancelRemovalText,
   confirmRemovalText,
   defaultLeavingOf,
   keepBlockText,
-  lastBlockText,
   losesProTextOf,
-  paymentDeclinedText,
   pendingRemovalTextOf,
   portalWaitsText,
-  previewExpiredText,
-  proSectionOf,
   removalLineOf,
-  removalRefusalTexts,
   removeBlockText,
+} from './block-removal.ts'
+import {
+  addBlockQuestionOf,
+  grantedBlocksTextOf,
+  proPurgeTextOf,
+  proSlotsTextOf,
+  subscriptionEndsTextOf,
+} from './pro-section.ts'
+import { channelsLoadingTextOf, consentGivenTextOf, currencyOptionsOf } from './settings.ts'
+import {
+  addBlockText,
+  blockAddedTextOf,
+  blockKeptText,
+  blockRemovedTextOf,
+  proSectionOf,
   totalBlocksOf,
 } from './subscribe.ts'
-
-describe('the event the Settings screen sends', () => {
-  test('is settings_opened, with no other value', () => {
-    expect(settingsOpenedEvent).toStrictEqual({ name: 'settings_opened' })
-  })
-})
-
-describe('the event a reset of the preferences sends', () => {
-  test('is preferences_reset, with no other value', () => {
-    expect(preferencesResetEvent).toStrictEqual({ name: 'preferences_reset' })
-  })
-})
 
 describe('the currency on the Settings screen', () => {
   test("offers each of the 90 currencies Google's Analytics API documents once", () => {
@@ -98,25 +90,6 @@ describe('the currency on the Settings screen', () => {
   })
 })
 
-describe('the event a change of currency sends', () => {
-  test('is currency_changed, with the code and no other value', () => {
-    expect(currencyChangedEvent('EUR')).toStrictEqual({ name: 'currency_changed', currency: 'EUR' })
-  })
-})
-
-describe('the event a change of the RPM switch sends (creator-analytics#357)', () => {
-  test('is rpm_sources_toggled, with on and no other value, when the switch turns on', () => {
-    expect(rpmSourcesToggledEvent(true)).toStrictEqual({ name: 'rpm_sources_toggled', state: 'on' })
-  })
-
-  test('is rpm_sources_toggled, with off and no other value, when the switch turns off', () => {
-    expect(rpmSourcesToggledEvent(false)).toStrictEqual({
-      name: 'rpm_sources_toggled',
-      state: 'off',
-    })
-  })
-})
-
 describe("a channel's revenue consent on the Settings screen", () => {
   // Noon on 2026-10-10 in the test machine's own time zone, which the date is written in. No one
   // instant is the same calendar day from UTC-12 to UTC+14.
@@ -149,12 +122,6 @@ describe("the Pro section's slots on the Settings screen (stillstats#20)", () =>
   })
 })
 
-describe('the event a pick of a Pro channel sends (stillstats#21)', () => {
-  test('is pro_channel_selected with the block count, and no channel or figure', () => {
-    expect(proChannelSelectedEvent(2)).toEqual({ name: 'pro_channel_selected', blocks: 2 })
-  })
-})
-
 describe("each owned channel's pick control in the Pro section (stillstats#21)", () => {
   function answerOf(
     user: Partial<Omit<EntitlementsAnswer, 'channels'>>,
@@ -167,6 +134,7 @@ describe("each owned channel's pick control in the Pro section (stillstats#21)",
       canAddBlock: true,
       canRemoveBlock: false,
       removal: null,
+      cancelsAt: null,
       blocks: 1,
       grants: [],
       slotsInUse: 1,
@@ -266,6 +234,7 @@ describe('the Pro section carries whether the user may add a block (stillstats#2
       canAddBlock,
       canRemoveBlock: false,
       removal: null,
+      cancelsAt: null,
       blocks: 1,
       grants: [],
       slotsInUse: 1,
@@ -283,7 +252,7 @@ describe('the strings of an add of a block (stillstats#22)', () => {
     price: { amount: 700, currency: 'usd' },
     prorated: { amount: 350, currency: 'usd' },
     prorationDate: Date.UTC(2026, 11, 2, 12) / 1000,
-    periodEnd: '2026-12-17T12:00:00.000Z',
+    periodEnd: new Date(2026, 11, 17, 12).toISOString(),
   } as const
 
   // The charge is the preview's (stillstats#17), and Stripe adds tax on top as the merchant of
@@ -303,23 +272,30 @@ describe('the strings of an add of a block (stillstats#22)', () => {
     }).toEqual({ charge: true, tax: true, price: true, end: true, annual: true })
   })
 
+  // The paid period's end is a moment Stripe names. In Los Angeles this one is still December 17,
+  // at 7 p.m., and in UTC already December 18.
+  test("the question and a removal's texts name the reader's own day the period ends on (stillstats#43)", () => {
+    vi.stubEnv('TZ', 'America/Los_Angeles')
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
+    const periodEnd = '2026-12-18T03:00:00.000Z'
+
+    const texts = [
+      addBlockQuestionOf({ ...preview, periodEnd }, 'en-US'),
+      removalLineOf({ blocks: 1, leave: 1, periodEnd } as BlockRemovalPreviewAnswer, 2, 'en-US'),
+      losesProTextOf(periodEnd, 'en-US'),
+      blockRemovedTextOf(periodEnd, 'en-US'),
+      pendingRemovalTextOf({ blocks: 1, endsAt: periodEnd }, 2, 'en-US'),
+    ]
+
+    expect(texts.map((text) => /December \d+/.exec(text)?.[0])).toEqual(
+      Array(5).fill('December 17'),
+    )
+  })
+
   test('the toast names the slots the blocks now hold', () => {
     expect(blockAddedTextOf(2)).toContain(' 8 Pro slots')
-  })
-
-  test('the event is block_added with the block count, and no channel, user or amount', () => {
-    expect(blockAddedEvent(3)).toEqual({ name: 'block_added', blocks: 3 })
-  })
-
-  test('a declined add sends block_add_declined with the block count it tried to reach, and no channel, user or amount', () => {
-    expect(blockAddDeclinedEvent(3)).toEqual({ name: 'block_add_declined', blocks: 3 })
-  })
-
-  test('an add the bank asks to authenticate sends block_add_needs_authentication with the block count it tried to reach, and no channel, user or amount', () => {
-    expect(blockAddNeedsAuthenticationEvent(3)).toEqual({
-      name: 'block_add_needs_authentication',
-      blocks: 3,
-    })
   })
 
   test('no string of it carries an em-dash', () => {
@@ -330,6 +306,10 @@ describe('the strings of an add of a block (stillstats#22)', () => {
       blocksChangedText,
       previewExpiredText,
       paymentDeclinedText,
+      subscriptionEndedText,
+      subscriptionInactiveText,
+      changeOpenText,
+      keepBeforeAddText,
     ]
     expect(strings.filter((text) => text.includes('\u2014'))).toEqual([])
   })
@@ -349,6 +329,7 @@ describe('a Pro grant in the Pro section (stillstats#24)', () => {
       canAddBlock: false,
       canRemoveBlock: false,
       removal: null,
+      cancelsAt: null,
       blocks: 0,
       grants,
       slotsInUse,
@@ -450,6 +431,27 @@ describe('a Pro grant in the Pro section (stillstats#24)', () => {
   })
 })
 
+describe('the line on the day a cancelled subscription ends (stillstats#57)', () => {
+  const cancelsAt = new Date(2027, 0, 17, 12).toISOString()
+  const lineWith = (...ends: (string | null)[]) =>
+    subscriptionEndsTextOf(
+      cancelsAt,
+      ends.map((endsAt) => ({ blocks: 1, endsAt })),
+      'en-GB',
+    )
+  const allTurnFree = 'Your subscription ends on 17 January 2027. Your Pro channels turn Free then.'
+  const grantStays = 'Your subscription ends on 17 January 2027. Your granted slots stay.'
+
+  test.each([
+    { grants: [], line: allTurnFree },
+    { grants: [null], line: grantStays },
+    { grants: ['2027-01-10T00:00:00.000Z', '2027-02-01T00:00:00.000Z'], line: grantStays },
+    { grants: ['2027-01-10T00:00:00.000Z'], line: allTurnFree },
+  ])('with grants that end on $grants', ({ grants, line }) => {
+    expect(lineWith(...grants)).toBe(line)
+  })
+})
+
 describe('a block removal in the Pro section (stillstats#23)', () => {
   const answer: EntitlementsAnswer = {
     paidTierOffered: true,
@@ -458,6 +460,7 @@ describe('a block removal in the Pro section (stillstats#23)', () => {
     canAddBlock: false,
     canRemoveBlock: false,
     removal: { blocks: 1, endsAt: '2026-12-17T12:00:00.000Z' },
+    cancelsAt: null,
     blocks: 2,
     grants: [],
     slotsInUse: 2,
@@ -496,7 +499,7 @@ describe('a block removal in the Pro section (stillstats#23)', () => {
 
   const preview = {
     blocks: 1,
-    periodEnd: '2026-12-17T12:00:00.000Z',
+    periodEnd: new Date(2026, 11, 17, 12).toISOString(),
     leave: 2,
     channels: ['c-6', 'c-5', 'c-4', 'c-3', 'c-2', 'c-1'],
   }
@@ -527,10 +530,6 @@ describe('a block removal in the Pro section (stillstats#23)', () => {
     )
   })
 
-  test('the event is block_removed with the blocks after it, and no channel, user or amount', () => {
-    expect(blockRemovedEvent(1)).toEqual({ name: 'block_removed', blocks: 1 })
-  })
-
   test('no string of it carries an em-dash', () => {
     const strings = [
       removeBlockText,
@@ -544,6 +543,8 @@ describe('a block removal in the Pro section (stillstats#23)', () => {
       blockKeptText,
       portalWaitsText,
       lastBlockText,
+      lastPaidBlockText,
+      lastBlockRefusedText,
       ...Object.values(removalRefusalTexts),
     ]
     expect(strings.filter((text) => text.includes('\u2014'))).toEqual([])

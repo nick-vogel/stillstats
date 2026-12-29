@@ -4,6 +4,7 @@ import {
   type ViewPreference,
 } from '@creator-analytics/api-types'
 import {
+  ChartBar,
   ChartSpline,
   ImageIcon,
   ListVideo,
@@ -19,12 +20,14 @@ import { sendFeedbackText } from './feedback.ts'
 import type { ProductEvent } from './landing.ts'
 import type { ScreenSwitches } from './metric-set.ts'
 import {
+  isListOrVideo,
   type Route,
   routeToAudience,
   routeToFeedback,
   routeToList,
   routeToRetention,
   routeToWhatsNew,
+  routeToYearReport,
 } from './route.ts'
 import { uploadLinkOf } from './studio-links.ts'
 
@@ -41,14 +44,17 @@ export const retentionLinkText = 'Retention'
 // that ticket's review. Change it only with Nick.
 export const whatsNewLinkText = "What's new"
 
+// Approved word for word in stillstats#675 on 2026-12-24. Change it only with Nick.
+export const yearReportLinkText = 'Year report'
+
 // Approved word for word in creator-analytics#732. Change it only with Nick.
-export const thumbnailPreviewLinkText = 'Thumbnail preview'
+const thumbnailPreviewLinkText = 'Thumbnail preview'
 
 /**
  * The thumbnail preview tool's page on the site. Relative, since the web app is served under
  * `/app/` on the site's origin, so staging's item opens staging's page.
  */
-export const thumbnailPreviewPath = '/tools/thumbnail-preview'
+const thumbnailPreviewPath = '/tools/thumbnail-preview'
 
 // Approved word for word in creator-analytics#476 on 2026-11-06. Change them only with Nick.
 export const collapseSidebarLabel = 'Collapse sidebar'
@@ -64,33 +70,24 @@ export interface SidebarLink {
   icon: LucideIcon
   route: Route
   current: boolean
+  /** Whether the nav holds the link's place alone, as nothing says yet whether it offers it. */
+  held?: boolean
 }
 
 /**
- * The sidebar's links, each keeping the address's query: "Videos" to the channel screen, current
- * there and on a video's page, "Audience" to the Audience screen, "Retention" to the retention
- * comparison and "What's new" to its screen, each current there. None is current on Settings, which the account menu opens, on the upgrade
- * screen, which the footer's "Upgrade" item opens, on the feedback form, which the footer's item
- * opens (`feedbackLinkOf`), or on the admin feedback screen, which nothing links to
- * (creator-analytics#583). The "Thumbnail preview" item (`toolLinkOf`) and then the "Get more
- * views" item (`getMoreViewsLinkOf`) follow them in the same list. Audience and Retention each show
- * only with its switch on (`switches`, stillstats#125; both off in Revenue only, stillstats#101),
- * though both screens still open from their addresses.
+ * The sidebar's links, each current on its own screen, and "Videos" on a video's page too: none on
+ * Settings, the upgrade screen, the feedback form or the admin screens. Audience and Retention each
+ * show only with its switch on (`switches`, stillstats#125), though both screens still open from
+ * their addresses. With null switches, while the layout is not known, each holds its place with no
+ * text, so the nav never offers a link the layout then takes away and the links under them keep
+ * their places (stillstats#107). "Year report" shows in every layout (stillstats#677).
  */
-export function sidebarLinksOf(route: Route, switches: ScreenSwitches): SidebarLink[] {
+export function sidebarLinksOf(route: Route, switches: ScreenSwitches | null): SidebarLink[] {
   const videos: SidebarLink = {
     text: videosLinkText,
     icon: ListVideo,
     route: routeToList(route),
-    current:
-      !route.settings &&
-      !route.audience &&
-      !route.retention &&
-      !route.whatsNew &&
-      !route.upgrade &&
-      !route.feedback &&
-      !route.adminFeedback &&
-      !route.adminGrants,
+    current: isListOrVideo(route),
   }
   const audience: SidebarLink = {
     text: audienceLinkText,
@@ -104,6 +101,12 @@ export function sidebarLinksOf(route: Route, switches: ScreenSwitches): SidebarL
     route: routeToRetention(route),
     current: route.retention === true,
   }
+  const yearReport: SidebarLink = {
+    text: yearReportLinkText,
+    icon: ChartBar,
+    route: routeToYearReport(route),
+    current: route.yearReport === true,
+  }
   const whatsNew: SidebarLink = {
     text: whatsNewLinkText,
     icon: Newspaper,
@@ -112,8 +115,9 @@ export function sidebarLinksOf(route: Route, switches: ScreenSwitches): SidebarL
   }
   return [
     videos,
-    ...(switches.audience ? [audience] : []),
-    ...(switches.retention ? [retention] : []),
+    ...(switches === null ? [{ ...audience, held: true }] : switches.audience ? [audience] : []),
+    ...(switches === null ? [{ ...retention, held: true }] : switches.retention ? [retention] : []),
+    yearReport,
     whatsNew,
   ]
 }

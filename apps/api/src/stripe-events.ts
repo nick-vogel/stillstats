@@ -1,8 +1,8 @@
 import { billingPlans } from '@creator-analytics/api-types'
 import { isInternalId } from '@creator-analytics/database'
-import { type Plan, purgeDateOf, type SubscriptionFields } from '@creator-analytics/entitlements'
+import { purgeDateOf, type SubscriptionFields } from '@creator-analytics/entitlements'
 import Stripe from 'stripe'
-import { channelMetadataKey, planOfPrice, userMetadataKey } from './billing.ts'
+import { channelMetadataKey, planOfPrice, removalMetadataKey, userMetadataKey } from './billing.ts'
 
 export type ReadStripeEvent = { ok: true; event: Stripe.Event } | { ok: false }
 
@@ -128,9 +128,18 @@ function dateOf(seconds: number): Date {
   return new Date(seconds * 1000)
 }
 
-/** The plan a subscription item's price bills at, or null for one Stillstats sells no plan at. */
-function planOf(item: Stripe.SubscriptionItem): Plan | null {
-  return planOfPrice(item.price)
+/**
+ * When Stripe will end the subscription, or null while it renews. `cancel_at` is the date it "will
+ * automatically get canceled", and `cancel_at_period_end` cancels it at the end of the current
+ * period (stripe-node 23.2.0's types of the Subscription object, read 2026-12-27). Either is
+ * enough, whichever of them the Customer Portal or the dashboard sets.
+ */
+function cancelsAtOf(
+  subscription: Stripe.Subscription,
+  item: Stripe.SubscriptionItem,
+): Date | null {
+  if (subscription.cancel_at) return dateOf(subscription.cancel_at)
+  return subscription.cancel_at_period_end ? dateOf(item.current_period_end) : null
 }
 
 type SubscriptionRead =
@@ -164,7 +173,7 @@ function subscriptionFieldsOf(
   if (!subscriber || !customer) return { kind: 'ignored' }
   const [item] = subscription.items.data
   if (!item) return { kind: 'no_item' }
-  const plan = planOf(item)
+  const plan = planOfPrice(item.price)
   return {
     kind: 'fields',
     unexpectedInterval: plan === null,
@@ -177,6 +186,7 @@ function subscriptionFieldsOf(
       periodEnd: dateOf(item.current_period_end),
       quantity: quantityOf(item),
       purgeAfter,
+      cancellation: { at: cancelsAtOf(subscription, item) },
     },
   }
 }
@@ -185,8 +195,9 @@ function subscriptionFieldsOf(
  * What Stripe's answer to a Stillstats update of the subscription says of it, read as the webhook
  * reads its `customer.subscription.updated`, stamped `at`, for the API to record at once: a raise
  * of its blocks is then usable before the API answers, and the webhook's later event of the same
- * change records nothing new. Null for a subscription no Stillstats Checkout made, or one with no
- * item.
+ * change records nothing new. It names no purge date, since `at` can be the subscription's start:
+ * record_user_subscription dates the end of a paid one itself. Null for a subscription no
+ * Stillstats Checkout made, or one with no item.
  */
 export function subscriptionSnapshotOf(
   subscription: Stripe.Subscription,
@@ -212,19 +223,14 @@ function purgeOfUpdate(subscription: Stripe.Subscription, event: Stripe.Event): 
 }
 
 /**
- * What a verified event says of a Pro subscription. Only a Checkout Session or a subscription
- * that names a Stillstats user in its metadata, or a Stillstats channel for one made before
- * blocks, is read, at whatever price, and anything else is ignored before it is read further. One
- * whose item bills neither monthly nor annually records with no plan. A paid subscription Checkout
- * makes the user's subscription active, and carries no quantity, which keeps the stored one, 1 for
- * a new row. A created or an updated subscription carries its plan, its status, its quantity and
- * the end of its paid period; a deleted one has ended, and sets each picked channel's purge date
- * 30 days after its `ended_at` (ADR 0022), the event's own time when it carries none. Each carries the event's
- * time, which orders it against the others, since Stripe delivers them in no order and a failed
- * one again later. Invoice events, paid or failed, change no subscription: the subscription events
- * carry every change they cause (a failed renewal makes it `past_due`, still paid, and a paid retry
- * `active` again), so a failed payment changes nothing until Stripe's retries end the
- * subscription. A paid invoice is read for its revenue alone, by `subscriptionPaymentOf`.
+ * What a verified event says of a Pro subscription. A paid Checkout carries no quantity, which
+ * keeps the stored one, 1 for a new row. A deletion sets each picked channel's purge date 30 days
+ * after its `ended_at` (ADR 0022), or after the event's own time when it carries none. Each carries
+ * the event's time, which orders it against the others, since Stripe delivers them in no order and
+ * a failed one again later. Invoice events, paid or failed, change no subscription: a failed
+ * renewal arrives as a `past_due` update, still paid, so a failed payment changes nothing until
+ * Stripe's retries end the subscription. `subscriptionPaymentOf` reads a paid invoice for its
+ * revenue.
  */
 export function subscriptionEventOf(event: Stripe.Event): SubscriptionEvent {
   if (event.type === 'checkout.session.completed') {
@@ -253,6 +259,7 @@ export function subscriptionEventOf(event: Stripe.Event): SubscriptionEvent {
         periodEnd: null,
         quantity: null,
         purgeAfter: null,
+        cancellation: null,
         eventCreated: dateOf(event.created),
       },
       unexpectedInterval: false,
@@ -336,4 +343,26 @@ export function subscriptionPaymentOf(event: Stripe.Event): SubscriptionPayment 
     amountExcludingTax: invoice.total_excluding_tax,
     currency: invoice.currency,
   }
+}
+
+/**
+ * The ID of the block removal's schedule a verified event says was released, or null for any other
+ * event, one of another product's schedule on the same Stripe account included, by the marker
+ * `removeBlock` sets on its own. A release "will stop scheduling of its phases, but leave any existing subscription in
+ * place" (docs.stripe.com/api/subscription_schedules/release, read 2026-11-27).
+ */
+export function releasedScheduleOf(event: Stripe.Event): string | null {
+  if (event.type !== 'subscription_schedule.released') return null
+  const { id, metadata } = event.data.object
+  return metadata?.[removalMetadataKey] === 'true' ? id : null
+}
+
+/**
+ * The ID of the refund a verified event says failed, or null for any other event. Stripe takes a
+ * refund and can fail it later, up to 30 days on, such as for a closed card: the money comes back
+ * to the Stripe balance, and the customer has to be paid another way (docs.stripe.com/refunds,
+ * "Handle failed refunds", read 2026-12-26).
+ */
+export function failedRefundOf(event: Stripe.Event): string | null {
+  return event.type === 'refund.failed' ? event.data.object.id : null
 }

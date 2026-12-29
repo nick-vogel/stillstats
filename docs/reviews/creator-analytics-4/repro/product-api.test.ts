@@ -8,8 +8,8 @@ const origin = 'https://stillstats.example'
 const channel: ListedChannel = {
   id: 'channel-1',
   youtubeChannelId: 'UC123',
-  title: 'Nick Vogel',
-  handle: '@nick_vogel',
+  title: 'Sample Creator',
+  handle: '@sample_creator',
   revenueConsentedAt: null,
 }
 

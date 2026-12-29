@@ -183,7 +183,7 @@ with the rest of the body indented one level and one more `)` to close it. `star
       ...span,
 ```
 
-**Failure mode** — executed with `repro/repro-scrub-unlisted-keys.test.ts`: a transaction with a made-up top-level key and a made-up span key, each holding `dQw4w9WgXcQ`, comes out of `scrubTransaction` with both keys (`{ top: true, span: true }`, expected `false` and `false`).
+**Failure mode** — executed with `repro/repro-scrub-unlisted-keys.test.ts`: a transaction with a made-up top-level key and a made-up span key, each holding `Kp4xW9rT2mE`, comes out of `scrubTransaction` with both keys (`{ top: true, span: true }`, expected `false` and `false`).
 
 **Recommended fix** — build the scrubbed event, each span and the trace context from named lists, keeping the masking and `scrubTraceData` as they are:
 
@@ -223,7 +223,7 @@ export function scrubEvent(event: ErrorEvent): ErrorEvent {
   const scrubbed: ErrorEvent = { ...rest }
 ```
 
-**Failure mode** — executed with `repro/repro-scrub-unlisted-keys.test.ts`: `scrubEvent({ transaction: 'GET /api/channels/<uuid>/videos/dQw4w9WgXcQ' }).transaction` still contains `dQw4w9WgXcQ`. The SDK half (the isolation scope's name reaching the error event) is read from the source lines above, not executed through the API.
+**Failure mode** — executed with `repro/repro-scrub-unlisted-keys.test.ts`: `scrubEvent({ transaction: 'GET /api/channels/<uuid>/videos/Kp4xW9rT2mE' }).transaction` still contains `Kp4xW9rT2mE`. The SDK half (the isolation scope's name reaching the error event) is read from the source lines above, not executed through the API.
 
 **Recommended fix**
 

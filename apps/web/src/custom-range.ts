@@ -9,6 +9,7 @@ import {
 } from '@creator-analytics/api-types'
 import { longDateOf } from './processing.ts'
 import { isWindowAfterPublish } from './route.ts'
+import { dayTextOf } from './utc-format.ts'
 
 /** An answer's bounds alone, so the bar holds no more of the answer than it reads. */
 export function boundsOf({ creationDay, lastProcessedDay }: RangeBounds): RangeBounds {
@@ -23,14 +24,6 @@ export const customRangeText = {
   apply: 'Apply',
   emptyField: 'Pick a start day and an end day.',
   endBeforeStart: 'The end day is before the start day.',
-}
-
-// The compact button's text and its accessible name are approved by Nick on 2026-11-12
-// (creator-analytics#643, #687): the two ends joined by "to", and the name "Custom range, " then the
-// full range. Change them only with Nick.
-export const compactRangeText = {
-  join: ' to ',
-  namePrefix: `${customRangeText.option}, `,
 }
 
 // The Calendar's own names for its month buttons and its caption's dropdowns (creator-analytics#690),
@@ -113,13 +106,8 @@ export function calendarMonthOf(shown: CustomRange, months: number): string | nu
   return first.toISOString().slice(0, 7)
 }
 
-/** A day as the browser's locale writes it, with the parts `options` names. */
-function dayTextOf(day: string, options: Intl.DateTimeFormatOptions, locale?: string): string {
-  return new Date(`${day}T00:00:00Z`).toLocaleDateString(locale, { ...options, timeZone: 'UTC' })
-}
-
 /**
- * The compact button's text for an applied range: each end's day and short month, such as
+ * The applied custom range's short text: each end's day and short month, such as
  * "12 Oct to 9 Nov". Both ends take the year when the range crosses a year or ends outside
  * `currentYear`, such as "28 Dec 2025 to 4 Jan 2026".
  */
@@ -132,20 +120,9 @@ export function compactRangeTextOf(
   const options: Intl.DateTimeFormatOptions = withYear
     ? { day: 'numeric', month: 'short', year: 'numeric' }
     : { day: 'numeric', month: 'short' }
-  return [dayTextOf(from, options, locale), dayTextOf(to, options, locale)].join(
-    compactRangeText.join,
-  )
-}
-
-/**
- * The compact button's accessible name: "Custom range, " and the full range with the year always,
- * on the end alone inside one year ("12 October to 9 November 2026") and on both ends across one.
- */
-export function compactRangeNameOf({ from, to }: CustomRange, locale?: string): string {
-  const long: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long' }
-  const withYear: Intl.DateTimeFormatOptions = { ...long, year: 'numeric' }
-  const start = dayTextOf(from, from.slice(0, 4) === to.slice(0, 4) ? long : withYear, locale)
-  return `${compactRangeText.namePrefix}${start}${compactRangeText.join}${dayTextOf(to, withYear, locale)}`
+  // Approved by Nick on 2026-11-12 (creator-analytics#643, #687): the two ends joined by "to".
+  // Change it only with Nick.
+  return `${dayTextOf(from, options, locale)} to ${dayTextOf(to, options, locale)}`
 }
 
 /**

@@ -3,8 +3,11 @@
 // when its send timeout fires, not how long the real 3 s timer waits or that 3 s suits the
 // self-hosted OpenPanel. A real 50 ms timer was rejected: it starts when the relay calls fetch, so
 // under a loaded full run it can fire before the fake reads the request (creator-analytics#261).
+import { once } from 'node:events'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { recordingReporter } from '@creator-analytics/reporter'
-import { expect, test } from 'vitest'
+import { expect, onTestFinished, test } from 'vitest'
 import { startFakeOpenPanel } from '../test/testing.ts'
 import { createEventRelay, openPanelOptionsFrom } from './index.ts'
 
@@ -13,14 +16,7 @@ test('an event OpenPanel accepts and never answers is given up after the send ti
   openPanel.answerNothing()
   const reporter = recordingReporter()
   const timeout = new AbortController()
-  const relay = createEventRelay(
-    {
-      apiUrl: openPanel.apiUrl,
-      clientId: openPanel.clientId,
-      clientSecret: openPanel.clientSecret,
-    },
-    { reporter, sendTimeout: () => timeout.signal },
-  )
+  const relay = createEventRelay(openPanel, { reporter, sendTimeout: () => timeout.signal })
 
   const sent = relay.send({ name: 'extension_installed' }, { userAgent: undefined, ip: undefined })
   // Stands in for a loaded full run, which can stall the event loop between the send and the
@@ -43,21 +39,11 @@ test('a server event delivered to an OpenPanel that refuses it rejects with the 
   const openPanel = await startFakeOpenPanel()
   openPanel.answerWith(503)
   const reporter = recordingReporter()
-  const relay = createEventRelay(
-    {
-      apiUrl: openPanel.apiUrl,
-      clientId: openPanel.clientId,
-      clientSecret: openPanel.clientSecret,
-    },
-    { reporter },
-  )
+  const relay = createEventRelay(openPanel, { reporter })
 
   const rejected = await relay
     .deliverServerEvent({ name: 'revenue', __revenue: 900, currency: 'usd' })
-    .then(
-      () => undefined,
-      (error: unknown) => error,
-    )
+    .catch((error: unknown) => error)
 
   expect(rejected).toBeInstanceOf(Error)
   expect(rejected).toMatchObject({ message: 'OpenPanel refused a server event with status 503' })
@@ -70,40 +56,23 @@ test('a server event delivered to an OpenPanel that never answers rejects with t
   openPanel.answerNothing()
   const reporter = recordingReporter()
   const timeout = new AbortController()
-  const relay = createEventRelay(
-    {
-      apiUrl: openPanel.apiUrl,
-      clientId: openPanel.clientId,
-      clientSecret: openPanel.clientSecret,
-    },
-    { reporter, sendTimeout: () => timeout.signal },
-  )
+  const relay = createEventRelay(openPanel, { reporter, sendTimeout: () => timeout.signal })
 
-  const delivered = relay
-    .deliverServerEvent({ name: 'revenue', __revenue: 900, currency: 'usd' })
-    .then(
-      () => undefined,
-      (error: unknown) => error,
-    )
-  await openPanel.untilReceived(1)
   const reason = new DOMException('The send timeout fired', 'TimeoutError')
+  const refused = expect(
+    relay.deliverServerEvent({ name: 'revenue', __revenue: 900, currency: 'usd' }),
+  ).rejects.toBe(reason)
+  await openPanel.untilReceived(1)
   timeout.abort(reason)
 
-  expect(await delivered).toBe(reason)
+  await refused
   expect(reporter.reports).toEqual([])
 })
 
 test('a server event OpenPanel accepts is delivered and resolves', async () => {
   const openPanel = await startFakeOpenPanel()
   const reporter = recordingReporter()
-  const relay = createEventRelay(
-    {
-      apiUrl: openPanel.apiUrl,
-      clientId: openPanel.clientId,
-      clientSecret: openPanel.clientSecret,
-    },
-    { reporter },
-  )
+  const relay = createEventRelay(openPanel, { reporter })
 
   await relay.deliverServerEvent({ name: 'revenue', __revenue: 900, currency: 'usd' })
 
@@ -137,4 +106,23 @@ test.for(
   ]),
 )('the OpenPanel settings are none when $name is $value', ({ name, value }) => {
   expect(openPanelOptionsFrom({ ...openPanelEnv, [name]: value })).toBeUndefined()
+})
+
+test('the fake OpenPanel binds 127.0.0.1 and cannot share a port with another 127.0.0.1 listener', async () => {
+  const openPanel = await startFakeOpenPanel()
+  expect(new URL(openPanel.apiUrl).hostname).toBe('127.0.0.1')
+
+  const bystander = createServer()
+  bystander.listen(0, '127.0.0.1')
+  await once(bystander, 'listening')
+  onTestFinished(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        bystander.closeAllConnections()
+        bystander.close((error) => (error ? reject(error) : resolve()))
+      }),
+  )
+  const { port } = bystander.address() as AddressInfo
+
+  await expect(startFakeOpenPanel({ port })).rejects.toMatchObject({ code: 'EADDRINUSE' })
 })

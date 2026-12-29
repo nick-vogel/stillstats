@@ -1,4 +1,5 @@
 import type { ChannelHistory, VideoListHistory } from '@creator-analytics/api-types'
+import { numberFormatOf } from './number-format.ts'
 import { heldDaysLabelOf, longDateOf } from './processing.ts'
 import type { ChartDay } from './views-chart.ts'
 
@@ -21,17 +22,25 @@ export const videoHistoryText = {
   averageCtr: 'Newest uploads, CTR',
 }
 
-// Drafted for creator-analytics#787.
+// Drafted for creator-analytics#787, and worded again in stillstats#54, for a channel its owner took
+// out of a block and one whose granted block ended: neither had a subscription end. Every string
+// here was approved by Nick word for word in stillstats#54.
 export const endedText = {
   /** The note under an ended channel's history, with the day it is deleted on. */
-  purgeNote: (date: string) => `Your subscription has ended. This history is deleted on ${date}.`, // approved by Nick word for word on 2026-11-19
-  /** The action after it, which goes to Settings' subscribe buttons. */
-  subscribeAgain: 'Subscribe again', // approved by Nick word for word on 2026-11-19
+  purgeNote: (date: string) =>
+    `This channel is no longer on Pro. This history is deleted on ${date}.`,
+  /** The link after it. */
+  openSettings: 'Open Settings',
 }
 
+// Approved by Nick word for word on 2026-12-28 (stillstats#835).
+/** The note on a Pro channel whose history holds no day yet. */
+export const historyPendingText =
+  'Your impressions and click-through rate history is on its way. YouTube can take up to 48 hours to prepare the first report.'
+
 /**
- * The note on an ended channel's history: that its subscription has ended, and the day the history
- * is deleted on. Null for a history with no purge date, a paid channel's.
+ * The note on an ended channel's history: that the channel is no longer on Pro, and the day the
+ * history is deleted on. Null for a history with no purge date, a paid channel's.
  */
 export function purgeNoteOf(history: ChannelHistory, locale?: string): string | null {
   return history.purgeDate === undefined
@@ -60,11 +69,10 @@ export function daysCarryHistory(days: ChartDay[]): boolean {
 /** A click-through rate as a percentage with one decimal place, "4.2%", or "" for none. */
 export function ctrTextOf(ctr: number | null, locale?: string): string {
   if (ctr === null) return ''
-  return new Intl.NumberFormat(locale, {
-    style: 'percent',
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  }).format(ctr)
+  return numberFormatOf(
+    { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 },
+    locale,
+  ).format(ctr)
 }
 
 /** Whether the range starts before the history start, the first day the history holds. */
@@ -109,15 +117,6 @@ export function historyNoteOf(daily: ChartDay[], history: ChannelHistory, locale
       : `In this range, impressions and click-through rate run to ${longDateOf(rangeNewest, locale)}.`
   if (!startsBeforeHistory(daily, history)) return newest
   return `${newest} The history starts on ${longDateOf(history.firstDay, locale)}.`
-}
-
-/**
- * Where the history start falls among the days: the index of the first day the history holds, when
- * the days start before it, or null when the history covers them or holds none of them.
- */
-export function historyStartIndexOf(days: ChartDay[]): number | null {
-  const index = days.findIndex((day) => impressionsOf(day) !== null)
-  return index > 0 ? index : null
 }
 
 /**

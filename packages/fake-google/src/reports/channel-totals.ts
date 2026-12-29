@@ -12,32 +12,26 @@ import { rowsOf } from './rows.ts'
 
 /**
  * The metric lists the fake answers: the channel's watch time is asked for or left out, and the
- * channel summary's totals add subscribers gained and average view duration.
+ * channel summary's totals add subscribers gained, average view duration and average view
+ * percentage (stillstats#634). A year report asks for all ten of its figures (stillstats#677).
  */
-const totalsMetrics: Record<string, (keyof ChannelNumbers)[]> = {
-  'engagedViews,views': ['engagedViews', 'views'],
-  'engagedViews,views,estimatedMinutesWatched': [
-    'engagedViews',
-    'views',
-    'estimatedMinutesWatched',
-  ],
-  'engagedViews,views,estimatedMinutesWatched,subscribersGained,averageViewDuration': [
-    'engagedViews',
-    'views',
-    'estimatedMinutesWatched',
-    'subscribersGained',
-    'averageViewDuration',
-  ],
-}
+const totalsMetricLists = [
+  'engagedViews,views',
+  'engagedViews,views,estimatedMinutesWatched',
+  'engagedViews,views,estimatedMinutesWatched,subscribersGained,averageViewDuration,averageViewPercentage',
+  'views,engagedViews,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,likes,comments,shares,subscribersGained,subscribersLost',
+]
 
 function totalsMetricsOf(query: URLSearchParams): (keyof ChannelNumbers)[] | undefined {
   const metrics = query.get('metrics') ?? ''
-  return Object.hasOwn(totalsMetrics, metrics) ? totalsMetrics[metrics] : undefined
+  return totalsMetricLists.includes(metrics)
+    ? (metrics.split(',') as (keyof ChannelNumbers)[])
+    : undefined
 }
 
 /**
- * The whole channel's engaged views and views, and its watch time, subscribers gained and average
- * view duration when asked, over a date range, or one format's with a `creatorContentType==`
+ * The whole channel's engaged views and views, and its watch time, subscribers gained, average view
+ * duration and average view percentage when asked, over a date range, or one format's with a `creatorContentType==`
  * filter: no dimension. The fixture's totals over that exact range when it holds them.
  */
 export const channelTotals: Report = {

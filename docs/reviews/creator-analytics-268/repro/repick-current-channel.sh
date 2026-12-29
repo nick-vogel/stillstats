@@ -25,7 +25,7 @@ cat > "$dir/repick.snippet" <<'TS'
       const shown = await render(`?channel=${fakeChannel.id}&page=2`)
       const before = shown.address()
 
-      await pickInSidebar(shown.container, 'Nick Vogel')
+      await pickInSidebar(shown.container, 'Example Creator')
 
       expect(shown.address()).toBe(before)
     })
@@ -33,6 +33,6 @@ cat > "$dir/repick.snippet" <<'TS'
 TS
 awk -v f="$dir/repick.snippet" \
   "/test\\('picking the second channel puts it in the address, and the button shows it'/ { while ((getline l < f) > 0) print l } { print }" \
-  apps/web/src/app.test.ts > app.test.ts.new
-mv app.test.ts.new apps/web/src/app.test.ts
-env -u TEST_DATABASE_ADMIN_URL pnpm exec vitest run apps/web/src/app.test.ts -t 'already on view keeps the address'
+  apps/web/src/app-navigation.test.ts > app-navigation.test.ts.new
+mv app-navigation.test.ts.new apps/web/src/app-navigation.test.ts
+env -u TEST_DATABASE_ADMIN_URL pnpm exec vitest run apps/web/src/app-navigation.test.ts -t 'already on view keeps the address'

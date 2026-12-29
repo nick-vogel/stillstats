@@ -11,42 +11,10 @@ describe('the earlier range of a selection matches it (stillstats#533)', () => {
   test.for(matchingEarlierExamples)(
     '$name compares with $earlier.from to $earlier.to',
     ({ query, selected, earlier, match }) => {
-      expect(earlierRangeOf(query.window, selected, true)).toEqual({
+      expect(earlierRangeOf(query.window, selected)).toEqual({
         ...earlier,
         ...(match ? { match } : {}),
       })
-    },
-  )
-
-  test.for([
-    {
-      name: '2025',
-      window: 'custom',
-      selected: { from: '2025-01-01', to: '2025-12-31' },
-      earlier: { from: '2024-01-02', to: '2024-12-31' },
-    },
-    {
-      name: 'November 2026',
-      window: 'custom',
-      selected: { from: '2026-11-01', to: '2026-11-30' },
-      earlier: { from: '2026-10-02', to: '2026-10-31' },
-    },
-    {
-      name: '1 to 12 December 2026',
-      window: 'custom',
-      selected: { from: '2026-12-01', to: '2026-12-12' },
-      earlier: { from: '2026-11-19', to: '2026-11-30' },
-    },
-    {
-      name: 'Last 12 months through 29 February 2024',
-      window: 'last12months',
-      selected: { from: '2023-03-01', to: '2024-02-29' },
-      earlier: { from: '2022-02-28', to: '2023-02-28' },
-    },
-  ] as const)(
-    'with release_date_range_picker off, $name keeps the same number of days just before it',
-    ({ window, selected, earlier }) => {
-      expect(earlierRangeOf(window, selected, false)).toEqual(earlier)
     },
   )
 })
@@ -82,9 +50,9 @@ describe('a young channel or one awaiting its first processed day (stillstats#53
       earlier: { from: '2025-04-06', to: '2025-08-18' },
     },
   ] as const)('$name, and is too new', ({ window, selected, creationDay, earlier }) => {
-    expect(
-      comparisonOf(window, selected, { lastProcessedDay: '2026-12-12', creationDay }, true),
-    ).toEqual({ earlier, tooNew: true })
+    expect(comparisonOf(window, selected, { lastProcessedDay: '2026-12-12', creationDay })).toEqual(
+      { earlier, tooNew: true },
+    )
   })
 
   test('a channel created on its earlier range’s first day is not too new', () => {
@@ -93,7 +61,6 @@ describe('a young channel or one awaiting its first processed day (stillstats#53
         'custom',
         { from: '2025-01-01', to: '2025-12-31' },
         { lastProcessedDay: '2026-12-12', creationDay: '2024-01-01' },
-        true,
       ),
     ).toEqual({
       earlier: { from: '2024-01-01', to: '2024-12-31', match: { by: 'year' } },
@@ -107,27 +74,15 @@ describe('a young channel or one awaiting its first processed day (stillstats#53
         'last28',
         { from: '2026-11-15', to: '2026-12-12' },
         { lastProcessedDay: '2026-12-12', creationDay: null },
-        true,
       ),
     ).toEqual({ earlier: { from: '2026-10-18', to: '2026-11-14' }, tooNew: false })
   })
 
-  test('a channel awaiting its first processed day has no comparison, with the flag on', () => {
+  test('a channel awaiting its first processed day has no comparison', () => {
     const bounds = { lastProcessedDay: '2026-12-12', creationDay: '2026-12-15' }
     const creationDayAlone = { from: '2026-12-15', to: '2026-12-15' }
-    expect(comparisonOf('last28', creationDayAlone, bounds, true)).toBeNull()
-    expect(comparisonOf('last12months', creationDayAlone, bounds, true)).toBeNull()
-  })
-
-  test('with the flag off, a channel awaiting its first processed day keeps the day before, too new', () => {
-    expect(
-      comparisonOf(
-        'last28',
-        { from: '2026-12-15', to: '2026-12-15' },
-        { lastProcessedDay: '2026-12-12', creationDay: '2026-12-15' },
-        false,
-      ),
-    ).toEqual({ earlier: { from: '2026-12-14', to: '2026-12-14' }, tooNew: true })
+    expect(comparisonOf('last28', creationDayAlone, bounds)).toBeNull()
+    expect(comparisonOf('last12months', creationDayAlone, bounds)).toBeNull()
   })
 })
 

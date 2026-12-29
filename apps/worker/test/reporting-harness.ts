@@ -1,7 +1,13 @@
 import { randomBytes } from 'node:crypto'
-import type { Scoped, WebDatabase, WorkerDatabase } from '@creator-analytics/database'
-import { test as databaseTest, seedUser, subscribeOwner } from '@creator-analytics/database/testing'
-import { type FakeGoogle, startFakeGoogle } from '@creator-analytics/fake-google'
+import {
+  type JobData,
+  reachHistoryDays,
+  type Scoped,
+  type WebDatabase,
+  type WorkerDatabase,
+} from '@creator-analytics/database'
+import { test as databaseTest, seedUser } from '@creator-analytics/database/testing'
+import { type FakeGoogle, type FakeUpload, startFakeGoogle } from '@creator-analytics/fake-google'
 import {
   createLogger,
   type RecordingReporter,
@@ -16,7 +22,8 @@ import {
   type TokenVault,
 } from '@creator-analytics/token-vault'
 import { createYouTubeGateway, type YouTubeGateway } from '@creator-analytics/youtube-gateway'
-import { sql } from 'drizzle-orm'
+import { asc, sql } from 'drizzle-orm'
+import type { WorkHandler } from 'pg-boss'
 import { onTestFinished } from 'vitest'
 import { jobHandlers } from '../src/jobs.ts'
 
@@ -126,13 +133,41 @@ export async function connectedChannel(
   })
 }
 
-/** The channel's owner subscribes to Stillstats Pro, and the channel is picked. */
-export async function subscribe(
-  web: WebDatabase,
-  worker: WorkerDatabase,
-  channelId: string,
-): Promise<void> {
-  await subscribeOwner(web, worker, channelId)
+/** The days whose reports the channel's reach history holds, the earliest first. */
+export function storedDays(worker: WorkerDatabase, channelId: string) {
+  return worker.forChannel(channelId, async (tx) =>
+    (
+      await tx.sql
+        .select({ day: reachHistoryDays.day })
+        .from(reachHistoryDays)
+        .orderBy(asc(reachHistoryDays.day))
+    ).map(({ day }) => day),
+  )
+}
+
+/** Gives the YouTube channel, created in 2020, these uploads. */
+export function uploadsAt(
+  google: FakeGoogle,
+  youtubeChannelId: string,
+  uploads: FakeUpload[],
+): void {
+  google.setChannel(youtubeChannelId, { createdAt: '2020-01-01T00:00:00Z', uploads })
+}
+
+/** Sets the clock of every scope and of the fake Google server. */
+export function setNow(clock: { set(now: Date): void }, google: FakeGoogle, now: Date): void {
+  clock.set(now)
+  google.setNow(now)
+}
+
+/** A pg-boss that keeps each queue's callback for the test to call. */
+export function recordingBoss() {
+  const callbacks = new Map<string, WorkHandler<JobData>>()
+  const work = async (name: string, callback: WorkHandler<JobData>) => {
+    callbacks.set(name, callback)
+    return name
+  }
+  return { callbacks, work }
 }
 
 /**

@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { type Ref, useId } from 'react'
 import {
   RadioGroup,
   RadioGroupItem,
@@ -20,15 +20,17 @@ export function SegmentedControl<T extends string>({
   value,
   options,
   onChange,
+  ref,
 }: {
   label: string
   value: T
   options: Option<T>[]
   onChange: (value: T) => void
+  ref?: Ref<HTMLDivElement> | undefined
 }) {
   const labelId = useId()
   return (
-    <div className={controlClasses}>
+    <div className={controlClasses} ref={ref}>
       <span id={labelId} className={labelClasses}>
         {label}
       </span>

@@ -28,8 +28,8 @@ export type InternalId = string & { readonly __brand: 'InternalId' }
 /**
  * Keys whose value leaves the process even though it is not an internal id. Each one holds a
  * status, a method, a port, a route's pattern (never its path), a day, the product's own YouTube
- * quota or an operational count, never a token, a YouTube id or an analytics value, so its value
- * keeps its numbers. A key added here is a decision that its values are safe to send to GlitchTip.
+ * quota, an operational count or a Stripe object's ID, never a token, a YouTube id or an analytics
+ * value, so its value keeps its numbers. A key added here is a decision that its values are safe to send to GlitchTip.
  */
 const allowedKeys = new Set([
   'status',
@@ -48,6 +48,13 @@ const allowedKeys = new Set([
   // Batch and drop counts from the API's request timing writer: operational counts, no creator data.
   'timingRows',
   'droppedTimings',
+  // The Stripe object a payment report is about: its ID finds the payment in Stripe's dashboard,
+  // and says nothing of it to anyone who cannot open that dashboard.
+  'checkoutSession',
+  'stripeObject',
+  'schedule',
+  'invoice',
+  'refund',
 ])
 
 /** Contexts the SDK fills from the runtime, which hold no data of a creator. */
@@ -63,6 +70,20 @@ const runtimeContexts = new Set([
 ])
 
 const secretPatterns: readonly [RegExp, string][] = [
+  // A failed query's error (drizzle-orm's DrizzleQueryError) ends its message with the query's
+  // parameters, which can be a creator's feedback text, an email address, a session token or a
+  // video id. The statement stays, since it carries only placeholders, and the parameters go.
+  [/(Failed query: [\s\S]*?)\nparams: [\s\S]*/g, '$1'],
+  // Postgres quotes a value it refuses in the message itself (stillstats#669), and escapes no quote
+  // or line break in it, so the value can hold the words of any other message. The first three
+  // messages go on after the value: each is read from its start to its own last words. The others
+  // end with it, so all after its first quote goes. The names Postgres quotes, such as a table's or
+  // a constraint's, follow other words and stay.
+  [/^([^"]*\btime zone )"[\s\S]*"(?= not recognized[^"]*$)/, '$1[value]'],
+  [/^([^"]*\binvalid value )"[\s\S]*"(?= for "[^"]*"[^"]*$)/, '$1[value]'],
+  [/^([^"]*: |[^"]*\bvalue |)"[\s\S]*"(?= is out of range for type [^"]*$)/, '$1[value]'],
+  [/\b((?:invalid|malformed|unrecognized|out of range)\b[^\n]*?: )"[\s\S]*/g, '$1[value]'],
+  [/\b((?:time zone|value) )"[\s\S]*/g, '$1[value]'],
   [/\bya29\.[\w.-]+/g, '[token]'],
   [/\b1\/\/[\w.-]+/g, '[token]'],
   [/\beyJ[\w-]+\.[\w-]+\.[\w-]*/g, '[token]'],
@@ -144,10 +165,10 @@ function scrubException(exception: Exception): Exception {
   }
 }
 
-function scrubUrl(url: string): string {
+/** The address with no query or fragment, or the whole text when it is no address, masked. */
+function maskUrl(url: string, mask: (text: string) => string): string {
   const parsed = URL.parse(url)
-  if (!parsed) return maskSecrets(url)
-  return maskSecrets(`${parsed.origin}${parsed.pathname}`)
+  return mask(parsed ? `${parsed.origin}${parsed.pathname}` : url)
 }
 
 /**
@@ -190,7 +211,7 @@ export function scrubEvent(event: ErrorEvent): ErrorEvent {
   if (request !== undefined) {
     scrubbed.request = {
       ...(request.method === undefined ? {} : { method: request.method }),
-      ...(request.url === undefined ? {} : { url: scrubUrl(request.url) }),
+      ...(request.url === undefined ? {} : { url: maskUrl(request.url, maskSecrets) }),
     }
   }
   return scrubbed
@@ -303,11 +324,6 @@ function picked<T extends object>(from: T, keys: readonly string[]): T {
   return Object.fromEntries(keys.filter((key) => key in from).map((key) => [key, values[key]])) as T
 }
 
-function scrubTraceUrl(url: string): string {
-  const parsed = URL.parse(url)
-  return maskTraceText(parsed ? `${parsed.origin}${parsed.pathname}` : url)
-}
-
 /**
  * The trace scrubbing hook, run on every transaction before it leaves the process (ADR 0023). A
  * trace may carry its name, the route's pattern, its timings, its status, the window, the filter
@@ -323,7 +339,7 @@ export function scrubTransaction(event: TransactionEvent): TransactionEvent {
   if (request !== undefined) {
     scrubbed.request = {
       ...(request.method === undefined ? {} : { method: request.method }),
-      ...(request.url === undefined ? {} : { url: scrubTraceUrl(request.url) }),
+      ...(request.url === undefined ? {} : { url: maskUrl(request.url, maskTraceText) }),
     }
   }
   if (tags !== undefined) scrubbed.tags = scrubTraceData(tags)

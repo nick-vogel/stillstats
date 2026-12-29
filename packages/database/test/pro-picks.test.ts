@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { eq, sql } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
-import { channels, memberships, proEnds, proPicks } from '../src/schema.ts'
+import { memberships, proEnds, proPicks } from '../src/schema.ts'
 import type { Scoped, ScopeKind, WebDatabase, WorkerDatabase } from '../src/scopes.ts'
 import { test } from './harness.ts'
 import {
@@ -11,7 +11,8 @@ import {
   unpickChannel,
   withPicksUncounted,
 } from './pro.ts'
-import { seedUser } from './seed.ts'
+import { proStatesOf, refusalOf } from './scope-answers.ts'
+import { ownedChannel as heldChannel } from './seed.ts'
 
 const ownerId = 'picks-owner'
 const connectedAt = new Date('2026-11-17T12:00:00.000Z')
@@ -19,25 +20,6 @@ const dayMs = 24 * 60 * 60 * 1000
 
 /** The time `n` minutes after the first channel was connected. */
 const connected = (n: number) => new Date(connectedAt.getTime() + n * 60 * 1000)
-
-/** A channel the user holds, connected at `at`, with no pick and no end of Pro. */
-async function heldChannel(
-  web: WebDatabase,
-  worker: WorkerDatabase,
-  userId: string,
-  at: Date,
-  role: 'owner' | 'member' = 'owner',
-) {
-  await seedUser(web, userId)
-  const channelId = randomUUID()
-  await worker.forChannel(channelId, async (scope) => {
-    await scope.sql.insert(channels).values({ id: channelId, youtubeChannelId: `UC${channelId}` })
-    await scope.sql
-      .insert(memberships)
-      .values({ channelId, userId, role: role as 'owner', createdAt: at })
-  })
-  return channelId
-}
 
 /** The owner's channels, connected in the order given. */
 async function ownedChannels(web: WebDatabase, worker: WorkerDatabase, count: number) {
@@ -62,19 +44,6 @@ function subscribe(web: WebDatabase, { quantity = 1, status = 'active' } = {}) {
   )
 }
 
-function proStatesOf(web: WebDatabase, ids: string[]) {
-  return web.asUser(ownerId, async (scope) => {
-    const states: boolean[] = []
-    for (const id of ids) {
-      const { rows } = await scope.sql.execute<{ pro: boolean }>(
-        sql`select pro_state(${id}::uuid) as pro`,
-      )
-      states.push(rows[0]?.pro === true)
-    }
-    return states
-  })
-}
-
 function purgeOf(web: WebDatabase, channelId: string) {
   return web.asUser(ownerId, (scope) =>
     scope.sql
@@ -91,18 +60,6 @@ function picksOf(web: WebDatabase, userId: string) {
   )
 }
 
-/** The error a statement fails with, run in a savepoint so a refusal leaves the scope usable. */
-function refusalOf(scope: Scoped<ScopeKind>, statement: (scope: Scoped<ScopeKind>) => unknown) {
-  return scope.sql
-    .transaction(async (attempt) => {
-      await statement({ ...scope, sql: attempt })
-    })
-    .then(
-      () => undefined,
-      (error: unknown) => error,
-    )
-}
-
 describe("pick_pro_channel, the owner's pick of a channel into a free slot (stillstats#21)", () => {
   test('an owner picks a channel into a free slot, and it turns Pro', async ({ web, worker }) => {
     const [first = ''] = await ownedChannels(web, worker, 1)
@@ -113,7 +70,7 @@ describe("pick_pro_channel, the owner's pick of a channel into a free slot (stil
     const answer = await web.asUser(ownerId, (scope) => pickChannel(scope, second))
 
     expect(answer).toEqual({ outcome: 'picked', turnedPro: [second] })
-    expect(await proStatesOf(web, [first, second])).toEqual([false, true])
+    expect(await proStatesOf(web, ownerId, [first, second])).toEqual([false, true])
   })
 
   test('a channel already picked answers unchanged', async ({ web, worker }) => {
@@ -185,34 +142,6 @@ describe("pick_pro_channel, the owner's pick of a channel into a free slot (stil
     expect(noSubscription).toMatchObject({ outcome: 'no_free_slot' })
     expect(notPaid).toMatchObject({ outcome: 'no_free_slot' })
     expect(await picksOf(web, ownerId)).toEqual([])
-  })
-
-  // The harness runs these two picks one after the other, so this shows the second counts the
-  // first's pick once it committed; pro-picks-locks.test.ts runs them at once, on two connections.
-  test('two picks of the last free slot, one after the other, leave one picked and the other refused', async ({
-    web,
-    worker,
-  }) => {
-    const ids = await ownedChannels(web, worker, 5)
-    await subscribe(web)
-    await web.asUser(ownerId, (scope) => unpickChannel(scope, ids[0] ?? '', connected(200)))
-    const sixth = await heldChannel(web, worker, ownerId, connected(6))
-
-    const answers = await Promise.all(
-      [ids[4] ?? '', sixth].map((id) =>
-        web.asUser(ownerId, (scope) => pickChannel(scope, id)).then(({ outcome }) => outcome),
-      ),
-    )
-
-    expect([...answers].sort()).toEqual(['no_free_slot', 'picked'])
-    expect(await proStatesOf(web, [...ids, sixth])).toEqual([
-      false,
-      true,
-      true,
-      true,
-      answers[0] === 'picked',
-      answers[1] === 'picked',
-    ])
   })
 
   test("an earlier owner's pick of the channel is taken over", async ({ web, worker }) => {
@@ -290,7 +219,7 @@ describe('the pick of a user with grants and no subscription (stillstats#24)', (
     const answer = await web.asUser(ownerId, (scope) => pickChannel(scope, second))
 
     expect(answer).toEqual({ outcome: 'picked', turnedPro: [second] })
-    expect(await proStatesOf(web, [first, second])).toEqual([false, true])
+    expect(await proStatesOf(web, ownerId, [first, second])).toEqual([false, true])
   })
 
   test('a granted user whose 4 granted slots are in use is refused no_free_slot', async ({
@@ -304,7 +233,13 @@ describe('the pick of a user with grants and no subscription (stillstats#24)', (
     const answer = await web.asUser(ownerId, (scope) => pickChannel(scope, fifth))
 
     expect(answer).toEqual({ outcome: 'no_free_slot', turnedPro: [] })
-    expect(await proStatesOf(web, [...ids, fifth])).toEqual([true, true, true, true, false])
+    expect(await proStatesOf(web, ownerId, [...ids, fifth])).toEqual([
+      true,
+      true,
+      true,
+      true,
+      false,
+    ])
   })
 })
 
@@ -320,9 +255,27 @@ describe("unpick_pro_channel, the owner's unpick, which starts the channel's 30 
     const answer = await web.asUser(ownerId, (scope) => unpickChannel(scope, first, purgeAfter))
 
     expect(answer).toEqual({ outcome: 'unpicked', turnedPro: [] })
-    expect(await proStatesOf(web, [first, second])).toEqual([false, true])
+    expect(await proStatesOf(web, ownerId, [first, second])).toEqual([false, true])
     expect(await purgeOf(web, first)).toEqual({ endedAt: connected(200), purgeAfter })
     expect(await purgeOf(web, second)).toBeNull()
+  })
+
+  test('an unpick in a session whose TimeZone is not UTC ends Pro 30 days of 24 hours before the purge date, across a daylight-saving change (stillstats#34)', async ({
+    web,
+    worker,
+  }) => {
+    const [first = ''] = await ownedChannels(web, worker, 1)
+    await subscribe(web)
+    // Los Angeles moves its clocks on 2027-03-14, inside these 30 days.
+    const endedAt = new Date('2027-03-01T12:00:00.000Z')
+    const purgeAfter = new Date(endedAt.getTime() + 30 * dayMs)
+
+    await web.asUser(ownerId, async (scope) => {
+      await scope.sql.execute(sql`set local time zone 'America/Los_Angeles'`)
+      await unpickChannel(scope, first, purgeAfter)
+    })
+
+    expect(await purgeOf(web, first)).toEqual({ endedAt, purgeAfter })
   })
 
   test('a pick again before the purge date clears it', async ({ web, worker }) => {
@@ -335,7 +288,7 @@ describe("unpick_pro_channel, the owner's unpick, which starts the channel's 30 
     const answer = await web.asUser(ownerId, (scope) => pickChannel(scope, first))
 
     expect(answer).toEqual({ outcome: 'picked', turnedPro: [first] })
-    expect(await proStatesOf(web, [first])).toEqual([true])
+    expect(await proStatesOf(web, ownerId, [first])).toEqual([true])
     expect(await purgeOf(web, first)).toBeNull()
   })
 
@@ -384,7 +337,7 @@ describe("unpick_pro_channel, the owner's unpick, which starts the channel's 30 
     expect(await unpick(held)).toEqual({ outcome: 'not_owner', turnedPro: [] })
     expect(await unpick(randomUUID())).toEqual({ outcome: 'not_connected', turnedPro: [] })
     expect(await picksOf(web, 'picks-other-owner')).toEqual([])
-    expect(await proStatesOf(web, ids)).toEqual([true, true, true, true, false])
+    expect(await proStatesOf(web, ownerId, ids)).toEqual([true, true, true, true, false])
   })
 
   test('a pick beyond the capacity that moves inside it once one ahead of it leaves turns Pro', async ({
@@ -414,7 +367,7 @@ describe("unpick_pro_channel, the owner's unpick, which starts the channel's 30 
     )
 
     expect(answer).toEqual({ outcome: 'unpicked', turnedPro: [fifth] })
-    expect(await proStatesOf(web, ids)).toEqual([false, true, true, true, true])
+    expect(await proStatesOf(web, ownerId, ids)).toEqual([false, true, true, true, true])
   })
 
   test('runs only in the user scope', async ({ web, worker }) => {

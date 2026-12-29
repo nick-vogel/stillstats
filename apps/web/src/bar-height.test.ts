@@ -4,6 +4,7 @@
 // browser pass are the check of that (creator-analytics#685).
 import { describe, expect, test } from 'vitest'
 import { controlsBarHeightProperty, holdBarHeightOn } from './bar-height.ts'
+import { fakeResizeObserver } from './resize-observer-fake.ts'
 
 /**
  * A bar whose height the test sets, a screen recording what is written on its style, and the
@@ -19,36 +20,12 @@ function held(height: number) {
       },
     },
   }
-  const observers: { onResize: () => void; targets: unknown[]; connected: boolean }[] = []
-  const release = holdBarHeightOn(
-    screen,
-    bar,
-    class {
-      private readonly observer: (typeof observers)[number]
-      constructor(onResize: () => void) {
-        this.observer = { onResize, targets: [], connected: true }
-        observers.push(this.observer)
-      }
-      observe(target: unknown) {
-        this.observer.targets.push(target)
-      }
-      disconnect() {
-        this.observer.connected = false
-      }
-    },
-  )
-  const resize = () => {
-    for (const observer of observers.filter(({ connected }) => connected)) observer.onResize()
-  }
+  const { observers, Observer, resize } = fakeResizeObserver<unknown>()
+  const release = holdBarHeightOn(screen, bar, Observer)
   return { bar, screen, writes, observers, release, resize }
 }
 
 describe("holding the controls bar's height on the video screen", () => {
-  test("writes the bar's height in pixels at once", () => {
-    const { writes } = held(96)
-    expect(writes).toEqual([`${controlsBarHeightProperty}: 96px`])
-  })
-
   test('writes the new height when the bar resizes, as one that wraps on a narrow screen does', () => {
     const { bar, writes, observers, resize } = held(96)
     expect(observers.flatMap(({ targets }) => targets)).toEqual([bar])

@@ -4,23 +4,18 @@
 // The staging sandbox's subscription on the archived annual price (creator-analytics#813) is that
 // case on a real Stripe account.
 import { randomUUID } from 'node:crypto'
-import {
-  proEnds,
-  proPicks,
-  userSubscriptionPayments,
-  userSubscriptions,
-  type WebDatabase,
-} from '@creator-analytics/database'
+import { userSubscriptionPayments, type WebDatabase } from '@creator-analytics/database'
 import { test } from '@creator-analytics/database/testing'
-import { entitlementOf } from '@creator-analytics/entitlements'
 import { type FakeOpenPanel, startFakeOpenPanel } from '@creator-analytics/event-relay/testing'
-import { eq } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
-import { channelsOf, connect, signIn, userIdOf } from '../test/flows.ts'
-import { type StartedApi, startApi } from '../test/start-api.ts'
+import { seedChannel, signIn, userIdOf } from '../test/flows.ts'
+import { startApi } from '../test/start-api.ts'
 import {
-  deliverStripeEvent,
+  deliver,
+  entitlementIn,
   invoiceEvent,
+  revenueOf,
+  storedSubscription,
   subscriptionCheckoutEvent,
   subscriptionCreatedEvent,
   subscriptionDeletedEvent,
@@ -44,16 +39,8 @@ const day = 24 * 60 * 60 * 1000
 async function ownedChannel(web: WebDatabase, openPanel?: FakeOpenPanel) {
   const api = await startApi(web, { billing: testBilling, ...(openPanel && { openPanel }) })
   const browser = await signIn(api, owner)
-  api.google.pickChannel('UC-retired-price')
-  await connect(browser)
-  const [channel] = (await channelsOf(browser)).channels
-  if (!channel) throw new Error('The connect flow connected no channel')
-  return { api, channelId: channel.id, ownerId: await userIdOf(web, owner.email) }
-}
-
-async function deliver(api: StartedApi, body: string): Promise<void> {
-  const response = await deliverStripeEvent(api, body)
-  expect(response.status).toBe(200)
+  const channelId = await seedChannel(api, browser, 'UC-retired-price')
+  return { api, channelId, ownerId: await userIdOf(web, owner.email) }
 }
 
 /** A channel paid for through Checkout at the retired monthly price, before the change of price. */
@@ -75,22 +62,6 @@ async function paidChannel(web: WebDatabase, openPanel?: FakeOpenPanel) {
   return channel
 }
 
-function storedSubscription(web: WebDatabase, ownerId: string) {
-  return web.asUser(ownerId, (scope) =>
-    scope.sql
-      .select({
-        subscription: userSubscriptions.stripeSubscriptionId,
-        plan: userSubscriptions.plan,
-        status: userSubscriptions.status,
-        periodEnd: userSubscriptions.currentPeriodEnd,
-        purgeAfter: proEnds.purgeAfter,
-      })
-      .from(userSubscriptions)
-      .leftJoin(proPicks, eq(proPicks.userId, userSubscriptions.userId))
-      .leftJoin(proEnds, eq(proEnds.channelId, proPicks.channelId)),
-  )
-}
-
 function storedPayments(web: WebDatabase, ownerId: string) {
   return web.asUser(ownerId, (scope) =>
     scope.sql
@@ -98,19 +69,6 @@ function storedPayments(web: WebDatabase, ownerId: string) {
       .from(userSubscriptionPayments),
   )
 }
-
-const entitlementIn = (web: WebDatabase, ownerId: string, channelId: string) =>
-  web.asUser(ownerId, (scope) => entitlementOf(scope, channelId))
-
-const revenueOf = (amount: number) => ({
-  method: 'POST',
-  path: '/track',
-  headers: expect.any(Object),
-  body: {
-    type: 'track',
-    payload: { name: 'revenue', properties: { __revenue: amount, currency: 'usd' } },
-  },
-})
 
 describe('seam 1: a subscription at a price Checkout no longer sells keeps its events recorded', () => {
   test.for([

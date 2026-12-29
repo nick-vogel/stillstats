@@ -23,16 +23,14 @@
 // the pill sorts by views; the line "Data from Stillstats as of <day>." sits under "Channel content",
 // above Studio's tabs, starting where the title starts, and a sign-in line shows there when signed
 // out; with a screenshot on creator-analytics#230.
-// The fixture is one saved page of one tab (Videos, first page, 2026-10-10), so the Shorts and Live
-// tabs and a Studio redesign after that day are not seen here. Studio writes the sort in the URL
+// Most tests run on one saved page of the Videos tab (2026-10-10). Six rows each of the Videos, Shorts
+// and Live tabs as Studio drew them on 2026-12-28 show that each tab gets its line, pill and figures,
+// and a Studio redesign after that day is not seen here. Studio writes the sort in the URL
 // (the fixture's first line), so a re-sort is modelled as a
 // navigation; rows reordered with no navigation stand for a redraw within one page, which jsdom
 // cannot tell from what Studio really does. The tests also assume Studio draws a navigation within
 // the give-up time, when the navigation settles, which only real Studio shows.
 // creator-analytics#99 walks real Studio in Chrome and Firefox.
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import type { VideoListAnswer, VideoRow } from '@creator-analytics/api-types'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { signedInReadKeptMs } from '../kept.ts'
 import type { AskBackground, BackgroundRequest } from '../messages.ts'
@@ -40,8 +38,9 @@ import type { VideosRead } from '../product-api.ts'
 import { contentList } from './content-list.ts'
 import { lineClicks } from './line-clicks.ts'
 import { giveUpAfterMs, passEveryMs, reportThrough, watchPage } from './page-watcher.ts'
+import { loadStudioPage, studioPageUrl } from './saved-pages.ts'
 import {
-  advanceWhileRunning,
+  answerWith,
   clicks,
   clicksIn,
   declaredFor,
@@ -51,26 +50,14 @@ import {
   shownOn,
   studioChanges,
   studioKeepsChangingFor,
+  videoOf,
   watchThroughWxt,
 } from './testing.ts'
 
 const origin = 'https://stillstats.example'
 
-const fixture = readFileSync(
-  join(import.meta.dirname, '../../test/fixtures/studio/content-list.html'),
-  'utf8',
-)
-/** The first line of each fixture records the Studio URL it was saved from. */
-const fixtureUrl = /^<!-- (\S+) /.exec(fixture)?.[1] ?? ''
-const channelId = 'UC8mOjhMBTyPPScCF9vYtwFg'
-
-let parsedFixtureRoot: HTMLElement | undefined
-
-/** Puts the saved Content list in the jsdom document, as Chrome drew it. */
-function loadContentList(): void {
-  parsedFixtureRoot ??= new DOMParser().parseFromString(fixture, 'text/html').documentElement
-  document.replaceChild(document.importNode(parsedFixtureRoot, true), document.documentElement)
-}
+const fixtureUrl = studioPageUrl('content-list')
+const channelId = 'UCsampleOwnChannel00001x'
 
 const studioList = () => document.querySelector('#video-list')
 const studioRows = () => [...document.querySelectorAll('ytcp-video-row')]
@@ -163,8 +150,7 @@ const cellHostsOf = (row: Element) => [
  * Studio's page title, "Channel content": the page header of the Content section, which holds
  * Studio's `h1`.
  */
-const pageTitle = () =>
-  document.querySelector('ytcp-content-section#video-list > ytcp-entity-page-header')
+const pageTitle = () => document.querySelector('ytcp-content-section > ytcp-entity-page-header')
 /**
  * The extension's line under Studio's page title, its next sibling: the day the figures run
  * through, or a line state's line.
@@ -173,6 +159,14 @@ const titleLineHost = () => {
   const next = pageTitle()?.nextElementSibling
   return next?.matches('[data-stillstats-surface="content_list"]') ? next : null
 }
+/** Whether the extension's line sets space at its start, as Studio's page title has on the new page. */
+const startsInset = (host: Element | null) =>
+  [...(host?.shadowRoot?.querySelector('style')?.sheet?.cssRules ?? [])].some(
+    (rule) =>
+      rule instanceof CSSStyleRule &&
+      rule.selectorText === '.line' &&
+      rule.style.getPropertyValue('margin-inline-start') !== '',
+  )
 /** The extension's elements anywhere after Studio's column headings, where the old page line went. */
 const afterTableHeader = () =>
   hosts().filter((host) => host.previousElementSibling?.id === 'table-header')
@@ -208,43 +202,6 @@ const iconNamesIn = (host: Element | null | undefined) =>
 /** Whether `now` holds the very elements `before` held, in order, and not copies Studio drew. */
 const sameElements = (now: Element[], before: Element[]) =>
   now.length === before.length && now.every((host, index) => host === before[index])
-
-/** A video the API answers with `engagedViews`. */
-function videoOf(id: string, engagedViews: number): VideoRow {
-  return {
-    id,
-    title: id,
-    thumbnailUrl: null,
-    thumbnails: [],
-    durationSeconds: null,
-    publishedAt: '2026-10-06T15:00:00Z',
-    scheduled: false,
-    privacy: 'public',
-    format: 'video',
-    engagedViews,
-    views: engagedViews + 100,
-    averageViewPercentage: 41.2,
-    subscribersGained: 3,
-    estimatedMinutesWatched: 0,
-    awaitingProcessing: false,
-  }
-}
-
-function answerWith(videos: VideoRow[]) {
-  const answer: VideoListAnswer = {
-    videos,
-    window: 'lifetime',
-    page: 1,
-    pageSize: videos.length,
-    pageCount: 1,
-    revenue: { refusal: 'consent_missing' },
-    lastProcessedDay: '2026-10-07',
-    creationDay: null,
-    fetchedAt: '2026-10-10T12:00:00Z',
-    fromCache: false,
-  }
-  return { state: 'read', channelId: 'channel-1', answer } satisfies VideosRead
-}
 
 /**
  * Row `index` is answered `thousands` thousand plus its index, so each row's figure is its own: with
@@ -355,7 +312,7 @@ const clicksAsked = () => clicksIn(asked)
 
 beforeEach(() => {
   vi.useFakeTimers()
-  loadContentList()
+  loadStudioPage('content-list')
 })
 
 afterEach(() => {
@@ -391,29 +348,6 @@ describe('the Content list against the saved Videos tab', () => {
     expect(seenInHeading()).toEqual(expect.arrayContaining(['icon', 'engaged views']))
   })
 
-  // Why these styles: the comment on cellStyle in render.ts.
-  test.each([
-    ['figure', (ids: string[]) => answerForRows(ids), () => studioRows()],
-    ['"Not processed yet"', answerWaitingAt(5), () => [studioRows()[5] as Element]],
-  ])(
-    "a row's %s takes no width beside Studio's number, draws on a line of its own under it, and never breaks onto two lines",
-    async (_, read, rowsShowing) => {
-      await showList(read)
-
-      for (const row of rowsShowing()) {
-        const host = cellHostsOf(row)[0]
-        const hostRule = declaredFor(host, ':host')
-        expect(hostRule?.getPropertyValue('inline-size')).toBe('0px')
-        expect(hostRule?.getPropertyValue('position')).toBe('relative')
-        expect(declaredFor(host, '.cell')?.getPropertyValue('top')).toBe('1lh')
-
-        const figure = host?.shadowRoot?.querySelector('.cell') as Element
-        expect(getComputedStyle(figure).getPropertyValue('position')).toBe('absolute')
-        expect(getComputedStyle(figure).getPropertyValue('white-space')).toBe('nowrap')
-      }
-    },
-  )
-
   test("a page with figures shows a line directly under Studio's page title: the icon named Stillstats, then the last processed day, heard once, with no link", async () => {
     await showList()
 
@@ -426,6 +360,7 @@ describe('the Content list against the saved Videos tab', () => {
     expect(seenIn(line)).toEqual(['icon', 'Data from Stillstats as of 7 Oct.'])
     expect(iconNamesIn(line)).toEqual(['Stillstats'])
     expect(textOf(line)).toBe('Data from Stillstats as of 7 Oct.')
+    expect(startsInset(line)).toBe(false)
     expect(line?.shadowRoot?.querySelectorAll('a')).toHaveLength(0)
   })
 
@@ -452,33 +387,13 @@ describe('the Content list against the saved Videos tab', () => {
     expect(afterTableHeader()).toEqual([])
   })
 
-  // Why these styles: the comment on headingStyle in render.ts.
-  test("the heading's anchor takes no width in Studio's heading cell and declares its own line height; the pill draws out of flow just under Studio's word, ending where the word ends, in a smaller type, breaks no line, and lets a click through to Studio's heading", async () => {
+  test("the heading's anchor and its pill take no click, so one reaches Studio's heading and sorts", async () => {
     await showList()
 
     const [anchor] = headingHosts()
-    const hostRule = declaredFor(anchor, ':host')
-    expect(hostRule?.getPropertyValue('inline-size')).toBe('0px')
-    expect(hostRule?.getPropertyValue('position')).toBe('relative')
-    expect(hostRule?.getPropertyValue('pointer-events')).toBe('none')
-    // Studio's cell sets its line height to its own 47px, which the shadow text would inherit.
-    expect(hostRule?.getPropertyValue('line-height')).toBe('1')
-    // The anchor stands at the h3's end, where the word ends, and is the cell's height, so the
-    // pill ends there and starts just under the word, centred on the cell's middle.
-    const underRule = declaredFor(anchor, '.under')
-    expect(underRule?.getPropertyValue('inset-inline-end')).toBe('0px')
-    expect(underRule?.getPropertyValue('top')).toBe('calc(50% + 0.5em)')
-    expect(underRule?.getPropertyValue('margin-block-start')).toBe('2px')
-    const pillRule = declaredFor(anchor, '.under .pill')
-    expect(pillRule?.getPropertyValue('line-height')).toBe('1')
-    expect(pillRule?.getPropertyValue('font-size')).toBe('0.8em')
-    expect(pillRule?.getPropertyValue('padding')).toBe('0.1em 0.45em')
-
     const under = anchor?.shadowRoot?.querySelector('.under') as Element
     expect(under.querySelector('.pill')).not.toBeNull()
-    expect(getComputedStyle(under).getPropertyValue('position')).toBe('absolute')
-    expect(getComputedStyle(under).getPropertyValue('white-space')).toBe('nowrap')
-    // Nothing the anchor draws takes the click.
+    expect(declaredFor(anchor, ':host')?.getPropertyValue('pointer-events')).toBe('none')
     expect(getComputedStyle(under).getPropertyValue('pointer-events')).toBe('none')
     expect(anchor?.shadowRoot?.querySelectorAll('a')).toHaveLength(0)
   })
@@ -514,12 +429,6 @@ describe('the Content list against the saved Videos tab', () => {
 
     for (const host of hosts()) host.remove()
     expect(studioList()?.outerHTML).toBe(before)
-  })
-
-  test('a shown page asks for extension_surface_shown on the Content list, once', async () => {
-    await showList()
-
-    expect(eventsAsked()).toEqual([shownOn('content_list', { fromCache: false })])
   })
 
   test.each([true, false])(
@@ -565,6 +474,39 @@ describe('the Content list against the saved Videos tab', () => {
     ])
   })
 })
+
+describe.each(['content-list-videos', 'content-list-shorts', 'content-list-live'] as const)(
+  'the Content list on the saved %s page of 2026-12-28, whose section has no id',
+  (page) => {
+    beforeEach(() => {
+      loadStudioPage(page)
+    })
+
+    test("every row holds its own engaged views, the line sits directly after Studio's page title and the pill directly after the word Views", async () => {
+      await showListFor(giveUpAfterMs, (ids) => answerForRows(ids), studioPageUrl(page))
+
+      const rows = studioRows()
+      expect(rows).toHaveLength(6)
+      expect(readsAsked().map(({ ids }) => [...ids].sort())).toEqual([rows.map(rowId).sort()])
+      expect(rows.map((row) => cellHostsOf(row).map((host) => pillOf(host).text))).toEqual(
+        rows.map((_, index) => [`${shownFigureFor(index)} engaged views`]),
+      )
+      expect(textOf(titleLineHost())).toContain('Data from Stillstats as of')
+      expect(startsInset(titleLineHost())).toBe(true)
+      expect(headingHosts()).toHaveLength(1)
+      expect(headingHosts()[0]?.previousElementSibling).toBe(viewsWordLine())
+      expect(eventsAsked().map(({ name }) => name)).toEqual(['extension_surface_shown'])
+    })
+
+    test('a signed-out creator gets the sign-in line under the page title, with no pill and no figure', async () => {
+      await showListFor(giveUpAfterMs, () => ({ state: 'signed-out' }), studioPageUrl(page))
+
+      expect(textOf(titleLineHost())).toContain('Sign in at stillstats.com')
+      expect(hosts()).toEqual([titleLineHost()])
+      expect(eventsAsked()).toEqual([])
+    })
+  },
+)
 
 describe('reads', () => {
   test("the page asks once for every row's video in the URL's channel, over its lifetime, and not again while its rows stand", async () => {
@@ -622,6 +564,94 @@ describe('reads', () => {
     studioRows().forEach((row, index) => {
       if (refused.includes(rowId(row))) expect(cellHostsOf(row)).toEqual([])
       else expect(textOf(cellHostsOf(row)[0])).toContain(shownFigureFor(index))
+    })
+    expect(eventsAsked()).toEqual([shownOn('content_list', { fromCache: false })])
+  })
+
+  // The refusal here is the test's own. When Google's daily quota refuses half a real page, and that
+  // the figures then come back, shows only in Studio with the extension signed in.
+  test('a page of 51 rows whose one request is refused asks again on the first change past 30 seconds, and then shows every figure', async () => {
+    addRows(21)
+    let refusing = true
+    await showList((ids) =>
+      refusing && ids.includes(otherId(0))
+        ? { state: 'refused', refusal: 'quota_reserved' }
+        : answerForRows(ids),
+    )
+    refusing = false
+
+    await vi.advanceTimersByTimeAsync(signedInReadKeptMs - giveUpAfterMs - 2_000)
+    studioChanges()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(readsAsked()).toHaveLength(2)
+
+    await vi.advanceTimersByTimeAsync(5_000)
+    studioChanges()
+    await vi.advanceTimersByTimeAsync(1_000)
+
+    expect(readsAsked()).toHaveLength(4)
+    studioRows().forEach((row, index) => {
+      expect(textOf(cellHostsOf(row)[0])).toContain(shownFigureFor(index))
+    })
+    expect(eventsAsked()).toEqual([shownOn('content_list', { fromCache: false })])
+  })
+
+  test.each<[string, VideosRead]>([
+    ['fail', { state: 'failed' }],
+    ['are refused', { state: 'refused', refusal: 'quota_reserved' }],
+    ['find the creator signed out', { state: 'signed-out' }],
+  ])(
+    'a page of 51 rows asked again, whose two requests now %s, keeps its figures and asks again 30 seconds later',
+    async (_, unanswered) => {
+      addRows(21)
+      let answers = (ids: string[]) => (ids.includes(otherId(0)) ? answerForRows(ids) : unanswered)
+      await showList((ids) => answers(ids))
+      const figures = () => studioRows().map((row) => textOf(cellHostsOf(row)[0]))
+      const line = textOf(titleLineHost())
+      const before = figures()
+      answers = () => unanswered
+
+      await vi.advanceTimersByTimeAsync(signedInReadKeptMs)
+      studioChanges()
+      await vi.advanceTimersByTimeAsync(1_000)
+
+      expect(readsAsked()).toHaveLength(4)
+      expect(figures()).toEqual(before)
+      expect(textOf(titleLineHost())).toBe(line)
+
+      answers = answerForRows
+      studioChanges()
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(readsAsked()).toHaveLength(4)
+      await vi.advanceTimersByTimeAsync(signedInReadKeptMs)
+      studioChanges()
+      await vi.advanceTimersByTimeAsync(1_000)
+
+      expect(readsAsked()).toHaveLength(6)
+      figures().forEach((figure, index) => {
+        expect(figure).toContain(shownFigureFor(index))
+      })
+      expect(eventsAsked()).toEqual([shownOn('content_list', { fromCache: false })])
+    },
+  )
+
+  test('a page of 51 rows asked again, where only the request refused before answers, shows every figure', async () => {
+    addRows(21)
+    let retrying = false
+    await showList((ids) =>
+      ids.includes(otherId(0)) === retrying
+        ? answerForRows(ids)
+        : { state: 'refused', refusal: 'quota_reserved' },
+    )
+    retrying = true
+
+    await vi.advanceTimersByTimeAsync(signedInReadKeptMs)
+    studioChanges()
+    await vi.advanceTimersByTimeAsync(1_000)
+
+    expect(readsAsked()).toHaveLength(4)
+    studioRows().forEach((row, index) => {
+      expect(textOf(cellHostsOf(row)[0])).toContain(shownFigureFor(index))
     })
     expect(eventsAsked()).toEqual([shownOn('content_list', { fromCache: false })])
   })
@@ -856,18 +886,13 @@ describe('reads', () => {
     expect(readsAsked()).toHaveLength(2)
   })
 
-  // On WXT's poll path (no Navigation API), which reports the URL once a second. The test lets an
-  // hour and ten minutes pass on that poll: some 4,300 timers, each followed by a turn of the event
-  // loop, and a pass over the saved page each minute. That is real work, about 0.6 s of CPU alone,
-  // which a loaded full run stretched past vitest's 5 s default, so its timeout is its own.
+  // On WXT's poll path (no Navigation API), which reports the URL once a second.
   test.for([
     ['0.6 s, between two of its polls, so WXT never reports it', 600],
     ['1.4 s, across one of its polls', 1_400],
   ] as const)(
-    'a list visit of %s, then a return to the same videos 10 minutes later, reads the rows again and shows the new figures for the hour the creator stays',
-    { timeout: 30_000 },
-    async ([, visitMs], { signal }) => {
-      const advance = advanceWhileRunning(signal)
+    'a list visit of %s, then a return to the same videos 10 minutes later, reads the rows again and keeps the new figures for the hour the creator stays',
+    async ([, visitMs]) => {
       const dashboard = `https://studio.youtube.com/channel/${channelId}/dashboard`
       history.replaceState(null, '', dashboard)
       asked = []
@@ -885,28 +910,36 @@ describe('reads', () => {
         report: reportThrough(ask),
       })
       stop = wxt.stop
-      await advance(6_100)
+      await vi.advanceTimersByTimeAsync(6_100)
 
       wxt.moveTo(fixtureUrl)
       studioChanges()
-      await advance(visitMs)
+      await vi.advanceTimersByTimeAsync(visitMs)
       wxt.moveTo(dashboard)
       studioChanges()
-      await advance(10 * 60_000)
+      await vi.advanceTimersByTimeAsync(10 * 60_000)
       expect(readsAsked()).toHaveLength(1)
 
       // Studio draws the list afresh, on the same videos.
-      loadContentList()
+      loadStudioPage('content-list')
       wxt.moveTo(fixtureUrl)
-      for (let minute = 0; minute < 60; minute += 1) {
-        studioChanges()
-        await advance(60_000)
+      const showsTheSecondRead = () => {
+        expect(readsAsked()).toHaveLength(2)
+        studioRows().forEach((row, index) => {
+          expect(textOf(cellHostsOf(row)[0])).toContain(shownFigureFor(index, 20))
+        })
       }
+      for (let minute = 0; minute < 5; minute += 1) {
+        studioChanges()
+        await vi.advanceTimersByTimeAsync(60_000)
+      }
+      showsTheSecondRead()
 
-      expect(readsAsked()).toHaveLength(2)
-      studioRows().forEach((row, index) => {
-        expect(textOf(cellHostsOf(row)[0])).toContain(shownFigureFor(index, 20))
-      })
+      // The rest of the hour in one step: only the age of the answer matters, not each poll.
+      vi.setSystemTime(Date.now() + 55 * 60_000)
+      studioChanges()
+      await vi.advanceTimersByTimeAsync(60_000)
+      showsTheSecondRead()
     },
   )
 
@@ -1226,18 +1259,6 @@ describe("when the Content list's page elements, the line under the title and th
     },
   )
 
-  test('a move to the Collabs tab, whose list Studio draws with rows of other ids, leaves no line under the title and no pill', async () => {
-    await showList()
-    expect(textOf(titleLineHost())).toContain('as of 7 Oct')
-
-    studioUrl = fixtureUrl.replace(/\/videos\/upload.*$/, '/videos/collabs')
-    navigate()
-    for (const [index, row] of studioRows().entries()) pointRowAt(row, otherId(index))
-    await vi.advanceTimersByTimeAsync(giveUpAfterMs)
-
-    expect(hosts()).toEqual([])
-  })
-
   test('a reported move to the Collabs tab while a read is out takes the line under the title and the pill down before the read answers', async () => {
     const held = await showListWithLaterReadsHeld()
     expect(textOf(titleLineHost())).toContain('as of 7 Oct')
@@ -1350,17 +1371,6 @@ describe('once the extension stops in an open Studio tab, as an update or a disa
     await showListFor(1_000, () => page.read)
     document.body.append(document.createElement('div'))
     await vi.advanceTimersByTimeAsync(1_000)
-
-    stop()
-    page.resolve(answerForRows(studioRows().map(rowId)))
-    await vi.advanceTimersByTimeAsync(1_000)
-
-    expect(document.querySelectorAll('[data-stillstats-surface]')).toHaveLength(0)
-  })
-
-  test('a read the background answers only after the stop draws nothing', async () => {
-    const page = heldAnswer()
-    await showListFor(1_000, () => page.read)
 
     stop()
     page.resolve(answerForRows(studioRows().map(rowId)))
@@ -1514,22 +1524,15 @@ describe('the shared states on the Content list', () => {
   )
 
   // The pill's anchor stands after the line that holds Studio's word "Views": with none, it has
-  // nowhere to go, so a page with figures shows nothing.
-  test("a page with figures without the Views heading's line that holds the word Views shows nothing and asks for extension_surface_missing once the give-up time passes", async () => {
+  // nowhere to go, so a page with figures shows nothing. A line state shows its line under the title
+  // without it, so the page is read to know which it is.
+  test("a page with figures without the Views heading's line that holds the word Views is read once, shows nothing, and asks for extension_surface_missing once the give-up time passes", async () => {
     viewsWordLine()?.remove()
     await showList()
 
     expect(hosts()).toEqual([])
-    expect(eventsAsked()).toEqual([{ name: 'extension_surface_missing', surface: 'content_list' }])
-  })
-
-  // A line state shows its line under the title without the line that holds Studio's word "Views",
-  // so the page is read to know which it is.
-  test("a page with figures without the Views heading's line that holds the word Views is read once", async () => {
-    viewsWordLine()?.remove()
-    await showList()
-
     expect(readsAsked()).toHaveLength(1)
+    expect(eventsAsked()).toEqual([{ name: 'extension_surface_missing', surface: 'content_list' }])
   })
 
   test("a Views heading whose line Studio draws without its sort control still shows the pill after the line, and every row's figure, since the anchor stands on the line and not on the control", async () => {

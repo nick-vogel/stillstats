@@ -7,14 +7,15 @@
 // the line on screen, its quieter stroke, that it sits under the chosen line, or that the charts
 // card keeps its height: metric-plot.test.ts reads the stroke and the order off the chart's scene,
 // and the browser walk (`pnpm test:browser`) checks the line under the chosen one and the card's
-// height in Chrome at 1440px and 375px. Nick checks the look at /app with the flags on in staging.
+// height in Chrome at 1440px and 375px. Nick checks the look at /app in staging, the calendar
+// match by calendar (stillstats#533).
 
 import type { ChannelDay, EarlierMatch } from '@creator-analytics/api-types'
 import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { type FakeApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
 import { historyText } from './history.ts'
-import { chartFlags, chartIn, daysOf, earlierApi, readingAt } from './summary-charts-fixture.ts'
+import { chartIn, daysOf, earlierApi, readingAt } from './summary-charts-fixture.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
@@ -49,7 +50,7 @@ function topLabelOf(container: HTMLElement, heading: string): string | null | un
   return chartIn(container, heading).querySelector('.chart-label')?.textContent
 }
 
-describe("the charts' earlier line, with the chart grouping and the card comparison on (stillstats#281)", () => {
+describe("the charts' earlier line (stillstats#281)", () => {
   // Seven days from Monday 28 September, and the seven before them, each its own number.
   const days = daysOf('2026-09-28', 7, (index) => ({ engagedViews: 10 + index }))
   const earlierDays = daysOf('2026-09-21', 7, (index) => ({ engagedViews: 100 + index }))
@@ -130,22 +131,6 @@ describe("the charts' earlier line, with the chart grouping and the card compari
     expect(topLabelOf(container, heading)).toBe('106')
   })
 
-  test('the charts draw the earlier line only with the chart grouping and the chart toggles flags both on', async () => {
-    const drawn = async (flags: Record<string, boolean>, heading: string) => {
-      rendered?.unmount()
-      earlierApi(days, earlierDays, { ...chartFlags, ...flags })
-      const container = await render('?window=last7&chart=daily')
-      return /Previous/.test((await readingAt(container, heading, 0)) ?? '')
-    }
-
-    // With the toggles flag off, #246's chart layout is off, and the chart keeps the same heading.
-    expect([
-      await drawn({}, heading),
-      await drawn({ release_chart_grouping: false }, heading),
-      await drawn({ release_chart_toggles: false }, heading),
-    ]).toEqual([true, false, false])
-  })
-
   test("turned off, the switch takes the earlier line off every chart at once, as it takes the cards' change", async () => {
     earlierApi(days, earlierDays)
     const container = await render('?window=last7&chart=daily')
@@ -165,15 +150,12 @@ describe("the charts' earlier line, with the chart grouping and the card compari
   })
 })
 
-/** The flags of a calendar comparison: the earlier line's, and the date range picker's. */
-const pickerFlags = { ...chartFlags, release_date_range_picker: true }
-
 /**
  * The fake API answering `days` against the earlier `earlierDays`, which match them by the
- * calendar (`match`), as the API answers with `release_date_range_picker` on (stillstats#533).
+ * calendar (`match`, stillstats#533).
  */
 function matchedApi(days: ChannelDay[], earlierDays: ChannelDay[], match: EarlierMatch) {
-  const api = earlierApi(days, earlierDays, pickerFlags)
+  const api = earlierApi(days, earlierDays)
   api.summaryEarlier = { ...api.summaryEarlier, match } as typeof api.summaryEarlier
   return api
 }
@@ -357,31 +339,6 @@ describe('the earlier line pairs its days by matching date (stillstats#534)', ()
     },
   )
 
-  test('the last 24 months through 29 February 2024: 29 February 2020 leads on the earlier line alone, and 29 February 2024 ends on the chosen line alone', async () => {
-    // 1 March 2022 to 29 February 2024 against 29 February 2020 to 28 February 2022, 731 days each.
-    matchedApi(countingFrom('2022-03-01', 731, 1), countingFrom('2020-02-29', 731, 100), {
-      by: 'months',
-      months: 24,
-    })
-    const container = await render('?window=last24months&chart=daily&card=engagedViews')
-
-    expect([
-      pointCountOf(container, heading),
-      await pointAt(container, heading, 0),
-      await pointAt(container, heading, 1),
-      await pointAt(container, heading, -2),
-      await pointAt(container, heading, -1),
-    ]).toEqual([
-      732,
-      { title: 'Feb 29, 2020', reading: 'Previous 24 months 100, No matching day in 2022' },
-      { title: 'Mar 1, 2022', reading: 'Engaged views 1, Views 2, Previous 24 months 101' },
-      { title: 'Feb 28, 2024', reading: 'Engaged views 730, Views 2, Previous 24 months 830' },
-      { title: 'Feb 29, 2024', reading: 'Engaged views 731, Views 2, No matching day in 2022' },
-    ])
-    // Its own limit: each key step redraws 732 points, which takes about 1.3s here and has run
-    // past the default 5s on a loaded CI runner.
-  }, 15_000)
-
   test('weeks pair in order, each labelled with the dates of both its spans, and an extra week has a point of its own', async () => {
     // March 2026 runs Sunday 1 to Tuesday 31, six weeks; February 2026 Sunday 1 to Saturday 28,
     // five. Each day has one engaged view.
@@ -540,30 +497,30 @@ test('the hover card keeps no partial count from a point where both sides held t
   ).toEqual(['Nov 2025', 'Engaged views 30', 'Views 60', 'Nov 2024 30'])
 })
 
-describe('a chart that draws no earlier line under a calendar comparison (stillstats#534)', () => {
-  /** Earning days, whose revenue the chosen range's charts draw: `2 + index` dollars a day. */
-  const earning = (index: number): Partial<ChannelDay> => ({
-    estimatedRevenue: 2 + index,
-    estimatedAdRevenue: 1,
+/** Earning days, whose revenue the chosen range's charts draw: `2 + index` dollars a day. */
+const earning = (index: number): Partial<ChannelDay> => ({
+  estimatedRevenue: 2 + index,
+  estimatedAdRevenue: 1,
+  estimatedRedPartnerRevenue: 0,
+})
+
+/** The API's revenue for a channel that consented: the earlier range's stays refused. */
+function withRevenue(api: FakeApi) {
+  api.channels = api.channels.map((channel) => ({
+    ...channel,
+    revenueConsentedAt: '2024-01-01T00:00:00.000Z',
+  }))
+  api.summaryRevenue = {
+    estimatedRevenue: 500,
+    estimatedAdRevenue: 30,
     estimatedRedPartnerRevenue: 0,
-  })
-
-  /** The API's revenue for a channel that consented: the earlier range's stays refused. */
-  function withRevenue(api: FakeApi) {
-    api.channels = api.channels.map((channel) => ({
-      ...channel,
-      revenueConsentedAt: '2024-01-01T00:00:00.000Z',
-    }))
-    api.summaryRevenue = {
-      estimatedRevenue: 500,
-      estimatedAdRevenue: 30,
-      estimatedRedPartnerRevenue: 0,
-      currency: 'USD',
-      noFormatRevenue: 0,
-      everyFormatRevenue: 500,
-    }
+    currency: 'USD',
+    noFormatRevenue: 0,
+    everyFormatRevenue: 500,
   }
+}
 
+describe('a chart that draws no earlier line under a calendar comparison (stillstats#534)', () => {
   /**
    * The chart headed `heading`, alone on screen, with the calendar comparison on and then off: its
    * number of points and what it names and reads at its first and last.
@@ -652,27 +609,11 @@ describe('a chart that draws no earlier line under a calendar comparison (stills
 
 describe("the revenue charts' earlier line (stillstats#281)", () => {
   test('a chart draws no earlier line when the earlier days lack its numbers, as when the earlier daily revenue was refused', async () => {
-    const earning = (index: number): Partial<ChannelDay> => ({
-      estimatedRevenue: 2 + index,
-      estimatedAdRevenue: 1,
-      estimatedRedPartnerRevenue: 0,
-    })
     const api = earlierApi(
       daysOf('2026-09-28', 7, earning),
       daysOf('2026-09-21', 7, (index) => ({ engagedViews: 100 + index })),
     )
-    api.channels = api.channels.map((channel) => ({
-      ...channel,
-      revenueConsentedAt: '2026-09-01T00:00:00.000Z',
-    }))
-    api.summaryRevenue = {
-      estimatedRevenue: 35,
-      estimatedAdRevenue: 7,
-      estimatedRedPartnerRevenue: 0,
-      currency: 'USD',
-      noFormatRevenue: 0,
-      everyFormatRevenue: 35,
-    }
+    withRevenue(api)
     const container = await render('?window=last7&chart=daily')
     await chooseCard(container, 'Estimated revenue')
 

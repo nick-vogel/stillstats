@@ -2,14 +2,14 @@
 // renderer, and run no effect and no browser. They show what a screen holds, by its elements, text
 // and attributes, not how it looks or what a screen reader then says. Nick checks the Settings
 // screen's placeholder, the notices' style, the sources button and the sorted tables at /app in a real
-// browser, with VoiceOver for the live regions. The server renderer reads
-// `useStackedCharts`'s server snapshot, every chart stacked, so every render of the metric charts
-// here is the wide layout; none shows the one chart a small screen draws (`stackedChartsQuery`),
-// its heading or its labels.
+// browser, with VoiceOver for the live regions.
 
 import { readFileSync } from 'node:fs'
 import {
+  appliedCopyOf,
   type ChannelSummaryAnswer,
+  type ChartCard,
+  chartCards,
   type ListedChannel,
   type Preferences,
   type SummaryUpload,
@@ -21,13 +21,13 @@ import {
   type VideoSort,
   videoWindowDays,
 } from '@creator-analytics/api-types'
-import { createElement, createRef, type ReactNode } from 'react'
+import { createElement, createRef, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { AudienceRetention } from './AudienceRetention.tsx'
 import { noNumbersText } from './audience.ts'
 import { Cards } from './Cards.tsx'
-import { ChannelSummaryFigures, preloadLaunchChart } from './ChannelSummaryFigures.tsx'
+import { ChannelSummaryFigures, loadLaunchChart } from './ChannelSummaryFigures.tsx'
 import { Cities } from './Cities.tsx'
 import { ControlsBar } from './ControlsBar.tsx'
 import { Countries } from './Countries.tsx'
@@ -44,8 +44,9 @@ import { metricChartsText } from './metric-charts.ts'
 import { NumbersTable } from './NumbersTable.tsx'
 import { newestAverageTextOf, newestHistoryAverageTextOf } from './newest-average.ts'
 import { MetricChartsPlaceholder } from './Placeholder.tsx'
+import { PublishDayTop } from './PublishDayTop.tsx'
 import { metricSetOf, PreferencesContext } from './preferences.ts'
-import { delayNoteOf, longDateOf } from './processing.ts'
+import { longDateOf } from './processing.ts'
 import { publishDayTopText } from './publish-day-top.ts'
 import { RevenueSourcesButton } from './RevenueSourcesButton.tsx'
 import { relativeName } from './retention.ts'
@@ -57,6 +58,7 @@ import { SincePublishTable } from './SincePublishTable.tsx'
 import { StillstatsMark } from './StillstatsMark.tsx'
 import { SubscriberSplitFigures } from './SubscriberSplitFigures.tsx'
 import { Switch } from './Switch.tsx'
+import { TrafficSources } from './TrafficSources.tsx'
 import { UsStates } from './UsStates.tsx'
 import { uploadMarkersLabel } from './upload-markers.ts'
 import { VideoDetailScreen } from './VideoDetail.tsx'
@@ -75,7 +77,7 @@ import {
 import type { ChartDay } from './views-chart.ts'
 
 beforeAll(async () => {
-  await preloadLaunchChart()
+  await loadLaunchChart()
 })
 
 function markupOf(element: ReactNode, saved: Preferences = {}): string {
@@ -98,10 +100,12 @@ function settingsOf(channels: ListedChannel[] | null, channelsFailed = false) {
       supportLink: null,
       supportThanks: false,
       pro: null,
+      cancelsAt: null,
       theme: 'system',
       onDisconnect: noop,
       onGiveRevenueConsent: noop,
       onSubscribe: noop,
+      openingCheckout: false,
       onManage: noop,
       onAddBlock: noop,
       blockChanging: false,
@@ -123,8 +127,8 @@ function settingsOf(channels: ListedChannel[] | null, channelsFailed = false) {
 const channel: ListedChannel = {
   id: 'c-1',
   youtubeChannelId: 'UC1234567890',
-  title: 'Nick Vogel',
-  handle: '@nick_vogel',
+  title: 'Example Creator',
+  handle: '@example_creator',
   revenueConsentedAt: null,
 }
 
@@ -146,7 +150,7 @@ describe('the Settings screen', () => {
 
   test("names each channel by its name on YouTube alone, linked to the channel's page there", () => {
     expect(settingsOf([channel])).toContain(
-      '<a class="channel-name" href="https://www.youtube.com/channel/UC1234567890">Nick Vogel</a>',
+      '<a class="channel-name" href="https://www.youtube.com/channel/UC1234567890">Example Creator</a>',
     )
   })
 
@@ -158,7 +162,7 @@ describe('the Settings screen', () => {
 const day: VideoDay = { day: '2026-09-01', engagedViews: 1, views: 2, estimatedMinutesWatched: 3 }
 const detailAnswer: VideoDetailAnswer = {
   video: {
-    id: 'dQw4w9WgXcQ',
+    id: 'Kp4xW9rT2mE',
     title: 'A video',
     thumbnailUrl: null,
     thumbnails: [],
@@ -195,6 +199,53 @@ const detailAnswer: VideoDetailAnswer = {
   fetchedAt: '2026-10-08T10:00:00Z',
   fromCache: false,
 }
+
+/** A row of the video list, for the video of `detailAnswer`. */
+const listRow: VideoRow = {
+  id: detailAnswer.video.id,
+  title: 'A video from the list',
+  thumbnailUrl: null,
+  thumbnails: [],
+  durationSeconds: 270,
+  publishedAt: '2026-09-01T16:00:00Z',
+  scheduled: false,
+  privacy: 'public',
+  format: 'video',
+  engagedViews: 1,
+  views: 2,
+  averageViewPercentage: 40,
+  subscribersGained: 0,
+  estimatedMinutesWatched: 3,
+  awaitingProcessing: false,
+}
+
+function launchRow(
+  id: string,
+  engagedViewsByDay: number[],
+  partial?: VideoRow['partial'],
+): VideoRow {
+  return {
+    ...listRow,
+    id,
+    title: `Upload ${id}`,
+    engagedViewsByDay,
+    ...(partial ? { partial } : {}),
+  }
+}
+
+const steps = (position: StepperPosition) =>
+  createElement(VideoStepper, {
+    stepper: {
+      previous: { id: 'video-0', title: 'Before', page: 1 },
+      next: { id: 'video-2', title: 'After', page: 1 },
+    },
+    position,
+    listRoute: defaultRoute,
+    navigate: noop,
+    onStep: noop,
+    onRetry: noop,
+    onGone: noop,
+  })
 
 /** The markup of a video's screen showing `answer`, with the `saved` preferences. */
 function detailScreenOf(answer: VideoDetailAnswer, saved: Preferences = {}): string {
@@ -311,13 +362,7 @@ describe('a select with a hint', () => {
 describe('the countries section', () => {
   test('shows under "Countries (engaged views)" as 10 named bars, then "Other countries", ZZ as "Unknown country", each with its number and share', () => {
     const markup = markupOf(createElement(Countries, { countries: twelveCountries }))
-    const rows = [
-      ...markup
-        .slice(0, markup.indexOf('</ul>'))
-        .matchAll(
-          /<li><span class="bars-name">([^<]*)<\/span><span class="bars-number">([^<]*)<\/span>/g,
-        ),
-    ].map(([, name, number]) => [name, number])
+    const rows = barRowsOf(markup)
 
     expect(markup).toContain('<h2>Countries (engaged views)</h2>')
     expect(rows).toHaveLength(11)
@@ -437,10 +482,40 @@ function barRowsOf(markup: string): string[][] {
     ...markup
       .slice(0, markup.indexOf('</ul>'))
       .matchAll(
-        /<li><span class="bars-name">([^<]*)<\/span><span class="bars-number">([^<]*)<\/span>/g,
+        /<li><span class="bars-name" title="[^"]*">([^<]*)<\/span><span class="bars-number">([^<]*)<\/span>/g,
       ),
   ].map(([, name, share]) => [name ?? '', share ?? ''])
 }
+
+// A name is cut short to one line where its column is narrower (`.bars-name`, app.css), so the
+// browser's own tooltip shows the whole of it on hover, whether or not this row is cut short.
+test('hovering a name in any bar list shows it in full (stillstats#748)', () => {
+  const title = 'A long title that is cut short in a narrow bar list'
+  const video = { id: 'a', title, publishedAt: '2026-09-01T15:00:00.000Z', engagedViews: 1600 }
+  const lists: Record<string, ReactElement> = {
+    countries: createElement(Countries, { countries: twelveCountries }),
+    states: createElement(UsStates, { usStates: twelveStates, format: 'all' }),
+    cities: createElement(Cities, { cities: twelveCities, format: 'all' }),
+    ages: createElement(AgeGroups, { ageGroups: [{ ageGroup: 'age18-24', viewerPercentage: 60 }] }),
+    genders: createElement(Genders, { genders: [{ gender: 'female', viewerPercentage: 60 }] }),
+    trafficSources: createElement(TrafficSources, {
+      sources: [{ type: 'YT_OTHER_PAGE', engagedViews: 5, views: 6 }],
+    }),
+    publishDay: createElement(PublishDayTop, {
+      videos: [video],
+      route: defaultRoute,
+      navigate: () => {},
+    }),
+  }
+
+  for (const [list, element] of Object.entries(lists)) {
+    const names = [...markupOf(element).matchAll(/<(?:a|span) class="bars-name"([^>]*)>([^<]*)</g)]
+    const hovered = names.map(([, attributes = '']) => / title="([^"]*)"/.exec(attributes)?.[1])
+
+    expect(names.length, list).toBeGreaterThan(0)
+    expect({ list, hovered }).toEqual({ list, hovered: names.map(([, , name]) => name) })
+  }
+})
 
 const signedInNote = 'These shares count only viewers who are signed in to YouTube.'
 
@@ -450,16 +525,16 @@ describe('the age section', () => {
       createElement(AgeGroups, {
         ageGroups: [
           { ageGroup: 'age65-', viewerPercentage: 2.1 },
-          { ageGroup: 'age18-24', viewerPercentage: 31.4 },
-          { ageGroup: 'age25-34', viewerPercentage: 40.3 },
+          { ageGroup: 'age18-24', viewerPercentage: 27.4 },
+          { ageGroup: 'age25-34', viewerPercentage: 44.3 },
         ],
       }),
     )
 
     expect(markup).toContain('<h2>Age (share of signed-in viewers)</h2>')
     expect(barRowsOf(markup)).toEqual([
-      ['18 to 24', '31%'],
-      ['25 to 34', '40%'],
+      ['18 to 24', '27%'],
+      ['25 to 34', '44%'],
       ['65 and over', '2%'],
     ])
     expect(markup).not.toContain('class="note"')
@@ -476,9 +551,9 @@ describe('the age section', () => {
 
 describe('the gender section', () => {
   const genders = [
-    { gender: 'male', viewerPercentage: 81.2 },
+    { gender: 'male', viewerPercentage: 62.4 },
     { gender: 'user_specified', viewerPercentage: 0.4 },
-    { gender: 'female', viewerPercentage: 18.4 },
+    { gender: 'female', viewerPercentage: 37.2 },
   ]
 
   test('shows under "Gender (share of signed-in viewers)" Female, Male and Self-described, each with its share', () => {
@@ -486,8 +561,8 @@ describe('the gender section', () => {
 
     expect(markup).toContain('<h2>Gender (share of signed-in viewers)</h2>')
     expect(barRowsOf(markup)).toEqual([
-      ['Female', '18%'],
-      ['Male', '81%'],
+      ['Female', '37%'],
+      ['Male', '62%'],
       // "<1%", as the markup escapes its "<".
       ['Self-described', '&lt;1%'],
     ])
@@ -649,18 +724,7 @@ describe("a video's breakdowns", () => {
 })
 
 test("a video's screen heads itself with the video's title as its h1, its sections with h2, and the relative retention chart with an h3 under the retention section's h2", () => {
-  const markup = markupOf(
-    createElement(VideoDetailScreen, {
-      video: detailAnswer.video.id,
-      answer: detailAnswer,
-      headRow: null,
-      stepper: () => null,
-      title: createRef<HTMLHeadingElement>(),
-      route: defaultRoute,
-      navigate: noop,
-      onGiveRevenueConsent: noop,
-    }),
-  )
+  const markup = detailScreenOf(detailAnswer)
   const levels = [...markup.matchAll(/<h([1-6])\b/g)].map(([, level]) => Number(level))
 
   expect(markup).toContain('<h1 tabindex="-1">A video</h1>')
@@ -684,9 +748,8 @@ function retentionSectionOf(answer: VideoDetailAnswer): string {
   return markup.slice(start, markup.indexOf('</section>', start))
 }
 
-// Pinned before creator-analytics#370 moved the audience retention pair onto TanStack Charts, so
-// the port keeps each chart's heading, its approved name and its slider. The answer holds the video
-// player, so the name ends with the sentence on moving it (creator-analytics#646).
+// The answer holds the video player, so the slider's name ends with the sentence on moving it
+// (creator-analytics#646).
 test('each audience retention chart keeps its heading and a slider with its approved name and no point', () => {
   const section = retentionSectionOf(detailAnswer)
   const sliders = [...section.matchAll(/<[a-z]+ [^>]*role="slider"[^>]*>/g)].map(([slider]) => {
@@ -723,22 +786,30 @@ test("each audience retention chart's explanation is a caption under its chart a
   ])
 })
 
-test("while the video's detail is read, the audience retention section holds only its heading's place above the charts' places", () => {
+test("while the video's detail is read, the audience retention section holds only its heading's place and the player's space above the charts' places, each with its caption's (stillstats#747)", () => {
   const markup = markupOf(createElement(AudienceRetention, { retention: null, player: null }))
-  const places = [...markup.matchAll(/class="placeholder placeholder-([a-z-]+)"/g)].map(
-    ([, shape]) => shape,
-  )
+  const places = [
+    ...markup.matchAll(
+      /class="(?:placeholder placeholder-|)([a-z-]+)(?: placeholder| placeholder-note)?"/g,
+    ),
+  ]
+    .map(([, shape]) => shape)
+    .filter(
+      (shape) =>
+        !['video-detail-section', 'retention-body', 'retention-pair'].includes(shape ?? ''),
+    )
 
-  expect(places).toEqual(['heading', 'chart', 'axis', 'line', 'line', 'chart', 'axis', 'line'])
-})
-
-// creator-analytics#337: each chart's slider and its live region read its values, so the pair
-// needs no numbers table.
-test('the audience retention section shows no numbers table and no disclosure under its charts', () => {
-  const section = retentionSectionOf(detailAnswer)
-
-  expect(section).not.toContain('<table')
-  expect(section).not.toContain('<details')
+  expect(places).toEqual([
+    'heading',
+    'video-player-place',
+    'chart',
+    'axis',
+    'retention-caption',
+    'retention-subheader',
+    'chart',
+    'axis',
+    'retention-caption',
+  ])
 })
 
 describe('the signed-out screen', () => {
@@ -851,13 +922,6 @@ describe("the engaged views card's ratio line", () => {
     expect(engagedViewsDetailsOf(markup)).toEqual(['1,920 views', ratioLine])
   })
 
-  test('hides the "×" sign from a screen reader, which reads "times" in its place', () => {
-    const [, line] = engagedViewsDetailsOf(summaryCardsOf(summaryAnswer))
-
-    expect(line).toContain('<span aria-hidden="true">Views are 1.6× engaged views</span>')
-    expect(line).toContain('<span class="visually-hidden">Views are 1.6 times engaged views</span>')
-  })
-
   test('at zero engaged views, the card has the views line and no ratio line', () => {
     const markup = summaryCardsOf({ ...summaryAnswer, engagedViews: 0, views: 34 })
 
@@ -910,8 +974,9 @@ describe("the stacked charts' headings and scale labels", () => {
         },
         route: { ...defaultRoute, chart: 'daily' },
         navigate: noop,
-        shown: null,
+        shown: chartCards,
       }),
+      { layout: appliedCopyOf('everything') },
     )
   }
 
@@ -933,37 +998,6 @@ describe("the stacked charts' headings and scale labels", () => {
   const chartsIn = (markup: string) => markup.split('<div class="metric-chart">').slice(1)
   const headingOf = (chart: string) => /<h2>([^<]*)<\/h2>/.exec(chart)?.[1]
 
-  test('draw the RPM chart after the revenue chart, with its own slider', () => {
-    const charts = chartsIn(chartsOf([dayOf('2026-09-01', 1, 3), dayOf('2026-09-02', 2, 1)]))
-
-    expect(charts.map(headingOf)).toEqual([
-      'Engaged views and views',
-      'Watch hours',
-      'Estimated revenue',
-      'RPM',
-    ])
-    expect(charts.at(-1)).toContain(`aria-label="${chartLabelOf('RPM')}"`)
-  })
-
-  test('draw no RPM chart when the days carry no revenue', () => {
-    const plain: VideoDay[] = [
-      { day: '2026-09-01', engagedViews: 1, views: 1, estimatedMinutesWatched: 0 },
-      { day: '2026-09-02', engagedViews: 2, views: 2, estimatedMinutesWatched: 0 },
-    ]
-    const markup = markupOf(
-      createElement(MetricCharts, {
-        days: plain,
-        total: { engagedViews: 3, views: 3, estimatedMinutesWatched: 0 },
-        route: { ...defaultRoute, chart: 'daily' },
-        navigate: noop,
-        shown: null,
-      }),
-    )
-
-    expect(chartsIn(markup).map(headingOf)).toEqual(['Engaged views and views', 'Watch hours'])
-    expect(markup).not.toContain(`aria-label="${chartLabelOf('RPM')}"`)
-  })
-
   // $3 over 1 engaged view is an RPM of $3,000; -$1.2 over 1 is -$1,200.
   test("show the RPM chart's scale compact in the revenue's currency, its bottom its lowest day below zero", () => {
     const charts = chartsIn(chartsOf([dayOf('2026-09-01', 1, 3), dayOf('2026-09-02', 1, -1.2)]))
@@ -973,21 +1007,23 @@ describe("the stacked charts' headings and scale labels", () => {
     expect(rpm).toContain('<span class="chart-label" style="top:100%">-$1.2K</span>')
   })
 
-  // Pinned before creator-analytics#369 moved the stacked charts onto TanStack Charts, so the port
-  // keeps each chart's heading, its approved name and its slider.
-  // Without `summaryCharts`, as with release_chart_toggles off and on a video's detail screen, no
-  // views chart draws; with it, the views chart draws (stillstats#293), and the subscribers gained
-  // and net subscribers charts (stillstats#294), and the average view duration chart
-  // (stillstats#295). Engaged views keeps its heading with its views line on both
-  // (stillstats#481).
-  const { views, subscribersGained, subscribers, averageViewDuration } = metricChartsText.headings
+  // Without `summaryCharts`, as on a video's detail screen, no chart of the channel summary alone
+  // draws.
+  const { views, subscribersGained, subscribers, averageViewDuration, averageViewPercentage } =
+    metricChartsText.headings
   test.each([
     [
       'without summaryCharts',
       false,
       Object.values(metricChartsText.headings).filter(
         (heading) =>
-          ![views, subscribersGained, subscribers, averageViewDuration].includes(heading),
+          ![
+            views,
+            subscribersGained,
+            subscribers,
+            averageViewDuration,
+            averageViewPercentage,
+          ].includes(heading),
       ),
     ],
     ['with summaryCharts', true, Object.values(metricChartsText.headings)],
@@ -995,13 +1031,14 @@ describe("the stacked charts' headings and scale labels", () => {
     '%s, each stacked chart keeps its heading and a slider with its approved name and no point',
     (_name, summaryCharts, headings) => {
       // A paid channel's days, which carry the stored history, the subscribers and the average
-      // view duration, so every chart draws.
+      // view duration and percentage, so every chart draws.
       const held = {
         impressions: 10,
         ctr: 0.1,
         subscribersGained: 2,
         netSubscribers: -1,
         averageViewDuration: 95,
+        averageViewPercentage: 125,
       }
       const markup = chartsOf(
         [
@@ -1038,31 +1075,6 @@ describe("the channel summary's place in a window after publish", () => {
   // holds the words themselves (the global rule `tests-state-a-rule`).
   function htmlOf(text: string): string {
     return text.replaceAll('&', '&amp;').replaceAll("'", '&#x27;').replaceAll('"', '&quot;')
-  }
-
-  function launchRow(
-    id: string,
-    engagedViewsByDay: number[],
-    partial?: VideoRow['partial'],
-  ): VideoRow {
-    return {
-      id,
-      title: `Upload ${id}`,
-      thumbnailUrl: null,
-      thumbnails: [],
-      durationSeconds: null,
-      publishedAt: '2026-09-01T15:00:00Z',
-      scheduled: false,
-      privacy: 'public',
-      format: 'video',
-      engagedViews: 0,
-      views: 0,
-      subscribersGained: 0,
-      estimatedMinutesWatched: 0,
-      awaitingProcessing: false,
-      engagedViewsByDay,
-      ...(partial ? { partial } : {}),
-    }
   }
 
   function listOf(
@@ -1119,11 +1131,6 @@ describe("the channel summary's place in a window after publish", () => {
     return /aria-label="([^"]*)"/.exec(slider)?.[1]
   }
 
-  /**
-   * The processed note of every list answer here, as the markup would hold it: none, as it is the
-   * controls bar's (stillstats#385).
-   */
-  const processedNote = `<p class="note">${htmlOf(delayNoteOf('2026-10-04'))}</p>`
   const first28: Route = { ...defaultRoute, window: 'first28', chart: 'daily' }
   const launchList = listOf('first28', [
     launchRow(
@@ -1135,7 +1142,7 @@ describe("the channel summary's place in a window after publish", () => {
   ])
 
   test.for(['first7', 'first28', 'first90', 'first365'] as const)(
-    'under %s, shows the launch chart with its approved heading and label, one line per video with a processed day, and no processed note',
+    'under %s, shows the launch chart with its approved heading and label, one line per video with a processed day',
     (window) => {
       const markup = placeOf(
         { ...first28, window },
@@ -1147,9 +1154,7 @@ describe("the channel summary's place in a window after publish", () => {
       expect(launchLinesIn(markup)).toBe(2)
       expect(markup).toContain('<span>Day 1</span>')
       expect(markup).toContain(`<span>Day ${videoWindowDays[window]}</span>`)
-      expect(markup).not.toContain('The channel summary covers')
       expect(markup).not.toContain(htmlOf(launchChartText.empty))
-      expect(markup).not.toContain(processedNote)
     },
   )
 
@@ -1160,7 +1165,7 @@ describe("the channel summary's place in a window after publish", () => {
     expect(markup).not.toContain('upload-markers')
   })
 
-  test('obeys "Show numbers as", and under "Running total" shows its approved sentence, with no processed note', () => {
+  test('obeys "Show numbers as", and under "Running total" shows its approved sentence', () => {
     const daily = placeOf(first28, { kind: 'list', channelId: 'c-1', answer: launchList })
     const total = placeOf(
       { ...first28, chart: 'aggregate' },
@@ -1172,7 +1177,6 @@ describe("the channel summary's place in a window after publish", () => {
     expect(daily).not.toContain(htmlOf(launchChartText.runningTotalNote))
     expect(total).toMatch(/aria-pressed="true"[^>]*>Running total</)
     expect(total).toContain(`<p class="note">${htmlOf(launchChartText.runningTotalNote)}</p>`)
-    expect(total).not.toContain(processedNote)
   })
 
   test('labels its top in compact notation', () => {
@@ -1242,7 +1246,7 @@ describe("the channel summary's place in a window after publish", () => {
     expect(markup).not.toContain('aria-live')
   }
 
-  test('with no row processed, shows its heading and approved empty sentence in place of the plot, axis and toggle, with no processed note', () => {
+  test('with no row processed, shows its heading and approved empty sentence in place of the plot, axis and toggle', () => {
     const markup = placeOf(first28, { kind: 'list', channelId: 'c-1', answer: unprocessedList })
 
     expect(markup).toContain(`<h2>${htmlOf(launchChartText.heading)}</h2>`)
@@ -1251,8 +1255,6 @@ describe("the channel summary's place in a window after publish", () => {
       markup.indexOf(htmlOf(launchChartText.heading)),
     )
     expectNoPlot(markup)
-    expect(markup).not.toContain('The channel summary covers')
-    expect(markup).not.toContain(processedNote)
   })
 
   test('with no row processed under "Running total", shows no running total sentence', () => {
@@ -1310,7 +1312,7 @@ describe("the channel summary's place in a window after publish", () => {
     expect(launchLinesIn(markup)).toBe(1)
   })
 
-  test('under "Publish day", shows the top as bars with its approved heading, titles linked to the detail screen, no rank number, and no processed note', () => {
+  test('under "Publish day", shows the top as bars with its approved heading, titles linked to the detail screen, and no rank number', () => {
     const markup = placeOf(
       { ...defaultRoute, window: 'first1' },
       {
@@ -1339,26 +1341,25 @@ describe("the channel summary's place in a window after publish", () => {
 
     expect(markup).toContain(`<h2>${htmlOf(publishDayTopText.heading)}</h2>`)
     expect(markup).toMatch(
-      /<li><a class="bars-name" href="[^"]*videos\/a\?[^"]*">Upload a<\/a><span class="bars-number">1,600<\/span>/,
+      /<li><a class="bars-name" title="Upload a" href="[^"]*videos\/a\?[^"]*">Upload a<\/a><span class="bars-number">1,600<\/span>/,
     )
     // The bar name's class cuts it short to one line, as its place holds (creator-analytics#469,
     // #511).
-    expect(markup).toMatch(/<a class="bars-name" href="[^"]*videos\/b\?[^"]*">Upload b<\/a>/)
+    expect(markup).toMatch(
+      /<a class="bars-name" title="Upload b" href="[^"]*videos\/b\?[^"]*">Upload b<\/a>/,
+    )
     expect(markup).not.toContain('launch-chart')
     expect(markup).not.toContain('data-launch-position')
     expect(markup).not.toMatch(/#\d|\b\d+ of \d+\b/)
-    expect(markup).not.toContain('The channel summary covers')
-    expect(markup).not.toContain(processedNote)
   })
 
-  test('under "Publish day", with no processed publish day, says so in its approved text, with no processed note', () => {
+  test('under "Publish day", with no processed publish day, says so in its approved text', () => {
     const markup = placeOf(
       { ...defaultRoute, window: 'first1' },
       { kind: 'list', channelId: 'c-1', answer: listOf('first1', [launchRow('a', [])], []) },
     )
 
     expect(markup).toContain(`<p>${htmlOf(publishDayTopText.empty)}</p>`)
-    expect(markup).not.toContain(processedNote)
   })
 
   test("holds a chart's place, not the last channel's chart, while the list still shows another channel's answer", () => {
@@ -1368,13 +1369,12 @@ describe("the channel summary's place in a window after publish", () => {
     expect(markup).not.toContain('launch-chart')
   })
 
-  test("in a calendar window, takes no processed note and no launch chart from the list's answer", () => {
+  test("in a calendar window, takes no launch chart from the list's answer", () => {
     const markup = placeOf(
       { ...defaultRoute, window: 'last28', chart: 'daily' },
       { kind: 'list', channelId: 'c-1', answer: { ...launchList, window: 'last28' } },
     )
 
-    expect(markup).not.toContain(processedNote)
     expect(markup).not.toContain('launch-chart')
   })
 
@@ -1385,23 +1385,7 @@ describe("the channel summary's place in a window after publish", () => {
 })
 
 describe("a list row's launch chart swatch", () => {
-  const video: VideoRow = {
-    id: 'c',
-    title: 'Upload c',
-    thumbnailUrl: null,
-    thumbnails: [],
-    durationSeconds: null,
-    publishedAt: '2026-09-01T15:00:00Z',
-    scheduled: false,
-    privacy: 'public',
-    format: 'video',
-    engagedViews: 0,
-    views: 0,
-    subscribersGained: 0,
-    estimatedMinutesWatched: 0,
-    awaitingProcessing: false,
-    engagedViewsByDay: [2],
-  }
+  const video = launchRow('c', [2])
 
   /** The row's markup, as the list draws it with this launch chart color position. */
   function rowOf(launchPosition: number | undefined): string {
@@ -1431,7 +1415,7 @@ describe("a list row's launch chart swatch", () => {
   const swatchOf = (markup: string) => markup.match(/<svg [^>]*class="launch-swatch"[^>]*>/g)
 
   // Which rows get a position, and in which windows, is the list's, held through the rendered
-  // list in app.test.ts.
+  // list in app-*.test.ts.
   test('shows before the title, in its position, hidden from assistive technology, and not without a position', () => {
     const markup = rowOf(3)
 
@@ -1457,10 +1441,7 @@ describe('the upload marker row under the metric charts', () => {
     { id: 'vid-1', title: 'First', publishDay: '2026-09-01', format: 'video' },
   ]
 
-  function chartsWith(
-    shown: readonly ['engagedViews'] | null,
-    rowUploads?: SummaryUpload[],
-  ): string {
+  function chartsWith(shown: readonly ChartCard[], rowUploads?: SummaryUpload[]): string {
     return markupOf(
       createElement(MetricCharts, {
         days,
@@ -1480,7 +1461,7 @@ describe('the upload marker row under the metric charts', () => {
   }
 
   test.each([
-    ['every chart stacked', null],
+    ['every chart stacked', chartCards],
     ['one chart shown', ['engagedViews']],
   ] as const)(
     'with %s, the row sits right under the axis and above the numbers table',
@@ -1496,7 +1477,7 @@ describe('the upload marker row under the metric charts', () => {
   )
 
   test("a single upload is a link to its video's page named by its text alternative, and a day of more is a tile button with their count, named by it", () => {
-    const row = rowIn(chartsWith(null, uploads))
+    const row = rowIn(chartsWith(chartCards, uploads))
     const href = hrefOf(routeToVideo({ ...defaultRoute, chart: 'daily' }, 'vid-3'))
 
     expect(row).toMatch(/<a [^>]*aria-label="Short: Third"/)
@@ -1505,14 +1486,16 @@ describe('the upload marker row under the metric charts', () => {
   })
 
   test('the row is a fieldset, a group, named by its label, which VoiceOver reads before its first marker', () => {
-    const opening = chartsWith(null, uploads).match(/<(\w+) [^>]*class="upload-markers"[^>]*>/)
+    const opening = chartsWith(chartCards, uploads).match(
+      /<(\w+) [^>]*class="upload-markers"[^>]*>/,
+    )
 
     expect(opening?.[1]).toBe('fieldset')
     expect(opening?.[0]).toContain(`aria-label="${uploadMarkersLabel}"`)
   })
 
   test('the row is one Tab stop: the first marker takes Tab, the others are skipped', () => {
-    const row = rowIn(chartsWith(null, uploads))
+    const row = rowIn(chartsWith(chartCards, uploads))
     const tabIndexes = [...row.matchAll(/<(?:a|button) [^>]*tabindex="(-?\d)"/g)].map(
       ([, tabIndex]) => tabIndex,
     )
@@ -1520,17 +1503,16 @@ describe('the upload marker row under the metric charts', () => {
     expect(tabIndexes).toEqual(['0', '-1'])
   })
 
-  test('each marker sits at its day across the plot, through its style, and draws in the one token class', () => {
-    const row = rowIn(chartsWith(null, uploads))
+  test('each marker sits at its day across the plot, through its style, with no colour of its own', () => {
+    const row = rowIn(chartsWith(chartCards, uploads))
 
     expect(row).toContain('style="left:0%"')
     expect(row).toContain('style="left:100%"')
-    expect(row).toContain('text-muted-foreground')
     expect(row).not.toMatch(/(fill|stroke|color)="#/)
   })
 
   test("a single upload's marker carries the token class itself, so its frame draws in the axis's ink as a tile's does (creator-analytics#763)", () => {
-    const row = rowIn(chartsWith(null, uploads))
+    const row = rowIn(chartsWith(chartCards, uploads))
 
     expect(row).toMatch(
       /<a [^>]*class="upload-marker text-muted-foreground"[^>]*aria-label="Short: Third"/,
@@ -1560,7 +1542,7 @@ describe('the upload marker row under the metric charts', () => {
           total: { engagedViews: 3, views: 3, estimatedMinutesWatched: 0 },
           route: { ...defaultRoute, chart },
           navigate: noop,
-          shown: null,
+          shown: chartCards,
           uploads,
         }),
       )
@@ -1580,18 +1562,18 @@ describe('the upload marker row under the metric charts', () => {
   )
 
   test('the day lines draw in the one token class, with no colour of their own (creator-analytics#763)', () => {
-    const [plot = ''] = plotsIn(chartsWith(null, uploads))
+    const [plot = ''] = plotsIn(chartsWith(chartCards, uploads))
 
     expect(plot).toMatch(/class="upload-day-line text-muted-foreground"/)
     expect(plot).not.toMatch(/upload-day-line[^>]*style="[^"]*color/)
   })
 
   test('a screen that passes no uploads, such as the video detail, draws no day line (creator-analytics#763)', () => {
-    expect(chartsWith(null)).not.toContain('upload-day-line')
+    expect(chartsWith(chartCards)).not.toContain('upload-day-line')
   })
 
   test('with every chart stacked, a second row sits under the first plot, aria-hidden and out of the Tab order, so only the row under the axis is the fieldset with a Tab stop (creator-analytics#763)', () => {
-    const markup = chartsWith(null, uploads)
+    const markup = chartsWith(chartCards, uploads)
     const rows = [...markup.matchAll(/<(\w+) [^>]*class="upload-markers(?: [^"]*)?"[^>]*>/g)]
     const mirror = rows.find(([opening]) => opening.includes('upload-markers-mirror'))
     const mirrorAt = mirror?.index ?? -1
@@ -1605,9 +1587,6 @@ describe('the upload marker row under the metric charts', () => {
     expect(
       [...mirrorRow.matchAll(/<(?:a|button) [^>]*tabindex="(-?\d)"/g)].map(([, t]) => t),
     ).toEqual(['-1', '-1'])
-    expect(markup.match(/<(?:a|button) [^>]*class="upload-marker[^>]*tabindex="0"/g)).toHaveLength(
-      1,
-    )
     expect(mirrorAt).toBeGreaterThan(markup.indexOf('class="chart"'))
     expect(mirrorAt).toBeLessThan(
       markup.indexOf('class="metric-chart"', markup.indexOf('class="chart"')),
@@ -1621,8 +1600,8 @@ describe('the upload marker row under the metric charts', () => {
   })
 
   test('no uploads in the window, or a screen that passes none, such as the video detail, draws no row', () => {
-    expect(chartsWith(null, [])).not.toContain('upload-markers')
-    expect(chartsWith(null)).not.toContain('upload-markers')
+    expect(chartsWith(chartCards, [])).not.toContain('upload-markers')
+    expect(chartsWith(chartCards)).not.toContain('upload-markers')
   })
 })
 
@@ -1660,7 +1639,7 @@ describe('the metric charts in each view (stillstats#102)', () => {
         total: earningTotal,
         route: { ...defaultRoute, chart: 'daily' },
         navigate: noop,
-        shown: null,
+        shown: chartCards,
         uploads,
       }),
       { ...saved, ...layoutSavedOf(viewPreference) },
@@ -1677,7 +1656,7 @@ describe('the metric charts in each view (stillstats#102)', () => {
         .matchAll(/<th(?: [^>]*)?>(?:<span class="heading-with-info">)?(?:<button[^>]*>)?([^<]*)/g),
     ].map(([, heading]) => heading)
 
-  test('in Revenue only, show the revenue chart alone with the Daily and Running total switch, and no upload marker or upload day line, where Everything shows every chart and the uploads', () => {
+  test('in Revenue only, show the revenue chart alone with the Daily and Running total switch, where Everything shows every chart and the uploads', () => {
     const revenueOnly = chartsIn('revenue', earningDays)
     const everything = chartsIn('everything', earningDays)
 
@@ -1685,8 +1664,6 @@ describe('the metric charts in each view (stillstats#102)', () => {
     expect(revenueOnly).toContain('class="metric-charts-modes"')
     expect(revenueOnly).toContain('>Daily</button>')
     expect(revenueOnly).toContain('>Running total</button>')
-    expect(revenueOnly).not.toContain('upload-markers')
-    expect(revenueOnly).not.toContain('upload-day-line')
     expect(headingsIn(everything)).toEqual([
       'Engaged views and views',
       'Watch hours',
@@ -1710,7 +1687,7 @@ describe('the metric charts in each view (stillstats#102)', () => {
     expect(chartsIn('revenue', earningDays)).toContain('Show revenue sources')
   })
 
-  test("in Revenue only, the charts' placeholder holds one chart's place with no legend, where Everything holds a second stacked chart and the legend", () => {
+  test("in Revenue only, the charts' placeholder holds one chart's place with no legend, where Everything holds the engaged views chart's with the legend", () => {
     const placeholderOf = (viewPreference: 'everything' | 'revenue') =>
       markupOf(
         createElement(MetricChartsPlaceholder, {
@@ -1722,7 +1699,7 @@ describe('the metric charts in each view (stillstats#102)', () => {
 
     expect(chartsIn(placeholderOf('revenue'))).toHaveLength(1)
     expect(placeholderOf('revenue')).not.toContain('placeholder-legend')
-    expect(chartsIn(placeholderOf('everything'))).toHaveLength(2)
+    expect(chartsIn(placeholderOf('everything'))).toHaveLength(1)
     expect(placeholderOf('everything')).toContain('placeholder-legend')
   })
 
@@ -1741,26 +1718,6 @@ describe('the metric charts in each view (stillstats#102)', () => {
       'Watch hours',
     ])
   })
-})
-
-test('the numbers table under the metric charts has a caption', () => {
-  const day: VideoDay = {
-    day: '2026-09-01',
-    engagedViews: 1,
-    views: 1,
-    estimatedMinutesWatched: 0,
-  }
-  const markup = markupOf(
-    createElement(MetricCharts, {
-      days: [day],
-      total: { engagedViews: 1, views: 1, estimatedMinutesWatched: 0 },
-      route: { ...defaultRoute, chart: 'daily' },
-      navigate: noop,
-      shown: null,
-    }),
-  )
-
-  expect(markup).toMatch(/<caption [^>]*>[^<]+<\/caption>/)
 })
 
 /** The text of a piece of markup: each tag left out with every `<` and `>`, so no part of a tag stays. */
@@ -1837,7 +1794,7 @@ test.for(['daily', 'aggregate'] as const)(
         },
         route: { ...defaultRoute, chart: mode },
         navigate: noop,
-        shown: null,
+        shown: chartCards,
       }),
     )
     const { body, foot } = numbersTableCellsOf(markup)
@@ -1898,7 +1855,7 @@ describe('the RPM column of the numbers table', () => {
         total: view.total,
         route: { ...defaultRoute, chart: 'daily' },
         navigate: noop,
-        shown: null,
+        shown: chartCards,
       }),
     )
   }
@@ -1983,6 +1940,8 @@ describe('the numbers table', () => {
     estimatedAdRevenue: 'Ads',
     estimatedRedPartnerRevenue: 'YouTube Premium',
     otherSources: 'Other sources',
+    averageViewDuration: 'Average view duration',
+    averageViewPercentage: 'Average viewed',
   }
   const tableOf = (saved: Preferences) =>
     markupOf(
@@ -2041,35 +2000,30 @@ test('the since publish table announces its sort, engaged views highest first by
 
 describe('the controls bar', () => {
   const bounds = { creationDay: '2019-03-12', lastProcessedDay: '2026-10-07' }
-  // Across a year, so the compact button's text holds the year on both ends whatever the clock's.
+  // Across a year, so the picker trigger's text holds the year on both ends whatever the clock's.
   const range = { from: '2025-12-28', to: '2026-01-04' }
   const onCustom: Route = { ...defaultRoute, window: 'custom', range }
 
-  test('on a custom range, offers it between the last 365 days and the publish day, with the compact button beside it and no date field in the bar', () => {
+  test('on a custom range, renders the date range picker field naming the range', () => {
     const markup = renderToStaticMarkup(
       createElement(ControlsBar, { route: onCustom, navigate: noop, bounds }),
     )
 
-    expect(markup).toMatch(
-      /<option[^>]*value="last365">Last 365 days<\/option><option[^>]*value="custom" selected="">Custom range<\/option><option[^>]*value="first1">Publish day<\/option>/,
-    )
-    const button = /<button[^>]*aria-label="([^"]*)"[^>]*>([^<]*)<\/button>/.exec(markup)
-    expect(button?.[1]).toMatch(/^Custom range, .*2025.* to .*2026$/)
-    expect(button?.[2]).toMatch(/^.*2025.* to .*2026$/)
-    expect(markup).toMatch(/<button[^>]*aria-expanded="false"[^>]*aria-label="Custom range, /)
-    expect(markup).not.toContain('type="date"')
-    expect(markup).not.toContain('>Apply<')
+    expect(markup).not.toContain('<select')
+    expect(markup).toMatch(/data-slot="date-range-trigger"/)
+    expect(markup).toMatch(/aria-expanded="false"/)
+    expect(markup).toMatch(/aria-label="Date range, .*2025.* to .*2026"/)
+    expect(markup).toMatch(/>.*2025.* to .*2026</)
   })
 
-  test('on a calendar window, shows no compact button and no date field', () => {
+  test('on a calendar window, renders the date range picker field for the window', () => {
     const markup = renderToStaticMarkup(
       createElement(ControlsBar, { route: defaultRoute, navigate: noop, bounds }),
     )
 
-    expect(markup).toMatch(/<option[^>]*value="custom">Custom range<\/option>/)
-    expect(markup).not.toContain('<button')
-    expect(markup).not.toContain('type="date"')
-    expect(markup).not.toContain('>Apply<')
+    expect(markup).not.toContain('<select')
+    expect(markup).toMatch(/data-slot="date-range-trigger"/)
+    expect(markup).toMatch(/aria-label="Date range, Last 28 days"/)
   })
 })
 
@@ -2188,10 +2142,9 @@ describe("the custom range's Calendar in its Popover", () => {
     expect(markup).toMatch(/<button[^>]*aria-label="Next month"/)
   })
 
-  test('holds Apply, with no "From" or "To" label', () => {
+  test('holds Apply, with no error before one', () => {
     const markup = calendarMarkup()
     expect(markup).toMatch(/<button[^>]*type="submit"[^>]*>Apply<\/button>/)
-    expect(markup).not.toMatch(/>From<|>To</)
     expect(markup).not.toContain('role="alert"')
   })
 
@@ -2208,22 +2161,7 @@ describe("the custom range's Calendar in its Popover", () => {
 })
 
 describe('the average sentence above the video list', () => {
-  const video: VideoRow = {
-    id: 'a',
-    title: 'Upload a',
-    thumbnailUrl: null,
-    thumbnails: [],
-    durationSeconds: null,
-    publishedAt: '2026-09-01T15:00:00Z',
-    scheduled: false,
-    privacy: 'public',
-    format: 'short',
-    engagedViews: 5,
-    views: 5,
-    subscribersGained: 0,
-    estimatedMinutesWatched: 0,
-    awaitingProcessing: false,
-  }
+  const video: VideoRow = { ...listRow, format: 'short', engagedViews: 5, views: 5 }
 
   function answerIn(
     window: 'first7' | 'last28',
@@ -2255,8 +2193,9 @@ describe('the average sentence above the video list', () => {
         changeControl: noop,
         markedVideoId: null,
         onRowHover: noop,
-        controlsBar: undefined,
-        onTableRead: noop,
+        controlsBar: { current: null },
+        onPhoneSort: noop,
+        onListRead: noop,
       }),
     )
   }
@@ -2324,8 +2263,9 @@ describe('the RPM column of the video list', () => {
         changeControl: noop,
         markedVideoId: null,
         onRowHover: noop,
-        controlsBar: undefined,
-        onTableRead: noop,
+        controlsBar: { current: null },
+        onPhoneSort: noop,
+        onListRead: noop,
       }),
     )
   }
@@ -2480,8 +2420,9 @@ describe('the video list in Revenue only (stillstats#103)', () => {
         changeControl: noop,
         markedVideoId: null,
         onRowHover: noop,
-        controlsBar: undefined,
-        onTableRead: noop,
+        controlsBar: { current: null },
+        onPhoneSort: noop,
+        onListRead: noop,
       }),
     )
   }
@@ -2736,51 +2677,10 @@ describe('the previous and next video links', () => {
   test('show nothing with no stepper, for a video not on the list page', () => {
     expect(stepperMarkupOf(null)).toBe('')
   })
-
-  // The server renderer writes no event handler and runs no effect, so this sees an access key
-  // only. That the links add no keydown listener is the code review's to check.
-  test('bind no access key', () => {
-    const markup = stepperMarkupOf({
-      previous: { id: 'video-4', title: 'Four', page: 2 },
-      next: { id: 'video-6', title: 'Six', page: 2 },
-    })
-
-    expect(markup).not.toMatch(/accesskey/i)
-  })
 })
 
 describe("a video's screen with the previous and next video", () => {
-  const steps = (position: StepperPosition) =>
-    createElement(VideoStepper, {
-      stepper: {
-        previous: { id: 'video-0', title: 'Before', page: 1 },
-        next: { id: 'video-2', title: 'After', page: 1 },
-      },
-      position,
-      listRoute: defaultRoute,
-      navigate: noop,
-      onStep: noop,
-      onRetry: noop,
-      onGone: noop,
-    })
   const none = () => null
-  const listRow: VideoRow = {
-    id: detailAnswer.video.id,
-    title: 'A video from the list',
-    thumbnailUrl: null,
-    thumbnails: [],
-    durationSeconds: 270,
-    publishedAt: '2026-09-01T16:00:00Z',
-    scheduled: false,
-    privacy: 'public',
-    format: 'video',
-    engagedViews: 1,
-    views: 2,
-    averageViewPercentage: 40,
-    subscribersGained: 0,
-    estimatedMinutesWatched: 3,
-    awaitingProcessing: false,
-  }
   const screenOf = (
     answer: VideoDetailAnswer | null,
     headRow: VideoRow | null,
@@ -2865,7 +2765,7 @@ describe("a video's screen with the previous and next video", () => {
       expect(markup).not.toContain('Get more views')
 
       expect(links).toMatch(
-        /^<a href="https:\/\/www\.youtube\.com\/watch\?v=dQw4w9WgXcQ">Watch on YouTube<\/a><a href="https:\/\/studio\.youtube\.com\/video\/dQw4w9WgXcQ\/edit" target="_blank" rel="noopener" aria-label="Edit in YouTube Studio\. Opens in a new tab\.">Edit in YouTube Studio<\/a><a /,
+        /^<a href="https:\/\/www\.youtube\.com\/watch\?v=Kp4xW9rT2mE">Watch on YouTube<\/a><a href="https:\/\/studio\.youtube\.com\/video\/Kp4xW9rT2mE\/edit" target="_blank" rel="noopener" aria-label="Edit in YouTube Studio\. Opens in a new tab\.">Edit in YouTube Studio<\/a><a /,
       )
     },
   )
@@ -2895,19 +2795,6 @@ describe("a video's detail screen in each view (stillstats#104)", () => {
       daysSincePublish: 36,
     },
   }
-  const steps = (position: StepperPosition) =>
-    createElement(VideoStepper, {
-      stepper: {
-        previous: { id: 'video-0', title: 'Before', page: 1 },
-        next: { id: 'video-2', title: 'After', page: 1 },
-      },
-      position,
-      listRoute: defaultRoute,
-      navigate: noop,
-      onStep: noop,
-      onRetry: noop,
-      onGone: noop,
-    })
   const screenOf = (
     answer: VideoDetailAnswer | null,
     saved: Preferences,
@@ -2923,6 +2810,8 @@ describe("a video's detail screen in each view (stillstats#104)", () => {
         route: defaultRoute,
         navigate: noop,
         onGiveRevenueConsent: noop,
+        // The channel reports revenue, so the placeholder holds the revenue chart's place.
+        revenueExpected: true,
       }),
       saved,
     )
@@ -2932,8 +2821,9 @@ describe("a video's detail screen in each view (stillstats#104)", () => {
         /<a [^>]*>([^<]*)<\/a>/g,
       ),
     ].map(([, text]) => text)
+  // A card whose chart the screen draws holds its label in its toggle's button (stillstats#292).
   const cardLabelsIn = (markup: string) =>
-    [...markup.matchAll(/<dt[^>]*>([^<]*)<\/dt>/g)].map(([, label]) => label)
+    [...markup.matchAll(/<dt[^>]*>(.*?)<\/dt>/g)].map(([, label]) => textOf(label ?? ''))
   const chartHeadingsIn = (markup: string) =>
     [...markup.matchAll(/<div class="metric-chart"><h2>([^<]*)<\/h2>/g)].map(
       ([, heading]) => heading,
@@ -2948,23 +2838,6 @@ describe("a video's detail screen in each view (stillstats#104)", () => {
     'Impressions and click-through rate',
   ]
   const steppersIn = (markup: string) => markup.split('<nav class="video-stepper"').length - 1
-  const listRow: VideoRow = {
-    id: detailAnswer.video.id,
-    title: 'A video from the list',
-    thumbnailUrl: null,
-    thumbnails: [],
-    durationSeconds: 270,
-    publishedAt: '2026-09-01T16:00:00Z',
-    scheduled: false,
-    privacy: 'public',
-    format: 'video',
-    engagedViews: 1,
-    views: 2,
-    averageViewPercentage: 40,
-    subscribersGained: 0,
-    estimatedMinutesWatched: 3,
-    awaitingProcessing: false,
-  }
 
   test('in Revenue only, the head keeps its title, "Watch on YouTube", "Edit in YouTube Studio" and both steppers, with no "Sponsor report", which Everything shows', () => {
     const revenue = screenOf(earning, revenueOnly)

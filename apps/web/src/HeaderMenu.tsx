@@ -6,6 +6,7 @@ import { ChannelPicker } from './ChannelPicker.tsx'
 import { pickerShownFor, routeToChannel } from './channel-picker.ts'
 import { layoutItemText } from './layout-dialog.ts'
 import type { ScreenSwitches } from './metric-set.ts'
+import { Placeholder } from './Placeholder.tsx'
 import { followInPlace } from './RouteLink.tsx'
 import { hrefOf, type Navigate, type Route } from './route.ts'
 import {
@@ -16,7 +17,9 @@ import {
   sidebarLinksOf,
   toolLinkOf,
 } from './sidebar.ts'
+import { getMoreViewsText } from './studio-links.ts'
 import { hideSupportLabel, hideSupportText, supportHeading } from './support.ts'
+import { UploadLinkHelp } from './UploadLinkHelp.tsx'
 import { hideUpgradeLabel, upgradeLinkText } from './upgrade-prompt.ts'
 
 export interface HeaderMenuProps {
@@ -34,9 +37,10 @@ export interface HeaderMenuProps {
   onWhatsNewOpened: () => void
   /**
    * Whether the nav offers Audience and Retention, each on its own (stillstats#125; both off in
-   * Revenue only, stillstats#101).
+   * Revenue only, stillstats#101), or null while the layout is not known, when the nav holds their
+   * places with no text (stillstats#107).
    */
-  switches: ScreenSwitches
+  switches: ScreenSwitches | null
   /** The view the "Get more views" item's event reports, for that event alone. */
   studioLinkView: ViewPreference
   /** Opens the layout dialog, which gives focus back to `returnTo` when it closes (stillstats#128). */
@@ -140,23 +144,30 @@ export function HeaderMenu({
       <div id={panelId} className="header-menu-panel" hidden={!open} ref={panel}>
         <nav aria-label={sidebarLabel} ref={nav} tabIndex={-1}>
           <ul>
-            {sidebarLinksOf(route, switches).map(({ text, icon: Icon, route: target, current }) => (
-              <li key={text}>
-                <a
-                  href={hrefOf(target)}
-                  aria-current={current ? 'page' : undefined}
-                  onClick={(event) => {
-                    if (target.whatsNew && !current) onWhatsNewOpened()
-                    followInPlace(event, target, navigate, close)
-                  }}
-                >
-                  <Icon aria-hidden="true" />
-                  {text}
-                </a>
-              </li>
-            ))}
+            {sidebarLinksOf(route, switches).map(
+              ({ text, icon: Icon, route: target, current, held }) =>
+                held ? (
+                  <li key={text} aria-hidden="true">
+                    <Placeholder shape="sidebar-row" />
+                  </li>
+                ) : (
+                  <li key={text}>
+                    <a
+                      href={hrefOf(target)}
+                      aria-current={current ? 'page' : undefined}
+                      onClick={(event) => {
+                        if (target.whatsNew && !current) onWhatsNewOpened()
+                        followInPlace(event, target, navigate, close)
+                      }}
+                    >
+                      <Icon aria-hidden="true" />
+                      {text}
+                    </a>
+                  </li>
+                ),
+            )}
             {newTabLinks.map(({ text, icon: Icon, href, label, event }) => (
-              <li key={text}>
+              <li key={text} className="relative">
                 <a
                   href={href}
                   target="_blank"
@@ -168,6 +179,7 @@ export function HeaderMenu({
                   {text}
                   <ExternalLink aria-hidden="true" className="sidebar-external-icon" />
                 </a>
+                {text === getMoreViewsText && <UploadLinkHelp layer="top" className="left-45" />}
               </li>
             ))}
           </ul>

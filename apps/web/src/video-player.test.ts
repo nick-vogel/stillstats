@@ -15,9 +15,9 @@ import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
 import { chartLabelOf, sliderTextOf } from './chart-slider.ts'
-import { dateRangeLabel } from './controls-bar.ts'
 import {
   choosePickerWindow,
+  click,
   fakeChannel,
   fakeVideo,
   installFakeApi,
@@ -39,11 +39,6 @@ let rendered: RenderedApp | null = null
 async function render(address: string): Promise<RenderedApp> {
   rendered = await renderApp(address)
   return rendered
-}
-
-async function click(element: HTMLElement): Promise<void> {
-  await act(async () => element.click())
-  await settle()
 }
 
 const medium = (id: string) => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`
@@ -104,20 +99,6 @@ function watchLink(container: HTMLElement): { href: string | null; text: string 
   return { href: link?.getAttribute('href') ?? null, text: link?.textContent ?? null }
 }
 
-/** Picks a window in the controls bar's Date range control (select or picker). */
-async function chooseWindow(container: HTMLElement, value: string): Promise<void> {
-  if (await choosePickerWindow(container, value)) return
-  const select = [...container.querySelectorAll('label')]
-    .find((label) => label.firstChild?.textContent === dateRangeLabel)
-    ?.querySelector('select')
-  if (!select) throw new Error(`No ${dateRangeLabel} select`)
-  await act(async () => {
-    select.value = value
-    select.dispatchEvent(new Event('change', { bubbles: true }))
-  })
-  await settle()
-}
-
 function linkLabelled(container: HTMLElement, label: string): HTMLAnchorElement {
   const link = container.querySelector<HTMLAnchorElement>(`a[aria-label="${label}"]`)
   if (!link) throw new Error(`No link labelled ${label}`)
@@ -125,7 +106,7 @@ function linkLabelled(container: HTMLElement, label: string): HTMLAnchorElement 
 }
 
 /**
- * Each retention plot, found by its slider role and approved name, as `app.test.ts` does: on a
+ * Each retention plot, found by its slider role and approved name, as `app-*.test.ts` does: on a
  * screen that holds the video player, the name ends with the sentence on moving it.
  */
 function retentionPlots(
@@ -139,6 +120,13 @@ function retentionPlots(
     if (!plot) throw new Error(`No plot named for ${heading}`)
     return plot
   })
+}
+
+/** The playhead's place on each retention plot, as its CSS left, or null for none. */
+function playheads(container: HTMLElement): (string | null)[] {
+  return retentionPlots(container).map(
+    (plot) => plot.querySelector<HTMLElement>('.retention-playhead')?.style.left ?? null,
+  )
 }
 
 beforeEach(() => {
@@ -277,7 +265,9 @@ describe('the video player across the previous and next video', () => {
     const frame = container.querySelector('.video-player iframe')
 
     await click(linkLabelled(container, 'Older video: A third video'))
+    expect(frame?.getAttribute('title')).toBe('Video player: A third video')
     await click(linkLabelled(container, 'Newer video: Another video'))
+    expect(frame?.getAttribute('title')).toBe('Video player: Another video')
 
     expect([livePlayers(), fakePlayers.length]).toEqual([[player], created])
     expect(player.cues).toEqual([
@@ -287,16 +277,6 @@ describe('the video player across the previous and next video', () => {
     expect(container.querySelector('.video-player iframe')).toBe(frame)
   })
 
-  test('the frame is named for the video a step cues', async () => {
-    playableApi()
-    const { container } = await render('videos/video-2')
-    await click(linkLabelled(container, 'Older video: A third video'))
-
-    expect(container.querySelector('.video-player iframe')?.getAttribute('title')).toBe(
-      'Video player: A third video',
-    )
-  })
-
   test('a change of the date range keeps the one player while the video is read again', async () => {
     const api = playableApi()
     const { container } = await render('videos/video-2')
@@ -304,7 +284,7 @@ describe('the video player across the previous and next video', () => {
     const created = fakePlayers.length
     const frame = container.querySelector('.video-player iframe')
     const read = api.hold(`GET /api/channels/${fakeChannel.id}/videos/video-2`)
-    await chooseWindow(container, 'lifetime')
+    await choosePickerWindow(container, 'lifetime')
     const whileRead = {
       frame: container.querySelector('.video-player iframe'),
       live: livePlayers(),
@@ -397,13 +377,6 @@ describe('the playhead on the audience retention plots', () => {
   const quarter = 188.5
   const half = 377
   const threeQuarters = 565.5
-
-  /** The playhead's place on each retention plot, as its CSS left, or null for none. */
-  function playheads(container: HTMLElement): (string | null)[] {
-    return retentionPlots(container).map(
-      (plot) => plot.querySelector<HTMLElement>('.retention-playhead')?.style.left ?? null,
-    )
-  }
 
   async function drive(change: () => void): Promise<void> {
     await act(async () => change())
@@ -814,6 +787,40 @@ describe('a pick on an audience retention plot moves the video player', () => {
     },
   )
 
+  // The point's slice starts at second 37 of 754 (stillstats#717).
+  test('a click while the player is paused after it played moves the playhead on both plots to the picked second, with no state change from YouTube', async () => {
+    const { container, player } = await loadedMoveScreen()
+    await act(async () => {
+      player.setCurrentTime(377)
+      player.changeState(1)
+      player.changeState(2)
+    })
+    const paused = playheads(container)
+    await pointerOn(retentionPlots(container)[0], 'click', 'mouse', atSecondPoint)
+
+    expect([paused, playheads(container)]).toEqual([
+      ['50%', '50%'],
+      [`${(37 / 754) * 100}%`, `${(37 / 754) * 100}%`],
+    ])
+  })
+
+  test('a click before the video first plays shows no playhead, and one after shows it', async () => {
+    const { container, player } = await loadedMoveScreen()
+    await pointerOn(retentionPlots(container)[0], 'click', 'mouse', atSecondPoint)
+    const clicked = playheads(container)
+    await act(async () => {
+      player.setCurrentTime(377)
+      player.changeState(1)
+      player.changeState(2)
+    })
+    await pointerOn(retentionPlots(container)[0], 'click', 'mouse', 0.05)
+
+    expect([clicked, playheads(container)]).toEqual([
+      [null, null],
+      ['0%', '0%'],
+    ])
+  })
+
   test("the clicked plot's live region says where the player is", async () => {
     const { container } = await loadedMoveScreen()
     const plots = retentionPlots(container)
@@ -977,6 +984,46 @@ describe('a video that cannot play in the video player', () => {
       [],
       [cannotPlayText.notEmbeddable],
     ])
+  })
+
+  // stillstats#718.
+  test("when YouTube's player script does not load, the box says so with the link, a chart click is not announced or counted, and the next video tries again", async () => {
+    const container = await moveScreen()
+    await act(async () => onlyLivePlayer().failToLoad())
+    await settle()
+
+    expect(cannotPlayPanel(container)).toEqual({
+      lines: [
+        'The video player did not load. A content blocker or your connection may be stopping YouTube.',
+      ],
+      link: ['Watch on YouTube', youtubeWatchUrlOf('video-2')],
+      frame: null,
+    })
+    expect(livePlayers()).toEqual([])
+    const plots = retentionPlots(container, null)
+    await pointerOn(plots[0], 'click', 'mouse', atSecondPoint)
+    await keyOn(plots[1], 'Enter')
+    expect([plots.map(spokenBeside).join(''), seekedEvents()]).toEqual([
+      expect.not.stringContaining('Video player'),
+      [],
+    ])
+
+    await click(linkLabelled(container, 'Older video: A third video'))
+    expect(onlyLivePlayer().videoId).toBe('video-3')
+    expect(cannotPlayPanel(container).lines).toEqual([])
+  })
+
+  // stillstats#718.
+  test('a video whose player script did not load tries again when the creator comes back to it from the next video', async () => {
+    const container = await moveScreen()
+    await act(async () => onlyLivePlayer().failToLoad())
+    await settle()
+    await click(linkLabelled(container, 'Older video: A third video'))
+    await act(async () => onlyLivePlayer().ready())
+    await click(linkLabelled(container, 'Newer video: Another video'))
+
+    expect(cannotPlayPanel(container).lines).toEqual([])
+    expect(onlyLivePlayer().cues).toEqual([{ videoId: 'video-2', startSeconds: 0 }])
   })
 
   test('a step from a video whose player failed to one that plays shows a player again, cued at 0:00, with no press', async () => {

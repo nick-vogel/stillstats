@@ -1,0 +1,98 @@
+--- a/apps/web/src/year-image-block.ts
++++ b/apps/web/src/year-image-block.ts
+@@ -169,7 +169,17 @@
+     note ? ruler.widthOf(note.text, note.styleOf(note.size)) + 1 : 0,
+   )
+   const room = width - spec.yearColumn - spec.gap * (metrics.length - 1)
+-  const widths = columnWidthsOf(room, spec, needs)
++  const labelled = metrics.map(({ label, rows }, index) => {
++    const style = bodyStyle(spec.label[index === 0 ? 0 : 1])
++    const empty = rows.slice(1).filter(({ bar }) => !bar)
++    const beside = empty.map(({ value }) => 8 + ruler.widthOf(value, monoStyle(spec.least)))
++    return Math.max(widthInTwoLinesOf(ruler, label, style), ...beside)
++  })
++  const widths = columnWidthsOf(
++    room,
++    spec,
++    needs.map((need, index) => Math.max(need, labelled[index] ?? 0)),
++  )
+ 
+   const noteOf = (index: number, width: number): Lines | null => {
+     const note = notes[index]
+@@ -192,7 +202,9 @@
+     const width = widths[index] ?? 0
+     const x = next
+     next += width + spec.gap
+-    const style = bodyStyle(spec.label[index === 0 ? 0 : 1])
++    const labelSize = spec.label[index === 0 ? 0 : 1]
++    const need = widthInTwoLinesOf(ruler, metric.label, bodyStyle(labelSize))
++    const style = bodyStyle(need <= width ? labelSize : (labelSize * width * 0.999) / need)
+     return {
+       metric,
+       x,
+@@ -201,7 +213,16 @@
+       label: { lines: linesOf(ruler, metric.label, style, width, 2), style, ink: 'ink' },
+       note: noteOf(index, width),
+     }
++  })
++}
++
++function widthInTwoLinesOf(ruler: Ruler, text: string, style: TextStyle): number {
++  const words = text.split(' ')
++  const splits = words.map((_, index) => {
++    const lines = [words.slice(0, index).join(' '), words.slice(index).join(' ')]
++    return Math.max(...lines.map((line) => ruler.widthOf(line, style)))
+   })
++  return Math.min(...splits) + 0.01
+ }
+ 
+ /**
+@@ -252,16 +273,23 @@
+   return { from, to: from + Math.max(1, (bar.width * width) / 100) }
+ }
+ 
++const besideLeast = 24
++
+ /** Which side of zero a column's total stands on, the wider one, and how wide it may run there. */
+-function totalSideOf({ x, width, zero }: Column, { inset }: BlockSpec) {
++function totalSideOf(ruler: Ruler, column: Column, { inset }: BlockSpec) {
++  const { x, width, zero } = column
+   const [left, right] = [zero - x, x + width - zero]
+-  return { toRight: right >= width / 2, room: (right >= width / 2 ? right : left) - inset * 1.9 }
++  const toRight = right >= width / 2
++  const room = (toRight ? right : left) - inset * 1.9
++  if (room / unitWidthOf(ruler, column) >= besideLeast || column.metric.zero === null)
++    return { toRight, across: false, room }
++  return { toRight: true, across: true, room: width - inset * 1.9 }
+ }
+ 
+ /** The largest each column's total can be over a bar `height` tall. */
+ function largestTotalsOf(ruler: Ruler, columns: Column[], spec: BlockSpec, height: number) {
+   return columns.map((column) => {
+-    const room = totalSideOf(column, spec).room / unitWidthOf(ruler, column)
++    const room = totalSideOf(ruler, column, spec).room / unitWidthOf(ruler, column)
+     return Math.max(0, Math.min(spec.totalMost, height * 0.98, room))
+   })
+ }
+@@ -289,7 +317,8 @@
+     const row = column.metric.rows[0]
+     const bar = row ? barOf(column, row) : null
+     if (!bar) return size
+-    const { toRight } = totalSideOf(column, spec)
++    const { toRight, across } = totalSideOf(ruler, column, spec)
++    if (across) return size
+     const length = toRight ? bar.to - column.zero : column.zero - bar.from
+     const share = (length - spec.inset * 1.9) / (unitWidthOf(ruler, column) * size)
+     return share < 1 && share > 0.88 ? size * share : size
+@@ -312,8 +341,9 @@
+   height: number,
+ ): Mark[] {
+   const text = column.metric.total
+-  const { toRight } = totalSideOf(column, spec)
+-  const x = column.zero + (toRight ? spec.inset : -spec.inset - ruler.widthOf(text, style))
++  const { toRight, across } = totalSideOf(ruler, column, spec)
++  const from = across ? column.x : column.zero
++  const x = from + (toRight ? spec.inset : -spec.inset - ruler.widthOf(text, style))
+   const y = top + (height + ruler.riseOf(style)) / 2
+   const total: TextMark = { kind: 'text', text, x, y, style, ink: 'ink' }
+   const row = column.metric.rows[0]

@@ -22,15 +22,11 @@ import { longRangeOf } from './processing.ts'
 import { timeLabelOf } from './retention.ts'
 import { wrappableMoneyTextOf } from './revenue.ts'
 import { isCalendarWindow } from './route.ts'
+import { dayTextOf } from './utc-format.ts'
 import { watchHoursTextOf } from './watch-hours.ts'
 
-// Every text here is approved by Nick word for word on 2026-12-07, in stillstats#248 and
-// stillstats#278, and the short forms "Too new" and "Unavailable" and the whole percent from 100% up
-// on 2026-12-09, in stillstats#277, "No figure for the previous 28 days" on 2026-12-09, in
-// stillstats#278, the short form "No history" on 2026-12-10, in stillstats#278, and no change, a
-// zero in the card's own unit, for a difference too small to show on 2026-12-10, in stillstats#336.
-// The names of a matching earlier period (`earlierWordsOf`) were approved by Nick word for word on
-// 2026-12-16, in stillstats#533. Change it only with Nick.
+// Every text here is approved by Nick word for word, in stillstats#248, #277, #278, #336 and #533.
+// Change it only with Nick.
 
 /** A true minus sign, never the hyphen-minus. */
 const minus = '−'
@@ -74,67 +70,61 @@ export interface ChangeLine extends RatioLine {
 }
 
 /**
- * Whether the summary's cards hold the **Change** line's place (stillstats#277): with the card
- * comparison on (`release_card_comparison`), on a window with an **Earlier range**, a calendar
- * window or a custom range, never lifetime or a window after publish, and with the creator's `compareToEarlierRange` preference on, as the API
- * reads it. Each is known before the summary lands, so the placeholder and the landed cards hold
+ * Whether the summary's cards hold the **Change** line's place (stillstats#277): on a window with
+ * an **Earlier range**, a calendar window or a custom range, never lifetime or a window after
+ * publish, and with the creator's `compareToEarlierRange` preference on, as the API reads it. Each is known before the summary lands, so the placeholder and the landed cards hold
  * the same place, and the answer's earlier part never decides it.
  */
-export function changeShownOf(
-  cardComparison: boolean,
-  window: VideoWindow,
-  saved: Preferences,
-): boolean {
-  return cardComparison && isCalendarWindow(window) && compareToEarlierRangeOf(saved)
+export function changeShownOf(window: VideoWindow, saved: Preferences): boolean {
+  return isCalendarWindow(window) && compareToEarlierRangeOf(saved)
 }
 
 /**
  * The **Earlier range** the switch names and dates (stillstats#533): the one rule's
  * (`comparisonOf`) over the days the window resolves to, a custom range's own or a calendar
- * window's with `bounds` (`calendarReadRangeOf`), with `matching` from `release_date_range_picker`.
- * Null where the switch does not show, on lifetime or a window after publish, before bounds give a
- * calendar window's days, and with the flag on for a channel awaiting its first processed day.
- * A custom range before bounds load takes no creation day, as the rule needs none for its dates.
+ * window's with `bounds` (`calendarReadRangeOf`). Null where the switch does not show, on lifetime
+ * or a window after publish, before bounds give a calendar window's days, and for a channel
+ * awaiting its first processed day. A custom range before bounds load takes no creation day, as
+ * the rule needs none for its dates. Null too for one a hand-edited address starts so early that
+ * the days before it start before the year 1, which no YYYY-MM-DD day writes (stillstats#595).
  */
 function switchEarlierOf(
   { window, range }: WindowChoice,
   bounds: ComparisonBounds | null,
-  matching: boolean,
 ): EarlierRange | null {
   if (!isCalendarWindow(window)) return null
   if (window === 'custom') {
     if (!range) return null
     const known = bounds ?? { lastProcessedDay: range.to, creationDay: null }
-    return comparisonOf(window, range, known, matching)?.earlier ?? null
+    const earlier = comparisonOf(window, range, known)?.earlier
+    return earlier && earlier.from >= '0001' ? earlier : null
   }
   if (!bounds) return null
   const selected = calendarReadRangeOf(window, bounds.lastProcessedDay, bounds.creationDay)
-  return comparisonOf(window, selected, bounds, matching)?.earlier ?? null
+  return comparisonOf(window, selected, bounds)?.earlier ?? null
 }
 
 /**
  * The name of the switch in the controls bar that turns the **Change** on and off (stillstats#279):
- * the **Earlier range** it compares to (`earlierWordsOf`), "Compare to the previous 28 days", or
- * with `release_date_range_picker` on (`dateRangePicker`) the earlier period that matches the
- * selection, "Compare to 2024" or "Compare to October 2026" (stillstats#533). For calendar month
- * windows the name waits for `bounds` (stillstats#496, stillstats#522); with the flag on, the
- * day-count windows take their count from the same rule once `bounds` are known, so the count
- * matches the dates under the switch (stillstats#497), and before then their own count. Null where
- * the switch does not show (`switchEarlierOf`). Approved by Nick word for word on 2026-12-07, in
- * stillstats#279, and the matching names on 2026-12-16, in stillstats#533.
+ * the **Earlier range** it compares to (`earlierWordsOf`), "Compare to the previous 28 days" or
+ * the earlier period that matches the selection, "Compare to 2024" or "Compare to October 2026"
+ * (stillstats#533). For calendar month windows the name waits for `bounds` (stillstats#496,
+ * stillstats#522); the day-count windows take their count from the same rule once `bounds` are
+ * known, so the count matches the dates under the switch (stillstats#497), and before then their
+ * own count. Null where the switch does not show (`switchEarlierOf`). Approved by Nick word for
+ * word on 2026-12-07, in stillstats#279, and the matching names on 2026-12-16, in stillstats#533.
  */
 export function changeSwitchNameOf(
   choice: WindowChoice,
   bounds: ComparisonBounds | null = null,
-  dateRangePicker = false,
   locale?: string,
 ): string | null {
   const { window } = choice
   if (!isCalendarWindow(window)) return null
-  if (window !== 'custom' && !isCalendarMonthWindow(window) && (!dateRangePicker || !bounds)) {
+  if (window !== 'custom' && !isCalendarMonthWindow(window) && !bounds) {
     return `Compare to ${previousOf(videoWindowDays[window], locale)}`
   }
-  const earlier = switchEarlierOf(choice, dateRangePicker ? bounds : null, dateRangePicker)
+  const earlier = switchEarlierOf(choice, bounds)
   return earlier && `Compare to ${earlierWordsOf(earlier, locale).words}`
 }
 
@@ -150,21 +140,19 @@ export function changeSwitchNameOf(
 export function changeSwitchDatesOf(
   choice: WindowChoice,
   bounds: ComparisonBounds | null = null,
-  dateRangePicker = false,
   locale?: string,
 ): string | null {
-  const earlier = switchEarlierOf(choice, bounds, dateRangePicker)
+  const earlier = switchEarlierOf(choice, bounds)
   return earlier && longRangeOf(earlier, locale)
 }
 
 /**
- * A day's date in the reader's locale, its calendar fields the reporting day's own, formatted as
- * the dates under the switch are (`longRangeOf`).
+ * A day's date in the reader's language and digits, always by the Gregorian calendar, as the period
+ * it names is a Gregorian one. The dates under the switch (`longRangeOf`) keep the reader's own
+ * calendar.
  */
 function dateTextOf(day: string, options: Intl.DateTimeFormatOptions, locale?: string): string {
-  return new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' }).format(
-    new Date(`${day}T00:00:00Z`),
-  )
+  return dayTextOf(day, { ...options, calendar: 'gregory' }, locale)
 }
 
 /**
@@ -235,17 +223,16 @@ function changeCharactersAt(columns: number): number {
 }
 
 /**
- * The change line's text on a card `columns` wide: the whole text where it fits on one line at the
- * card's narrowest, else the bracketed percent alone, such as "(+10.8%)" (stillstats#277). A line
- * with no percent keeps its text: "Too new", "Unavailable", "No history", the CTR and average view
- * duration changes and the lone en dash, which fit the narrowest card. The stylesheet cuts short on
- * one line a percent too long even alone, from 1,000,000% up on a card 3 columns wide. Without
- * `columns`, outside the summary's grid, the whole text. Each change is set against its width, not
- * the sample channel's widest change: that one, Last 365 days' "+16,173.4 (+129.1%)", 19
- * characters, fits no card under 5 columns, so a rule fixed by it would drop the number from every
- * card of the Everything layout, 4 columns wide, on every window. Nick accepted this on 2026-12-09
- * (stillstats#277), with a phone's 4-column card showing the percent alone where the whole change
- * would fit, as its room is its narrowest, 40rem's.
+ * The change line's text on a card `columns` wide: the whole text where it fits on one line at
+ * the card's narrowest, else the bracketed percent alone, such as "(+10.8%)" (stillstats#277). A
+ * line with no percent keeps its text: "Too new", "Unavailable", "No history", the CTR and
+ * average view duration changes and the lone en dash, which fit the narrowest card. Each change
+ * is set against its own width, not the sample channel's widest change: that one, 19 characters,
+ * fits no card under 5 columns, so a rule fixed by it would drop the number from every card of a
+ * 4-column layout. The stylesheet cuts short on one line a percent too long even alone, from
+ * 1,000,000% up on a card 3 columns wide. Without `columns`, outside the summary's grid, the
+ * whole text. Nick accepted on 2026-12-09 that a phone's 4-column card shows the percent alone
+ * where the whole change would fit, as its room is its narrowest, 40rem's.
  */
 export function changeTextAt({ text, percent }: ChangeLine, columns?: number): string {
   if (columns === undefined || percent === undefined) return text
@@ -260,15 +247,6 @@ function previousOf(days: number, locale?: string): string {
 /** "Previous 28 days", or "Previous day" for a one-day range. */
 function previousTitleOf(days: number, locale?: string): string {
   return days === 1 ? 'Previous day' : `Previous ${days.toLocaleString(locale)} days`
-}
-
-/**
- * The name of the charts' earlier line (stillstats#281), the earlier range's title
- * (`earlierWordsOf`): "Previous 28 days", or "Previous day" for a one-day range, approved as the
- * line's label in stillstats#281, or the matching period's own name, "July 2026" (stillstats#533).
- */
-export function earlierLineNameOf(earlier: ChannelSummaryEarlier, locale?: string): string {
-  return earlierWordsOf(earlier, locale).title
 }
 
 /** The sign a change is written with: "+" for a rise, a true minus for a fall, none for none. */
@@ -425,31 +403,56 @@ export function impressionsChangeOf(impressions: number): ChangeFigure {
 }
 
 /**
- * The CTR card's figure for its change (stillstats#278): the difference in percentage points with
- * one decimal place and no percent, "+1.0 pt", since a percent of a rate reads as points. A
- * difference that rounds to 0.0 is no change. A screen reader reads "Up 1.0 point on the previous
- * 28 days". With no earlier impressions there is no earlier CTR.
+ * A difference in percentage points with one decimal place and no percent, "+1.0 pt", since a
+ * percent of a rate reads as points. A difference that rounds to 0.0 is no change. A screen reader
+ * reads "Up 1.0 point on the previous 28 days". The difference is cut to nine decimals before its
+ * one rounding to a tenth, as a subtraction in floating point can leave a half tenth a hair under it
+ * (41.25 less 41.2).
+ */
+function pointsLineOf(difference: number, previous: string, locale?: string): ChangeLine {
+  const points = new Intl.NumberFormat(locale, {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  })
+  const size = points.format(Number(Math.abs(difference).toFixed(9)))
+  if (size === points.format(0)) {
+    return { text: `${size} pt`, spoken: `No change from ${previous}` }
+  }
+  const unit = size === points.format(1) ? 'point' : 'points'
+  return {
+    text: `${signOf(difference)}${size} pt`,
+    spoken: `${difference > 0 ? 'Up' : 'Down'} ${size} ${unit} on ${previous}`,
+  }
+}
+
+/**
+ * The CTR card's figure for its change (stillstats#278): the difference in percentage points
+ * (`pointsLineOf`), its rates shares from 0 to 1, so times 100. With no earlier impressions there
+ * is no earlier CTR.
  */
 export function ctrChangeOf(ctr: number): ChangeFigure {
   return {
     current: ctr,
     earlierOf: fromHistory(({ ctr }) => ctr),
-    lineOf: (current, before, previous, locale) => {
-      const points = new Intl.NumberFormat(locale, {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1,
-      })
-      const difference = (current - before) * 100
-      const size = points.format(Math.abs(difference))
-      if (size === points.format(0)) {
-        return { text: `${size} pt`, spoken: `No change from ${previous}` }
-      }
-      const unit = size === points.format(1) ? 'point' : 'points'
-      return {
-        text: `${signOf(difference)}${size} pt`,
-        spoken: `${difference > 0 ? 'Up' : 'Down'} ${size} ${unit} on ${previous}`,
-      }
-    },
+    lineOf: (current, before, previous, locale) =>
+      pointsLineOf((current - before) * 100, previous, locale),
+  }
+}
+
+/**
+ * The Average viewed card's figure for its change (stillstats#634): the earlier range's average
+ * view percentage subtracted from the range's in percentage points, written as the CTR card's
+ * (`pointsLineOf`). YouTube gives each as a percent already, 22.5 for 22.5%, so the difference is
+ * taken as it is, never times 100, and never divided by the earlier figure, since a percent of a
+ * percent is a number YouTube never reported (ADR 0013). With no earlier views there is no earlier
+ * figure, as for average view duration; earlier totals without one, as from an API image before
+ * it, leave it unavailable.
+ */
+export function averageViewedChangeOf(percent: number): ChangeFigure {
+  return {
+    current: percent,
+    earlierOf: ({ views, averageViewPercentage }) => (views === 0 ? null : averageViewPercentage),
+    lineOf: (current, before, previous, locale) => pointsLineOf(current - before, previous, locale),
   }
 }
 

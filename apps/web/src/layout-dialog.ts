@@ -1,4 +1,5 @@
 import {
+  appliedCopyOf,
   type BuiltInLayoutKey,
   builtInLayoutKeys,
   builtInSourceOf,
@@ -8,6 +9,7 @@ import {
   savedSourceOf,
 } from '@creator-analytics/api-types'
 import type { ProductEvent } from './landing.ts'
+import { sameLayout } from './layout-edit.ts'
 import { layoutOf } from './preferences.ts'
 
 // The spec names the item and the dialog "Layout" (stillstats#122).
@@ -77,21 +79,24 @@ export type LayoutChoice = LayoutPick & {
   description: string | null
   /** Whether the current layout came from it. */
   current: boolean
+  /** Whether it is current and the current layout holds other cards or switches than it does. */
+  edited: boolean
 }
 
 /**
  * The layouts the layout dialog lists: the built-in layouts in `builtInLayoutKeys` order, then the
  * creator's saved layouts in the order they were saved (stillstats#131), each marked current when
  * the current layout came from it (`layoutOf`). A saved layout since deleted marks none, and so
- * does a first run (`firstRun`, stillstats#132), whose summary shows the first-run choice, not
- * Everything.
+ * does a creator with no layout known (`noLayout`): a first run (stillstats#132), whose summary shows
+ * the first-run choice, not Everything, or the first preferences read still out (stillstats#169).
  */
 export function layoutChoicesOf(
   saved: Preferences,
   savedLayouts: readonly SavedLayout[],
-  firstRun = false,
+  noLayout = false,
 ): LayoutChoice[] {
-  const layout = firstRun ? undefined : layoutOf(saved)
+  const layout = noLayout ? undefined : layoutOf(saved)
+  const editedFrom = (source: Layout) => layout !== undefined && !sameLayout(layout, source)
   const builtIn = builtInSourceOf(layout)
   const savedId = savedSourceOf(layout)
   return [
@@ -101,13 +106,15 @@ export function layoutChoicesOf(
       name: builtInLayoutNames[key],
       description: key === 'revenue_only' ? revenueOnlyDescription : null,
       current: builtIn === key,
+      edited: builtIn === key && editedFrom(appliedCopyOf(key)),
     })),
-    ...savedLayouts.map(({ id, name }) => ({
+    ...savedLayouts.map((each) => ({
       kind: 'saved' as const,
-      id,
-      name,
+      id: each.id,
+      name: each.name,
       description: null,
-      current: savedId === id,
+      current: savedId === each.id,
+      edited: savedId === each.id && editedFrom(appliedSavedCopyOf(each)),
     })),
   ]
 }

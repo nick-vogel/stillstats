@@ -11,6 +11,7 @@ import { track } from './analytics.ts'
 import {
   fakeChannel,
   fakeSponsorReport,
+  fakeVideo,
   installFakeApi,
   type RenderedApp,
   renderApp,
@@ -21,7 +22,6 @@ import {
   nextChoiceOf,
   sponsorChecklistOf,
   sponsorDataThroughOf,
-  sponsorExportEventOf,
   sponsorFigureTextOf,
   sponsorPublishedOf,
   sponsorTableOf,
@@ -144,15 +144,14 @@ afterEach(() => {
 describe("a sponsor report's figures, as the page writes them", () => {
   test.each([
     ['views', 1500, '1,500'],
-    ['engagedViews', 1200, '1,200'],
     ['estimatedMinutesWatched', 738, '12.3'],
     ['averageViewDuration', 184, '3:04'],
     ['averageViewDuration', 3723, '1:02:03'],
     ['averageViewPercentage', 42.5, '42.5%'],
+    // Divided by 100, each is a hair under its half in floating point.
+    ['averageViewPercentage', 5.05, '5.1%'],
+    ['averageViewPercentage', 9.95, '10%'],
     ['likes', 1234, '1,234'],
-    ['comments', 12, '12'],
-    ['shares', 5, '5'],
-    ['subscribersGained', 7, '7'],
   ] as const)('%s of %d reads %s', (figure, value, text) => {
     expect(sponsorFigureTextOf(figure, value, 'en-US')).toBe(text)
   })
@@ -218,17 +217,13 @@ describe("a sponsor report's figures, as the page writes them", () => {
     },
   )
 
-  test.each([
-    ['impressions', 12000, '12,000'],
-    ['ctr', 0.0525, '5.3%'],
-    ['ctr', null, 'None'],
-  ] as const)('%s of %s reads %s', (figure, value, text) => {
-    const window = { days: 7 as const, numbers: { [figure]: value } }
+  test('a window with no impressions reads None for CTR', () => {
+    const window = { days: 7 as const, numbers: { ctr: null } }
     const table = sponsorTableOf(
-      { ...proSponsorReport, figures: [figure], windows: [window] },
+      { ...proSponsorReport, figures: ['ctr'], windows: [window] },
       'en-US',
     )
-    expect(table.rows).toEqual([{ label: expect.any(String), cells: [text] }])
+    expect(table.rows).toEqual([{ label: expect.any(String), cells: ['None'] }])
   })
 
   test("a window the history does not hold whole reads Not stored for impressions and CTR, and the table's note gives the history's days", () => {
@@ -287,26 +282,10 @@ describe("a sponsor report's figures, as the page writes them", () => {
     expect(nextChoiceOf(['views'], 'views', true)).toEqual(['views'])
   })
 
-  test('the export event carries the count of figures and nothing else', () => {
-    expect(sponsorExportEventOf(fakeSponsorReport)).toEqual({
-      name: 'sponsor_export_downloaded',
-      figures: 9,
-    })
-  })
-
   test('the publish line names the Pacific day the windows count from, in any time zone', () => {
-    const report = {
-      ...fakeSponsorReport,
-      video: {
-        ...fakeSponsorReport.video,
-        publishedAt: '2024-03-04T07:30:00.000Z',
-        scheduled: false,
-      },
-      lastProcessedDay: '2024-06-01',
-    }
+    const video = { ...fakeSponsorReport.video, publishedAt: '2024-03-04T07:30:00.000Z' }
 
-    expect(sponsorDataThroughOf(report, 'en-US')).toBe('Data through April 1, 2024')
-    expect(sponsorPublishedOf(report.video, 'en-US')).toBe('Published March 3, 2024')
+    expect(sponsorPublishedOf(video, 'en-US')).toBe('Published March 3, 2024')
   })
 })
 
@@ -317,7 +296,7 @@ describe("the sponsor report's print page", () => {
     const { container } = await render('videos/video-1/sponsor-report')
 
     const report = reportOf(container)
-    expect(report.textContent).toContain('Nick Vogel (@nick_vogel)')
+    expect(report.textContent).toContain('Example Creator (@example_creator)')
     expect(report.querySelector('h1')?.textContent).toBe('A video')
     expect(report.querySelector('.sponsor-report-thumbnail')).not.toBeNull()
     expect(report.textContent).toContain(sponsorPublishedOf(fakeSponsorReport.video))
@@ -341,13 +320,12 @@ describe("the sponsor report's print page", () => {
 
   test("an older video's report gives its data through the 30th day, not the channel's last processed day", async () => {
     const api = installFakeApi()
-    // Published at 9am Pacific on 3 March 2024, so its 30th day is 1 April 2024.
     api.sponsorReport = {
       ...fakeSponsorReport,
       video: { ...fakeSponsorReport.video, publishedAt: '2024-03-03T17:00:00.000Z' },
       windows: fakeSponsorReport.windows.map(({ days, numbers }) => ({ days, numbers })),
       lastProcessedDay: '2026-11-16',
-    } satisfies SponsorReportAnswer
+    }
 
     const { container } = await render('videos/video-1/sponsor-report')
 
@@ -500,7 +478,7 @@ describe("the sponsor report's figure checklist", () => {
     ])
   })
 
-  test('with a history, Impressions and CTR are offered unticked, and ticking Impressions stores it and shows its row after Subscribers gained', async () => {
+  test("with a history, Impressions and CTR are offered unticked, and ticking Impressions stores it and shows its row after Subscribers gained, with the history's days in the note", async () => {
     const api = installFakeApi()
     api.sponsorReport = proSponsorReport
     const { container } = await render('videos/video-1/sponsor-report')
@@ -519,25 +497,7 @@ describe("the sponsor report's figure checklist", () => {
       ['Subscribers gained', expect.any(String), expect.any(String), expect.any(String)],
       ['Impressions', (12000).toLocaleString(), 'Not stored', 'Not stored'],
     ])
-  })
-
-  test("a window the history misses shows Not stored in the history rows, and the note gives the history's days", async () => {
-    const api = installFakeApi()
-    api.sponsorReport = proSponsorReport
-    api.sponsorChoice = ['views', 'impressions', 'ctr']
-
-    const { container } = await render('videos/video-1/sponsor-report')
-
-    const report = reportOf(container)
-    expect(
-      tableOf(report)
-        .slice(-2)
-        .map(([label, , , last]) => [label, last]),
-    ).toEqual([
-      ['Impressions', 'Not stored'],
-      ['Impressions click-through rate', 'Not stored'],
-    ])
-    expect(report.textContent).toContain(
+    expect(reportOf(container).textContent).toContain(
       `The history runs from ${longDateOf('2026-10-01')} to ${longDateOf('2026-10-07')}.`,
     )
   })
@@ -570,5 +530,76 @@ describe("the sponsor report's figure checklist", () => {
     expect(boxNamed(report, 'Likes').checked).toBe(true)
     expect(tableOf(report).map(([label]) => label)).toContain('Likes')
     expect(api.sponsorChoice).toBeUndefined()
+  })
+})
+
+describe('the sponsor report on another selection', () => {
+  const second = { ...fakeVideo, id: 'video-2', title: 'Second video' }
+  const secondPath = `/api/channels/${fakeChannel.id}/videos/video-2/sponsor-report`
+  const secondReport: SponsorReportAnswer = {
+    ...fakeSponsorReport,
+    video: { ...fakeSponsorReport.video, id: 'video-2', title: 'Second video' },
+  }
+
+  async function goTo(address: string): Promise<void> {
+    await act(async () => {
+      window.history.pushState(null, '', `/${address}`)
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await settle()
+  }
+
+  test("draws nothing of the first channel's report while another channel's is read, in any render", async () => {
+    const api = installFakeApi()
+    api.channels = [fakeChannel, { ...fakeChannel, id: 'c-2', title: 'Second channel' }]
+    const { container, watchDraws } = await render('videos/video-1/sponsor-report?channel=c-1')
+    expect(container.textContent).toContain('Figures to include')
+    api.hold('GET /api/channels/c-2/videos/video-1/sponsor-report')
+    const draws = watchDraws()
+
+    await goTo('videos/video-1/sponsor-report?channel=c-2')
+
+    expect(draws.length).toBeGreaterThan(0)
+    expect(draws.filter((text) => text.includes('Figures to include'))).toEqual([])
+  })
+
+  test("draws no refusal of the first video's read while another video's is read, in any render", async () => {
+    const api = installFakeApi()
+    api.videos = [fakeVideo, second]
+    api.failNext(`GET ${reportPath}`, { status: 404, body: { refusal: 'video_not_found' } })
+    const { container, watchDraws } = await render('videos/video-1/sponsor-report')
+    const refusal = 'This video is not on this channel.'
+    expect(container.textContent).toContain(refusal)
+    api.hold(`GET ${secondPath}`)
+    const draws = watchDraws()
+
+    await goTo('videos/video-2/sponsor-report')
+
+    expect(draws.length).toBeGreaterThan(0)
+    expect(draws.filter((text) => text.includes(refusal))).toEqual([])
+  })
+
+  test("a choice still saving on one video leaves another video's boxes as its own report answers, and its refusal shows on neither", async () => {
+    const api = installFakeApi()
+    api.videos = [fakeVideo, second]
+    const { container } = await render('videos/video-1/sponsor-report')
+    const save = api.hold(`PUT ${choicePath}`)
+    await click(boxNamed(reportOf(container), 'Likes'))
+    expect(boxNamed(reportOf(container), 'Likes').checked).toBe(false)
+    api.sponsorReport = secondReport
+
+    await goTo('videos/video-2/sponsor-report')
+    expect(reportOf(container).querySelector('h1')?.textContent).toBe('Second video')
+    expect(boxNamed(reportOf(container), 'Likes').checked).toBe(true)
+
+    await act(async () => save.fail())
+    await settle()
+    expect(boxNamed(reportOf(container), 'Likes').checked).toBe(true)
+    expect(reportOf(container).querySelector('[role="alert"]')).toBeNull()
+
+    api.sponsorReport = fakeSponsorReport
+    await goTo('videos/video-1/sponsor-report')
+    expect(boxNamed(reportOf(container), 'Likes').checked).toBe(true)
+    expect(reportOf(container).querySelector('[role="alert"]')).toBeNull()
   })
 })

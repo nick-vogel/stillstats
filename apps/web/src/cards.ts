@@ -7,6 +7,7 @@ import {
   rpmRevenueOf,
   type VideoRevenue,
 } from '@creator-analytics/api-types'
+import { averageViewedTextOf } from './average-viewed.ts'
 import type { ChangeLine } from './card-change.ts'
 import type { Figure } from './Figures.tsx'
 import { ctrTextOf, historyText } from './history.ts'
@@ -42,10 +43,9 @@ export interface Card extends Figure {
   /** The text of a button under the message, which opens the revenue consent screen. */
   consentButton?: string
   /**
-   * The chart the card chooses on a screen too small to stack the charts, or with
-   * `release_chart_toggles` on, toggles. It chooses only while the screen draws that chart
-   * (`ChartCardChoice.charts`), so the views card's views chart only on the channel summary with
-   * the flag on (stillstats#293). A card with a message has none, so it never chooses a chart.
+   * The chart the card toggles (stillstats#290). It toggles only while the screen draws that chart
+   * (`ChartCardChoice.charts`), so the views card's views chart only on the channel summary
+   * (stillstats#293). A card with a message has none, so it never chooses a chart.
    */
   chart?: ChartCard
   /**
@@ -69,6 +69,9 @@ export const cardLabels = {
   views: 'Views',
   subscribersGained: 'Subscribers gained',
   averageViewDuration: 'Average view duration',
+  // The video list's own name for the figure, reused for the channel's card (stillstats#634), for
+  // Nick's approval word for word as the card's label.
+  averageViewPercentage: 'Average viewed',
   // The spec's name for the card (stillstats#152), for Nick's approval word for word.
   subscribers: 'Subscribers',
 }
@@ -136,9 +139,8 @@ export function watchHoursCardOf(minutes: number, locale?: string): Card {
 }
 
 /**
- * The channel's views, whose chart, the views chart, it toggles with `release_chart_toggles` on
- * (stillstats#293). With it off it never chooses one on a screen too small to stack the charts, as
- * that screen's charts (`chartsDrawnOf` without `summaryCharts`) never hold the views chart.
+ * The channel's views, whose chart, the views chart, it toggles on the channel summary
+ * (stillstats#293). A video's detail screen's charts (`detailCharts`) never hold it.
  */
 export function viewsCardOf(views: number, locale?: string): Card {
   return { label: cardLabels.views, text: views.toLocaleString(locale), chart: 'views' }
@@ -146,8 +148,7 @@ export function viewsCardOf(views: number, locale?: string): Card {
 
 /**
  * The subscribers the channel gained, YouTube's own total, whose chart, the subscribers gained
- * chart, it toggles with `release_chart_toggles` on (stillstats#294). With it off it never chooses
- * one, as that screen's charts (`chartsDrawnOf` without `summaryCharts`) never hold it.
+ * chart, it toggles on the channel summary (stillstats#294).
  */
 export function subscribersGainedCardOf(subscribersGained: number, locale?: string): Card {
   return {
@@ -159,15 +160,27 @@ export function subscribersGainedCardOf(subscribersGained: number, locale?: stri
 
 /**
  * YouTube's average view duration, in minutes and seconds, as the retention screen and the sponsor
- * report show a time, whose chart, the average view duration chart, it toggles with
- * `release_chart_toggles` on (stillstats#295). With it off it never chooses one, as that screen's
- * charts (`chartsDrawnOf` without `summaryCharts`) never hold it.
+ * report show a time, whose chart, the average view duration chart, it toggles on the channel
+ * summary (stillstats#295).
  */
 export function averageViewDurationCardOf(seconds: number, locale?: string): Card {
   return {
     label: cardLabels.averageViewDuration,
     text: timeLabelOf(seconds, locale),
     chart: 'averageViewDuration',
+  }
+}
+
+/**
+ * YouTube's own average view percentage for the channel (stillstats#634), whose chart, the Average
+ * viewed chart, it toggles on the channel summary (stillstats#635). Nothing grades or colours it
+ * (ADR 0011).
+ */
+export function averageViewedCardOf(percent: number, locale?: string): Card {
+  return {
+    label: cardLabels.averageViewPercentage,
+    text: averageViewedTextOf(percent, locale),
+    chart: 'averageViewPercentage',
   }
 }
 
@@ -226,8 +239,8 @@ function thresholdLineOf(total: number, locale?: string): RatioLine | undefined 
  * compact notation with up to three significant figures, as "87.6K", since YouTube rounds it down
  * to three; under 1,000 the exact number. Under it, how far the next of YouTube's own subscriber
  * thresholds is (stillstats#153, `thresholdLineOf`), with no line from 100,000,000. Its chart is
- * the net subscribers chart, which it toggles with `release_chart_toggles` on (stillstats#294), and
- * with it off never chooses, as no chart that screen draws is it. With no total, as when Google
+ * the net subscribers chart, which it toggles on the channel summary (stillstats#294). With no
+ * total, as when Google
  * answers no statistics, the app's "No data" as a sentence, with no line and no chart.
  */
 export function subscribersCardOf(total: number | undefined, locale?: string): Card {

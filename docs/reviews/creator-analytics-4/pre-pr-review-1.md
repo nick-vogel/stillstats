@@ -76,7 +76,7 @@
 -  if (window !== 'lifetime') query.set('window', window)
 +  const query = new URLSearchParams({ channel: channelId, window })
 ```
-and in `analytics.test.ts:312-318`, rename the test to "writes lifetime into the link, since the web app's default window is the last 28 days" and expect `` `${origin}/app/videos/NDha0z6zDA8?channel=channel-1&window=lifetime` ``.
+and in `analytics.test.ts:312-318`, rename the test to "writes lifetime into the link, since the web app's default window is the last 28 days" and expect `` `${origin}/app/videos/ownvideo002?channel=channel-1&window=lifetime` ``.
 
 **Remediation brief**
 

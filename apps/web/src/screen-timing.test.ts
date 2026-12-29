@@ -39,6 +39,7 @@ describe('the budget screen of a route', () => {
     expect(budgetScreenOf(at('feedback'))).toBeNull()
     expect(budgetScreenOf(at('admin/feedback'))).toBeNull()
     expect(budgetScreenOf(at('admin/grants'))).toBeNull()
+    expect(budgetScreenOf(at('year-report', '?year=2025'))).toBeNull()
   })
 })
 

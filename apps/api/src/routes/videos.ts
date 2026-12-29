@@ -5,7 +5,6 @@ import {
   reachTrafficSourceTypes,
   type VideoListAnswer,
   type VideoListQuery,
-  type VideoWindow,
   videoFormatFilters,
   videoSortKeys,
   videoWindows,
@@ -14,7 +13,6 @@ import {
 } from '@creator-analytics/api-types'
 import type { Hono } from 'hono'
 import { recordActivityDay } from '../activity-days.ts'
-import type { Flags } from '../flags.ts'
 import { isOneOf } from '../one-of.ts'
 import {
   answerFailedRead,
@@ -30,9 +28,15 @@ import {
   type VideoListRequest,
   type VideoListSort,
 } from '../video-list.ts'
-import { allowedWindowsOf, windowChoiceOf } from '../window-query.ts'
+import { windowChoiceOf } from '../window-query.ts'
 
-function wholeNumberOf(text: string | undefined, fallback: number, max = Infinity) {
+// Past the largest safe integer a double no longer holds the number the query names, and past its
+// range it is Infinity, which JSON writes as null.
+function wholeNumberOf(
+  text: string | undefined,
+  fallback: number,
+  max: number = Number.MAX_SAFE_INTEGER,
+) {
   if (text === undefined) return fallback
   const value = Number(text)
   return /^\d+$/.test(text) && value >= 1 && value <= max ? value : undefined
@@ -56,7 +60,6 @@ function idSetOf(text: string): ReadonlySet<string> | undefined {
 
 function videoListRequestOf(
   query: Partial<Record<keyof VideoListQuery, string>>,
-  windows: readonly VideoWindow[],
 ): { ok: true; request: VideoListRequest } | { ok: false; error: ErrorCode } {
   const page = wholeNumberOf(query.page, 1)
   const pageSize = wholeNumberOf(query.pageSize, maxPageSize, maxPageSize)
@@ -66,16 +69,18 @@ function videoListRequestOf(
     format = 'all',
     visibility = 'public',
     withRetentionCurve = 'false',
+    withoutRevenue = 'false',
   } = query
   if (
     !page ||
     !pageSize ||
     (includeScheduled !== 'true' && includeScheduled !== 'false') ||
-    (withRetentionCurve !== 'true' && withRetentionCurve !== 'false')
+    (withRetentionCurve !== 'true' && withRetentionCurve !== 'false') ||
+    (withoutRevenue !== 'true' && withoutRevenue !== 'false')
   ) {
     return { ok: false, error: 'invalid_query' }
   }
-  const windowQuery = windowChoiceOf(windows, query)
+  const windowQuery = windowChoiceOf(videoWindows, query)
   if (!windowQuery.ok) return windowQuery
   const { window } = windowQuery.choice
   const sort = sortOf(sortText)
@@ -109,6 +114,7 @@ function videoListRequestOf(
       trafficSource,
       minImpressions,
       withRetentionCurve: withRetentionCurve === 'true',
+      withoutRevenue: withoutRevenue === 'true',
     },
   }
 }
@@ -129,21 +135,20 @@ const repeatedRefusals = {
   trafficSource: 'invalid_traffic_source',
   minImpressions: 'invalid_min_impressions',
   withRetentionCurve: 'invalid_query',
+  withoutRevenue: 'invalid_query',
 } satisfies Record<keyof VideoListQuery, ErrorCode>
 
 /** GET /api/channels/:channelId/videos. */
 export function videoListRoute(
   signedIn: Hono<SignedIn>,
   { database, gateway }: ChannelReading,
-  flags: Pick<Flags, 'read'>,
 ): void {
-  const allowedWindows = allowedWindowsOf(videoWindows, flags.read('release_date_range_picker'))
   signedIn.get('/channels/:channelId/videos', recordActivityDay(database), async (c) => {
     const single = singleQueryOf(c.req.queries(), repeatedRefusals)
     if (!single.ok) {
       return c.json({ error: single.error } satisfies ErrorAnswer, 400)
     }
-    const parsed = videoListRequestOf(single.query, allowedWindows)
+    const parsed = videoListRequestOf(single.query)
     if (!parsed.ok) return c.json({ error: parsed.error } satisfies ErrorAnswer, 400)
     const { request } = parsed
     const channelId = channelIdOf(c)

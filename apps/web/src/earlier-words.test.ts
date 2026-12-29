@@ -10,7 +10,7 @@ import {
   changeSwitchDatesOf,
   changeSwitchNameOf,
   countChangeOf,
-  earlierLineNameOf,
+  earlierWordsOf,
   impressionsChangeOf,
 } from './card-change.ts'
 
@@ -25,51 +25,68 @@ function choiceOf(query: { window: string; from?: string; to?: string }): Window
   return { window } as WindowChoice
 }
 
-describe('with release_date_range_picker on, the switch names the earlier period that matches the selection (stillstats#533)', () => {
+describe('the switch names the earlier period that matches the selection (stillstats#533)', () => {
   test.for(matchingEarlierExamples)(
     '$name: "$enGBName" over "$enGB"',
     ({ query, lastProcessedDay, enGBName, enGB }) => {
       const choice = choiceOf(query)
       const bounds = channelBounds(lastProcessedDay)
       expect([
-        changeSwitchNameOf(choice, bounds, true, 'en-GB'),
-        changeSwitchDatesOf(choice, bounds, true, 'en-GB'),
+        changeSwitchNameOf(choice, bounds, 'en-GB'),
+        changeSwitchDatesOf(choice, bounds, 'en-GB'),
       ]).toEqual([enGBName, enGB])
     },
   )
 
-  test.for([
-    [
-      '2025',
-      { window: 'custom', from: '2025-01-01', to: '2025-12-31' },
-      'Compare to the previous 365 days',
-    ],
-    [
-      'November 2026',
-      { window: 'custom', from: '2026-11-01', to: '2026-11-30' },
-      'Compare to the previous 30 days',
-    ],
-  ] as const)('with it off, %s keeps the day count: "%s"', ([_name, query, name]) => {
-    expect(changeSwitchNameOf(choiceOf(query), channelBounds('2026-12-12'), false, 'en-GB')).toBe(
-      name,
-    )
-  })
-
-  test('a channel awaiting its first processed day has no switch, with the flag on', () => {
+  test('a channel awaiting its first processed day has no switch', () => {
     const awaiting = { lastProcessedDay: '2026-12-12', creationDay: '2026-12-15' }
     expect([
-      changeSwitchNameOf({ window: 'last28' }, awaiting, true, 'en-GB'),
-      changeSwitchDatesOf({ window: 'last28' }, awaiting, true, 'en-GB'),
-      changeSwitchNameOf({ window: 'last12months' }, awaiting, true, 'en-GB'),
+      changeSwitchNameOf({ window: 'last28' }, awaiting, 'en-GB'),
+      changeSwitchDatesOf({ window: 'last28' }, awaiting, 'en-GB'),
+      changeSwitchNameOf({ window: 'last12months' }, awaiting, 'en-GB'),
     ]).toEqual([null, null, null])
+  })
+
+  test('a channel on its first processed day has its switch', () => {
+    const firstDay = { lastProcessedDay: '2026-12-12', creationDay: '2026-12-12' }
+    expect(changeSwitchNameOf({ window: 'last12months' }, firstDay, 'en-GB')).toBe(
+      'Compare to the previous 12 months',
+    )
   })
 
   test('a young channel’s Last 12 months gives the months before its actual start', () => {
     const young = { lastProcessedDay: '2026-12-12', creationDay: '2026-05-03' }
     expect([
-      changeSwitchNameOf({ window: 'last12months' }, young, true, 'en-GB'),
-      changeSwitchDatesOf({ window: 'last12months' }, young, true, 'en-GB'),
+      changeSwitchNameOf({ window: 'last12months' }, young, 'en-GB'),
+      changeSwitchDatesOf({ window: 'last12months' }, young, 'en-GB'),
     ]).toEqual(['Compare to the previous 12 months', '3 May 2025 to 2 May 2026'])
+  })
+
+  // stillstats#595: a hand-edited address takes any four-digit year. An earlier range that starts
+  // before the year 1 gave dates with no era, or threw as the switch's name was written.
+  test.each([
+    { from: '0000-01-01', to: '0000-12-31' },
+    { from: '0001-01-01', to: '2026-12-12' },
+    { from: '0001-01-03', to: '0001-01-05' },
+    { from: '1013-01-01', to: '2026-12-12' },
+  ])(
+    'a custom range from $from to $to, whose earlier range starts before the year 1, has no switch',
+    (range) => {
+      const choice: WindowChoice = { window: 'custom', range }
+      const bounds = channelBounds('2026-12-12')
+      expect(changeSwitchNameOf(choice, bounds, 'en-GB')).toBeNull()
+      expect(changeSwitchDatesOf(choice, bounds, 'en-GB')).toBeNull()
+    },
+  )
+
+  test('an earlier range from the first day of the year 1 keeps its switch', () => {
+    const choice: WindowChoice = {
+      window: 'custom',
+      range: { from: '0001-01-04', to: '0001-01-06' },
+    }
+    expect(changeSwitchDatesOf(choice, channelBounds('2026-12-12'), 'en-GB')).toBe(
+      '1 to 3 January 1',
+    )
   })
 })
 
@@ -94,6 +111,9 @@ function earlierOf(
     },
   }
 }
+
+/** A card whose earlier range has no figure to set against, as average view duration with no views. */
+const noEarlierFigure = { ...countChangeOf('views', 1200), earlierOf: () => null }
 
 describe('the cards and the legend name the earlier period the same way (stillstats#533)', () => {
   test.for([
@@ -152,13 +172,30 @@ describe('the cards and the legend name the earlier period the same way (stillst
         countChangeOf('views', 1200),
         'en-GB',
       ).spoken,
-      earlierLineNameOf(earlier, 'en-GB'),
+      changeLineOf(earlier, noEarlierFigure, 'en-GB').spoken,
+      earlierWordsOf(earlier, 'en-GB').title,
     ]).toEqual([
       `Up 20.0%, 200 more than ${words}`,
       `No stored history for ${words}`,
       `Channel is newer than ${words}`,
       `${legend} unavailable`,
+      `No figure for ${words}`,
       legend,
     ])
   })
+
+  test.for([
+    ['th-TH', '2024', 'ตุลาคม 2026', '2025 through 12 ธ.ค.', 'พฤศจิกายน’s first 12 days'],
+    ['fa-IR', '۲۰۲۴', 'اکتبر ۲۰۲۶', '۲۰۲۵ through ۱۲ دسامبر', 'نوامبر’s first ۱۲ days'],
+  ] as const)(
+    'in %s, whose own calendar has other years or months, the name keeps the Gregorian period',
+    ([locale, ...names]) => {
+      expect([
+        earlierWordsOf(earlierOf('2024-01-01', '2024-12-31', { by: 'year' }), locale).title,
+        earlierWordsOf(earlierOf('2026-10-01', '2026-10-31', { by: 'month' }), locale).title,
+        earlierWordsOf(earlierOf('2025-01-01', '2025-12-12', { by: 'yearToDate' }), locale).title,
+        earlierWordsOf(earlierOf('2026-11-01', '2026-11-12', { by: 'monthStart' }), locale).title,
+      ]).toEqual(names)
+    },
+  )
 })

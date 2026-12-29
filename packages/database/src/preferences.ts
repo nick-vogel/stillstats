@@ -1,21 +1,16 @@
 import { sql } from 'drizzle-orm'
 import { boolean, check, jsonb, pgTable, smallint, text, timestamp } from 'drizzle-orm/pg-core'
-import { isScopeUser, webPolicy } from './access.ts'
+import { isScopeUser, oneOf, webPolicy } from './access.ts'
 import { users } from './auth.ts'
 
 // The sets are written out here because this package does not depend on the API types. The API's
 // test of every value those types allow keeps the two in step.
 const pageSizes = [10, 25, 50] as const
 const chartModes = ['daily', 'aggregate'] as const
-const chartCards = ['engagedViews', 'watchTime', 'revenue', 'rpm', 'impressions', 'ctr'] as const
 const chartGroupings = ['day', 'week', 'month', 'quarter'] as const
 const visibilities = ['public', 'all'] as const
 const themes = ['light', 'dark', 'system'] as const
 const views = ['everything', 'revenue'] as const
-
-function oneOf(values: readonly string[]) {
-  return sql.raw(values.map((value) => `'${value}'`).join(', '))
-}
 
 /**
  * A user's preferences, one row per user, outside any channel: the display choices (the layout among
@@ -40,16 +35,9 @@ export const preferences = pgTable(
     chartMode: text('chart_mode', { enum: chartModes }),
     /**
      * The chart choice, a JSON array of chart names the API checks against its chart names before
-     * it saves one, so a new chart needs no migration. Null means no set saved, and the web app
-     * reads the chart card as a set of one (stillstats#289).
+     * it saves one, so a new chart needs no migration. Null means no set saved.
      */
     chartChoice: jsonb('chart_choice').$type<string[]>(),
-    /**
-     * The one chart of a screen too small to stack the charts. Kept, and still written as the
-     * chart choice's first chart, for the previous release's web app, which reads it; the web app
-     * reads the chart choice. The contract ticket stillstats#298 stops writing it.
-     */
-    chartCard: text('chart_card', { enum: chartCards }),
     /** Whether each metric card shows its change against the earlier range. Null means on. */
     compareToEarlierRange: boolean('compare_to_earlier_range'),
     /** How the channel summary's charts group their days. Null means by day. */
@@ -78,7 +66,6 @@ export const preferences = pgTable(
   (t) => [
     check('preferences_page_size', sql`${t.pageSize} in (${sql.raw(pageSizes.join(', '))})`),
     check('preferences_chart_mode', sql`${t.chartMode} in (${oneOf(chartModes)})`),
-    check('preferences_chart_card', sql`${t.chartCard} in (${oneOf(chartCards)})`),
     check('preferences_chart_choice', sql`jsonb_typeof(${t.chartChoice}) = 'array'`),
     check('preferences_chart_grouping', sql`${t.chartGrouping} in (${oneOf(chartGroupings)})`),
     check('preferences_visibility', sql`${t.visibility} in (${oneOf(visibilities)})`),

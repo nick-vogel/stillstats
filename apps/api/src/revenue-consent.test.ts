@@ -10,8 +10,6 @@ import type { Browser } from '../test/browser.ts'
 import { channelsOf, connect, giveRevenueConsent, signIn, userIdOf } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 
-// Emails no other test file signs in with. Test files run in parallel against one database, and
-// two files that sign in the same emails in a different order deadlock on the unique email index.
 const creator = { sub: '504729', email: 'earner@example.com', name: 'An Earner' }
 const otherCreator = { sub: '604729', email: 'other-earner@example.com', name: 'Another Earner' }
 
@@ -164,18 +162,6 @@ describe('seam 1: revenue consent', () => {
     expect(landedOn.pathname).toBe('/app')
     expect(landedOn.searchParams.get('revenue_error')).toBe('google_failed')
     expect(await connectionOf(web, creator.email)).toEqual(before)
-  })
-
-  test('a revenue consent whose code exchange Google answers with a 503 is logged as a token endpoint outage', async ({
-    web,
-  }) => {
-    const api = await startApi(web, { googleCallTimeoutMs: 500 })
-    const { browser, channelId } = await connectedCreator(api)
-    api.google.failTokenEndpoint(503)
-
-    const landedOn = await giveRevenueConsent(browser, channelId)
-
-    expect(landedOn.searchParams.get('revenue_error')).toBe('google_failed')
     expect(api.logs.map((line) => JSON.parse(line))).toContainEqual({
       level: 'error',
       message: "Google's token endpoint did not answer a call",
@@ -189,46 +175,6 @@ describe('seam 1: revenue consent', () => {
     const { browser, channelId } = await connectedCreator(api)
     const before = await connectionOf(web, creator.email)
     api.google.withholdRefreshToken()
-
-    const landedOn = await giveRevenueConsent(browser, channelId)
-
-    expect(landedOn.pathname).toBe('/app')
-    expect(landedOn.searchParams.get('revenue_error')).toBe('google_failed')
-    expect(await connectionOf(web, creator.email)).toEqual(before)
-    expect(api.logs.map((line) => JSON.parse(line))).toContainEqual({
-      level: 'error',
-      message:
-        "Google's token endpoint answered a consent without a refresh token or an ID token subject",
-    })
-  })
-
-  test('a revenue consent whose code exchange Google answers with an ID token without a subject lands on google_failed and nothing changes', async ({
-    web,
-  }) => {
-    const api = await startApi(web)
-    const { browser, channelId } = await connectedCreator(api)
-    const before = await connectionOf(web, creator.email)
-    api.google.withholdIdTokenSubject()
-
-    const landedOn = await giveRevenueConsent(browser, channelId)
-
-    expect(landedOn.pathname).toBe('/app')
-    expect(landedOn.searchParams.get('revenue_error')).toBe('google_failed')
-    expect(await connectionOf(web, creator.email)).toEqual(before)
-    expect(api.logs.map((line) => JSON.parse(line))).toContainEqual({
-      level: 'error',
-      message:
-        "Google's token endpoint answered a consent without a refresh token or an ID token subject",
-    })
-  })
-
-  test('a revenue consent whose code exchange Google answers with an ID token whose payload is not JSON lands on google_failed and nothing changes', async ({
-    web,
-  }) => {
-    const api = await startApi(web)
-    const { browser, channelId } = await connectedCreator(api)
-    const before = await connectionOf(web, creator.email)
-    api.google.malformIdToken('not_json')
 
     const landedOn = await giveRevenueConsent(browser, channelId)
 

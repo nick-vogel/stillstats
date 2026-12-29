@@ -40,15 +40,10 @@ import { videoDetailReports } from './reports/video-detail.ts'
 import { videoTotals } from './reports/video-totals.ts'
 
 export type {
-  ChannelNumbers,
   FakeChannel,
-  FakeContentType,
-  FakeRangeNumbers,
   FakeReachRow,
-  FakeReportingJob,
   FakeRevenue,
   FakeUpload,
-  RevenueNumbers,
   VideoNumbers,
 } from './channel-data.ts'
 
@@ -143,10 +138,7 @@ export interface FakeGoogle {
    * format's `formats` entry, its totals, days, countries, devices, operating systems, subscribed
    * statuses, age groups and genders; any other content type filter answers 400. The channel's US
    * states and cities have no `formats` entry: a province or city report under a format filter
-   * answers 400. A live check on Nick's channel on 2026-10-19 answered no Shorts rows for age group
-   * or gender in the last 28 days, so a test that holds a `shorts` entry of either models a channel
-   * unlike his; the same check answered Shorts rows for devices, operating systems and subscribed
-   * status.
+   * answers 400.
    */
   setChannel(youtubeChannelId: string, channel: FakeChannel): void
   /** The last day whose numbers every later report includes. */
@@ -167,12 +159,13 @@ export interface FakeGoogle {
    * answer: the fake destroys its connection, as a network outage would.
    */
   dropDataApi(pathname: string): void
-  /** Every later Analytics API report request gets no answer, as with `dropDataApi`. */
-  dropAnalyticsApi(): void
+  /**
+   * Every later Analytics API report request gets no answer, as with `dropDataApi`. With `only`, the
+   * queries it picks alone get none, and every other is answered.
+   */
+  dropAnalyticsApi(only?: (query: URLSearchParams) => boolean): void
   /** The Reporting API answers every later request with this HTTP error status. */
   failReporting(status: number): void
-  /** Every later Reporting API request gets no answer, as with `dropDataApi`. */
-  dropReportingApi(): void
   /**
    * A Reporting API job Google already holds for the channel, such as one created by a call whose
    * answer the product never stored.
@@ -194,8 +187,6 @@ export interface FakeGoogle {
    * its file again. Listing still answers.
    */
   failReportDownloads(status: number | null): void
-  /** Every later report file request gets no answer, as with `dropDataApi`. */
-  dropReportDownloads(): void
   /**
    * Answers at most `perMinute` report file requests in a minute of the fake's clock, and a 429
    * to every other one, with `retryAfter` as its Retry-After header when given. A minute starts at
@@ -481,14 +472,12 @@ export async function startFakeGoogle(): Promise<FakeGoogle> {
     only: ((query: URLSearchParams) => boolean) | undefined
   } | null = null
   const droppedDataApiPaths = new Set<string>()
-  let analyticsDropped = false
+  let analyticsDropped: (query: URLSearchParams) => boolean = () => false
   const heldDataApiPaths = new Set<string>()
   let analyticsHeld = false
   let youtubeApiListener: ((url: URL) => void | Promise<void>) | null = null
   let reportingFailure: number | null = null
-  let reportingDropped = false
   let reportDownloadFailure: number | null = null
-  let reportDownloadsDropped = false
   let reportDownloadLimit: RequestLimit | null = null
   let reportListLimit: RequestLimit | null = null
   let pinnedNow: Date | null = null
@@ -749,7 +738,7 @@ export async function startFakeGoogle(): Promise<FakeGoogle> {
   function report(req: IncomingMessage, url: URL, res: ServerResponse) {
     const query = url.searchParams
     analyticsRequests.push(query)
-    if (analyticsDropped) return void res.destroy()
+    if (analyticsDropped(query)) return void res.destroy()
     if (analyticsHeld) return
     if (analyticsFailure !== null && (analyticsFailure.only?.(query) ?? true)) {
       const { status, error } = analyticsFailure
@@ -823,7 +812,6 @@ export async function startFakeGoogle(): Promise<FakeGoogle> {
     const download = downloadPath.exec(url.pathname)?.[1]
     if (download !== undefined) {
       reportDownloads.push(download)
-      if (reportDownloadsDropped) return void res.destroy()
       if (reportDownloadFailure !== null) {
         return answer(res, googleError(reportDownloadFailure, 'Backend Error'))
       }
@@ -831,7 +819,6 @@ export async function startFakeGoogle(): Promise<FakeGoogle> {
         return answerRateLimited(res, reportDownloadLimit)
       }
     }
-    if (reportingDropped) return void res.destroy()
     if (reportingFailure !== null)
       return answer(res, googleError(reportingFailure, 'Backend Error'))
     const issued = bearer(req)
@@ -977,14 +964,11 @@ export async function startFakeGoogle(): Promise<FakeGoogle> {
     dropDataApi(pathname) {
       droppedDataApiPaths.add(pathname)
     },
-    dropAnalyticsApi() {
-      analyticsDropped = true
+    dropAnalyticsApi(only = () => true) {
+      analyticsDropped = only
     },
     failReporting(status) {
       reportingFailure = status
-    },
-    dropReportingApi() {
-      reportingDropped = true
     },
     setReportingJob(youtubeChannelId, job) {
       const jobs = data.reportingJobs.get(youtubeChannelId) ?? []
@@ -1009,9 +993,6 @@ export async function startFakeGoogle(): Promise<FakeGoogle> {
     },
     failReportDownloads(status) {
       reportDownloadFailure = status
-    },
-    dropReportDownloads() {
-      reportDownloadsDropped = true
     },
     limitReportDownloads(perMinute, options = {}) {
       reportDownloadLimit = { perMinute, retryAfter: options.retryAfter, minute: null }

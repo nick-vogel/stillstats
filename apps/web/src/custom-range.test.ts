@@ -3,7 +3,6 @@ import { describe, expect, test } from 'vitest'
 import {
   boundsOf,
   calendarMonthOf,
-  compactRangeNameOf,
   compactRangeTextOf,
   customRangeErrorOf,
   dateOfDay,
@@ -164,20 +163,6 @@ describe("the compact button's text for an applied custom range", () => {
   test('inside a past year: the year on both ends', () => {
     const range = { from: '2025-03-01', to: '2025-03-09' }
     expect(compactRangeTextOf(range, 2026, 'en-GB')).toBe('1 Mar 2025 to 9 Mar 2025')
-  })
-})
-
-describe("the compact button's accessible name", () => {
-  test('inside one year: "Custom range, " and the full range, the year on the end', () => {
-    const range = { from: '2026-10-12', to: '2026-11-09' }
-    expect(compactRangeNameOf(range, 'en-GB')).toBe('Custom range, 12 October to 9 November 2026')
-  })
-
-  test('across a year: the year on both ends', () => {
-    const range = { from: '2025-12-28', to: '2026-01-04' }
-    expect(compactRangeNameOf(range, 'en-GB')).toBe(
-      'Custom range, 28 December 2025 to 4 January 2026',
-    )
   })
 })
 

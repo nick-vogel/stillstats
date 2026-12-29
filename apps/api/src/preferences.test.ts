@@ -10,19 +10,20 @@ import {
   chartModes,
   type Layout,
   type Preferences,
-  type PreferencesUpdate,
   pageSizes,
   revenueCurrencies,
-  singleChartCards,
   themes,
   viewPreferences,
   visibilities,
 } from '@creator-analytics/api-types'
-import { test } from '@creator-analytics/database/testing'
+import { preferences } from '@creator-analytics/database'
+import { seedUser, test } from '@creator-analytics/database/testing'
+import { eq } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
 import { savePreferences, signIn } from '../test/flows.ts'
 import { startApi } from '../test/start-api.ts'
+import { savePreferences as savePreferenceValues } from './preferences.ts'
 
 // The app versions of the test build's release notes, fixtureContentRoot's.
 const appVersionsInTheBuild = ['2026.11.9', '2026.11.9.1']
@@ -49,18 +50,21 @@ async function put(browser: Browser, body: string) {
   )
 }
 
-async function save(browser: Browser, preferences: PreferencesUpdate) {
+async function save(browser: Browser, preferences: Preferences) {
   return answerOf(await savePreferences(browser, preferences))
 }
 
-// A layout of the creator's own, from no built-in layout: the engaged views card twice and the
-// revenue card, with Audience on and Retention off.
+// A layout of the creator's own, from no built-in layout: the engaged views card twice, and the
+// revenue, average viewed and subscribers cards at their minimum width, with Audience on and
+// Retention off.
 const mixedLayout: Layout = {
   version: 1,
   cards: [
     { type: 'engagedViews', width: 6 },
     { type: 'revenue', width: 3 },
     { type: 'engagedViews', width: 12 },
+    { type: 'averageViewPercentage', width: 3 },
+    { type: 'subscribers', width: 3 },
   ],
   audience: true,
   retention: false,
@@ -92,13 +96,22 @@ describe('seam 1: the signed-in user’s preferences', () => {
 
   test('PUT of one value saves it and leaves the other saved values', async ({ web }) => {
     const browser = await signIn(await startApi(web), creator)
-    await save(browser, { chartMode: 'aggregate', pageSize: 25 })
+    const first = {
+      chartMode: 'aggregate',
+      pageSize: 25,
+      viewsColumn: true,
+      watchTimeColumn: false,
+    } as const
+    expect(await save(browser, first)).toEqual({
+      status: 200,
+      body: { ...answerDefaults, ...first },
+    })
 
     const saved = await save(browser, { pageSize: 50 })
 
     expect(saved).toEqual({
       status: 200,
-      body: { ...answerDefaults, chartMode: 'aggregate', pageSize: 50 },
+      body: { ...answerDefaults, ...first, pageSize: 50 },
     })
     expect(await read(browser)).toEqual(saved)
   })
@@ -150,19 +163,6 @@ describe('seam 1: the signed-in user’s preferences', () => {
       body: everything,
     })
     expect(await read(browser)).toEqual({ status: 200, body: everything })
-  })
-
-  test('PUT of a layout holding the Subscribers card, at its minimum width, saves it as any card (stillstats#152)', async ({
-    web,
-  }) => {
-    const browser = await signIn(await startApi(web), creator)
-    const layout: Layout = {
-      ...mixedLayout,
-      cards: [...mixedLayout.cards, { type: 'subscribers', width: 3 }],
-    }
-
-    expect(await save(browser, { layout })).toMatchObject({ status: 200 })
-    expect(await read(browser)).toEqual({ status: 200, body: { ...answerDefaults, layout } })
   })
 
   test.for([
@@ -322,8 +322,9 @@ describe('seam 1: the signed-in user’s preferences', () => {
   // Every value the shared types allow, so the database's checks stay in step with those types.
   // The PUT answers with the row Postgres returned from the save, so each answer is the value read
   // back; "PUT of one value saves it and leaves the other saved values" shows a GET answers the same.
-  // It makes about a hundred requests one after another, and a loaded full run has pushed it past
-  // the 5 s default timeout (creator-analytics#299), so it gets more time.
+  // Each PUT carries one value of every preference that still has one to send, so there are as many
+  // requests as the longest list, the currencies. They run one after another, and a loaded full run
+  // has pushed this test past the 5 s default timeout (creator-analytics#299), so it gets more time.
   test('every value the shared types allow is saved and read back', { timeout: 30_000 }, async ({
     web,
   }) => {
@@ -340,7 +341,6 @@ describe('seam 1: the signed-in user’s preferences', () => {
         { compareToEarlierRange: on },
       ]),
       ...chartModes.map((chartMode) => ({ chartMode })),
-      ...singleChartCards.map((chartCard) => ({ chartCard })),
       { chartChoice: [] },
       ...chartCards.map((card) => ({ chartChoice: [card] })),
       { chartChoice: [...chartCards] },
@@ -357,25 +357,21 @@ describe('seam 1: the signed-in user’s preferences', () => {
       ...appVersionsInTheBuild.map((whatsNewMarker) => ({ whatsNewMarker })),
     ]
 
-    const answers: unknown[] = []
+    const puts: Preferences[] = []
     for (const value of values) {
-      answers.push(await save(browser, value))
+      const put = puts.find((each) => !Object.keys(value).some((key) => key in each))
+      if (put) Object.assign(put, value)
+      else puts.push({ ...value })
+    }
+
+    const answers: unknown[] = []
+    for (const put of puts) {
+      answers.push(await save(browser, put))
     }
 
     expect(answers).toEqual(
-      values.map((value) => ({ status: 200, body: expect.objectContaining(value) })),
+      puts.map((put) => ({ status: 200, body: expect.objectContaining(put) })),
     )
-  })
-
-  // The "What's new" marker (creator-analytics#580): the newest app version whose highlights the
-  // creator has seen.
-  test('the "What\'s new" marker is saved and read back', async ({ web }) => {
-    const browser = await signIn(await startApi(web), creator)
-
-    const saved = await put(browser, '{"whatsNewMarker":"2026.11.9"}')
-
-    expect(saved).toEqual({ status: 200, body: { ...answerDefaults, whatsNewMarker: '2026.11.9' } })
-    expect(await read(browser)).toEqual(saved)
   })
 
   test('the API takes the marker from the build it runs', async ({ web }) => {
@@ -394,149 +390,40 @@ describe('seam 1: the signed-in user’s preferences', () => {
     })
   })
 
-  // The RPM switch on Settings (creator-analytics#357): off by default, so a GET of a user who
-  // never touched it names no value.
-  test('the RPM switch is saved and read back', async ({ web }) => {
-    const browser = await signIn(await startApi(web), creator)
-
-    const saved = await save(browser, { rpmAdsAndPremiumOnly: true })
-
-    expect(saved).toEqual({ status: 200, body: { ...answerDefaults, rpmAdsAndPremiumOnly: true } })
-    expect(await read(browser)).toEqual(saved)
-  })
-
-  // The theme (creator-analytics#691): a GET of a user who never chose one names no theme, which
-  // the web app reads as System, the default.
-  test.for(themes)('the theme %s is saved and read back', async (theme, { web }) => {
-    const browser = await signIn(await startApi(web), creator)
-    expect(await read(browser)).toEqual({ status: 200, body: answerDefaults })
-
-    const saved = await save(browser, { theme })
-
-    expect(saved).toEqual({ status: 200, body: { ...answerDefaults, theme } })
-    expect(await read(browser)).toEqual(saved)
-  })
-
-  // The view (stillstats#101): a GET of a user who never chose one names no view, which the web app
-  // reads as Everything, the default. Saving it leaves the other saved values.
-  test.for(viewPreferences)('the view %s is saved and read back', async (view, { web }) => {
-    const browser = await signIn(await startApi(web), creator)
-    await save(browser, { chartCard: 'rpm', revenueSources: true })
-    expect(await read(browser)).toEqual({
-      status: 200,
-      body: { ...answerDefaults, chartCard: 'rpm', revenueSources: true },
-    })
-
-    const saved = await save(browser, { view })
-
-    expect(saved).toEqual({
-      status: 200,
-      body: { ...answerDefaults, chartCard: 'rpm', revenueSources: true, view },
-    })
-    expect(await read(browser)).toEqual(saved)
-  })
-
-  // The RPM chart's card (creator-analytics#356): the picker on a small screen can show it alone.
-  test('the chart card RPM is saved and read back', async ({ web }) => {
-    const browser = await signIn(await startApi(web), creator)
-
-    expect(await put(browser, '{"chartCard":"rpm"}')).toEqual({
-      status: 200,
-      body: { ...answerDefaults, chartCard: 'rpm' },
-    })
-    expect(await read(browser)).toEqual({
-      status: 200,
-      body: { ...answerDefaults, chartCard: 'rpm' },
-    })
-  })
-
   // The old chart card takes only the six charts the previous release and the database's check
-  // know; a chart choice takes the views chart (stillstats#293).
-  test('a chart choice of the views chart is saved, and the views chart as the old chart card is refused', async ({
-    web,
-  }) => {
+  // know; each later chart is a chart choice's alone (stillstats#293, #294, #295, #635).
+  test.for([
+    'views',
+    'subscribersGained',
+    'subscribers',
+    'averageViewDuration',
+    'averageViewPercentage',
+  ])('the chart %s is saved in a chart choice', async (chart, { web }) => {
     const browser = await signIn(await startApi(web), creator)
 
-    const saved = await put(browser, '{"chartChoice":["views"]}')
+    const saved = await put(browser, JSON.stringify({ chartChoice: [chart] }))
 
-    expect(saved).toEqual({ status: 200, body: { ...answerDefaults, chartChoice: ['views'] } })
-    expect(await put(browser, '{"chartCard":"views"}')).toEqual({
-      status: 400,
-      body: { error: 'invalid_preference' },
-    })
+    expect(saved).toEqual({ status: 200, body: { ...answerDefaults, chartChoice: [chart] } })
     expect(await read(browser)).toEqual(saved)
   })
-
-  // The two subscriber charts are a chart choice's alone too (stillstats#294).
-  test('a chart choice of the subscribers gained and net subscribers charts is saved, and the net subscribers chart as the old chart card is refused', async ({
+  // A web app of a release before 2026.12.21, still open in a tab, sends the old chart card beside
+  // the chart choice, and one before 2026.12.14 sends it alone (stillstats#628).
+  test('a save that still sends the old chart card saves everything else it holds', async ({
     web,
   }) => {
     const browser = await signIn(await startApi(web), creator)
 
-    const saved = await put(browser, '{"chartChoice":["subscribersGained","subscribers"]}')
+    const saved = await put(
+      browser,
+      '{"chartChoice":["watchTime","rpm"],"chartCard":"watchTime","theme":"dark"}',
+    )
 
     expect(saved).toEqual({
       status: 200,
-      body: { ...answerDefaults, chartChoice: ['subscribersGained', 'subscribers'] },
+      body: { ...answerDefaults, chartChoice: ['watchTime', 'rpm'], theme: 'dark' },
     })
-    for (const chartCard of ['subscribersGained', 'subscribers']) {
-      expect(await put(browser, JSON.stringify({ chartCard }))).toEqual({
-        status: 400,
-        body: { error: 'invalid_preference' },
-      })
-    }
+    expect(await put(browser, '{"chartCard":"revenue"}')).toEqual(saved)
     expect(await read(browser)).toEqual(saved)
-  })
-
-  // The average view duration chart is a chart choice's alone too (stillstats#295).
-  test('a chart choice of the average view duration chart is saved, and the average view duration chart as the old chart card is refused', async ({
-    web,
-  }) => {
-    const browser = await signIn(await startApi(web), creator)
-
-    const saved = await put(browser, '{"chartChoice":["subscribersGained","averageViewDuration"]}')
-
-    expect(saved).toEqual({
-      status: 200,
-      body: { ...answerDefaults, chartChoice: ['subscribersGained', 'averageViewDuration'] },
-    })
-    expect(await put(browser, '{"chartCard":"averageViewDuration"}')).toEqual({
-      status: 400,
-      body: { error: 'invalid_preference' },
-    })
-    expect(await read(browser)).toEqual(saved)
-  })
-
-  // The chart choice (stillstats#289) is saved beside the old chart card, which the previous
-  // release reads, and the two read back together.
-  test('a chart choice and the chart card saved together are read back together', async ({
-    web,
-  }) => {
-    const browser = await signIn(await startApi(web), creator)
-
-    const saved = await put(browser, '{"chartChoice":["watchTime","rpm"],"chartCard":"watchTime"}')
-
-    expect(saved).toEqual({
-      status: 200,
-      body: { ...answerDefaults, chartChoice: ['watchTime', 'rpm'], chartCard: 'watchTime' },
-    })
-    expect(await read(browser)).toEqual(saved)
-  })
-
-  // Google documents VEF, which the runtime's own list of currencies no longer holds.
-  test('a currency Google documents is saved even when the runtime does not know it', async ({
-    web,
-  }) => {
-    const browser = await signIn(await startApi(web), creator)
-
-    expect(await put(browser, '{"currency":"VEF"}')).toEqual({
-      status: 200,
-      body: { ...answerDefaults, currency: 'VEF' },
-    })
-    expect(await read(browser)).toEqual({
-      status: 200,
-      body: { ...answerDefaults, currency: 'VEF' },
-    })
   })
 
   test("one creator's saved preferences do not show in another creator's", async ({ web }) => {
@@ -552,5 +439,33 @@ describe('seam 1: the signed-in user’s preferences', () => {
     const other = await signIn(api, otherCreator)
 
     expect(await read(other)).toEqual({ status: 200, body: answerDefaults })
+  })
+})
+
+// The dismissals' times are read off the scope's clock, as every other time the product writes, so
+// a test that moves its clock sees them move (stillstats#540). The years lie far from the machine's
+// clock, so a time read off Postgres's own clock can never fall on them.
+describe("a prompt dismissal's time", () => {
+  test("is the scope's clock reading when it was dismissed", async ({ web, clock }) => {
+    const userId = 'preferences-dismissal-times'
+    await seedUser(web, userId)
+
+    clock.set(new Date('2001-02-03T04:05:06.000Z'))
+    await web.asUser(userId, (tx) => savePreferenceValues(tx, { supportPromptDismissed: true }))
+    clock.set(new Date('2099-08-07T06:05:04.000Z'))
+    await web.asUser(userId, (tx) => savePreferenceValues(tx, { upgradePromptDismissed: true }))
+
+    const rows = await web.asUser(userId, (tx) =>
+      tx.sql
+        .select({
+          support: preferences.supportPromptDismissedAt,
+          upgrade: preferences.upgradePromptDismissedAt,
+        })
+        .from(preferences)
+        .where(eq(preferences.userId, userId)),
+    )
+    expect(
+      rows.map(({ support, upgrade }) => [support?.toISOString(), upgrade?.toISOString()]),
+    ).toEqual([['2001-02-03T04:05:06.000Z', '2099-08-07T06:05:04.000Z']])
   })
 })

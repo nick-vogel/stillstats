@@ -1,5 +1,5 @@
 import {
-  builtInLayouts,
+  appliedCopyOf,
   builtInSourceOf,
   type ChartCard,
   type ChartGrouping,
@@ -10,14 +10,13 @@ import {
   type Layout,
   type PageSize,
   type Preferences,
-  type SingleChartCard,
-  singleChartCards,
+  type PreferencesUpdate,
   type Theme,
   type ViewPreference,
   type Visibility,
 } from '@creator-analytics/api-types'
-import { createContext, type DependencyList, use, useEffect } from 'react'
-import { latestOnly } from './api.ts'
+import { createContext, use, useEffect } from 'react'
+import { latestOnly, useRequestState } from './api.ts'
 import type { ProductEvent } from './landing.ts'
 import {
   type MetricSet,
@@ -33,11 +32,10 @@ export function settingOf<T>(address: T | undefined, saved: T | undefined, fallb
 }
 
 /** The value of each preference wired so far, when neither the address nor a saved one names it. */
-export const preferenceDefaults: Required<
+const preferenceDefaults: Required<
   Pick<
     Preferences,
     | 'chartMode'
-    | 'chartCard'
     | 'chartGrouping'
     | 'compareToEarlierRange'
     | 'pageSize'
@@ -53,7 +51,6 @@ export const preferenceDefaults: Required<
   >
 > = {
   chartMode: 'daily',
-  chartCard: 'engagedViews',
   chartGrouping: 'day',
   compareToEarlierRange: true,
   pageSize: 10,
@@ -90,36 +87,17 @@ export function compareToEarlierRangeOf(saved: Preferences): boolean {
 }
 
 /**
- * The chart choice, the set of charts the creator chose: the address's, then the saved set, then
- * the saved chart card as a set of one, which is all a choice made before the set holds
- * (stillstats#289). Undefined when none of them names a choice. A saved set of no chart is a choice,
- * every chart turned off.
+ * The chart choice, the set of charts the creator chose: the address's, then the saved set.
+ * Undefined when neither names a choice. A saved set of no chart is a choice, every chart turned
+ * off.
  */
 export function chartChoiceOf(route: Route, saved: Preferences): ChartCard[] | undefined {
-  return route.chartChoice ?? saved.chartChoice ?? (saved.chartCard && [saved.chartCard])
+  return route.chartChoice ?? saved.chartChoice
 }
 
-/**
- * The card whose chart shows on a screen too small to stack the charts, with
- * `release_chart_toggles` off: the chart choice's first chart in the fixed chart order among the
- * charts that screen draws (`singleChartCards`), else engaged views. So a choice of the views chart,
- * made with the flag on, never leaves it on a chart it cannot draw (stillstats#293).
- */
-export function chartCardOf(route: Route, saved: Preferences): SingleChartCard {
-  const choice = chartChoiceOf(route, saved) ?? []
-  return singleChartCards.find((card) => choice.includes(card)) ?? preferenceDefaults.chartCard
-}
-
-/**
- * The preferences a chart choice saves: the set in the fixed chart order, and as the old chart card,
- * which the previous release reads until stillstats#298 stops writing it, its first chart that
- * release draws (`singleChartCards`, stillstats#293). A set holding none of those, of no chart or of
- * the views chart alone, writes no chart card, as the API refuses a null one, so the old one stays.
- */
-export function chartChoiceSaveOf(charts: readonly ChartCard[]): Preferences {
-  const chartChoice = chartCards.filter((card) => charts.includes(card))
-  const chartCard = singleChartCards.find((card) => chartChoice.includes(card))
-  return chartCard ? { chartChoice, chartCard } : { chartChoice }
+/** The preferences a chart choice saves: the set, in the fixed chart order. */
+export function chartChoiceSaveOf(charts: readonly ChartCard[]): PreferencesUpdate {
+  return { chartChoice: chartCards.filter((card) => charts.includes(card)) }
 }
 
 export function pageSizeOf(route: Route, saved: Preferences): PageSize {
@@ -184,13 +162,16 @@ export function sidebarOpenOf(saved: Preferences): boolean {
   return saved.sidebarOpen ?? preferenceDefaults.sidebarOpen
 }
 
+// Everything as applied, one object, so a layout read twice is the same.
+const everythingLayout: Readonly<Layout> = appliedCopyOf('everything')
+
 /**
  * The current layout: the saved one, else Everything. Every user who existed before layouts holds
  * one, so a missing layout belongs to a user created since, whose channel summary shows the
  * first-run choice (stillstats#132) while every other screen reads Everything until they choose.
  */
 export function layoutOf(saved: Preferences): Readonly<Layout> {
-  return saved.layout ?? builtInLayouts.everything
+  return saved.layout ?? everythingLayout
 }
 
 /**
@@ -226,14 +207,6 @@ export function metricSetOf(saved: Preferences): MetricSet {
  */
 export function screenSwitchesOf(saved: Preferences): ScreenSwitches {
   return screenSwitchesOfLayout(layoutOf(saved))
-}
-
-/**
- * The view the `studio_link_opened` event reports, for that event alone (stillstats#125). It is
- * analytics, never what a screen shows: a screen reads `metricSetOf` and `screenSwitchesOf`.
- */
-export function studioLinkViewOf(saved: Preferences): ViewPreference {
-  return viewPreferenceOf(saved)
 }
 
 /**
@@ -299,7 +272,7 @@ export function failedSaveAfterFailureOf(failed: FailedSave | null, next: Failed
   return failed ? { ...next, lost: { ...failed.lost, ...next.lost } } : next
 }
 
-export interface SaveTracker {
+interface SaveTracker {
   /** Takes a save as it starts, and answers its number. */
   started(change: Preferences): number
   /**
@@ -376,12 +349,19 @@ export function preferencesAfterRead(
 }
 
 /** The preference to save when an optional column is switched on or off. */
-export function columnPreferenceOf(column: OptionalColumn, on: boolean): Preferences {
+export function columnPreferenceOf(column: OptionalColumn, on: boolean): PreferencesUpdate {
   return { [columnPreferences[column]]: on }
 }
 
 export interface SavedPreferences {
+  /** The preferences on view, edit mode's draft included while it lasts. */
   saved: Preferences
+  /**
+   * Whether the layout on view is known: false only while the first preferences read is out and the
+   * creator has applied none meanwhile, when `layoutOf` answers Everything for want of theirs. A
+   * screen then holds no place a layout decides (stillstats#107). Known when absent, as outside App.
+   */
+  layoutKnown?: boolean
   /** The values the server last confirmed, which `saved` runs ahead of while a save is out. */
   confirmed?: Preferences
   /**
@@ -390,7 +370,7 @@ export interface SavedPreferences {
    */
   confirmedNow?: () => Preferences
   /** Saves the values given, and leaves every other saved preference as it was. */
-  save(change: Preferences): void
+  save(change: PreferencesUpdate): void
   /**
    * Resolves once every save made so far has settled, so a read that depends on a preference,
    * such as revenue in the saved currency, never overtakes the save.
@@ -407,28 +387,35 @@ export function usePreferences(): SavedPreferences {
   return preferences
 }
 
+/** Why a read failed or was refused, in the view's place. */
+interface RefusedView {
+  kind: 'refused'
+  message: string
+}
+
 /**
- * Reads a screen's view on each change of `deps`, and again when the saved currency changes, as the
- * API reads the currency from the saved preferences, not the query. Each read waits until every save
- * made so far has settled, so revenue never comes back in the currency before a change. The last
- * view clears at once, so none of its numbers shows while the next one is read. A null `read`
- * reads nothing.
+ * A screen's view, read on each change of `selection`, and again when the saved currency changes, as
+ * the API reads the currency from the saved preferences, not the query. Each read waits until every
+ * save made so far has settled, so revenue never comes back in the currency before a change. The
+ * view is null from the first render of another selection or currency until its own read lands, so
+ * none of the last one's numbers shows meanwhile. A null `read` reads nothing. The setter replaces
+ * the view on view, as a refresh does.
  */
 export function useViewInSavedCurrency<V>(
   read: (() => Promise<V>) | null,
-  setView: (view: NoInfer<V> | { kind: 'refused'; message: string } | null) => void,
-  deps: DependencyList,
-): void {
+  selection: readonly (string | null | undefined)[],
+): [V | RefusedView | null, (view: V | RefusedView) => void] {
   const { saved, settled } = usePreferences()
   const currency = currencyOf(saved)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `deps` name what `read` reads, and the currency is read by the API
+  const [view, setView] = useRequestState<V | RefusedView>(JSON.stringify([...selection, currency]))
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `setView` is another one for each selection and currency, which name what `read` reads
   useEffect(() => {
     if (!read) return
-    setView(null)
     return latestOnly(settled().then(read), setView, (message) =>
       setView({ kind: 'refused', message }),
     )
-  }, [...deps, currency, settled])
+  }, [setView, settled])
+  return [view, setView]
 }
 
 export const preferencesResetEvent: ProductEvent = { name: 'preferences_reset' }

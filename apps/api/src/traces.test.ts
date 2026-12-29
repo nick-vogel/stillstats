@@ -14,10 +14,9 @@ import {
 } from '@creator-analytics/reporter/testing'
 import { afterAll, beforeAll, describe, expect } from 'vitest'
 import { Browser } from '../test/browser.ts'
-import { channelsOf, connect, signIn, userIdOf } from '../test/flows.ts'
-import { type StartedApi, startApi } from '../test/start-api.ts'
+import { channelsOf, connectedCreator, signIn, userIdOf } from '../test/flows.ts'
+import { startApi } from '../test/start-api.ts'
 
-// Emails no other test file signs in with, as video-list.test.ts explains.
 const creator = { sub: '1052001', email: 'traced-reader@example.com', name: 'A Traced Reader' }
 
 const youtubeChannelId = 'UC-traced-reader-channel'
@@ -56,17 +55,6 @@ afterAll(async () => {
   await closeErrorTracking()
 })
 
-async function connectedCreator(api: StartedApi) {
-  const browser = await signIn(api, creator)
-  api.google.pickChannel(youtubeChannelId)
-  api.google.setChannel(youtubeChannelId, { createdAt: '2019-03-01T06:00:00Z', uploads })
-  await connect(browser)
-  const { channels } = await channelsOf(browser)
-  const channelId = channels[0]?.id
-  if (!channelId) throw new Error('The creator has no connected channel')
-  return { browser, channelId }
-}
-
 /** Fetches each path in turn, and answers the envelopes and the traces the requests sent. */
 async function traced(browser: Browser, paths: readonly string[]) {
   await flushErrorTracking()
@@ -80,6 +68,10 @@ async function traced(browser: Browser, paths: readonly string[]) {
   return { text: sent.join('\n'), traces: sentTransactions(sent) }
 }
 
+/** How many request lines the API logged that name a stored history read. */
+const requestLinesWithHistory = (logs: readonly string[]) =>
+  logs.filter((line) => line.includes('"name":"storedHistory"')).length
+
 describe('with a rate of 1.0', () => {
   test('each budget screen read sends one trace, named by its route pattern, with no channel, video or user ID and no email', async ({
     web,
@@ -88,7 +80,7 @@ describe('with a rate of 1.0', () => {
   }) => {
     clock.set(noonToday)
     const api = await startApi(web)
-    const { browser, channelId } = await connectedCreator(api)
+    const { browser, channelId } = await connectedCreator(api, creator, youtubeChannelId, uploads)
     await subscribeOwner(web, worker, channelId)
     const userId = await userIdOf(web, creator.email)
 
@@ -121,7 +113,7 @@ describe('with a rate of 1.0', () => {
   }) => {
     clock.set(noonToday)
     const api = await startApi(web)
-    const { browser, channelId } = await connectedCreator(api)
+    const { browser, channelId } = await connectedCreator(api, creator, youtubeChannelId, uploads)
 
     const { traces } = await traced(browser, [
       `/api/channels/${channelId}/videos?window=last90&sort=-views&format=short&unknown=${channelId}`,
@@ -149,7 +141,7 @@ describe('with a rate of 1.0', () => {
   }) => {
     clock.set(noonToday)
     const api = await startApi(web)
-    const { browser, channelId } = await connectedCreator(api)
+    const { browser, channelId } = await connectedCreator(api, creator, youtubeChannelId, uploads)
     await subscribeOwner(web, worker, channelId)
     // The retention comparison makes one read, the uploads, which the connect did not make.
     const path = `/api/channels/${channelId}/retention-curves?ids=${videoId}`
@@ -159,6 +151,29 @@ describe('with a rate of 1.0', () => {
     expect(traces.map(({ contexts }) => contexts?.trace?.data?.cache)).toEqual(['miss', 'hit'])
   })
 
+  test("a paid channel's stored history read has no part in the cache result, for all misses, all hits and a mix", async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api, creator, youtubeChannelId, uploads)
+    await subscribeOwner(web, worker, channelId)
+    // Named videos make the list skip its revenue read, which misses on every request.
+    const listIn = (window: string) =>
+      `/api/channels/${channelId}/videos?window=${window}&ids=${videoId}`
+
+    const { traces } = await traced(browser, [listIn('last28'), listIn('last28'), listIn('last90')])
+
+    expect(requestLinesWithHistory(api.logs)).toBe(3)
+    expect(traces.map(({ contexts }) => contexts?.trace?.data?.cache)).toEqual([
+      'miss',
+      'hit',
+      'mixed',
+    ])
+  })
+
   test('a read answered stale is from the cache, so the trace carries hit, as a warm read', async ({
     web,
     worker,
@@ -166,7 +181,7 @@ describe('with a rate of 1.0', () => {
   }) => {
     clock.set(noonToday)
     const api = await startApi(web)
-    const { browser, channelId } = await connectedCreator(api)
+    const { browser, channelId } = await connectedCreator(api, creator, youtubeChannelId, uploads)
     await subscribeOwner(web, worker, channelId)
     const path = `/api/channels/${channelId}/retention-curves?ids=${videoId}`
     await browser.fetch(path)
@@ -185,10 +200,11 @@ describe('with a rate of 1.0', () => {
   }) => {
     clock.set(noonToday)
     const api = await startApi(web)
-    const { browser, channelId } = await connectedCreator(api)
+    const { browser, channelId } = await connectedCreator(api, creator, youtubeChannelId, uploads)
+    // The channel list caches the channel's snippet, so the Audience's first read of it is a hit and
+    // its breakdowns are misses.
+    await channelsOf(browser)
 
-    // The connect read the channel's snippet, so the Audience's first read of it is a hit and its
-    // breakdowns are misses.
     const { traces } = await traced(browser, [
       `/api/channels/${channelId}/audience?window=last28`,
       '/api/me',

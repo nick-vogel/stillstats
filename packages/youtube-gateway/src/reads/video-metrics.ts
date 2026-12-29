@@ -93,18 +93,34 @@ export function listedVideosRead<V, R extends VideoRangeRequest = VideoRangeRequ
   }
 }
 
+/** Each video's metrics, from rows of one a video. */
+export function metricsByVideo<M extends string>(
+  records: Record<string, unknown>[],
+  metrics: readonly M[],
+): Record<string, Record<M, number>> {
+  return Object.fromEntries(
+    records.map((record) => [String(record.video), metricsOf(record, metrics)]),
+  )
+}
+
+/** Each video's metrics by day, from rows of one a video and day. */
+export function daysByVideo<M extends string>(
+  records: Record<string, unknown>[],
+  metrics: readonly M[],
+): Record<string, (Record<M, number> & { day: string })[]> {
+  const byVideo: Record<string, (Record<M, number> & { day: string })[]> = {}
+  for (const record of records) {
+    const videoId = String(record.video)
+    byVideo[videoId] ??= []
+    byVideo[videoId].push({ day: String(record.day), ...metricsOf(record, metrics) })
+  }
+  return byVideo
+}
+
 export const videoMetrics = listedVideosRead<VideoMetricsByVideo>({
   readName: 'video metrics',
-  // Versioned since the value gained watch time: a value cached in the old shape, with no
-  // minutes, is never read as the new one.
   cacheKeyPrefix: 'videoMetrics:v2',
   dimensions: 'video',
   metrics: videoMetricNames.join(','),
-  toValue(records) {
-    const byVideo: VideoMetricsByVideo = {}
-    for (const record of records) {
-      byVideo[String(record.video)] = metricsOf(record, videoMetricNames)
-    }
-    return byVideo
-  },
+  toValue: (records) => metricsByVideo(records, videoMetricNames),
 })

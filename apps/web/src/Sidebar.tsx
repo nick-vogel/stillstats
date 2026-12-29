@@ -44,41 +44,25 @@ import {
   sidebarToggleLabelOf,
   toolLinkOf,
 } from './sidebar.ts'
+import { getMoreViewsText } from './studio-links.ts'
 import { hideSupportLabel, supportHeading } from './support.ts'
+import { UploadLinkHelp } from './UploadLinkHelp.tsx'
 import { hideUpgradeLabel, upgradeLinkText } from './upgrade-prompt.ts'
 
 /**
- * The sidebar beside every signed-in screen with a channel. Its nav holds the links
- * (`sidebarLinksOf`), each an icon and its text; a followed link keeps focus, as the sidebar stays
- * on screen and the link, now the current one, is still there to hold it. After "What's new", the
- * "Layout" item, a button, opens the layout dialog (`onLayoutOpened`, stillstats#128), which gives
- * focus back to it when it closes; it changes the screen on view, so it sits with the screens
- * (stillstats#210). After it, "Thumbnail preview" opens the free tool's page in a new tab (`toolLinkOf`, creator-analytics#799,
- * creator-analytics#890), and the nav's last item, "Get more views", opens YouTube's upload screen
- * in a new tab (`getMoreViewsLinkOf`, stillstats#100). Audience and Retention each show only with
- * its switch on (`switches`, stillstats#125; both off in Revenue only, stillstats#101). Each new-tab item has an external link icon after its
- * text and is never the current page, as its page is outside the app. While `supportLink` is set, a quiet
- * support item links to Stripe's page in a new tab, with a button that hides it and leaves focus on
- * the nav, as the item goes. Beside it, whether or not it shows, the "Send feedback" item opens the
- * feedback form (`feedbackLinkOf`). While `upgradeRoute` is set, an "Upgrade" item built the way
- * the support item is opens the upgrade screen in place for the channel on view, current there,
- * with a button that hides it and leaves focus on the nav (creator-analytics#907). No badge, count
- * or animation (ADR 0011).
+ * The sidebar beside every signed-in screen with a channel: a column in place of the header where
+ * the window is wide and tall enough for its rows (`sidebarColumnQuery`). Elsewhere it renders
+ * nothing, and the header's Menu holds its items (`HeaderMenu`, creator-analytics#891).
  *
- * From 48rem, on a window tall enough for its rows (`sidebarColumnQuery`), it is a column at the
- * window's left edge, its full height, in place of the header: the wordmark, the nav, and in its
- * footer the "Send feedback" item, the support item, the channel picker (a two-line button), the
- * account row (the avatar and the email, one button that opens the account menu) and the toggle
- * that folds it to a column of icons. Folded, each text leaves the view but stays its control's
- * name, and a hover or a focus shows it in a tooltip. Elsewhere the sidebar renders nothing: the
- * header stays, and its Menu holds the sidebar's items (`HeaderMenu`, creator-analytics#891).
+ * A followed link keeps focus, as the sidebar stays on screen and the link, now the current one, is
+ * still there to hold it. Hiding the support or the "Upgrade" item leaves focus on the nav, as the
+ * item goes. No badge, count or animation (ADR 0011). Audience and Retention hold their places with
+ * no text while the layout is not known (stillstats#107).
  *
  * With no email yet, while the session is read, the column shows from the first paint
- * (creator-analytics#507), open and busy: the real wordmark, a still place for each of the nav's
- * items, the "Layout" item's among them, and in its footer the account row's place, the avatar's
- * where the avatar lands, and the toggle's. It holds no nav, account menu or toggle until the
- * session lands, and no place for the "Send feedback" item, the support item or the picker, which
- * land above the account row and move neither the wordmark nor the avatar.
+ * (creator-analytics#507), open and busy, with a still place for each item. It holds none for the
+ * "Send feedback" item, the support item or the picker, which land above the account row and move
+ * neither the wordmark nor the avatar.
  */
 export function Sidebar({
   email,
@@ -124,8 +108,8 @@ export function Sidebar({
   /** The theme on view, which the account menu checks, and its change. */
   theme: Theme
   onThemeChange: (theme: Theme) => void
-  /** Whether the nav offers Audience and Retention, each on its own. */
-  switches: ScreenSwitches
+  /** Whether the nav offers Audience and Retention, each on its own, or null while not known. */
+  switches: ScreenSwitches | null
   /** The view the "Get more views" item's event reports, for that event alone. */
   studioLinkView: ViewPreference
   /** Opens the layout dialog, which gives focus back to `returnTo` when it closes. */
@@ -161,26 +145,33 @@ export function Sidebar({
   const links = (
     <nav aria-label={sidebarLabel} ref={nav} tabIndex={-1}>
       <SidebarMenu>
-        {sidebarLinksOf(route, switches).map(({ text, icon: Icon, route: target, current }) => (
-          <SidebarMenuItem key={text}>
-            <SidebarMenuButton
-              tooltip={text}
-              render={
-                <a
-                  href={hrefOf(target)}
-                  aria-current={current ? 'page' : undefined}
-                  onClick={(event) => {
-                    if (target.whatsNew && !current) onWhatsNewOpened()
-                    followInPlace(event, target, navigate)
-                  }}
-                />
-              }
-            >
-              <Icon aria-hidden="true" />
-              <span>{text}</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        ))}
+        {sidebarLinksOf(route, switches).map(
+          ({ text, icon: Icon, route: target, current, held }) =>
+            held ? (
+              <SidebarMenuItem key={text} aria-hidden="true">
+                <Placeholder shape="sidebar-row" />
+              </SidebarMenuItem>
+            ) : (
+              <SidebarMenuItem key={text}>
+                <SidebarMenuButton
+                  tooltip={text}
+                  render={
+                    <a
+                      href={hrefOf(target)}
+                      aria-current={current ? 'page' : undefined}
+                      onClick={(event) => {
+                        if (target.whatsNew && !current) onWhatsNewOpened()
+                        followInPlace(event, target, navigate)
+                      }}
+                    />
+                  }
+                >
+                  <Icon aria-hidden="true" />
+                  <span>{text}</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            ),
+        )}
         <SidebarMenuItem>
           <SidebarMenuButton
             type="button"
@@ -193,7 +184,7 @@ export function Sidebar({
           </SidebarMenuButton>
         </SidebarMenuItem>
         {newTabLinks.map(({ text, icon: Icon, href, label, event }) => (
-          <SidebarMenuItem key={text}>
+          <SidebarMenuItem key={text} className="relative">
             <SidebarMenuButton
               tooltip={text}
               className="sidebar-tool"
@@ -211,6 +202,9 @@ export function Sidebar({
               <span>{text}</span>
               <ExternalLink aria-hidden="true" className="sidebar-external-icon" />
             </SidebarMenuButton>
+            {text === getMoreViewsText && !collapsed && (
+              <UploadLinkHelp layer="top" className="left-45" />
+            )}
           </SidebarMenuItem>
         ))}
       </SidebarMenu>

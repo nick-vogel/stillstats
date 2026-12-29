@@ -1,5 +1,5 @@
 import {
-  connectionRoster,
+  enqueueForRoster,
   type JobData,
   jobDataOf,
   reachHistory,
@@ -17,8 +17,6 @@ export interface DeletedVideoOptions {
   reporter: Reporter
 }
 
-const daySeconds = 24 * 60 * 60
-
 export function deletedVideoCheckData(data: JobData) {
   return jobDataOf('deletedVideoCheck', data, 'channelId')
 }
@@ -29,13 +27,7 @@ export function deletedVideoCheckData(data: JobData) {
  * that day sends none twice.
  */
 export async function enqueueDeletedVideoChecks(tx: Scoped<'system'>): Promise<void> {
-  for (const { channelId } of await connectionRoster(tx)) {
-    await tx.enqueue(
-      'deletedVideoCheck',
-      { channelId },
-      { throttle: { key: channelId, seconds: daySeconds } },
-    )
-  }
+  await enqueueForRoster(tx, 'deletedVideoCheck')
 }
 
 /**

@@ -9,7 +9,6 @@ import {
   defaultVideoWindow,
   type FeedbackScreen,
   feedbackScreens,
-  isCalendarMonthWindow,
   maxComparedCurves,
   type PageSize,
   type Preferences,
@@ -35,8 +34,8 @@ import { changeStarted } from './screen-timing.ts'
 
 /**
  * Where the creator is in the web app: the video list, a video's detail screen, Settings, the
- * Audience screen, the "What's new" screen or the feedback form, with the list's page, window, sort and format, and the charts' mode, the chart
- * card, the list's page size and its visibility when the address names them.
+ * Audience screen, the Year report, the "What's new" screen or the feedback form, with the list's
+ * page, window, sort and format, and the charts' mode, the chart card, the list's page size and its visibility when the address names them.
  * The path carries the screen and the query string the rest, so each screen has a URL. The detail
  * screen, Settings, the Audience screen and "What's new" keep the list's page and controls, so a link back
  * returns to the same view of the list. A custom range's days go under the query keys `from` and `to` after `window`. Only
@@ -88,8 +87,10 @@ interface RouteControls {
   minImpressions?: number
   /**
    * The id of the channel the list is for. Absent: the creator's first channel. No product event
-   * carries it: the page sends only its origin as a referrer, and the web app's OpenPanel client
-   * tracks no screen view, so it sends no path.
+   * carries it: the web app's OpenPanel client (`addressFreeOpenPanel`) replaces the path the SDK
+   * sends with the screen's route template (`routeTemplateOf`), which reads no query, drops any
+   * parsed query, and cuts the referrer to its origin. `analytics-request.test.ts` reads the real
+   * request from an address with a channel ID and a video ID (stillstats#223).
    */
   channel?: string
   /** The YouTube id of the video whose detail screen is open, in the path. Absent: the list. */
@@ -115,6 +116,14 @@ interface RouteControls {
    * and any past the limit are dropped. Absent: none picked.
    */
   curves?: string[]
+  /** The Year report is open, in the path (stillstats#677). Never with a video. */
+  yearReport?: true
+  /**
+   * On the Year report only, the year picked, under the query key `year`: four digits. Absent: the
+   * year the report opens on. A year that is not four digits is dropped, and one the channel does
+   * not have opens that same year, as the API answers it.
+   */
+  year?: number
   /** The "What's new" screen is open, in the path. Never with a video. */
   whatsNew?: true
   /** The upgrade screen is open, in the path. Never with a video. */
@@ -190,23 +199,13 @@ function sortAllowedIn(window: VideoWindow, sort: string | null): VideoSort {
     : defaultRoute.sort
 }
 
-/** The windows allowed while `release_date_range_picker` is off (stillstats#496). */
-const windowsWithoutCalendarMonths = videoWindows.filter((window) => !isCalendarMonthWindow(window))
-
 /**
  * The window of a query string and its custom range. A custom range with a day missing or one
  * that does not parse, or that ends before it starts, falls back to the default window, as an
- * unknown window does. A start and an end with no custom window are dropped. With
- * `dateRangePicker` off (`release_date_range_picker`, stillstats#496), `last12months` and
- * `last24months` are unknown windows and fall back to the default window.
+ * unknown window does. A start and an end with no custom window are dropped.
  */
-function windowChoiceOf(
-  query: URLSearchParams,
-  keys = windowKeys,
-  dateRangePicker = false,
-): WindowChoice {
-  const allowed = dateRangePicker ? videoWindows : windowsWithoutCalendarMonths
-  const window = oneOf(allowed, query.get(keys.window), defaultRoute.window)
+function windowChoiceOf(query: URLSearchParams, keys = windowKeys): WindowChoice {
+  const window = oneOf(videoWindows, query.get(keys.window), defaultRoute.window)
   if (window !== 'custom') return { window }
   const custom = customRangeOfDays(
     query.get(keys.from) ?? undefined,
@@ -232,9 +231,14 @@ function withListWindow(route: Route, list: WindowChoice): Route {
   return isSameWindow(windowChoiceOfRoute(rest), list) ? rest : { ...rest, listWindow: list }
 }
 
-/** A minimum of impressions as the address writes it: a whole number from 1, else none. */
-function minImpressionsOfText(text: string | null): number | undefined {
-  return text !== null && /^[1-9]\d*$/.test(text) ? Number(text) : undefined
+/**
+ * A whole number from 1 as the address and the minimum impressions field write it, or none for any
+ * other text. A number past the largest a double holds exactly is none too: it would change on its
+ * way to the address, and the API refuses it.
+ */
+export function wholeNumberOfText(text: string | null): number | undefined {
+  const number = text !== null && /^[1-9]\d*$/.test(text) ? Number(text) : undefined
+  return Number.isSafeInteger(number) ? number : undefined
 }
 
 /**
@@ -243,10 +247,9 @@ function minImpressionsOfText(text: string | null): number | undefined {
  * a bad custom range is the default window, a sort the window cannot sort by is newest first, and
  * an unknown traffic source or a minimum that is not a whole number from 1 is none.
  */
-export function listRouteOf(search: string, dateRangePicker = false): Route {
+export function listRouteOf(search: string): Route {
   const query = new URLSearchParams(search)
-  const page = query.get('page') ?? ''
-  const windowChoice = windowChoiceOf(query, windowKeys, dateRangePicker)
+  const windowChoice = windowChoiceOf(query, windowKeys)
   const { window } = windowChoice
   const channel = query.get('channel')
   const chart = query.get('chart')
@@ -255,9 +258,9 @@ export function listRouteOf(search: string, dateRangePicker = false): Route {
   const pageSize = pageSizeOfText(query.get('pageSize'))
   const visibility = query.get('visibility')
   const trafficSource = query.get('trafficSource')
-  const minImpressions = minImpressionsOfText(query.get('minImpressions'))
+  const minImpressions = wholeNumberOfText(query.get('minImpressions'))
   return {
-    page: /^[1-9]\d*$/.test(page) ? Number(page) : 1,
+    page: wholeNumberOfText(query.get('page')) ?? 1,
     ...windowChoice,
     sort: sortAllowedIn(window, query.get('sort')),
     format: oneOf(videoFormatFilters, query.get('format'), defaultRoute.format),
@@ -300,28 +303,26 @@ function videoOf(path: string): Pick<Route, 'video' | 'sponsorReport'> | null {
 
 /**
  * Reads the route from a path under the web app's base and a query string. A path that names
- * neither Settings, the Audience screen, the retention comparison, "What's new", the feedback
- * form, the admin feedback screen, its Grants tab nor a video, or names a video in a malformed escape, is the list. The old profile path opens Settings too (creator-analytics#589),
+ * neither Settings, the Audience screen, the retention comparison, the Year report, "What's new", the
+ * feedback form, the admin feedback screen, its Grants tab nor a video, or names a video in a malformed escape, is the list. The old profile path opens Settings too (creator-analytics#589),
  * since Stripe's Payment Link still returns to /app/profile: `readAddress` then writes back the
  * settings path with the route's query, replacing the entry, as it does for any address that
  * differs from the route's.
  */
-export function routeOf(path: string, search: string, dateRangePicker = false): Route {
-  const route = listRouteOf(search, dateRangePicker)
+export function routeOf(path: string, search: string): Route {
+  const route = listRouteOf(search)
   if (path === 'settings' || path === 'profile') return { ...route, settings: true }
   if (path === 'whats-new') return { ...route, whatsNew: true }
   if (path === 'upgrade') return { ...route, upgrade: true }
   if (path === 'admin/feedback') return { ...route, adminFeedback: true }
   if (path === 'admin/grants') return { ...route, adminGrants: true }
   const query = new URLSearchParams(search)
-  const list = query.has(listWindowKeys.window)
-    ? windowChoiceOf(query, listWindowKeys, dateRangePicker)
-    : null
+  const list = query.has(listWindowKeys.window) ? windowChoiceOf(query, listWindowKeys) : null
   if (path === 'audience') return audienceRouteOf(route, list)
   if (path === 'retention') return retentionRouteOf(route, curvesOfText(query.get('curves')), list)
+  if (path === 'year-report') return routeToYearReport(route, yearOfText(query.get('year')))
   if (path === 'feedback') {
-    const screen = new URLSearchParams(search).get('screen')
-    return { ...route, feedback: oneOf(feedbackScreens, screen, 'video_list') }
+    return { ...route, feedback: oneOf(feedbackScreens, query.get('screen'), 'video_list') }
   }
   const video = videoOf(path)
   return video ? { ...route, ...video } : route
@@ -357,6 +358,7 @@ export function searchOf(route: Route): string {
       query.set(listWindowKeys.to, route.listWindow.range.to)
     }
   }
+  if (route.yearReport && route.year) query.set('year', String(route.year))
   if (route.feedback && route.feedback !== 'video_list') query.set('screen', route.feedback)
   // Written by hand, so the ids' commas stay commas: an id holds only letters, digits, - and _.
   const curves = route.retention && route.curves?.length ? `curves=${route.curves.join(',')}` : ''
@@ -376,6 +378,11 @@ export function searchOf(route: Route): string {
 function curvesOfText(text: string | null): string[] {
   const ids = (text ?? '').split(',').filter((id) => /^[A-Za-z0-9_-]+$/.test(id))
   return [...new Set(ids)].slice(0, maxComparedCurves)
+}
+
+/** A year as the address writes it: four digits, else none. */
+function yearOfText(text: string | null): number | undefined {
+  return text !== null && /^\d{4}$/.test(text) ? Number(text) : undefined
 }
 
 export type ListControl =
@@ -475,30 +482,6 @@ export function useRangeFallback<V extends { kind: string }>(
   return view && isLanded(view) ? view : null
 }
 
-/**
- * The route after the creator changes the charts' mode. The page and the controls stay: the
- * mode changes only how the chart draws the same days.
- */
-export function routeWithChartMode(route: Route, chart: ChartMode): Route {
-  return { ...route, chart }
-}
-
-/**
- * The route after the creator changes the charts' grouping. The page and the controls stay: the
- * grouping changes only how the charts and the numbers table group the same days.
- */
-export function routeWithChartGrouping(route: Route, chartGrouping: ChartGrouping): Route {
-  return { ...route, chartGrouping }
-}
-
-/**
- * The route after the creator changes the chart choice. The page, the chart mode and the controls
- * stay.
- */
-export function routeWithChartChoice(route: Route, chartChoice: ChartCard[]): Route {
-  return { ...route, chartChoice }
-}
-
 /** The address's name for each preference it can carry. */
 const routeKeysOfPreferences = {
   chartMode: 'chart',
@@ -565,18 +548,28 @@ export function revertAddressAfterFailedSave(
   return addressOf(reverted)
 }
 
-function pathOf(route: Route): string {
+/** A route's path under the web app's base, with each video named by `videoSegment`. */
+function pathOf(
+  route: Route,
+  videoSegment: (video: string) => string = encodeURIComponent,
+): string {
   if (route.settings) return 'settings'
   if (route.audience) return 'audience'
   if (route.retention) return 'retention'
+  if (route.yearReport) return 'year-report'
   if (route.whatsNew) return 'whats-new'
   if (route.upgrade) return 'upgrade'
   if (route.feedback) return 'feedback'
   if (route.adminFeedback) return 'admin/feedback'
   if (route.adminGrants) return 'admin/grants'
   if (!route.video) return ''
-  const videoPath = `videos/${encodeURIComponent(route.video)}`
+  const videoPath = `videos/${videoSegment(route.video)}`
   return route.sponsorReport ? `${videoPath}/sponsor-report` : videoPath
+}
+
+/** Whether a route shows the list, a video's detail or its sponsor report, and no other screen. */
+export function isListOrVideo(route: Route): boolean {
+  return /^(videos\/|$)/.test(pathOf(route))
 }
 
 /** A route's address under the web app's base: the screen's path, if any, then the query string. */
@@ -603,9 +596,8 @@ export function routeToSponsorReport(route: Route, video: string): Route {
 }
 
 /**
- * The list a detail screen, Settings, the Audience screen, "What's new", the feedback form, the
- * admin feedback screen or its Grants tab was opened from, on
- * the same channel, window, sort, format, page, chart mode, chart card, chart grouping, page size
+ * The list a detail screen, Settings, the Audience screen, the Year report, "What's new", the
+ * feedback form, the admin feedback screen or its Grants tab was opened from, on the same channel, window, sort, format, page, chart mode, chart card, chart grouping, page size
  * and visibility.
  * The list's own window, kept by the Audience screen or the retention comparison when the screen's
  * is another (`listWindow`), comes back, and a sort it cannot sort by is newest first.
@@ -617,6 +609,8 @@ export function routeToList({
   audience: _audience,
   retention: _retention,
   curves: _curves,
+  yearReport: _yearReport,
+  year: _year,
   whatsNew: _whatsNew,
   upgrade: _upgrade,
   feedback: _feedback,
@@ -681,6 +675,11 @@ export function routeWithCurves(route: Route, curves: readonly string[]): Route 
   return curves.length > 0 ? { ...rest, curves: [...curves] } : rest
 }
 
+/** The Year report of `year`, or with none of the year it opens on, keeping the list's route. */
+export function routeToYearReport(route: Route, year?: number): Route {
+  return { ...routeToList(route), yearReport: true, ...(year ? { year } : {}) }
+}
+
 /** Settings, keeping the list's route, so the wordmark returns to the same view of the list. */
 export function routeToSettings(route: Route): Route {
   return { ...routeToList(route), settings: true }
@@ -713,6 +712,9 @@ function feedbackScreenOf(route: Route): FeedbackScreen {
   if (route.audience) return 'audience'
   if (route.settings) return 'settings'
   if (route.whatsNew) return 'whats_new'
+  if (route.retention) return 'retention'
+  if (route.upgrade) return 'upgrade'
+  if (route.yearReport) return 'year_report'
   return 'video_list'
 }
 
@@ -730,19 +732,30 @@ export function routeWithin(route: Route, pageCount: number): Route {
 }
 
 /**
+ * The route template of the screen a path opens, under the web app's base, such as
+ * `/app/videos/:id`: a video's ID reads as `:id`, and a path that names no screen as the list's
+ * `/app/`. It reads no query, so it carries no channel ID and no other query value. OpenPanel's
+ * events carry it as their path (stillstats#223).
+ */
+export function routeTemplateOf(pathname: string): string {
+  return `${import.meta.env.BASE_URL}${pathOf(routeOf(pathUnderBase(pathname), ''), () => ':id')}`
+}
+
+/** A path under the web app's base, without the base: empty for a path outside it. */
+function pathUnderBase(pathname: string): string {
+  const base = import.meta.env.BASE_URL
+  return pathname.startsWith(base) ? pathname.slice(base.length) : ''
+}
+
+/**
  * The route in the address bar, read from its path under the web app's base and its query string.
  * A value the list reads as its default is written back as the default, a value it does not know
  * is dropped, and a path that names no screen is written back as the list, replacing the
  * entry, so the address names the screen on view.
  */
-function readAddress(dateRangePicker: boolean): Route {
+function readAddress(): Route {
   const { pathname, search } = window.location
-  const base = import.meta.env.BASE_URL
-  const route = routeOf(
-    pathname.startsWith(base) ? pathname.slice(base.length) : '',
-    search,
-    dateRangePicker,
-  )
+  const route = routeOf(pathUnderBase(pathname), search)
   if (hrefOf(route) !== `${pathname}${search}`) {
     window.history.replaceState(null, '', hrefOf(route))
   }
@@ -769,20 +782,20 @@ export function historyMoveOf(
  * Back or Forward, starts the screen timing's wait for its answer (`changeStarted`); a move with
  * `replace` is the app correcting the address, not an input, and starts none.
  */
-export function useRoute(dateRangePicker = false): [Route, Navigate] {
-  const [route, setRoute] = useState(() => readAddress(dateRangePicker))
+export function useRoute(): [Route, Navigate] {
+  const [route, setRoute] = useState(readAddress)
   const shown = useRef(route)
 
   useEffect(() => {
     const followHistory = () => {
-      const next = readAddress(dateRangePicker)
+      const next = readAddress()
       changeStarted(shown.current, next)
       shown.current = next
       setRoute(next)
     }
     window.addEventListener('popstate', followHistory)
     return () => window.removeEventListener('popstate', followHistory)
-  }, [dateRangePicker])
+  }, [])
 
   const navigate = useCallback<Navigate>((next, options) => {
     if (!options?.replace) changeStarted(shown.current, next)

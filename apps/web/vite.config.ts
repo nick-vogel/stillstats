@@ -39,21 +39,30 @@ export default defineConfig({
             {
               name: 'react-vendor',
               test: /\/node_modules\/(react|react-dom|scheduler)\//,
+              // Only the entry imports react-dom's client, so the count of 2 above would leave it in
+              // the entry, which changes in every release (stillstats#861).
+              minShareCount: 1,
               priority: 20,
             },
             {
               name: 'ui-vendor',
-              test: /\/node_modules\/(@base-ui|@floating-ui|lucide-react|clsx|tailwind-merge|class-variance-authority)\//,
+              // Only lazy sheet buttons use the sliders icon.
+              test: (id) =>
+                /\/node_modules\/(@base-ui|@floating-ui|lucide-react|clsx|tailwind-merge|class-variance-authority)\//.test(
+                  id,
+                ) && !/\/lucide-react\/.*\/sliders-horizontal\./.test(id),
               priority: 15,
             },
             {
               name: 'shared',
+              // ChartToggles belongs to MetricCharts. Keep it and both parts of the options
+              // sheet out of the initial shared chunk even when the list uses the sheet too. The
+              // Year report and its image panel share `year-report`, and both load after it.
               test: (id) =>
                 (id.includes('/apps/web/src/') || id.includes('/packages/')) &&
-                !/(MetricCharts|LaunchChart|CursorPlot|metric-plot|launch-plot|plot-definition|retention-plot|CustomRangeCalendar|AudienceRetention|UploadMarkers|ChartModes|ChartSlider|NumbersTable|VideoDetail|Audience|RetentionComparison|Settings|SponsorReport|Upgrade|Feedback|AdminFeedback|AdminGrants|WhatsNew)\./.test(
+                !/(MetricCharts|LaunchChart|CursorPlot|metric-plot|launch-plot|plot-definition|retention-plot|CustomRangeCalendar|AudienceRetention|UploadMarkers|ChartModes|ChartSlider|ChartToggles|OptionsSheetButton|OptionsSheet|chart-options|NumbersTable|VideoDetail|Audience|RetentionComparison|Settings|SponsorReport|Upgrade|Feedback|AdminFeedback|AdminGrants|WhatsNew|YearReport|YearImageButton|YearImagePanel|year-report|year-image|year-image-block|year-image-draw|year-image-layout|year-image-text)\./.test(
                   id,
                 ),
-              minShareCount: 2,
               priority: 5,
             },
           ],
@@ -61,14 +70,15 @@ export default defineConfig({
       },
     },
   },
-  // The API also serves the built site's pages, which the web app links to: the legal pages, and
-  // the release pages "What's new" links each highlight to.
+  // The API also serves the built site's pages, which the web app links to.
   server: {
     proxy: {
       '/api': 'http://localhost:3000',
+      '/principles': 'http://localhost:3000',
       '/privacy': 'http://localhost:3000',
       '/terms': 'http://localhost:3000',
       '/releases': 'http://localhost:3000',
+      '/tools': 'http://localhost:3000',
     },
   },
 })

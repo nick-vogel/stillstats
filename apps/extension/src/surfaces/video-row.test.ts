@@ -7,36 +7,19 @@
 // for one video, appear in no saved fixture; whether real Studio makes any of them is the mutation
 // recording in creator-analytics#99. Where a test passes a root that holds none of the earlier
 // elements, that is only a way to leave an earlier placement up beside a later one.
-import type { VideoListAnswer, VideoRow } from '@creator-analytics/api-types'
-import { describe, expect, onTestFinished, test, vi } from 'vitest'
+import type { VideoListAnswer } from '@creator-analytics/api-types'
+import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import { signedInReadKeptMs } from '../kept.ts'
 import type { AskBackground, BackgroundRequest } from '../messages.ts'
 import type { VideosRead } from '../product-api.ts'
 import { lineClicks } from './line-clicks.ts'
 import { redrawnFrom, shownFrom } from './page-watcher.ts'
+import { videoOf } from './testing.ts'
 import { type PlacedHost, videoRowPlacer } from './video-row.ts'
-
-const videoOf = (id: string): VideoRow => ({
-  id,
-  title: 'A video',
-  thumbnailUrl: null,
-  thumbnails: [],
-  durationSeconds: null,
-  publishedAt: '2026-10-06T15:00:00Z',
-  scheduled: false,
-  privacy: 'public',
-  format: 'video',
-  engagedViews: 1234,
-  views: 1400,
-  averageViewPercentage: 41.2,
-  subscribersGained: 3,
-  estimatedMinutesWatched: 0,
-  awaitingProcessing: false,
-})
 
 const readOf = (id: string, fromCache = false): VideosRead => {
   const answer: VideoListAnswer = {
-    videos: [videoOf(id)],
+    videos: [videoOf(id, 1234)],
     window: 'lifetime',
     page: 1,
     pageSize: 1,
@@ -130,7 +113,7 @@ function placing(
     after: shown.header,
     ...(standsOn ? { standsOn } : {}),
     root,
-    youtubeChannelId: 'UC8mOjhMBTyPPScCF9vYtwFg',
+    youtubeChannelId: 'UCsampleOwnChannel00001x',
     videoId,
     window: 'lifetime',
     current: () => true,
@@ -163,8 +146,11 @@ const settle = async () => {
 /** What a placing call has resolved to so far: `'pending'` while its read is out. */
 const soFar = (placement: Promise<unknown>) => Promise.race([placement, Promise.resolve('pending')])
 
-test('Studio putting back an earlier card for an earlier video leaves nothing of the video shown since while the read is out', async () => {
+beforeEach(() => {
   document.body.replaceChildren()
+})
+
+test('Studio putting back an earlier card for an earlier video leaves nothing of the video shown since while the read is out', async () => {
   const { place, holdReads } = placerHolding()
   const first = card()
   document.body.append(first.element)
@@ -183,7 +169,6 @@ test('Studio putting back an earlier card for an earlier video leaves nothing of
 })
 
 test('Studio drawing a new header and taking the Views number away in one render leaves no figure in the tile while the read is out, and the line up', async () => {
-  document.body.replaceChildren()
   const { place, holdReads } = placerHolding()
   const shown = card()
   document.body.append(shown.element)
@@ -201,7 +186,6 @@ test('Studio drawing a new header and taking the Views number away in one render
 })
 
 test('Studio putting back an earlier card whose video showed nothing leaves nothing of the video shown since', async () => {
-  document.body.replaceChildren()
   const { place, holdReads, leaveOut } = placerHolding()
   leaveOut('XXXXXXXXXXX')
   const first = card()
@@ -222,69 +206,43 @@ test('Studio putting back an earlier card whose video showed nothing leaves noth
   expect(up()).toEqual([])
 })
 
-test('a kept header whose read showed nothing still takes down a figure beside a Views number Studio has since redrawn', async () => {
-  document.body.replaceChildren()
-  const { place, holdReads, reads, leaveOut, letIn } = placerHolding()
-  const shown = card()
-  document.body.append(shown.element)
-  leaveOut('XXXXXXXXXXX')
-  expect(await placing(place, shown, 'XXXXXXXXXXX', shown.number)).toBe('placed')
-  expect(up()).toEqual([])
-  letIn('XXXXXXXXXXX')
-  const redrawn = {
-    ...shown,
-    header: document.createElement('div'),
-    number: document.createElement('div'),
-  }
-  shown.header.replaceWith(redrawn.header)
-  shown.number.replaceWith(redrawn.number)
-  expect(await placing(place, redrawn, 'XXXXXXXXXXX', redrawn.number)).toEqual(shownFrom(false))
-  expect(up()).toEqual(['line:XXXXXXXXXXX', 'figure:XXXXXXXXXXX'])
+test.each(['redrawn', 'taken away'])(
+  'a kept header whose read showed nothing still takes down a figure beside a Views number Studio has since %s',
+  async (since) => {
+    const { place, holdReads, reads, leaveOut, letIn } = placerHolding()
+    const shown = card()
+    document.body.append(shown.element)
+    leaveOut('XXXXXXXXXXX')
+    expect(await placing(place, shown, 'XXXXXXXXXXX', shown.number)).toBe('placed')
+    expect(up()).toEqual([])
+    letIn('XXXXXXXXXXX')
+    const redrawn = {
+      ...shown,
+      header: document.createElement('div'),
+      number: document.createElement('div'),
+    }
+    shown.header.replaceWith(redrawn.header)
+    shown.number.replaceWith(redrawn.number)
+    expect(await placing(place, redrawn, 'XXXXXXXXXXX', redrawn.number)).toEqual(shownFrom(false))
+    expect(up()).toEqual(['line:XXXXXXXXXXX', 'figure:XXXXXXXXXXX'])
 
-  const readsBefore = reads()
+    const readsBefore = reads()
 
-  redrawn.header.replaceWith(shown.header)
-  redrawn.number.replaceWith(shown.number)
-  holdReads()
-  const placement = placing(place, shown, 'XXXXXXXXXXX', shown.number)
-  await settle()
+    redrawn.header.replaceWith(shown.header)
+    if (since === 'redrawn') redrawn.number.replaceWith(shown.number)
+    else redrawn.number.remove()
+    holdReads()
+    const standsOn = since === 'redrawn' ? shown.number : undefined
+    const placement = placing(place, shown, 'XXXXXXXXXXX', standsOn)
+    await settle()
 
-  expect(await soFar(placement)).toBe('placed')
-  expect(reads()).toBe(readsBefore)
-  expect(up()).toEqual(['line:XXXXXXXXXXX'])
-})
-
-test('a kept header whose read showed nothing still takes down a figure beside a Views number Studio has since taken away', async () => {
-  document.body.replaceChildren()
-  const { place, holdReads, reads, leaveOut, letIn } = placerHolding()
-  const shown = card()
-  document.body.append(shown.element)
-  leaveOut('XXXXXXXXXXX')
-  await placing(place, shown, 'XXXXXXXXXXX', shown.number)
-  letIn('XXXXXXXXXXX')
-  const redrawn = {
-    ...shown,
-    header: document.createElement('div'),
-    number: document.createElement('div'),
-  }
-  shown.header.replaceWith(redrawn.header)
-  shown.number.replaceWith(redrawn.number)
-  await placing(place, redrawn, 'XXXXXXXXXXX', redrawn.number)
-  const readsBefore = reads()
-
-  redrawn.header.replaceWith(shown.header)
-  redrawn.number.remove()
-  holdReads()
-  const placement = placing(place, shown, 'XXXXXXXXXXX', undefined)
-  await settle()
-
-  expect(await soFar(placement)).toBe('placed')
-  expect(reads()).toBe(readsBefore)
-  expect(up()).toEqual(['line:XXXXXXXXXXX'])
-})
+    expect(await soFar(placement)).toBe('placed')
+    expect(reads()).toBe(readsBefore)
+    expect(up()).toEqual(['line:XXXXXXXXXXX'])
+  },
+)
 
 test('a container Studio puts back after a read for another video is read again, and a new card for that video then leaves nothing of the put-back one up while the read is out', async () => {
-  document.body.replaceChildren()
   const { place, holdReads, reads } = placerHolding()
   const one = contained()
   document.body.append(one.outer)
@@ -318,7 +276,6 @@ test.for([
 ] as const)(
   'a placement from two back, still up beside the last one, comes down whole when a pass for another video $pass on $on',
   async ({ pass }) => {
-    document.body.replaceChildren()
     const { place, holdReads, reads, leaveOut } = placerHolding()
     const other = card()
     document.body.append(other.element)
@@ -356,7 +313,6 @@ test.for([
 )
 
 test('many redraws of one video leave nothing of the extension in a card Studio detached, so the card Studio puts back is read again and holds one line and one figure', async () => {
-  document.body.replaceChildren()
   const { place, reads } = placerHolding()
   const first = contained()
   document.body.append(first.outer)
@@ -381,7 +337,6 @@ test('many redraws of one video leave nothing of the extension in a card Studio 
 })
 
 test('a header Studio kept, beside the same Views number, keeps its line and figure with no read', async () => {
-  document.body.replaceChildren()
   const { place, holdReads, reads } = placerHolding()
   const shown = card()
   document.body.append(shown.element)
@@ -398,7 +353,6 @@ test('a header Studio kept, beside the same Views number, keeps its line and fig
 })
 
 test('a header Studio kept over a redrawn Views number reads again, with the figure down and the line up while the read is out', async () => {
-  document.body.replaceChildren()
   const { place, holdReads, reads } = placerHolding()
   const shown = card()
   document.body.append(shown.element)
@@ -417,7 +371,6 @@ test('a header Studio kept over a redrawn Views number reads again, with the fig
 })
 
 test('a kept sign-in line returns with no read, and a figure of the same video beside a Views number Studio has since redrawn comes down first', async () => {
-  document.body.replaceChildren()
   const { place, holdReads, reads, signOut, signIn } = placerHolding()
   const shown = card()
   document.body.append(shown.element)
@@ -453,7 +406,6 @@ test('a kept sign-in line returns with no read, and a figure of the same video b
 test('a sign-in line past its keeping time reads again, and stays up until the read lands', async () => {
   vi.useFakeTimers()
   try {
-    document.body.replaceChildren()
     const { place, holdReads, reads, signOut } = placerHolding()
     const shown = card()
     document.body.append(shown.element)
@@ -475,7 +427,6 @@ test('a sign-in line past its keeping time reads again, and stays up until the r
 })
 
 test('a header Studio kept for another video takes down everything placed for the first one before the read', async () => {
-  document.body.replaceChildren()
   const { place, holdReads, reads } = placerHolding()
   const shown = card()
   document.body.append(shown.element)
@@ -492,7 +443,6 @@ test('a header Studio kept for another video takes down everything placed for th
 })
 
 test('a new header over the same Views number keeps the line and figure up while the read is out', async () => {
-  document.body.replaceChildren()
   const { place, holdReads, reads } = placerHolding()
   const shown = card()
   document.body.append(shown.element)
@@ -511,7 +461,6 @@ test('a new header over the same Views number keeps the line and figure up while
 })
 
 test('a figure from two placements back comes down once a pass stands on another Views number, and its line stays', async () => {
-  document.body.replaceChildren()
   const { place, holdReads } = placerHolding()
   const earlier = card()
   document.body.append(earlier.element)
@@ -545,7 +494,6 @@ test('a figure from two placements back comes down once a pass stands on another
 test.each([true, false])(
   "a figure placed from a read answers shown with the read's fromCache, %s",
   async (fromCache) => {
-    document.body.replaceChildren()
     const { place, answerFromCache } = placerHolding()
     const shown = card()
     document.body.append(shown.element)
@@ -556,7 +504,6 @@ test.each([true, false])(
 )
 
 test('a figure kept with no read answers the cache result it was drawn from', async () => {
-  document.body.replaceChildren()
   const { place, answerFromCache, reads } = placerHolding()
   const shown = card()
   document.body.append(shown.element)
@@ -572,7 +519,6 @@ test('a figure kept with no read answers the cache result it was drawn from', as
 })
 
 test("a figure drawn for an earlier navigation and kept by the next one's pass answers from the cache, as no request left the browser", async () => {
-  document.body.replaceChildren()
   const { place, reads } = placerHolding()
   const shown = card()
   document.body.append(shown.element)
@@ -625,7 +571,7 @@ describe('a pass whose element Studio takes away while a read is out', () => {
       after: shown.header,
       standsOn: shown.number,
       root: document,
-      youtubeChannelId: 'UC8mOjhMBTyPPScCF9vYtwFg',
+      youtubeChannelId: 'UCsampleOwnChannel00001x',
       videoId,
       window: 'lifetime',
       current: () => true,

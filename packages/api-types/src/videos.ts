@@ -7,8 +7,8 @@ import type { Visibility } from './preferences.ts'
  * The calendar month windows: calendar months ending on the channel's last processed day, whose
  * day count varies across leap years (`calendarWindowRangeOf`, stillstats#496).
  */
-export const calendarMonthWindows = ['last12months', 'last24months'] as const
-export type CalendarMonthWindow = (typeof calendarMonthWindows)[number]
+const calendarMonthWindows = ['last12months', 'last24months'] as const
+type CalendarMonthWindow = (typeof calendarMonthWindows)[number]
 
 /** Whether a window is one of the calendar month windows (`last12months`, `last24months`). */
 export function isCalendarMonthWindow(window: VideoWindow): window is CalendarMonthWindow {
@@ -278,7 +278,8 @@ export interface VideoListQuery extends CustomRangeQuery {
    * the channel's uploads, in any visibility and scheduled ones included, whatever `visibility` and
    * `includeScheduled` say. An id not among the uploads is left out, not refused. `window`, `format`
    * and `sort` apply as usual, `publishDayTop` ranks the listed ids only, and `pageSize` is capped
-   * at the number of distinct ids. An empty or malformed list, one of more than `maxVideoIds`
+   * at the number of distinct ids. The rows carry no revenue, and `revenue` says it was not read,
+   * unless `sort` is by revenue, one of its sources or RPM (stillstats#872). An empty or malformed list, one of more than `maxVideoIds`
    * entries (duplicates counted), or `ids` sent more than once, is refused with `invalid_ids`.
    */
   ids?: string
@@ -307,6 +308,14 @@ export interface VideoListQuery extends CustomRangeQuery {
    * `invalid_query`.
    */
   withRetentionCurve?: 'true' | 'false'
+  /**
+   * `true` leaves revenue out: the list does not read it, so it does not wait for Google's revenue
+   * queries, its rows carry none, and `revenue` says it was not read. With a `sort` by revenue, one
+   * of its sources or RPM it is still checked, and has no effect. Defaults to `false`, which adds no
+   * revenue to a list with `ids`. The API refuses any other value with `invalid_query`. The
+   * extension, which shows no revenue, sends it on every list (stillstats#873).
+   */
+  withoutRevenue?: 'true' | 'false'
 }
 
 /** One size of a video's thumbnail. */
@@ -347,8 +356,8 @@ export interface VideoRow {
   engagedViews: number
   views: number
   /**
-   * A percentage from 0 to 100, as Google reports it. Never added or averaged, so absent in a
-   * window after publish, where each video's numbers are its days added.
+   * A percent, as Google reports it, which can pass 100 on a Short that loops. Never added or
+   * averaged, so absent in a window after publish, where each video's numbers are its days added.
    */
   averageViewPercentage?: number
   subscribersGained: number
@@ -430,11 +439,18 @@ export interface VideoListRevenue {
    * 403 (#119, W21). The rows still carry their revenue, 0 for each.
    */
   reported: boolean
-  /**
-   * Never present, so `refusal` tells this from a `RevenueRefusal`: a plain union lets an answer
-   * carry a refusal and a currency together, as TypeScript checks a literal's extra properties
-   * against every member of a union with no discriminant.
-   */
+  /** Never present, as on `ChannelRevenue`, so `refusal` tells this from a `RevenueRefusal`. */
+  refusal?: never
+}
+
+/**
+ * The video list's revenue when the list did not ask Google for it: the query named its videos with
+ * `ids` (stillstats#872) or sent `withoutRevenue` (stillstats#873), and its sort needs no revenue. It
+ * says nothing about the channel's consent or its earnings.
+ */
+export interface VideoListRevenueNotRead {
+  notRead: true
+  /** Never present, as on `ChannelRevenue`, so `refusal` tells this from a `RevenueRefusal`. */
   refusal?: never
 }
 
@@ -453,10 +469,10 @@ export interface VideoListAnswer extends Freshness, RangeBounds {
    */
   pageCount: number
   /**
-   * The list's revenue, or why its rows carry none: the channel has no revenue consent, or it is
-   * outside the YouTube Partner Program. Always present.
+   * The list's revenue, or why its rows carry none: the channel has no revenue consent, it is
+   * outside the YouTube Partner Program, or the list did not read revenue. Always present.
    */
-  revenue: VideoListRevenue | RevenueRefusal
+  revenue: VideoListRevenue | RevenueRefusal | VideoListRevenueNotRead
   /**
    * In a window after publish only: the up to `publishDayTopSize` videos with the most engaged views
    * on their publish day, across every upload of the list's format, visibility and scheduled filters,
@@ -485,8 +501,9 @@ export interface VideoListAnswer extends Freshness, RangeBounds {
    * privacy status is public and that are not scheduled, of the list's format (under `all`, of any
    * format, those Google gives none too), whose whole window the history holds, at most
    * `newestAverageSize`. It counts them whatever the list's visibility, scheduled toggle, `ids`,
-   * sort and page say, so its count can differ from `newestAverage`'s. Absent when fewer than 2
-   * uploads qualify.
+   * sort and page say, so its count can differ from `newestAverage`'s. With the list's traffic
+   * source set, it counts the same uploads' impressions from that source alone, and names it
+   * (stillstats#836). Absent when fewer than 2 uploads qualify.
    */
   newestHistoryAverage?: NewestHistoryAverage
 }
@@ -528,4 +545,9 @@ export interface NewestHistoryAverage {
    * their impressions (ADR 0013), not a mean of their CTRs. Null with no impressions.
    */
   ctr: number | null
+  /**
+   * The one traffic source the impressions and CTR count, the list's own (stillstats#836). Absent
+   * when they count every source.
+   */
+  trafficSource?: ReachTrafficSourceType
 }

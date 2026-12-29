@@ -61,7 +61,7 @@ describe('the route after a switch of channel', () => {
   })
 
   test.each([
-    ["a video's detail screen", { video: 'dQw4w9WgXcQ' }],
+    ["a video's detail screen", { video: 'Kp4xW9rT2mE' }],
     ['Settings', { settings: true }],
   ] as const)("from %s, opens the new channel's channel screen", (_screen, screen) => {
     const route = {
@@ -110,15 +110,39 @@ describe('the route after a switch of channel', () => {
   })
 })
 
+describe('the route after a switch of channel on the Year report (stillstats#677)', () => {
+  test("opens the new channel's Year report on the same year", () => {
+    const route = { page: 3, window: 'last28', sort: 'views', format: 'all' } as const
+    expect(
+      routeToChannel({ ...route, channel: 'c-1', yearReport: true, year: 2024 }, 'c-2'),
+    ).toStrictEqual({ ...route, page: 1, channel: 'c-2', yearReport: true, year: 2024 })
+  })
+})
+
+describe('the route after a switch of channel on the Retention page (stillstats#714)', () => {
+  test("opens the new channel's Retention page on page 1 with no pick, the list's own window kept", () => {
+    const route = {
+      window: 'lifetime',
+      sort: '-averageViewPercentage',
+      format: 'short',
+      listWindow: { window: 'last90' },
+      retention: true,
+    } as const
+    expect(
+      routeToChannel({ ...route, page: 3, channel: 'c-1', curves: ['video-1', 'video-2'] }, 'c-2'),
+    ).toStrictEqual({ ...route, page: 1, channel: 'c-2' })
+  })
+})
+
 describe("a channel's name on its screen and on Settings", () => {
   test('is its title alone', () => {
-    expect(channelTitleOf(listedChannel({ title: 'Nick Vogel', handle: '@nick_vogel' }))).toBe(
-      'Nick Vogel',
-    )
+    expect(
+      channelTitleOf(listedChannel({ title: 'Example Creator', handle: '@example_creator' })),
+    ).toBe('Example Creator')
   })
 
   test('is its YouTube channel id when it has no title', () => {
-    const untitled = listedChannel({ handle: '@nick_vogel' })
+    const untitled = listedChannel({ handle: '@example_creator' })
     expect(channelTitleOf(untitled)).toBe(untitled.youtubeChannelId)
   })
 })
@@ -126,20 +150,20 @@ describe("a channel's name on its screen and on Settings", () => {
 describe("the sidebar picker's two lines for a channel (creator-analytics#531)", () => {
   test('are its handle over its title', () => {
     expect(
-      channelLinesOf(listedChannel({ title: 'Nick Vogel', handle: '@nick_vogel' })),
-    ).toStrictEqual({ handle: '@nick_vogel', name: 'Nick Vogel' })
+      channelLinesOf(listedChannel({ title: 'Example Creator', handle: '@example_creator' })),
+    ).toStrictEqual({ handle: '@example_creator', name: 'Example Creator' })
   })
 
   test('are its title alone when it has no handle', () => {
-    expect(channelLinesOf(listedChannel({ title: 'Nick Vogel' }))).toStrictEqual({
+    expect(channelLinesOf(listedChannel({ title: 'Example Creator' }))).toStrictEqual({
       handle: null,
-      name: 'Nick Vogel',
+      name: 'Example Creator',
     })
   })
 
   test.each([
     ['and no handle', {}],
-    ['but a handle', { handle: '@nick_vogel' }],
+    ['but a handle', { handle: '@example_creator' }],
   ])('are its YouTube channel id alone when it has no title %s', (_case, fields) => {
     const untitled = listedChannel(fields)
     expect(channelLinesOf(untitled)).toStrictEqual({

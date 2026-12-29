@@ -11,9 +11,9 @@ test('a key the trace scrub does not name stays in the process, at the top level
   const event = {
     type: 'transaction',
     transaction: 'GET /api/me',
-    laterSdkKey: 'UCaaaaaaaaaaaaaaaaaaaaaa dQw4w9WgXcQ',
+    laterSdkKey: 'UCaaaaaaaaaaaaaaaaaaaaaa Kp4xW9rT2mE',
     spans: [
-      { span_id: 'a', trace_id: 'b', start_timestamp: 0, data: {}, laterSpanKey: 'dQw4w9WgXcQ' },
+      { span_id: 'a', trace_id: 'b', start_timestamp: 0, data: {}, laterSpanKey: 'Kp4xW9rT2mE' },
     ],
   } as unknown as TransactionEvent
 
@@ -32,8 +32,8 @@ test('a key the trace scrub does not name stays in the process, at the top level
 
 test("an error event's transaction name leaves with no video ID", () => {
   const event = {
-    transaction: 'GET /api/channels/0b9d6b8e-5f0f-4c3a-9a51-2f6a1c2b3d4e/videos/dQw4w9WgXcQ',
+    transaction: 'GET /api/channels/0b9d6b8e-5f0f-4c3a-9a51-2f6a1c2b3d4e/videos/Kp4xW9rT2mE',
   } as ErrorEvent
 
-  expect(scrubEvent(event).transaction).not.toContain('dQw4w9WgXcQ')
+  expect(scrubEvent(event).transaction).not.toContain('Kp4xW9rT2mE')
 })

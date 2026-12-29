@@ -3,7 +3,7 @@
 // open ones are found there, by their role. happy-dom activates no button from a key and moves no
 // focus on a press, so Enter is sent with the click of detail 0 a browser sends, and a press outside
 // sends the press's events to the body and takes focus off the popup itself, as a browser does
-// (app.test.ts's header holds the same caveats). Base UI gives focus back after a press outside only
+// (app-*.test.ts's header holds the same caveats). Base UI gives focus back after a press outside only
 // where `focus()` reads its `preventScroll` option, which happy-dom's does not, so the press outside
 // lends it a `focus()` that reads it, as a browser's does. The browser walk opens a toggletip with a
 // real press and a real Enter in Chrome, and closes it with a real Escape.
@@ -18,6 +18,11 @@ export function openToggletips(): { name: string | null; texts: (string | null)[
     name: dialog.getAttribute('aria-label'),
     texts: [...dialog.querySelectorAll('p')].map(({ textContent }) => textContent),
   }))
+}
+
+/** How many times `text` shows in the document. */
+export function timesShown(text: string): number {
+  return (document.body.textContent ?? '').split(text).length - 1
 }
 
 export async function click(element: HTMLElement): Promise<void> {

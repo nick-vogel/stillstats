@@ -16,7 +16,8 @@ import {
 import { reachHistory, reachHistoryDays, type Scoped } from '@creator-analytics/database'
 import { entitlementOf, historyReadable } from '@creator-analytics/entitlements'
 import type { DateRange } from '@creator-analytics/youtube-gateway'
-import { and, between, eq, max, min, sql } from 'drizzle-orm'
+import { and, between, eq, inArray, max, min, sql } from 'drizzle-orm'
+import { timedHistoryRead } from './request-timing.ts'
 import { newestFirst } from './uploads.ts'
 import { isOfFormat } from './video-format.ts'
 
@@ -83,8 +84,8 @@ function dayCountOf({ startDate, endDate }: DateRange): number {
 /** How many of the range's days the history holds. */
 function heldCountOf(range: DateRange, held: ReadonlySet<string>): number {
   let count = 0
-  for (let day = range.startDate; day <= range.endDate; day = addDays(day, 1)) {
-    if (held.has(day)) count += 1
+  for (const day of held) {
+    if (day >= range.startDate && day <= range.endDate) count += 1
   }
   return count
 }
@@ -198,10 +199,18 @@ export interface VideoHistoryRead {
 }
 
 /**
+ * The most videos whose rows the history query names by ID. With the IDs beside the channel,
+ * Postgres reads those videos' rows through the unique index, not every video's on the span's days.
+ * With every upload of a large channel named, it was faster on some histories and slower on others,
+ * so a larger set is read by its days alone.
+ */
+const maxVideosByIndex = 50
+
+/**
  * A paid or ended channel's history for each video over its own window, read in one query of the
  * stored rows, summed by video and traffic source type with each video's window applied in SQL, and
  * one of the held days over the windows' span. Undefined for a free channel, an ended one past its
- * purge date, or one whose history holds no day yet.
+ * purge date, or one whose history holds no day yet. Its time goes to the request's timing.
  */
 export async function readVideoHistory(
   tx: Scoped<'user'>,
@@ -209,6 +218,15 @@ export async function readVideoHistory(
   windows: ReadonlyMap<string, DateRange>,
 ): Promise<VideoHistoryRead | undefined> {
   if (!historyReadable(await entitlementOf(tx, channelId))) return undefined
+  return timedHistoryRead(() => readableVideoHistory(tx, channelId, windows))
+}
+
+/** `readVideoHistory`, once the channel's history is known to be readable. */
+async function readableVideoHistory(
+  tx: Scoped<'user'>,
+  channelId: string,
+  windows: ReadonlyMap<string, DateRange>,
+): Promise<VideoHistoryRead | undefined> {
   const [ends] = await tx.sql
     .select({ firstDay: min(reachHistoryDays.day), newestDay: max(reachHistoryDays.day) })
     .from(reachHistoryDays)
@@ -236,17 +254,20 @@ export async function readVideoHistory(
   const videoIds = counted.map(([videoId]) => videoId)
   const startDays = counted.map(([, range]) => range.startDate)
   const endDays = counted.map(([, range]) => range.endDate)
+  // `float8` for both sums: impressions over a video's whole life can pass a 32-bit integer, and the
+  // driver reads a bigint as text.
   const rows = await tx.sql
     .select({
       videoId: reachHistory.videoId,
       trafficSourceType: reachHistory.trafficSourceType,
-      impressions: sql<number>`sum(${reachHistory.impressions})::integer`,
+      impressions: sql<number>`sum(${reachHistory.impressions})::float8`,
       clicks: sql<number>`sum(${reachHistory.impressions} * ${reachHistory.ctr})::float8`,
     })
     .from(reachHistory)
     .where(
       and(
         eq(reachHistory.channelId, channelId),
+        videoIds.length <= maxVideosByIndex ? inArray(reachHistory.videoId, videoIds) : undefined,
         between(reachHistory.day, spanStart, spanEnd),
         sql`exists (
           select 1
@@ -279,7 +300,16 @@ export async function readVideoHistory(
 }
 
 /**
- * The days a video's history numbers count: its whole window after publish, none with no publish
+/**
+ * The days of the window the video can have numbers for: from the later of the window's first day
+ * and the video's publish day. A video not yet published has none, so the range runs backwards.
+ */
+export function videoRangeOf(range: DateRange, publishDay: string | null): DateRange {
+  const startDate = publishDay && publishDay > range.startDate ? publishDay : range.startDate
+  return { startDate, endDate: range.endDate }
+}
+
+/**
  * day, or in a calendar window or lifetime the range's days from the later of its first day and the
  * publish day, as the video screen counts them.
  */
@@ -289,8 +319,17 @@ export function countedDaysOf(
 ): DateRange | null {
   if ('afterPublish' in span)
     return publishDay ? wholeWindowOf(span.afterPublish, publishDay) : null
-  const { startDate, endDate } = span.calendar
-  return { startDate: publishDay && publishDay > startDate ? publishDay : startDate, endDate }
+  return videoRangeOf(span.calendar, publishDay)
+}
+
+/** A video's reach by traffic source: every type's, or with a `source`, that type's alone. */
+export function sourcesOf(
+  history: VideoHistoryRead,
+  videoId: string,
+  source: ReachTrafficSourceType | null,
+): SourceReach[] {
+  const sources = history.sourcesByVideo.get(videoId) ?? []
+  return source === null ? sources : sources.filter(({ type }) => type === source)
 }
 
 /**
@@ -304,10 +343,7 @@ export function videoReachOf(
   counted: DateRange | null,
   source: ReachTrafficSourceType | null = null,
 ): { impressions: number; ctr: number | null; historyPartial?: PartialWindow } {
-  const sources = history.sourcesByVideo.get(videoId) ?? []
-  const reach = reachOfSources(
-    source === null ? sources : sources.filter(({ type }) => type === source),
-  )
+  const reach = reachOfSources(sourcesOf(history, videoId, source))
   const historyPartial = counted && historyPartialOf(counted, history.newestDay, history.held)
   return historyPartial ? { ...reach, historyPartial } : reach
 }

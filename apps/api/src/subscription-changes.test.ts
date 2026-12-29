@@ -3,16 +3,18 @@
 // sends them in, or what the Customer Portal and link.com change on a Managed Payments
 // subscription. Nick's walk of Pro on production (creator-analytics#791) covers those.
 import { randomUUID } from 'node:crypto'
-import { proEnds, proPicks, userSubscriptions, type WebDatabase } from '@creator-analytics/database'
+import type { WebDatabase } from '@creator-analytics/database'
 import { test } from '@creator-analytics/database/testing'
-import { entitlementOf } from '@creator-analytics/entitlements'
-import { eq } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
 import { seedChannel, signIn, userIdOf } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 import {
+  deliver,
   deliverStripeEvent,
+  entitlementIn,
   invoiceEvent,
+  seedStripeSubscription,
+  storedSubscription,
   subscriptionCheckoutEvent,
   subscriptionCreatedEvent,
   subscriptionDeletedEvent,
@@ -36,11 +38,6 @@ async function ownedChannel(web: WebDatabase, api: StartedApi) {
   return { channelId, ownerId: await userIdOf(web, owner.email) }
 }
 
-async function deliver(api: StartedApi, body: string): Promise<void> {
-  const response = await deliverStripeEvent(api, body)
-  expect(response.status).toBe(200)
-}
-
 /** A channel paid for through a completed Checkout and its created subscription. */
 async function paidChannel(web: WebDatabase) {
   const api = await startApi(web, { billing: testBilling })
@@ -54,28 +51,6 @@ async function paidChannel(web: WebDatabase) {
     subscriptionCreatedEvent({ channelId: channel.channelId, periodEnd, created: subscribedAt }),
   )
   return { api, ...channel }
-}
-
-/** The channel's Entitlement, as its owner's scope reads it at the pinned clock. */
-const entitlementIn = (web: WebDatabase, ownerId: string, channelId: string) =>
-  web.asUser(ownerId, (scope) => entitlementOf(scope, channelId))
-
-/** The owner's subscription row and their picked channel's purge date, as their scope reads them. */
-function storedSubscription(web: WebDatabase, ownerId: string) {
-  return web.asUser(ownerId, (scope) =>
-    scope.sql
-      .select({
-        subscription: userSubscriptions.stripeSubscriptionId,
-        plan: userSubscriptions.plan,
-        status: userSubscriptions.status,
-        periodEnd: userSubscriptions.currentPeriodEnd,
-        purgeAfter: proEnds.purgeAfter,
-        updatedAt: userSubscriptions.updatedAt,
-      })
-      .from(userSubscriptions)
-      .leftJoin(proPicks, eq(proPicks.userId, userSubscriptions.userId))
-      .leftJoin(proEnds, eq(proEnds.channelId, proPicks.channelId)),
-  )
 }
 
 const paid = { tier: 'paid', purgeDate: null }
@@ -341,6 +316,60 @@ describe('seam 1: the webhook reads the changes to a subscription', () => {
     ])
   })
 
+  async function lateCheckout(web: WebDatabase) {
+    const api = await startApi(web, { billing: testBilling })
+    const { ownerId } = await ownedChannel(web, api)
+    const stripe = api.fakeStripe
+    if (!stripe) throw new Error('The test API started with Pro unset')
+    await deliver(
+      api,
+      subscriptionCreatedEvent({ userId: ownerId, status: 'incomplete', created: now }),
+    )
+    const before = await storedSubscription(web, ownerId)
+    expect(before).toMatchObject([{ status: 'incomplete', updatedAt: now }])
+    const subscription = 'sub_test_second'
+    seedStripeSubscription(stripe, { userId: ownerId, subscription })
+    const late = subscriptionCheckoutEvent({
+      userId: ownerId,
+      subscription,
+      id: 'cs_test_second',
+      created: subscribedAt,
+    })
+    return { api, stripe, late, ownerId, before }
+  }
+
+  const lateReport = {
+    message: 'A live Stripe subscription differs from the one on file',
+    context: { stripeObject: 'cs_test_second' },
+  }
+
+  test('the first delivery of a paid Checkout older than an incomplete subscription reports its session (stillstats#644)', async ({
+    web,
+  }) => {
+    const { api, stripe, late, ownerId, before } = await lateCheckout(web)
+    await deliver(api, late)
+
+    expect(api.reporter.reports).toEqual([lateReport])
+    expect(await storedSubscription(web, ownerId)).toEqual(before)
+    expect(stripe.requests).toMatchObject([
+      { method: 'GET', path: '/v1/subscriptions/sub_test_second' },
+    ])
+  })
+
+  test('a failed Stripe read answers 500 and the same late Checkout reports on retry (stillstats#644)', async ({
+    web,
+  }) => {
+    const { api, stripe, late, ownerId, before } = await lateCheckout(web)
+    stripe.failAll(500)
+    expect((await deliverStripeEvent(api, late)).status).toBe(500)
+    expect(api.reporter.reports).toMatchObject([{ error: { statusCode: 500 } }])
+
+    stripe.failAll(null)
+    await deliver(api, late)
+    expect(api.reporter.reports).toMatchObject([{ error: { statusCode: 500 } }, lateReport])
+    expect(await storedSubscription(web, ownerId)).toEqual(before)
+  })
+
   test("an old subscription's update Stripe delivers again never takes back a channel whose new subscription is not paid yet", async ({
     web,
     clock,
@@ -366,7 +395,21 @@ describe('seam 1: the webhook reads the changes to a subscription', () => {
     const again = { subscription: 'sub_test_again', created: new Date('2026-11-12T12:00:00.000Z') }
     await deliver(api, subscriptionCreatedEvent({ channelId, status: 'incomplete', ...again }))
 
+    const stripe = api.fakeStripe
+    if (!stripe) throw new Error('The test API started with Pro unset')
+    stripe.addSubscription({
+      id: 'sub_test_stillstats',
+      customer: 'cus_test_stillstats',
+      status: 'canceled',
+      periodStart: subscribedAt,
+      periodEnd,
+      amountPaid: 700,
+    })
     await deliver(api, late)
+    expect(stripe.requests).toMatchObject([
+      { method: 'GET', path: '/v1/subscriptions/sub_test_stillstats' },
+    ])
+    expect(api.reporter.reports).toEqual([])
     await deliver(api, subscriptionCheckoutEvent({ channelId, id: 'cs_test_again', ...again }))
 
     expect(await entitlementIn(web, ownerId, channelId)).toEqual(paid)

@@ -1,5 +1,12 @@
+import { once } from 'node:events'
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { proEnds, proPicks, userSubscriptions, type WebDatabase } from '@creator-analytics/database'
+import { entitlementOf } from '@creator-analytics/entitlements'
 import type { FakeStripe } from '@creator-analytics/fake-stripe'
+import { eq } from 'drizzle-orm'
 import Stripe from 'stripe'
+import { expect, onTestFinished } from 'vitest'
 import type { BillingSettings } from '../src/billing.ts'
 import type { StartedApi } from './start-api.ts'
 
@@ -248,6 +255,22 @@ function subscriptionObjectOf(
   }
 }
 
+/**
+ * The JSON body of `subscription_schedule.released`, which Stripe sends for a release made through
+ * the API and in its dashboard alike.
+ */
+export function scheduleReleasedEvent(
+  schedule: string,
+  metadata: Record<string, string> = { stillstats_block_removal: 'true' },
+): string {
+  return eventOf('subscription_schedule.released', {
+    id: schedule,
+    object: 'subscription_schedule',
+    status: 'released',
+    metadata,
+  })
+}
+
 /** The JSON body of `customer.subscription.created`. */
 export function subscriptionCreatedEvent(fields: SubscriptionCreatedFields): string {
   return eventOf('customer.subscription.created', subscriptionObjectOf(fields), fields.created)
@@ -256,6 +279,8 @@ export function subscriptionCreatedEvent(fields: SubscriptionCreatedFields): str
 export interface SubscriptionUpdatedFields extends SubscriptionCreatedFields {
   /** Whether it cancels at the end of its paid period, false unless given. */
   cancelAtPeriodEnd?: boolean
+  /** The date it is set to cancel on, Stripe's `cancel_at`: none unless given. */
+  cancelAt?: Date | null
   /**
    * The quantity of a pending update its item waits on, which Stripe applies once the update's
    * invoice is paid (docs.stripe.com/billing/subscriptions/pending-updates): none unless given.
@@ -269,6 +294,7 @@ export interface SubscriptionUpdatedFields extends SubscriptionCreatedFields {
  */
 export function subscriptionUpdatedEvent({
   cancelAtPeriodEnd = false,
+  cancelAt = null,
   pendingQuantity,
   ...fields
 }: SubscriptionUpdatedFields): string {
@@ -283,6 +309,7 @@ export function subscriptionUpdatedEvent({
     'customer.subscription.updated',
     subscriptionObjectOf(fields, {
       cancel_at_period_end: cancelAtPeriodEnd,
+      cancel_at: cancelAt && secondsOf(cancelAt),
       pending_update: pendingUpdate ?? null,
     }),
     fields.created,
@@ -316,6 +343,26 @@ export function subscriptionDeletedEvent({
     ),
     fields.created,
   )
+}
+
+/**
+ * The JSON body of an event of a refund, such as `refund.failed`, which Stripe sends when a refund
+ * it accepted never reached the customer (docs.stripe.com/refunds, "Handle failed refunds").
+ */
+export function refundEvent(
+  type: string,
+  { id, status }: { id: string; status: 'failed' | 'pending' | 'succeeded' },
+): string {
+  return eventOf(type, {
+    id,
+    object: 'refund',
+    amount: 467,
+    currency: 'usd',
+    status,
+    ...(status === 'failed' && { failure_reason: 'expired_or_canceled_card' }),
+    payment_intent: 'pi_test_stillstats',
+    metadata: {},
+  })
 }
 
 export interface InvoiceFields extends SubscriberFields {
@@ -434,6 +481,51 @@ export function deliverStripeEvent(
   return fetch(new URL('/api/stripe/events', api.origin), { method: 'POST', headers, body })
 }
 
+/** Delivers the event, signed, and expects the webhook to take it. */
+export async function deliver(api: StartedApi, body: string): Promise<void> {
+  const response = await deliverStripeEvent(api, body)
+  expect(response.status).toBe(200)
+}
+
+/** The fake Stripe server of an API started with Pro set. */
+export function fakeStripeOf(api: StartedApi): FakeStripe {
+  if (!api.fakeStripe) throw new Error('The test API started with Pro unset')
+  return api.fakeStripe
+}
+
+/** The channel's Entitlement, as its owner's scope reads it at the pinned clock. */
+export const entitlementIn = (web: WebDatabase, ownerId: string, channelId: string) =>
+  web.asUser(ownerId, (scope) => entitlementOf(scope, channelId))
+
+/** The owner's subscription row and their picked channel's purge date, as their scope reads them. */
+export function storedSubscription(web: WebDatabase, ownerId: string) {
+  return web.asUser(ownerId, (scope) =>
+    scope.sql
+      .select({
+        subscription: userSubscriptions.stripeSubscriptionId,
+        plan: userSubscriptions.plan,
+        status: userSubscriptions.status,
+        periodEnd: userSubscriptions.currentPeriodEnd,
+        purgeAfter: proEnds.purgeAfter,
+        updatedAt: userSubscriptions.updatedAt,
+      })
+      .from(userSubscriptions)
+      .leftJoin(proPicks, eq(proPicks.userId, userSubscriptions.userId))
+      .leftJoin(proEnds, eq(proEnds.channelId, proPicks.channelId)),
+  )
+}
+
+/** The one revenue event OpenPanel receives for a payment, in the currency's smallest unit. */
+export const revenueOf = (amount: number, currency = 'usd') => ({
+  method: 'POST',
+  path: '/track',
+  headers: expect.any(Object),
+  body: {
+    type: 'track',
+    payload: { name: 'revenue', properties: { __revenue: amount, currency } },
+  },
+})
+
 export interface SeededSubscriptionFields {
   /** The user its metadata names, as Stillstats Checkout writes it. */
   userId: string
@@ -450,6 +542,10 @@ export interface SeededSubscriptionFields {
   periodEnd?: Date
   /** Whether it is set to cancel at the period end, as the Portal's cancel sets it: false unless given. */
   cancelAtPeriodEnd?: boolean
+  /** Stripe's status of it: `active` unless given. */
+  status?: string
+  /** What the phase of a schedule made from it answers beside its dates, price and quantity. */
+  phaseSettings?: { phase?: object; item?: object }
 }
 
 /**
@@ -467,6 +563,8 @@ export function seedStripeSubscription(
     quantity = 1,
     periodEnd = new Date('2026-12-17T12:00:00.000Z'),
     cancelAtPeriodEnd = false,
+    status = 'active',
+    phaseSettings,
   }: SeededSubscriptionFields,
 ): void {
   stripe.addSubscription({
@@ -480,5 +578,39 @@ export function seedStripeSubscription(
     price,
     quantity,
     cancelAtPeriodEnd,
+    status,
+    ...(phaseSettings && { phaseSettings }),
   })
 }
+
+/**
+ * Starts a server in front of the fake Stripe server, which passes each request on unless `answer`
+ * has answered it, for what the fake never answers itself.
+ */
+export const inFrontOfStripe =
+  (answer: (req: IncomingMessage, res: ServerResponse) => boolean | Promise<boolean>) =>
+  async (stripe: FakeStripe) => {
+    const server = createServer(async (req, res) => {
+      const chunks: Buffer[] = []
+      for await (const chunk of req) chunks.push(chunk as Buffer)
+      if (await answer(req, res)) return
+      const key = req.headers['idempotency-key']
+      const passed = await fetch(`${stripe.origin}${req.url}`, {
+        method: req.method ?? 'GET',
+        ...(typeof key === 'string' && { headers: { 'idempotency-key': key } }),
+        ...(req.method === 'POST' && { body: Buffer.concat(chunks) }),
+      })
+      const body = await passed.text()
+      const replayed = passed.headers.get('idempotent-replayed')
+      if (replayed) res.setHeader('idempotent-replayed', replayed)
+      res.writeHead(passed.status, { 'content-type': 'application/json' }).end(body)
+    })
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    onTestFinished(() => {
+      server.close()
+      server.closeAllConnections()
+    })
+    const { port } = server.address() as AddressInfo
+    return { host: '127.0.0.1', port, protocol: 'http' as const }
+  }

@@ -13,7 +13,11 @@ import type {
   MeAnswer,
 } from '@creator-analytics/api-types'
 import type { WebDatabase } from '@creator-analytics/database'
-import { fillFreeSlot, requestAccountCancellation } from '@creator-analytics/entitlements'
+import {
+  fillFreeSlot,
+  pendDeletedAccountCancellation,
+  requestAccountCancellation,
+} from '@creator-analytics/entitlements'
 import type { EventRelay } from '@creator-analytics/event-relay'
 import type { Logger, Reporter } from '@creator-analytics/reporter'
 import {
@@ -26,6 +30,7 @@ import type { YouTubeGateway } from '@creator-analytics/youtube-gateway'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { sql } from 'drizzle-orm'
 import { type Context, Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import { compress } from 'hono/compress'
 import { HTTPException } from 'hono/http-exception'
 import { routePath } from 'hono/route'
@@ -35,7 +40,6 @@ import { namedChannelsOf } from './channel-list.ts'
 import { type CloudflareAccess, cloudflareAccessCheck } from './cloudflare-access.ts'
 import type { EventLimit } from './event-limit.ts'
 import type { FeedbackNotifier } from './feedback-notice.ts'
-import { flagsOf } from './flags.ts'
 import { type RequestTimingWriter, requestTiming } from './request-timing.ts'
 import { requestTrace } from './request-trace.ts'
 import type { SecurityEventReader } from './risc.ts'
@@ -50,11 +54,13 @@ import { preferencesRoute } from './routes/preferences.ts'
 import { retentionCurvesRoute } from './routes/retention-curves.ts'
 import { savedLayoutsRoute } from './routes/saved-layouts.ts'
 import { sponsorReportRoute } from './routes/sponsor-report.ts'
-import { stripeEventsRoute } from './routes/stripe-events.ts'
+import { stripeEventsPath, stripeEventsRoute } from './routes/stripe-events.ts'
 import { supportRoute } from './routes/support.ts'
 import { upgradeRoute } from './routes/upgrade.ts'
 import { videoDetailRoute } from './routes/video-detail.ts'
 import { videoListRoute } from './routes/videos.ts'
+import { yearReportRoute } from './routes/year-report.ts'
+import { yearReportMetricsRoute } from './routes/year-report-metrics.ts'
 import { channelIdOf, refuse, type SignedIn } from './signed-in.ts'
 import type { SupportSettings } from './support.ts'
 import { createWebEntryHandler } from './web-entry.ts'
@@ -185,6 +191,22 @@ function connectedLanding(landing: ConsentLanding | undefined, channelId: string
   return `${landingPaths.upgrade}?${query}`
 }
 
+/**
+ * The most bytes any request body may hold but Stripe's webhook's. The largest honest body is a
+ * feedback message: 5,000 characters of up to four bytes each in UTF-8, a reply address of 254 and
+ * the other fields, about 20 KB of JSON. A saved layout or the preferences hold 32 cards at most,
+ * a few KB; Google's RISC token and an extension event under 2 KB; every other route none.
+ */
+const requestBodyLimit = 64 * 1024
+
+/**
+ * The most bytes Stripe's webhook body may hold. Stripe documents no maximum event size, and an
+ * event embeds whole objects, so this leaves room far past the events the API reads (a Checkout
+ * Session, a subscription, an invoice, each a few KB): a refused delivery is retried by Stripe and
+ * then lost.
+ */
+const stripeEventBodyLimit = 1024 * 1024
+
 /** The path of the connection's Google redirect URI, registered next to sign-in's. */
 export const connectCallbackPath = `/api${connectCallbackRoute}`
 
@@ -221,6 +243,18 @@ export function createApi({
 }: ApiDependencies): Hono {
   const app = new Hono()
 
+  // No other origin may frame any answer of this process: the site, the web app, the API and every
+  // refusal, the Access check's included, so a page cannot be drawn under another site's clicks.
+  // A header, since browsers ignore frame-ancestors in the pages' meta policy. The pages frame
+  // YouTube's player, which frame-src governs, and nothing of ours frames a page of ours.
+  // X-Frame-Options is the same rule for a browser without frame-ancestors. Outermost, so it is
+  // set on whatever answer the middleware and routes below send.
+  app.use(async (c, next) => {
+    await next()
+    c.header('Content-Security-Policy', "frame-ancestors 'none'")
+    c.header('X-Frame-Options', 'DENY')
+  })
+
   // First, so a request that did not pass Cloudflare Access reaches no route and no other
   // middleware: on staging, a request to main-box's IP with the staging host header skips
   // Cloudflare (creator-analytics#593). Stripe's webhook alone gets through with no token, to its
@@ -239,6 +273,16 @@ export function createApi({
   // Every API request's trace, which leaves for GlitchTip only with a trace sample rate set, and
   // then ID-free (ADR 0023). Inside the timing, whose record of each read gives its cache result.
   app.use(requestTrace())
+
+  // Every request body is bounded before any route reads it: one past its limit, sent with a
+  // content-length or in chunks without one, is refused with 413, and a chunked one is read no
+  // further than the limit. Stripe's webhook alone takes a larger body. Inside the timing, so a
+  // refusal is logged like any other answer.
+  const boundedBody = bodyLimit({ maxSize: requestBodyLimit })
+  const boundedStripeEvent = bodyLimit({ maxSize: stripeEventBodyLimit })
+  app.use((c, next) =>
+    c.req.path === stripeEventsPath ? boundedStripeEvent(c, next) : boundedBody(c, next),
+  )
 
   // The site is meant to be indexed. The web app, the API and /health are not: the web app's entry
   // page is a signed-out sign-in shell and the API answers JSON, so neither holds anything a
@@ -273,6 +317,18 @@ export function createApi({
     }
   })
 
+  // Better Auth answers 500 to an API error of its own, and since it throws every other error
+  // (auth.ts), it no longer logs that one.
+  const reportServerError = (c: Context, response: Response) => {
+    if (response.status < 500) return
+    reportFailure(c, new Error(`Better Auth answered ${response.status}`))
+  }
+  const answeredByBetterAuth = async (c: Context, request: Request) => {
+    const response = await auth.handler(request)
+    reportServerError(c, response)
+    return response
+  }
+
   // Only these Better Auth routes are reachable. The rest would let a client choose its own
   // scopes, read the sign-in grant's tokens, or delete a user around the deletion cascade.
   app.post(`/api/auth/sign-in/${googleProviderId}`, (c) => {
@@ -281,7 +337,8 @@ export function createApi({
     const hop = c.req.query(firstVisitHop.parameter) === firstVisitHop.value
     // A landing comes only with the hop: only the web app's signed-out screen names one.
     const landing = hop ? landingOf(c) : undefined
-    return auth.handler(
+    return answeredByBetterAuth(
+      c,
       new Request(new URL('/api/auth/sign-in/social', c.req.url), {
         method: 'POST',
         headers,
@@ -295,8 +352,17 @@ export function createApi({
       }),
     )
   })
-  app.get(`/api/auth/callback/${googleProviderId}`, (c) => auth.handler(c.req.raw))
-  app.post('/api/auth/sign-out', (c) => auth.handler(c.req.raw))
+  // The browser arrives here straight from Google, so a failure lands it on the web app with the
+  // sign-in error, rather than on an error body.
+  app.get(`/api/auth/callback/${googleProviderId}`, async (c) => {
+    const response = await auth.handler(c.req.raw).catch((error: unknown) => {
+      reportFailure(c, error)
+    })
+    if (response) reportServerError(c, response)
+    if (response && response.status < 500) return response
+    return c.redirect(`${webAppPath}?error=internal_server_error`)
+  })
+  app.post('/api/auth/sign-out', (c) => answeredByBetterAuth(c, c.req.raw))
   app.all('/api/auth/*', (c) => c.json({ error: 'not_found' } satisfies ErrorAnswer, 404))
 
   // Google's Cross-Account Protection posts here, with no session. Google's RISC page sets the
@@ -333,11 +399,23 @@ export function createApi({
   // One transaction, as with a disconnect, for every channel the user held. Deleting the user
   // deletes its sessions, so the sign-out only clears the cookies. The user's live subscription is
   // pended for its cancellation and refund first, since deleting the user deletes its row (ADR 0024).
+  // Once the user is gone, Stripe is asked for what no row names: an open Checkout, which could
+  // still be paid, and one paid whose events have not landed.
   signedIn.delete('/me', async (c) => {
-    const { revokedAtGoogle } = await database.asUser(c.get('user').id, async (tx) => {
-      await requestAccountCancellation(tx)
-      return accounts.deleteUser(tx)
-    })
+    const userId = c.get('user').id
+    const { revokedAtGoogle } = await database.asUser(userId, (tx) =>
+      accounts.deleteUser(tx, () => requestAccountCancellation(tx)),
+    )
+    await billing?.endAccount(
+      userId,
+      (subscription) =>
+        database.asAnonymous((tx) => pendDeletedAccountCancellation(tx, subscription)),
+      (error) =>
+        reporter.report({
+          message: "A deleted account's Checkouts could not be closed at Stripe",
+          error,
+        }),
+    )
     const { headers } = await auth.api.signOut({ headers: c.req.raw.headers, returnHeaders: true })
     // The sign-out's cookies replace any the session check set, so a refreshed session cookie
     // never sits beside the one that clears it.
@@ -400,14 +478,14 @@ export function createApi({
     if (!started.ok) return refuse(c, started.refusal)
     return c.json({ url: started.authorizationUrl } satisfies ConsentStartAnswer)
   })
-  // The flags' values are the client settings' own, so the API and the web app read one set.
-  const flags = flagsOf(clientSettings.flags)
-  videoListRoute(signedIn, { database, gateway }, flags)
-  videoDetailRoute(signedIn, { database, gateway }, flags)
+  videoListRoute(signedIn, { database, gateway })
+  videoDetailRoute(signedIn, { database, gateway })
   retentionCurvesRoute(signedIn, { database, gateway })
   sponsorReportRoute(signedIn, { database, gateway })
-  channelSummaryRoute(signedIn, { database, gateway, reporter }, flags)
-  audienceRoute(signedIn, { database, gateway }, flags)
+  yearReportMetricsRoute(signedIn, { database })
+  channelSummaryRoute(signedIn, { database, gateway, reporter })
+  yearReportRoute(signedIn, { database, gateway, reporter })
+  audienceRoute(signedIn, { database, gateway })
   eventRelayRoute(signedIn, { eventRelay, eventLimit })
   // One transaction: the revoked connection, the deletion request with its jobs and the ended
   // membership commit together. The revoke at Google is an HTTP call and stands either way.
@@ -480,11 +558,7 @@ export function createApi({
         c.header('Cache-Control', 'private, no-store')
         return c.text('Not Found', 404)
       }
-      if (response) {
-        response.headers.set('Cache-Control', 'public, max-age=31536000, immutable')
-      } else {
-        c.header('Cache-Control', 'public, max-age=31536000, immutable')
-      }
+      response?.headers.set('Cache-Control', 'public, max-age=31536000, immutable')
       return response
     }
     return serveWebAsset(c, next)
@@ -505,6 +579,20 @@ export function createApi({
       webRoot,
     }),
   )
+
+  // Registered after every /app and /api route, so it sets the site's cache rules alone. A page kept
+  // from before a deploy names hashed files the server no longer has, so a browser checks each page
+  // again before it shows it (stillstats#860). `no-cache` and not `no-store`, which can keep a page
+  // out of the back/forward cache. Immutable caching applies only to files under /assets/ that were
+  // actually served. A file with no hash in its name gets no rule.
+  app.get('*', async (c, next) => {
+    await next()
+    if (c.req.path.startsWith('/assets/')) {
+      c.header('Cache-Control', c.res.ok ? 'public, max-age=31536000, immutable' : 'no-store')
+    } else if (c.res.headers.get('Content-Type')?.startsWith('text/html')) {
+      c.header('Cache-Control', 'no-cache')
+    }
+  })
 
   const notFoundPage = async (c: Context) =>
     c.html(await readFile(join(siteRoot, '404.html'), 'utf8'), 404)

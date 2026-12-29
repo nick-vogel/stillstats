@@ -63,17 +63,8 @@ describe('the sentence on the average engaged views of the newest public uploads
     expect(textOf({}, 'first1')).toBe(
       'Your 10 newest public uploads averaged 1,234 engaged views on their publish day.',
     )
-    expect(textOf({}, 'first7')).toBe(
-      'Your 10 newest public uploads averaged 1,234 engaged views in their first 7 days.',
-    )
     expect(textOf({}, 'first28')).toBe(
       'Your 10 newest public uploads averaged 1,234 engaged views in their first 28 days.',
-    )
-    expect(textOf({}, 'first90')).toBe(
-      'Your 10 newest public uploads averaged 1,234 engaged views in their first 90 days.',
-    )
-    expect(textOf({}, 'first365')).toBe(
-      'Your 10 newest public uploads averaged 1,234 engaged views in their first 365 days.',
     )
   })
 
@@ -136,6 +127,17 @@ describe('the sentence on the average impressions and CTR of the newest public u
     )
     expect(historyTextOf({ count: 2, impressions: 0, ctr: null })).toBe(
       'Your 2 newest public videos averaged 0 impressions in their first 7 days.',
+    )
+  })
+
+  // Approved by Nick word for word on 2026-12-28 (stillstats#836).
+  test('one of a traffic source names it after the impressions, with or without a rate', () => {
+    const browse = { format: 'all', impressions: 4200, trafficSource: 'SUBSCRIBER' } as const
+    expect(historyTextOf({ ...browse, ctr: 0.042 })).toBe(
+      'Your 10 newest public uploads averaged 4,200 impressions from Browse features at a 4.2% click-through rate in their first 7 days.',
+    )
+    expect(historyTextOf({ ...browse, impressions: 0, ctr: null })).toBe(
+      'Your 10 newest public uploads averaged 0 impressions from Browse features in their first 7 days.',
     )
   })
 

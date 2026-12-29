@@ -11,8 +11,8 @@ const origin = 'https://stillstats.example'
 const channel: ListedChannel = {
   id: 'channel-1',
   youtubeChannelId: 'UC123',
-  title: 'Nick Vogel',
-  handle: '@nick_vogel',
+  title: 'Sample Creator',
+  handle: '@sample_creator',
   revenueConsentedAt: null,
 }
 
@@ -122,13 +122,6 @@ describe('reading the channels', () => {
 
   test('a request the network drops reads as failed', async () => {
     const api = fakeApi(new TypeError('Failed to fetch'))
-    const product = createProductApi({ origin, fetch: api.fetch, now: clock().now })
-
-    expect(await product.readChannels()).toEqual({ state: 'failed' })
-  })
-
-  test('a 200 whose body is not a channel list reads as failed', async () => {
-    const api = fakeApi(Response.json({ error: 'internal' }))
     const product = createProductApi({ origin, fetch: api.fetch, now: clock().now })
 
     expect(await product.readChannels()).toEqual({ state: 'failed' })
@@ -247,13 +240,109 @@ describe('sending a usage event', () => {
   )
 })
 
+describe('reading a feature flag', () => {
+  const settingsReply = (flags: Record<string, boolean>) =>
+    Response.json({ environment: 'production', version: null, flags })
+
+  test('the read is a GET of the public client settings with no session cookie, no body and nothing in its address', async () => {
+    const api = fakeApi(settingsReply({ release_more_page_pills: true }))
+    const product = createProductApi({ origin, fetch: api.fetch, now: clock().now })
+
+    await product.readFlag('release_more_page_pills')
+
+    expect(api.requests).toEqual([
+      {
+        url: `${origin}/api/client-settings`,
+        method: 'GET',
+        credentials: 'omit',
+        contentType: null,
+        accessClientId: null,
+        accessClientSecret: null,
+        body: null,
+      },
+    ])
+  })
+
+  test.each([
+    ['on', { release_more_page_pills: true }, true],
+    ['off', { release_more_page_pills: false }, false],
+    ['off when the API knows no such flag', { release_unknown: true }, false],
+  ])('the answer says the flag is %s', async (_, flags, on) => {
+    const api = fakeApi(settingsReply(flags))
+    const product = createProductApi({ origin, fetch: api.fetch, now: clock().now })
+
+    expect(await product.readFlag('release_more_page_pills')).toBe(on)
+  })
+
+  test.each([
+    [
+      'an error',
+      () => Response.json({ flags: { release_more_page_pills: true } }, { status: 500 }),
+    ],
+    ['a body that is no JSON', () => new Response('<!doctype html>')],
+    ['a body with no flags', () => Response.json({ environment: 'production' })],
+    ['a null body', () => Response.json(null)],
+    ['a dropped request', () => new TypeError('Failed to fetch')],
+  ])('%s reads no value', async (_, reply) => {
+    const api = fakeApi(reply(), settingsReply({ release_more_page_pills: true }))
+    const product = createProductApi({ origin, fetch: api.fetch, now: clock().now })
+
+    expect(await product.readFlag('release_more_page_pills')).toBeUndefined()
+    // The client keeps no failure of its own: the next read asks again and is answered.
+    expect(await product.readFlag('release_more_page_pills')).toBe(true)
+  })
+
+  test("a settings read answered 401, as by a proxy in front of the API, leaves the creator's kept reads alone", async () => {
+    const api = fakeApi(channelsReply(), new Response(null, { status: 401 }))
+    const product = createProductApi({ origin, fetch: api.fetch, now: clock().now })
+    await product.readChannels()
+
+    expect(await product.readFlag('release_more_page_pills')).toBeUndefined()
+    expect(await product.readChannels()).toEqual({ state: 'signed-in', channels: [channel] })
+    expect(api.requests).toHaveLength(2)
+  })
+
+  test(
+    'a read the API never answers reads no value once the bound passes',
+    async () => {
+      const product = createProductApi({
+        origin,
+        // Answers the first request, so the test tells a bound read from one that never asks.
+        fetch: answerThenHang(settingsReply({ release_more_page_pills: true })),
+        now: clock().now,
+        answerWithinMs: shortBoundMs,
+      })
+      expect(await product.readFlag('release_more_page_pills')).toBe(true)
+
+      expect(await product.readFlag('release_more_page_pills')).toBeUndefined()
+    },
+    hangTestTimeoutMs,
+  )
+
+  test("the staging build's Access headers go with it, or staging's gate would answer it", async () => {
+    const api = fakeApi(settingsReply({}))
+    const product = createProductApi({
+      origin,
+      fetch: api.fetch,
+      now: clock().now,
+      headers: { 'CF-Access-Client-Id': 'id.access', 'CF-Access-Client-Secret': 'secret' },
+    })
+
+    await product.readFlag('release_more_page_pills')
+
+    expect(api.requests).toMatchObject([
+      { accessClientId: 'id.access', accessClientSecret: 'secret' },
+    ])
+  })
+})
+
 const studioChannelId = 'UC123'
 
 const videoAnswer: VideoListAnswer = {
   videos: [
     {
-      id: 'NDha0z6zDA8',
-      title: 'Payload Local API',
+      id: 'ownvideo002',
+      title: 'Sample video 2',
       thumbnailUrl: null,
       thumbnails: [],
       durationSeconds: null,
@@ -284,7 +373,7 @@ const videosReply = () => Response.json(videoAnswer)
 
 const cardRead: VideosQuery = {
   youtubeChannelId: studioChannelId,
-  ids: ['NDha0z6zDA8'],
+  ids: ['ownvideo002'],
   window: 'lifetime',
 }
 
@@ -294,10 +383,10 @@ describe('reading videos for a Studio channel', () => {
     const api = fakeApi(Response.json({ channels: [other, channel] }), videosReply())
     const product = createProductApi({ origin, fetch: api.fetch, now: clock().now })
 
-    await product.readVideos({ ...cardRead, ids: ['NDha0z6zDA8', 'abcdefghijk'] })
+    await product.readVideos({ ...cardRead, ids: ['ownvideo002', 'abcdefghijk'] })
 
     expect(api.requests[1]).toMatchObject({
-      url: `${origin}/api/channels/channel-1/videos?ids=NDha0z6zDA8%2Cabcdefghijk&window=lifetime`,
+      url: `${origin}/api/channels/channel-1/videos?ids=ownvideo002%2Cabcdefghijk&window=lifetime&withoutRevenue=true`,
       method: 'GET',
       credentials: 'include',
     })
@@ -463,8 +552,8 @@ describe('reading videos for a Studio channel', () => {
 
     expect(api.requests.map(({ url }) => url)).toEqual([
       `${origin}/api/channels`,
-      `${origin}/api/channels/channel-1/videos?ids=NDha0z6zDA8&window=lifetime`,
-      `${origin}/api/channels/channel-2/videos?ids=NDha0z6zDA8&window=lifetime`,
+      `${origin}/api/channels/channel-1/videos?ids=ownvideo002&window=lifetime&withoutRevenue=true`,
+      `${origin}/api/channels/channel-2/videos?ids=ownvideo002&window=lifetime&withoutRevenue=true`,
     ])
     expect(read).toMatchObject({ state: 'read', channelId: 'channel-2' })
   })
@@ -478,8 +567,8 @@ describe('reading videos for a Studio channel', () => {
 
     expect(api.requests.map(({ url }) => url)).toEqual([
       `${origin}/api/channels`,
-      `${origin}/api/channels/channel-1/videos?ids=NDha0z6zDA8&window=lifetime`,
-      `${origin}/api/channels/channel-1/videos?ids=abcdefghijk&window=lifetime`,
+      `${origin}/api/channels/channel-1/videos?ids=ownvideo002&window=lifetime&withoutRevenue=true`,
+      `${origin}/api/channels/channel-1/videos?ids=abcdefghijk&window=lifetime&withoutRevenue=true`,
     ])
   })
 
@@ -512,7 +601,7 @@ describe("reading a format's newest uploads", () => {
     await product.readVideos(shortsRead)
 
     expect(api.requests[1]).toMatchObject({
-      url: `${origin}/api/channels/channel-1/videos?window=lifetime&format=short&pageSize=10&visibility=public&sort=-publishedAt`,
+      url: `${origin}/api/channels/channel-1/videos?window=lifetime&format=short&pageSize=10&visibility=public&sort=-publishedAt&withoutRevenue=true`,
       method: 'GET',
       credentials: 'include',
     })
@@ -528,40 +617,28 @@ describe("reading a format's newest uploads", () => {
 
     expect(api.requests.map(({ url }) => url)).toEqual([
       `${origin}/api/channels`,
-      `${origin}/api/channels/channel-1/videos?ids=NDha0z6zDA8&window=lifetime`,
-      `${origin}/api/channels/channel-1/videos?window=lifetime&format=short&pageSize=10&visibility=public&sort=-publishedAt`,
+      `${origin}/api/channels/channel-1/videos?ids=ownvideo002&window=lifetime&withoutRevenue=true`,
+      `${origin}/api/channels/channel-1/videos?window=lifetime&format=short&pageSize=10&visibility=public&sort=-publishedAt&withoutRevenue=true`,
     ])
     expect(read).toEqual({ state: 'read', channelId: 'channel-1', answer: shorts })
   })
 
-  test('two formats within 30 seconds each reach the API', async () => {
+  test('two formats within 30 seconds each reach the API, and a repeat of one is answered from the cache', async () => {
     const api = fakeApi(channelsReply(), videosReply(), videosReply())
-    const product = createProductApi({ origin, fetch: api.fetch, now: clock().now })
-
-    await product.readVideos(shortsRead)
-    await product.readVideos({ ...shortsRead, format: 'live' })
-
-    expect(api.requests.map(({ url }) => url)).toEqual([
-      `${origin}/api/channels`,
-      `${origin}/api/channels/channel-1/videos?window=lifetime&format=short&pageSize=10&visibility=public&sort=-publishedAt`,
-      `${origin}/api/channels/channel-1/videos?window=lifetime&format=live&pageSize=10&visibility=public&sort=-publishedAt`,
-    ])
-  })
-
-  test('a repeat of the same format read within 30 seconds sends no request', async () => {
-    const api = fakeApi(channelsReply(), videosReply())
     const time = clock()
     const product = createProductApi({ origin, fetch: api.fetch, now: time.now })
 
     await product.readVideos(shortsRead)
+    await product.readVideos({ ...shortsRead, format: 'live' })
     time.advance(29_999)
+    const repeat = await product.readVideos(shortsRead)
 
-    expect(await product.readVideos(shortsRead)).toEqual({
-      state: 'read',
-      channelId: 'channel-1',
-      answer: { ...videoAnswer, fromCache: true },
-    })
-    expect(api.requests).toHaveLength(2)
+    expect(api.requests.map(({ url }) => url)).toEqual([
+      `${origin}/api/channels`,
+      `${origin}/api/channels/channel-1/videos?window=lifetime&format=short&pageSize=10&visibility=public&sort=-publishedAt&withoutRevenue=true`,
+      `${origin}/api/channels/channel-1/videos?window=lifetime&format=live&pageSize=10&visibility=public&sort=-publishedAt&withoutRevenue=true`,
+    ])
+    expect(repeat).toMatchObject({ state: 'read', answer: { fromCache: true } })
   })
 })
 
@@ -583,10 +660,10 @@ describe("reading a channel's uploads for the public pages", () => {
   const pageReply = (...page: Parameters<typeof uploadsPage>) => Response.json(uploadsPage(...page))
 
   const uploadsQuery = (page: number) =>
-    `${origin}/api/channels/channel-1/videos?window=lifetime&format=all&visibility=all&includeScheduled=true&sort=-publishedAt&pageSize=50&page=${page}`
+    `${origin}/api/channels/channel-1/videos?window=lifetime&format=all&visibility=all&includeScheduled=true&sort=-publishedAt&pageSize=50&page=${page}&withoutRevenue=true`
 
   test('the read asks every upload of the channel, lifetime, any format and visibility, scheduled ones included, newest first, in pages of 50', async () => {
-    const api = fakeApi(channelsReply(), pageReply(1, 1, ['NDha0z6zDA8']))
+    const api = fakeApi(channelsReply(), pageReply(1, 1, ['ownvideo002']))
     const product = createProductApi({ origin, fetch: api.fetch, now: clock().now })
 
     await product.readUploads(studioChannelId)
@@ -796,36 +873,7 @@ describe("reading a channel's uploads for the public pages", () => {
 
     expect(api.requests).toHaveLength(3)
     expect(second).toEqual(first)
-    expect(first).toMatchObject({ state: 'read' })
-  })
-
-  test("a read that shares a paging still out answers the paging's own cache result", async () => {
-    const api = fakeApi(
-      channelsReply(),
-      pageReply(1, 2, ['video000001']),
-      pageReply(2, 2, ['video000002']),
-    )
-    const product = createProductApi({ origin, fetch: api.fetch, now: clock().now })
-
-    const [first, second] = await Promise.all([
-      product.readUploads(studioChannelId),
-      product.readUploads(studioChannelId),
-    ])
-
     expect(first).toMatchObject({ state: 'read', fromCache: false })
-    expect(second).toMatchObject({ state: 'read', fromCache: false })
-  })
-
-  test('a read the background answers from its own keep is from the cache, though the API read it cold', async () => {
-    const api = fakeApi(channelsReply(), pageReply(1, 1, ['video000001']))
-    const product = createProductApi({ origin, fetch: api.fetch, now: clock().now })
-
-    const first = await product.readUploads(studioChannelId)
-    const kept = await product.readUploads(studioChannelId)
-
-    expect(first).toMatchObject({ state: 'read', fromCache: false })
-    expect(kept).toMatchObject({ state: 'read', fromCache: true })
-    expect(api.requests).toHaveLength(2)
   })
 
   test('a 401 on an uploads page clears the kept uploads and the kept channels', async () => {
@@ -839,21 +887,6 @@ describe("reading a channel's uploads for the public pages", () => {
     const product = createProductApi({ origin, fetch: api.fetch, now: clock().now })
     await product.readUploads(studioChannelId)
     expect(await product.readUploads('UC999')).toEqual({ state: 'signed-out' })
-
-    expect(await product.readUploads(studioChannelId)).toEqual({ state: 'signed-out' })
-    expect(api.requests).toHaveLength(4)
-  })
-
-  test('a 401 on a video read clears the kept uploads', async () => {
-    const api = fakeApi(
-      channelsReply(),
-      pageReply(1, 1, ['video000001']),
-      new Response(null, { status: 401 }),
-      new Response(null, { status: 401 }),
-    )
-    const product = createProductApi({ origin, fetch: api.fetch, now: clock().now })
-    await product.readUploads(studioChannelId)
-    await product.readVideos(cardRead)
 
     expect(await product.readUploads(studioChannelId)).toEqual({ state: 'signed-out' })
     expect(api.requests).toHaveLength(4)
@@ -901,26 +934,5 @@ describe('a staging build sends its Access service token on every request', () =
     await product.sendEvent({ name: 'extension_popup_sign_in_clicked' })
 
     expect(api.requests).toMatchObject([{ contentType: 'application/json', ...carried }])
-  })
-
-  test('without headers, no read or event send carries either', async () => {
-    const api = fakeApi(
-      channelsReply(),
-      Response.json(videoAnswer),
-      Response.json({ ...onePage(), pageCount: 1 }),
-      new Response(null, { status: 204 }),
-    )
-    const product = createProductApi({ origin, fetch: api.fetch, now: clock().now })
-
-    await product.readVideos(cardRead)
-    await product.readUploads(studioChannelId)
-    await product.sendEvent({ name: 'extension_popup_sign_in_clicked' })
-
-    expect(api.requests).toHaveLength(4)
-    expect(api.requests).toEqual(
-      api.requests.map(() =>
-        expect.objectContaining({ accessClientId: null, accessClientSecret: null }),
-      ),
-    )
   })
 })

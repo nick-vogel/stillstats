@@ -15,6 +15,7 @@ import { dayRpmOf, revenueOf } from './metric-charts.ts'
 import { cursorPlotOf } from './plot-definition.ts'
 import {
   averageViewDurationOf,
+  averageViewPercentageOf,
   type ChartDay,
   type ChartPoint,
   netSubscribersOf,
@@ -94,6 +95,9 @@ export const stackedSeries: Record<ChartCard, MetricSeries[]> = {
   averageViewDuration: [
     { key: 'averageViewDuration', numberOf: averageViewDurationOf, look: 'accent' },
   ],
+  averageViewPercentage: [
+    { key: 'averageViewPercentage', numberOf: averageViewPercentageOf, look: 'accent' },
+  ],
   // No point on a day the history does not hold, so neither line draws a day before its start.
   impressions: [{ key: 'impressions', numberOf: impressionsOf, look: 'accent' }],
   ctr: [{ key: 'ctr', numberOf: dayCtrOf, look: 'accent' }],
@@ -133,7 +137,7 @@ export function zeroPlaceOf([bottom, top]: [number, number]): number {
  * whether the earlier range holds only part of its period there (`earlierPartial`), which dashes
  * the earlier line into it as `partial` dashes the chosen line (stillstats#534).
  */
-export type PlotPoint = Omit<ChartPoint, 'day'> & {
+type PlotPoint = Omit<ChartPoint, 'day'> & {
   day: ChartDay | undefined
   earlierPartial?: boolean
 }

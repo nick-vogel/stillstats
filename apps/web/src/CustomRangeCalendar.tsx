@@ -104,18 +104,14 @@ export function CustomRangeCalendar({
         }}
       />
       {error && <p role="alert">{error}</p>}
-      {status === undefined ? (
-        apply
-      ) : (
-        <div className="date-picker-custom-footer">
-          {status && (
-            <p className="date-picker-custom-status" data-slot="picker-custom-status">
-              {status}
-            </p>
-          )}
-          {apply}
-        </div>
-      )}
+      <div className="date-picker-custom-footer">
+        {status && (
+          <p className="date-picker-custom-status" data-slot="picker-custom-status">
+            {status}
+          </p>
+        )}
+        {apply}
+      </div>
     </form>
   )
 }

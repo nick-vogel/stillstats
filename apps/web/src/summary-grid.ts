@@ -1,5 +1,6 @@
 import {
   type CardType,
+  type ChartCard,
   cardTypes,
   gridColumns,
   isMetricCard,
@@ -7,6 +8,7 @@ import {
 } from '@creator-analytics/api-types'
 import type { Card } from './cards.ts'
 import type { SummaryView } from './channel-summary.ts'
+import { cardCharts } from './metric-charts.ts'
 
 /**
  * One child of the channel summary's grid (stillstats#127): a card of the layout, its type, its
@@ -57,16 +59,24 @@ function sharesRowOf(type: CardType): boolean {
 }
 
 /**
+ * Whether the charts and the numbers table draw anything outside edit mode, by their card type
+ * (stillstats#163): the landed grid gives what its answer's days carry, and the placeholder what the
+ * page expects of them. In Revenue only with no revenue, neither draws.
+ */
+export type SectionsDrawn = Partial<Record<CardType, boolean>>
+
+/**
  * Each item at its place on the 12-column grid. The items flow in order and wrap: one starts a new
  * row when it does not fit in the columns left in the row, or when it does not join the row. A
  * metric card or the Subscribers card joins a row of those alone, whatever their heights
  * (stillstats#254); any other item, "Get more views", the charts or the numbers table, joins a row of those alone, and only at its height (stillstats#257). So "Get more views" sits under
  * a lone revenue card, not beside it, at any height, and beside the charts of its height. A row is
  * as tall as its tallest item, and its next row starts after it. #129 and #130 move a card by this
- * one rule.
+ * one rule. An item `drawn` says draws nothing is left out, so it takes no row (stillstats#163).
  */
 export function placementsOf<Item extends { type: CardType; width: number; rows: number }>(
   items: readonly Item[],
+  drawn: SectionsDrawn = {},
 ): Placed<Item>[] {
   const placed: Placed<Item>[] = []
   let column = 1
@@ -80,6 +90,7 @@ export function placementsOf<Item extends { type: CardType; width: number; rows:
     return rowRows
   }
   for (const item of items) {
+    if (drawn[item.type] === false) continue
     const width = Math.min(item.width, gridColumns)
     const joins = sharesRowOf(item.type)
       ? rowItems.every((each) => sharesRowOf(each.type))
@@ -107,12 +118,14 @@ type FiguresView = Extract<SummaryView, { kind: 'figures' }>
  * with no stored history included (stillstats#133), and one it has none for is left out. The
  * Subscribers card carries the view's Subscribers card, in every metric set (stillstats#152). The
  * grid holds no notes: they are on their cards, and the purge note follows the grid (stillstats#255).
- * In edit mode (`edit`, stillstats#129) each card's key is the draft's.
+ * In edit mode (`edit`, stillstats#129) each card's key is the draft's, and the caller gives no
+ * `drawn`, so the creator can move or remove a card that draws nothing.
  */
 export function summaryGridOf(
   layout: Readonly<Layout>,
   view: Pick<FiguresView, 'cards' | 'subscribersCard'>,
   edit?: { keys: readonly string[] },
+  drawn?: SectionsDrawn,
 ): Placed<SummaryGridItem>[] {
   const items: SummaryGridItem[] = []
   layout.cards.forEach(({ type, width }, index) => {
@@ -128,13 +141,61 @@ export function summaryGridOf(
     const card = view.cards.find((each) => each.type === type)
     if (card) items.push({ ...item, card })
   })
-  return placementsOf(items)
+  return placementsOf(items, drawn)
 }
 
 /**
  * The places the summary's placeholder holds for the current layout, at the landed grid's places
- * and heights: every card of the layout, as the landed grid draws every one (stillstats#133, #257).
+ * and heights: every card of the layout, as the landed grid draws every one (stillstats#133, #257),
+ * but one the page expects to draw nothing (`drawn`).
  */
-export function summaryPlacesOf(layout: Readonly<Layout>): Placed<SummaryGridItem>[] {
-  return placementsOf(layout.cards.map(({ type, width }, index) => itemOf(type, width, index)))
+export function summaryPlacesOf(
+  layout: Readonly<Layout>,
+  drawn?: SectionsDrawn,
+): Placed<SummaryGridItem>[] {
+  return placementsOf(
+    layout.cards.map(({ type, width }, index) => itemOf(type, width, index)),
+    drawn,
+  )
+}
+
+/**
+ * The heading over the metric cards whose chart a press adds, on a phone with the channel screen in
+ * chart-first order (stillstats#571). Draft, for Nick's word-for-word approval on its pull request.
+ */
+export const addChartHeading = 'Add a chart'
+
+/**
+ * The channel summary's order on a phone (stillstats#571, #568's decision 3,
+ * `docs/research/filters-and-controls.md`, "C. Chart first"): the cards whose chart is among
+ * `shown`, the charted figures, in the layout's order, then the charts card; then the other metric
+ * cards, each in the layout's order, which "Add a chart" heads (`addChartKey`, the first of
+ * them) when any one of them has a chart among `available`, the charts that can draw, and null when
+ * none can, as revenue before consent or impressions before the stored history starts; then every other card, the Subscribers total, "Get more views" and
+ * the numbers table, in the layout's order. A card is charted when any of its charts shows: the
+ * revenue card with RPM, the Subscribers card with net subscribers. A chart shown with no card of
+ * its own in the layout puts the charts card first. A layout with no charts card, or with every
+ * chart off (`shown` empty), keeps its saved order: null. The items keep their placements, which
+ * the stylesheet reads from 40rem alone, where this order never applies. No layout data changes.
+ */
+export function chartFirstOrderOf<Item extends { type: CardType; key: string }>(
+  items: readonly Item[],
+  shown: readonly ChartCard[],
+  available: readonly ChartCard[],
+): { items: Item[]; addChartKey: string | null } | null {
+  if (shown.length === 0 || !items.some(({ type }) => type === 'charts')) return null
+  const charted = ({ type }: Item) => cardCharts[type].some((chart) => shown.includes(chart))
+  const lead = items.filter(charted)
+  const charts = items.filter(({ type }) => type === 'charts')
+  const add = items.filter((item) => !charted(item) && isMetricCard(item.type))
+  const rest = items.filter(
+    (item) => !charted(item) && item.type !== 'charts' && !isMetricCard(item.type),
+  )
+  const addable = add.some(({ type }) =>
+    cardCharts[type].some((chart) => available.includes(chart)),
+  )
+  return {
+    items: [...lead, ...charts, ...add, ...rest],
+    addChartKey: addable ? (add[0]?.key ?? null) : null,
+  }
 }

@@ -52,11 +52,6 @@ test('the scan covers the page surfaces and their selectors, so a moved or empti
       'surfaces/youtube-url.ts',
     ]),
   )
-  // Apart from the files named above: a folder the glob no longer finds fails here even once that
-  // list changes.
-  for (const folder of ['selectors/', 'surfaces/']) {
-    expect(files.filter((file) => file.startsWith(folder))).not.toEqual([])
-  }
 })
 
 /**
@@ -69,7 +64,15 @@ test('the scan covers the page surfaces and their selectors, so a moved or empti
 const pageRead =
   /\b(?:textContent|innerText|innerHTML|outerHTML|nodeValue|wholeText|dataset|attributes|getComputedStyle)\b|\.value\b|\.data\b/g
 
-test('the page surfaces and their selectors read no text, value or style from the page, and write text only in render.ts by assignment', () => {
+/**
+ * The one read of what Studio shows that the surfaces make: the words of the selected period, which
+ * Studio's new analytics page says nowhere else (stillstats#92). ADR 0008 and the privacy policy
+ * both name the selected period among what the extension reads.
+ */
+const selectedPeriodRead =
+  'selectors/analytics.ts: return chip && { words: chip.textContent, fromMenu: chip.matches(\'[role="combobox"]\') }'
+
+test("the page surfaces and their selectors read no text, value or style from the page but the selected period's words, and write text only in render.ts by assignment", () => {
   const reads = pageSources.flatMap(({ file, source }) =>
     source.split('\n').flatMap((line, index) =>
       [...line.matchAll(pageRead)]
@@ -77,11 +80,11 @@ test('the page surfaces and their selectors read no text, value or style from th
           const assigned = /^\s*=[^=]/.test(line.slice((match.index ?? 0) + match[0].length))
           return !(file === 'surfaces/render.ts' && match[0] === 'textContent' && assigned)
         })
-        .map(() => `${file}:${index + 1}: ${line.trim()}`),
+        .map(() => ({ at: `${file}:${index + 1}`, read: `${file}: ${line.trim()}` })),
     ),
   )
 
-  expect(reads).toEqual([])
+  expect(reads).toEqual([{ at: expect.any(String), read: selectedPeriodRead }])
 })
 
 test("the only attribute the page surfaces and their selectors read is a link's href", () => {

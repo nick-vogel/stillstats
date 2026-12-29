@@ -1,7 +1,10 @@
 // Ported from nick-vogel/nlvogel-site's `src/components/tools/Toolbar.tsx` at `6d5d921`.
 import { Maximize2, Minimize2 } from 'lucide-react'
+import { useId, useState } from 'react'
+import { pastedMinutes, typedVideoLength, videoLengthText } from './duration-badge-text.ts'
 import { SegmentedControl } from './segmented-control.tsx'
 import type { Conversion, Mode, NewBadgeVisibility, Preview, Surface } from './slot-state.ts'
+import { DURATION_BADGE_TEXT } from './thumbnail-sizes.ts'
 
 const FORMAT_OPTIONS = [
   { value: 'landscape', label: 'Landscape' },
@@ -64,6 +67,74 @@ const CONVERSION_HINT =
  */
 const DETECTED_SHORTS_HINT = 'Shorts was set from your first image. Switch back any time.'
 
+const countDigits = (text: string) => text.replace(/\D/g, '').length
+
+/** Where the caret goes to keep `digitsAfter` digits on its right, before a colon or past it. */
+function caretWithDigitsAfter(text: string, digitsAfter: number, pastColon: boolean): number {
+  let caret = text.length
+  while (caret > 0 && countDigits(text.slice(caret)) < digitsAfter) caret--
+  if (!pastColon && text[caret - 1] === ':') caret--
+  return caret
+}
+
+/**
+ * The creator types digits and the field puts the colons in. Seconds or minutes past 59 carry over
+ * once they leave the field, not while they type: `8:30` passes through `0:83`. Whether they are
+ * typing lives here, so it goes when Shorts takes the field away: an unmount fires no blur.
+ */
+function VideoLengthField({
+  value,
+  onChange,
+}: {
+  value: string
+  onChange: (value: string) => void
+}) {
+  const fieldId = useId()
+  const [typing, setTyping] = useState(false)
+  const shown = typing ? value : videoLengthText(value)
+
+  return (
+    <div className="t-seg">
+      <label className="t-seg__label" htmlFor={fieldId}>
+        Video length
+      </label>
+      <input
+        autoComplete="off"
+        className="t-seg__input"
+        id={fieldId}
+        inputMode="numeric"
+        onBlur={() => setTyping(false)}
+        onChange={(event) => {
+          const field = event.target
+          const caretNow = field.selectionEnd ?? field.value.length
+          const afterCaret = field.value.slice(caretNow)
+          const { data, inputType } = event.nativeEvent as InputEvent
+          // One key can leave `125:34` too, around a colon the field put in. A browser may give no
+          // `data` for a paste.
+          const insertedWhole =
+            inputType?.startsWith('insert') && (data || field.value).trim() === field.value.trim()
+          const next =
+            (insertedWhole ? pastedMinutes(field.value) : null) ??
+            typedVideoLength(field.value.slice(0, caretNow), afterCaret) ??
+            shown
+          // The digits fill from the right, so the ones after the caret hold their place. Written
+          // here and not after a render: a deleted colon comes back as the same value, which
+          // renders nothing. The Delete key goes past that colon, or it would stick on it.
+          const forward = inputType === 'deleteContentForward'
+          const caret = caretWithDigitsAfter(next, countDigits(afterCaret), forward)
+          field.value = next
+          field.setSelectionRange(caret, caret)
+          setTyping(true)
+          onChange(next)
+        }}
+        placeholder={DURATION_BADGE_TEXT}
+        type="text"
+        value={shown}
+      />
+    </div>
+  )
+}
+
 type Props = {
   mode: Mode
   modeWasDetected: boolean
@@ -74,6 +145,8 @@ type Props = {
   onConversionChange: (conversion: Conversion) => void
   newBadge: NewBadgeVisibility
   onNewBadgeChange: (newBadge: NewBadgeVisibility) => void
+  videoLength: string
+  onVideoLengthChange: (videoLength: string) => void
   inFocusMode: boolean
   onEnterFocus: () => void
   onExitFocus: () => void
@@ -101,6 +174,8 @@ export function Toolbar({
   onConversionChange,
   newBadge,
   onNewBadgeChange,
+  videoLength,
+  onVideoLengthChange,
   inFocusMode,
   onEnterFocus,
   onExitFocus,
@@ -145,6 +220,10 @@ export function Toolbar({
             options={NEW_BADGE_OPTIONS}
             value={newBadge}
           />
+        ) : null}
+        {/* Landscape only, as the control above: YouTube draws no duration badge on a Short. */}
+        {mode === 'landscape' ? (
+          <VideoLengthField onChange={onVideoLengthChange} value={videoLength} />
         ) : null}
         <span className="t-toolbar__spacer" />
         {/* Distinct keys, so exiting unmounts one button and mounts the other, and focus lands

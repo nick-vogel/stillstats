@@ -4,17 +4,34 @@
 // values) say it. earlier-line.test.ts reads the same pairing through the rendered App's slider for
 // the shorter ranges, where a key walk to a point stays quick.
 
-import type { ChannelDay, ChartMode, EarlierMatch } from '@creator-analytics/api-types'
+import type {
+  ChannelDay,
+  ChartGrouping,
+  ChartMode,
+  EarlierMatch,
+} from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
 import { periodsOf } from './chart-grouping.ts'
-import { earlierPeriodsOf, pairedHoverOf, pairedPointsOf, pairedSlotsOf } from './chart-pairing.ts'
+import {
+  earlierPeriodsOf,
+  pairedAxisNameOf,
+  pairedHoverOf,
+  pairedPointsOf,
+  pairedSlotsOf,
+} from './chart-pairing.ts'
 import { announcementAfter, silence } from './chart-slider.ts'
 import { metricChartsOf } from './metric-charts.ts'
 import { daysOf } from './summary-charts-fixture.ts'
 import { viewsCardOf } from './views-chart.ts'
 
 /** The engaged views chart's places for `days` against `earlier`, as the cursor names and reads them. */
-function placesOf(days: ChannelDay[], earlier: ChannelDay[], match: EarlierMatch, mode: ChartMode) {
+function placesOf(
+  days: ChannelDay[],
+  earlier: ChannelDay[],
+  match: EarlierMatch,
+  mode: ChartMode,
+  name = '2024',
+) {
   const periods = periodsOf(days, 'day')
   const earlierPeriods = earlierPeriodsOf(earlier, days, 'day', match)
   const slots = pairedSlotsOf(periods, earlierPeriods, match)
@@ -28,7 +45,7 @@ function placesOf(days: ChannelDay[], earlier: ChannelDay[], match: EarlierMatch
   )
   if (!own || !before) throw new Error('No charts')
   return pairedPointsOf(slots, periods, own.points, earlierPeriods, before.points).map((point) => {
-    const card = pairedHoverOf(point, viewsCardOf, '2024', match, false)
+    const card = pairedHoverOf(point, viewsCardOf, name, match, false)
     return { title: card.title, reading: announcementAfter(silence, card).text }
   })
 }
@@ -62,6 +79,27 @@ describe('2025 against 2024 pairs by matching date (stillstats#534)', () => {
       '2024 7,770, No matching day in 2025',
       'Engaged views 1,830, Views 120, 2024 7,930',
       'Engaged views 66,795, Views 730, 2024 103,395',
+    ])
+  })
+})
+
+describe('the last 24 months pair by matching date (stillstats#534)', () => {
+  test('the last 24 months through 29 February 2024: 29 February 2020 leads on the earlier line alone, and 29 February 2024 ends on the chosen line alone', () => {
+    // 1 March 2022 to 29 February 2024 against 29 February 2020 to 28 February 2022, 731 days each.
+    const places = placesOf(
+      daysOf('2022-03-01', 731, (index) => ({ engagedViews: 1 + index })),
+      daysOf('2020-02-29', 731, (index) => ({ engagedViews: 100 + index })),
+      { by: 'months', months: 24 },
+      'daily',
+      'Previous 24 months',
+    )
+
+    expect([places.length, places[0], places[1], places.at(-2), places.at(-1)]).toEqual([
+      732,
+      { title: 'Feb 29, 2020', reading: 'Previous 24 months 100, No matching day in 2022' },
+      { title: 'Mar 1, 2022', reading: 'Engaged views 1, Views 2, Previous 24 months 101' },
+      { title: 'Feb 28, 2024', reading: 'Engaged views 730, Views 2, Previous 24 months 830' },
+      { title: 'Feb 29, 2024', reading: 'Engaged views 731, Views 2, No matching day in 2022' },
     ])
   })
 })
@@ -100,6 +138,41 @@ describe("each side's partial periods are its own (stillstats#534)", () => {
       [false, false],
       [false, true],
       [true, false],
+    ])
+  })
+})
+
+describe("the ticks' names where the two ranges lie in different years (stillstats#605)", () => {
+  /** Every place's tick, as if each one drew: its name after the tick before it. */
+  function ticksOf(
+    days: ChannelDay[],
+    earlier: ChannelDay[],
+    grouping: ChartGrouping,
+    match: EarlierMatch,
+  ): string[] {
+    const periods = periodsOf(days, grouping)
+    const earlierPeriods = earlierPeriodsOf(earlier, days, grouping, match)
+    const places = pairedSlotsOf(periods, earlierPeriods, match).flatMap(
+      ({ selected, earlier: before }) =>
+        (selected === null ? earlierPeriods[before ?? -1] : periods[selected]) ?? [],
+    )
+    return places.map((place, index) => pairedAxisNameOf(place, places[index - 1], match, 'en-US'))
+  }
+
+  test("January 2025 against December 2024 by week: the week only December has, after January's last, says its year", () => {
+    // January 2025 runs over five weeks from Wednesday 1, December 2024 over six from Sunday 1, the
+    // last of them Monday 30 and Tuesday 31.
+    expect(
+      ticksOf(daysOf('2025-01-01', 31), daysOf('2024-12-01', 31), 'week', { by: 'month' }),
+    ).toEqual(['Jan 1', 'Jan 6', 'Jan 13', 'Jan 20', 'Jan 27', 'Dec 30, 2024'])
+  })
+
+  test('2025 against 2024 by day: 29 February says its year, and so does the tick after it', () => {
+    expect(ticksOf(year2025, year2024, 'day', { by: 'year' }).slice(58, 62)).toEqual([
+      'Feb 28',
+      'Feb 29, 2024',
+      'Mar 1, 2025',
+      'Mar 2',
     ])
   })
 })

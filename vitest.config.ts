@@ -2,13 +2,14 @@ import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
 import { buildHighlights } from './apps/web/highlights-plugin.ts'
 import { buildSiteShell } from './apps/web/site-shell-plugin.ts'
+import { sequencerFor } from './scripts/lib/shard-by-duration.mjs'
 
 const webFixtures = fileURLToPath(new URL('./apps/web/test/fixtures/', import.meta.url))
 
 export default defineConfig({
-  // The web app's highlights, for its tests that render the app here: its own fixtures, two app
-  // releases on different days, each listing one highlight, and a second release on the later day
-  // listing none (apps/web/vite.config.ts).
+  // The web app's highlights (`virtual:highlights` and `virtual:newest-highlight`), for its tests
+  // that render the app here: its own fixtures, two app releases on different days, each listing
+  // one highlight, and a second release on the later day listing none (apps/web/vite.config.ts).
   // The site's header and footer for its signed-out screen, from the same fixtures.
   plugins: [buildHighlights(webFixtures), buildSiteShell(webFixtures)],
   // The web app's `@/` alias (apps/web/vite.config.ts), for its tests that render the app here.
@@ -18,8 +19,10 @@ export default defineConfig({
     // run through vitest.tooling.config.ts (`pnpm test:tooling`, `pnpm test:evals`) and CI's
     // parallel `tooling` job without booting Postgres.
     include: ['{apps,packages}/*/{src,test}/**/*.test.ts'],
-    globalSetup: ['packages/database/test/global-setup.ts'],
+    globalSetup: ['packages/database/test/run-setup.ts'],
     hookTimeout: 120_000,
+    // With `--shard`, as CI runs the suite, the shards are balanced by time.
+    sequence: { sequencer: sequencerFor(process.argv) },
     // Capped at 2 locally so concurrent worktree runs do not starve a laptop (stillstats#222);
     // CI overrides via VITEST_MAX_WORKERS=4 on its 4-vCPU runners.
     maxWorkers: process.env.VITEST_MAX_WORKERS ? Number(process.env.VITEST_MAX_WORKERS) : 2,

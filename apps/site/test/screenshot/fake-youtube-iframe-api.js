@@ -3,10 +3,10 @@
 // app at (VITE_YOUTUBE_IFRAME_API_URL). It loads nothing: it drives the frame the web app built,
 // as YouTube's player would report on it, and marks the frame so the walk knows it ran. The walk
 // plays it through the frame's `stillstatsFakePlayer` handle: `play(seconds)` sets the time and
-// reports playing, as YouTube's player does once its own play button is pressed. A cue and a seek
-// write the time they set to the frame's `data-time`, so the walk sees where a chart moved it. The
-// production build never names this file, and apps/web/test/web.test.ts holds the build to
-// containing none of its marker.
+// reports playing, as YouTube's player does once its own play button is pressed, and `pause()`
+// reports paused. A cue and a seek write the time they set to the frame's `data-time`, so the walk
+// sees where a chart moved it. The production build never names this file, and
+// apps/web/test/web.test.ts holds the build to containing none of its marker.
 ;(() => {
   const marker = 'stillstats-walk-fake-youtube-iframe-api'
 
@@ -27,10 +27,14 @@
       this.events.onStateChange?.({ data: 1, target: this })
     }
 
-    cueVideoById({ videoId, startSeconds = 0 }) {
+    pause() {
+      this.state = 2
+      this.events.onStateChange?.({ data: 2, target: this })
+    }
+
+    cueVideoById({ startSeconds = 0 }) {
       this.time = startSeconds
       this.state = 5
-      this.frame.dataset.cued = videoId
       this.frame.dataset.time = String(startSeconds)
     }
 

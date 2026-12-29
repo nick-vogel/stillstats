@@ -46,6 +46,7 @@ const cardNames: Record<CardType, string> = {
   views: cardLabels.views,
   subscribersGained: cardLabels.subscribersGained,
   averageViewDuration: cardLabels.averageViewDuration,
+  averageViewPercentage: cardLabels.averageViewPercentage,
   impressions: historyText.impressions,
   ctr: historyText.ctr,
   subscribers: cardLabels.subscribers,
@@ -71,8 +72,13 @@ export function editCardLabelOf(type: CardType, place: number, count: number): s
   return `${cardNameOf(type)}, place ${place} of ${count}`
 }
 
-/** The window width edit mode is offered from, its width alone (stillstats#129 assumptions). */
-export const editOfferedQuery = '(min-width: 48rem)'
+/**
+ * The window width edit mode is offered from, where the summary's grid has its 12 columns
+ * (stillstats#129, #194): 48rem, and 60rem beside the open sidebar. There the screen is the 40rem the
+ * columns take (app.css) from a window about 58.7rem wide, or 59.9rem with a 17px scrollbar.
+ */
+export const editOfferedQueryOf = (besideOpenSidebar: boolean): string =>
+  `(min-width: ${besideOpenSidebar ? 60 : 48}rem)`
 
 /**
  * The layout being edited, and one stable key per card, in the layout's order, so a moved card
@@ -102,16 +108,12 @@ export function editDraftOf(layout: Readonly<Layout>): EditDraft {
   }
 }
 
-function placeSentenceOf(draft: EditDraft, index: number, prefix = ''): string {
-  const card = draft.layout.cards[index]
+/** What a move and a resize both say: the card's place and its width (stillstats#174). */
+function placeAndWidthOf(draft: EditDraft, index: number): string {
+  const { cards } = draft.layout
+  const card = cards[index]
   if (!card) return ''
-  return `${cardNameOf(card.type)}${prefix}, place ${index + 1} of ${draft.layout.cards.length}.`
-}
-
-function widthSentenceOf(draft: EditDraft, index: number): string {
-  const card = draft.layout.cards[index]
-  if (!card) return ''
-  return `${cardNameOf(card.type)}, ${card.width} of ${gridColumns} columns wide.`
+  return `${cardNameOf(card.type)}, place ${index + 1} of ${cards.length}, ${card.width} of ${gridColumns} columns wide.`
 }
 
 function withCards(draft: EditDraft, cards: Layout['cards'], keys: string[]): EditDraft {
@@ -122,25 +124,25 @@ function withCards(draft: EditDraft, cards: Layout['cards'], keys: string[]): Ed
  * The card at `index` taken out of its place and put at place `to` (stillstats#130), the cards
  * between shifting one place toward the one it left, each key travelling with its card. A drag drops
  * a card this way, so a drag from place 1 to place 3 makes the layout two moves later make. A place
- * past either end, or its own place, moves nothing, and the live region says its place again.
+ * past either end, or its own place, moves nothing, and the live region says its place and width again.
  */
 export function movedTo(draft: EditDraft, index: number, to: number): Edited {
   const key = draft.keys[index] ?? null
   const count = draft.layout.cards.length
   if (index < 0 || index >= count || to < 0 || to >= count || to === index) {
-    return { draft, announcement: placeSentenceOf(draft, index), focus: key }
+    return { draft, announcement: placeAndWidthOf(draft, index), focus: key }
   }
   const cards = [...draft.layout.cards]
   const keys = [...draft.keys]
   cards.splice(to, 0, ...cards.splice(index, 1))
   keys.splice(to, 0, ...keys.splice(index, 1))
   const moved = withCards(draft, cards, keys)
-  return { draft: moved, announcement: placeSentenceOf(moved, to), focus: key }
+  return { draft: moved, announcement: placeAndWidthOf(moved, to), focus: key }
 }
 
 /**
  * The card at `index` one place earlier (`step` -1) or later (+1), never past either end, where it
- * stays and the live region says its place again.
+ * stays and the live region says its place and width again.
  */
 export function movedIn(draft: EditDraft, index: number, step: -1 | 1): Edited {
   return movedTo(draft, index, index + step)
@@ -148,24 +150,24 @@ export function movedIn(draft: EditDraft, index: number, step: -1 | 1): Edited {
 
 /**
  * The card at `index` at `width` columns (stillstats#130), held between its type's minimum and the
- * full row; the live region says the width it takes, its old one again at either end.
+ * full row; the live region says its place and the width it takes, its old one again at either end.
  */
 export function resizedTo(draft: EditDraft, index: number, width: number): Edited {
   const card = draft.layout.cards[index]
   const key = draft.keys[index] ?? null
   if (!card) return { draft, announcement: '', focus: key }
   const held = widthHeldOf(card.type, width)
-  if (held === card.width) return { draft, announcement: widthSentenceOf(draft, index), focus: key }
+  if (held === card.width) return { draft, announcement: placeAndWidthOf(draft, index), focus: key }
   const cards = draft.layout.cards.map((each, at) =>
     at === index ? { ...each, width: held } : each,
   )
   const resized = withCards(draft, cards, draft.keys)
-  return { draft: resized, announcement: widthSentenceOf(resized, index), focus: key }
+  return { draft: resized, announcement: placeAndWidthOf(resized, index), focus: key }
 }
 
 /**
  * The card at `index` one column narrower (`step` -1) or wider (+1), never below its type's
- * minimum or past the full row, where it stays and the live region says its width again.
+ * minimum or past the full row, where it stays and the live region says its place and width again.
  */
 export function resizedIn(draft: EditDraft, index: number, step: -1 | 1): Edited {
   const card = draft.layout.cards[index]
@@ -209,9 +211,10 @@ export function addedTo(draft: EditDraft, type: CardType): Edited {
     ),
     nextKey: draft.nextKey + 1,
   }
+  const places = added.layout.cards.length
   return {
     draft: added,
-    announcement: placeSentenceOf(added, added.layout.cards.length - 1, ' added'),
+    announcement: `${cardNameOf(type)} added, place ${places} of ${places}.`,
     focus: key,
   }
 }

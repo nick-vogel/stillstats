@@ -14,7 +14,6 @@ import {
   type CSSProperties,
   type ReactNode,
   type RefObject,
-  useCallback,
   useEffect,
   useRef,
   useState,
@@ -24,8 +23,8 @@ import { track } from './analytics.ts'
 import { readAnswer } from './api.ts'
 import { holdBarHeightOn } from './bar-height.ts'
 import { Cards } from './Cards.tsx'
-import { ControlsBar, useChannelBounds } from './ControlsBar.tsx'
-import { useChartChoice, useChartToggles } from './chart-choice.ts'
+import { ControlsBar } from './ControlsBar.tsx'
+import { useChartToggles } from './chart-choice.ts'
 import { boundsOf } from './custom-range.ts'
 import { Figures } from './Figures.tsx'
 import { loadingText } from './loading.ts'
@@ -43,9 +42,9 @@ import { createPlayheadStore } from './playhead.ts'
 import {
   metricSetOf,
   rpmAdsAndPremiumOnlyOf,
-  studioLinkViewOf,
   usePreferences,
   useViewInSavedCurrency,
+  viewPreferenceOf,
 } from './preferences.ts'
 import {
   awaitingProcessingFor,
@@ -54,6 +53,8 @@ import {
   rememberAwaitingProcessingOf,
 } from './processing.ts'
 import { RouteLink } from './RouteLink.tsx'
+import { revenueExpectedFor } from './reported-revenue.ts'
+import { revenueText } from './revenue.ts'
 import {
   type Navigate,
   type Route,
@@ -70,7 +71,8 @@ import {
   sincePublishPlaceholderRowsFor,
 } from './since-publish.ts'
 import { sponsorReportText } from './sponsor-report.ts'
-import { editLinkOf } from './studio-links.ts'
+import { historyKnownFor, rememberHistoryOf } from './stored-history.ts'
+import { editInStudioText, editLinkOf } from './studio-edit-link.ts'
 import { Thumbnail } from './Thumbnail.tsx'
 import { TrafficSourceReach, TrafficSources } from './TrafficSources.tsx'
 import { detailThumbnailSizes } from './thumbnail.ts'
@@ -81,6 +83,7 @@ import {
   type DetailSections,
   detailCardCountOf,
   detailCharts,
+  detailCurrencyNoteExpectedOf,
   detailCurrencyNoteOf,
   detailDaysOf,
   detailSectionsOf,
@@ -89,7 +92,6 @@ import {
   type VideoDetailView,
   videoDetailQueryOf,
   videoDetailViewOf,
-  viewOfVideo,
   watchOnYouTubeText,
   youtubeWatchUrlOf,
 } from './video-detail.ts'
@@ -102,6 +104,7 @@ import {
   type StepperPosition,
   stepperOf,
 } from './video-step.ts'
+import { useWideViewport } from './wide-viewport.ts'
 
 async function readVideoDetail(
   channelId: string,
@@ -149,7 +152,7 @@ function headVideoOf(
 /**
  * "Edit in YouTube Studio", beside "Watch on YouTube": the video's edit page in Studio, where tools
  * such as Mid-Roll Manager work, in a new tab (stillstats#100). A click sends its event, which
- * carries the view (`studioLinkViewOf`) and no video id, and leaves the rest to the browser.
+ * carries the view (`viewPreferenceOf`) and no video id, and leaves the rest to the browser.
  */
 function EditInStudioLink({
   videoId,
@@ -222,22 +225,10 @@ function VideoDetailHead({
 
 /**
  * The sections above audience retention, or for a video Google has not processed its text, whatever
- * the metric set. The cards and smaller figures follow the set (`metrics`, `headlineOf`), and the
- * since publish table its section (`sections`): in Revenue only (stillstats#104), the revenue card
- * alone or its message, the currency note, and the revenue chart with its numbers table, with no
- * smaller figures and no since publish table. With `chartToggles` (`release_chart_toggles`,
- * stillstats#292), at every screen size, the engaged views, watch hours, revenue and RPM cards
- * toggle their charts in or out of the stack, as on the channel summary (`useChartToggles` over
- * `detailCharts`), and the stacked-charts breakpoint does not apply. The charts card's heading
- * repeats those toggles, and every chart turned off shows its empty state, as on the summary
- * (stillstats#291), and the numbers table's value columns follow the cards' order, views right
- * after engaged views, whose card carries it (`detailCharts`, stillstats#397). Without it, on a
- * screen too small to stack the charts, the cards choose the one
- * that shows (`useChartChoice`). With `ownRates` (`release_chart_grouping`, stillstats#382), the RPM
- * chart keeps each day's own RPM in Running total mode, headed "RPM by day". The note on how current
- * the numbers are is the controls bar's (stillstats#385), so none shows here, and the line on other
- * sources is in a revenue heading's toggletip of the numbers table, as on the channel summary
- * (stillstats#413).
+ * the metric set. In Revenue only (stillstats#104), the revenue card alone or its message, the
+ * currency note, and the revenue chart with its numbers table. The table's value columns follow the
+ * cards' order, views right after engaged views, whose card carries it (`detailCharts`,
+ * stillstats#397). The RPM chart keeps each day's own RPM in Running total mode (stillstats#382).
  */
 function VideoDetailSections({
   answer,
@@ -246,8 +237,7 @@ function VideoDetailSections({
   onGiveRevenueConsent,
   metrics,
   sections,
-  chartToggles,
-  ownRates,
+  phone,
 }: {
   answer: VideoDetailAnswer
   route: Route
@@ -255,18 +245,15 @@ function VideoDetailSections({
   onGiveRevenueConsent: () => void
   metrics: MetricSet
   sections: DetailSections
-  chartToggles: boolean
-  ownRates: boolean
+  /** Whether the charts take the phone's Chart options sheet (`useWideViewport`, stillstats#572). */
+  phone: boolean
 }) {
   const adsAndPremiumOnly = rpmAdsAndPremiumOnlyOf(usePreferences().saved)
   const headline = headlineOf(answer, undefined, { adsAndPremiumOnly, metrics })
   const currencyNote = detailCurrencyNoteOf(answer, metrics)
   const days = detailDaysOf(answer)
-  // Both on every render, so the hooks keep their order whatever the flag; the flag picks one. The
-  // detail screen has no layout, so it always holds its charts.
-  const stackChoice = useChartChoice(route, navigate, days)
-  const toggles = useChartToggles(route, navigate, days, true, detailCharts)
-  const { choice, shown } = chartToggles ? toggles : stackChoice
+  // The detail screen has no layout, so it always holds its charts.
+  const { choice, shown } = useChartToggles(route, navigate, days, true, detailCharts)
   if (answer.awaitingProcessing) return <p>{notProcessedText}</p>
   return (
     <>
@@ -279,10 +266,9 @@ function VideoDetailSections({
         route={route}
         navigate={navigate}
         shown={shown}
-        toggled={chartToggles}
-        choice={chartToggles ? choice : undefined}
-        ownRates={ownRates}
+        choice={choice}
         chartOrder={detailCharts}
+        phone={phone}
       />
       {/* From the answer alone, never the window: the same in every date range. */}
       {sections.sincePublish && <SincePublishTable sincePublish={answer.sincePublish} />}
@@ -307,24 +293,18 @@ function VideoDetailBreakdowns({ answer }: { answer: VideoDetailAnswer }) {
 }
 
 /**
- * The video's screen below the controls: the head, the sections, and the previous and next video
- * links in the head and again after the last section. While the video's detail is read, the head
- * comes from its list row when one is read, so a step keeps the head and the links in place and
- * only the sections show their placeholders; with no row, the head's place is held too, with no
- * links. For a video the page knows Google has not processed, the placeholders are those of the
- * awaiting answer alone. The sections sit in one element in both states, and audience retention is
- * one element in it, so the video player there stays in the page across a step: a moved or
- * detached frame reloads. The player shows once an answer holds it, beside a retention curve
- * (`holdsVideoPlayer`), and nothing loads from YouTube before that. When the last answer held it,
- * it stays while a step or a window change is read, until the next answer lands. In Revenue only
- * (stillstats#104), the screen shows what the video earned and nothing else: the head without
- * "Sponsor report", and none of audience retention, its player, or the breakdowns
- * (`detailSectionsOf`), so nothing loads from YouTube there at all. With `chartToggles`
- * (`release_chart_toggles`, stillstats#292), the cards toggle the charts, and the placeholder holds
- * the chosen charts' places, the revenue and RPM ones only with `revenueConsented`. The note on how
- * current the numbers are is the controls bar's (stillstats#385), so neither the sections nor their
- * placeholder hold it, and the line on other sources is in a revenue heading's toggletip, so neither
- * holds that line (stillstats#413).
+ * The video's screen below the controls. While its detail is read, the head comes from its list row
+ * when one is read, so a step keeps the head and the links in place.
+ *
+ * The sections sit in one element in both states, and audience retention is one element in it, so
+ * the video player there stays in the page across a step: a moved or detached frame reloads. The
+ * player shows once an answer holds it (`holdsVideoPlayer`), and nothing loads from YouTube before
+ * that. When the last answer held it, it stays while a step or a window change is read, until the
+ * next answer lands. Its space is held throughout (stillstats#747). In Revenue only
+ * (stillstats#104), there is no player, so nothing loads from YouTube at all (`detailSectionsOf`).
+ *
+ * While the layout is not known (`layoutKnown`), which every section follows, the screen holds the
+ * head's place alone (stillstats#107).
  */
 export function VideoDetailScreen({
   video,
@@ -335,9 +315,8 @@ export function VideoDetailScreen({
   route,
   navigate,
   onGiveRevenueConsent,
-  chartToggles = false,
-  ownRates = false,
-  revenueConsented = false,
+  revenueExpected = false,
+  historyExpected = false,
 }: {
   video: string
   /** The video's detail, or null while it is read. */
@@ -350,19 +329,19 @@ export function VideoDetailScreen({
   route: Route
   navigate: Navigate
   onGiveRevenueConsent: () => void
-  /** Whether `release_chart_toggles` is on (stillstats#292): off when absent. */
-  chartToggles?: boolean
   /**
-   * Whether `release_chart_grouping` is on, so the RPM chart keeps each day's own RPM in Running
-   * total mode (stillstats#382): off when absent.
+   * Whether the page expects the channel to report revenue (`revenueExpectedFor`), for the
+   * placeholder's revenue and RPM charts, currency note and revenue sources button: off when absent.
    */
-  ownRates?: boolean
-  /** Whether the channel on view has revenue consent, for the placeholder's chart places. */
-  revenueConsented?: boolean
+  revenueExpected?: boolean
+  /** Whether the page expects the channel's stored history, for the history cards' places. */
+  historyExpected?: boolean
 }) {
-  const { saved } = usePreferences()
+  const { saved, layoutKnown = true } = usePreferences()
+  // Below 40rem the charts' controls open in the Chart options sheet, with no "Group by".
+  const phone = !useWideViewport()
   const metrics = metricSetOf(saved)
-  const studioLinkView = studioLinkViewOf(saved)
+  const studioLinkView = viewPreferenceOf(saved)
   const sections = detailSectionsOf(metrics)
   const head = answer
     ? headVideoOf(answer.video, partialLabelOf(answer))
@@ -414,8 +393,7 @@ export function VideoDetailScreen({
             onGiveRevenueConsent={onGiveRevenueConsent}
             metrics={metrics}
             sections={sections}
-            chartToggles={chartToggles}
-            ownRates={ownRates}
+            phone={phone}
           />
         ) : (
           <VideoDetailPlaceholder
@@ -424,12 +402,13 @@ export function VideoDetailScreen({
             withHead={head === null}
             metrics={metrics}
             sections={sections}
-            chartToggles={chartToggles}
-            ownRates={ownRates}
-            revenueConsented={revenueConsented}
+            revenueExpected={revenueExpected}
+            historyExpected={historyExpected}
+            phone={phone}
+            layoutKnown={layoutKnown}
           />
         )}
-        {!awaiting && sections.audienceRetention && (
+        {!awaiting && layoutKnown && sections.audienceRetention && (
           <AudienceRetention
             retention={
               answer && {
@@ -448,11 +427,14 @@ export function VideoDetailScreen({
                 />
               )
             }
+            format={head?.format ?? null}
+            durationSeconds={head?.durationSeconds ?? null}
             playhead={playhead}
             onMove={playerVideo && cannotPlay === null ? moves.move : undefined}
           />
         )}
         {!awaiting &&
+          layoutKnown &&
           sections.breakdowns &&
           (answer ? <VideoDetailBreakdowns answer={answer} /> : <BreakdownsPlaceholder />)}
       </div>
@@ -462,28 +444,18 @@ export function VideoDetailScreen({
 }
 
 /**
- * The screen's place while its read is in flight, one placeholder per section the answer fills:
- * the head unless its video's list row heads the screen, the cards, with the revenue card's place
- * only when the answer will carry revenue as far as the page knows (`detailCardCountOf`), so the
- * cards row keeps its rows when the answer lands, the smaller figures, the
- * charts with the note on how current the numbers are, the since publish table, then audience
- * retention's (AudienceRetention) and traffic sources and the subscriber split in the grid they
- * share (`BreakdownsPlaceholder`), which the screen places after these. No heading
- * text, only its place: a line of the h2 for each section's heading, and the subscriber split's,
- * which wraps in a narrow column of the grid, the lines it wraps to there (creator-analytics#512).
- * For a video the page's last answer said Google has not processed, as a
- * list row opened from the list says, the head's place and then only the awaiting answer's: its
- * paragraph and the note on how current the numbers are. A video the page knows nothing of, as on
- * a cold open of its address, holds every section. Each place follows the metric set (`metrics`,
- * stillstats#125) as what lands does: in Revenue only (stillstats#104), one card, and the one
- * revenue chart, with no smaller figures and no since publish table (`sections`); the awaiting
- * answer's are the same. With `chartToggles` (stillstats#292), the charts' place holds the places
- * of the chosen charts the screen draws (`detailCharts`), the revenue and RPM ones only with
- * `revenueConsented`, and no upload marker rows, as the detail draws none. With `ownRates`
- * (`release_chart_grouping`), it holds the "Show numbers as" place only where a chart it changes
- * lands (stillstats#391). It holds no place for the note on how current the numbers are, the
- * controls bar's (stillstats#385), nor for a line on other sources under the numbers table, which a
- * revenue heading's toggletip holds (stillstats#413).
+ * The screen's place while its read is in flight, one placeholder per section the answer fills,
+ * each following the metric set as what lands does. The revenue card holds a place only when the
+ * answer will carry revenue as far as the page knows, and the impressions and CTR cards only where
+ * it expects the stored history (`detailCardCountOf`), so the cards row keeps its rows when the
+ * answer lands. The currency note's place holds the note's own text, hidden in the fill, so it
+ * wraps where the landed note does (stillstats#366), and the subscriber split heading's the lines
+ * it wraps to in its narrow column (creator-analytics#512).
+ *
+ * For a video the page's last answer said Google has not processed, as a list row opened from the
+ * list says, it holds the head's place and the awaiting answer's paragraph alone. A video the page
+ * knows nothing of, as on a cold open of its address, holds every section. In Revenue only
+ * (stillstats#104) it holds one card and the one revenue chart.
  */
 function VideoDetailPlaceholder({
   video,
@@ -491,25 +463,35 @@ function VideoDetailPlaceholder({
   withHead,
   metrics,
   sections,
-  chartToggles,
-  ownRates,
-  revenueConsented,
+  revenueExpected,
+  historyExpected,
+  phone,
+  layoutKnown,
 }: {
   video: string
   route: Route
   withHead: boolean
   metrics: MetricSet
   sections: DetailSections
-  chartToggles: boolean
-  ownRates: boolean
-  revenueConsented: boolean
+  revenueExpected: boolean
+  historyExpected: boolean
+  /** Whether the charts' place holds the phone's Chart options button (stillstats#572). */
+  phone: boolean
+  /** Whether the metric set is the creator's; without it, only the head holds a place. */
+  layoutKnown: boolean
 }) {
   const head = withHead && (
     <div className="video-detail-head">
       <Placeholder shape="thumbnail" />
       <div>
         <Placeholder shape="heading" />
-        <Placeholder shape="line" />
+        {/* The links' own names, hidden in the fill, in their row's classes, so the place wraps where
+            the landed links do at every width (stillstats#109). */}
+        <p className="video-detail-links placeholder-video-links" aria-hidden="true">
+          <span>{watchOnYouTubeText}</span>
+          <span>{editInStudioText}</span>
+          {sections.sponsorReport && <span>{sponsorReportText}</span>}
+        </p>
       </div>
     </div>
   )
@@ -523,18 +505,25 @@ function VideoDetailPlaceholder({
         <Placeholder shape="not-processed" />
       </>
     )
+  if (!layoutKnown) return head
+  const known = sincePublishKnownFor(video)
   return (
     <>
       {head}
-      <CardsPlaceholder count={detailCardCountOf(sincePublishKnownFor(video), route, metrics)} />
+      <CardsPlaceholder count={detailCardCountOf(known, route, metrics, historyExpected)} />
+      {detailCurrencyNoteExpectedOf(known, route, metrics, revenueExpected) && (
+        <p className="note placeholder-note" aria-hidden="true">
+          {revenueText.currencyNote}
+        </p>
+      )}
       {figureCount > 0 && <FiguresPlaceholder count={figureCount} smaller />}
       <MetricChartsPlaceholder
         route={route}
-        toggles={chartToggles}
-        revenueConsented={revenueConsented}
+        revenueExpected={revenueExpected}
         charts={detailCharts}
-        ownRates={ownRates}
-        uploadMarkers={false}
+        // A video's days carry no stored history (`detailCharts`), so no table lands for it alone.
+        historyExpected={false}
+        phone={phone}
       />
       {sections.sincePublish && (
         <div className="video-detail-section">
@@ -677,8 +666,8 @@ function withoutRefused(pages: ListPages, page?: number): ListPages {
  * and links to the previous and next video of that list (`useListPages`). It reads again when the
  * saved currency changes, and only once every save made so far has settled, so revenue never comes
  * back in the currency before the change. With no channel yet, while the channels are read, it
- * holds the screen's place and reads nothing. With `chartToggles` (`release_chart_toggles`,
- * stillstats#292), its cards toggle its charts, as the channel summary's do.
+ * holds the screen's place and reads nothing. Its cards toggle its charts, as the channel summary's
+ * do (stillstats#292).
  */
 export function VideoDetail({
   channel,
@@ -686,11 +675,9 @@ export function VideoDetail({
   route,
   navigate,
   onGiveRevenueConsent,
-  chartToggles = false,
-  ownRates = false,
-  dateRangePicker = false,
-  channelBounds = null,
+  channelBounds,
   onBounds,
+  historyReadable = null,
 }: {
   channel: ListedChannel | null
   video: string
@@ -699,33 +686,20 @@ export function VideoDetail({
   /** Opens the revenue consent screen for the channel on view. */
   onGiveRevenueConsent: () => void
   /**
-   * Whether `release_chart_toggles` is on (stillstats#292), which App reads: off when absent, as
-   * outside App. The one way the flag reaches the detail screen.
+   * The bounds App holds for the channel on view, from its last answer on any screen, this one's
+   * included, or none. The bar takes them, so a video opened from the list decides its processed
+   * line as it will once it lands (stillstats#398).
    */
-  chartToggles?: boolean | undefined
-  /**
-   * Whether `release_chart_grouping` is on (stillstats#382), which App reads: off when absent, as
-   * outside App. The detail's charts stay by day; with it, the RPM chart keeps each day's own RPM
-   * in Running total mode.
-   */
-  ownRates?: boolean | undefined
-  /**
-   * Whether `release_date_range_picker` is on (stillstats#496), which App reads: off when absent.
-   */
-  dateRangePicker?: boolean | undefined
-  /**
-   * The bounds App holds for the channel on view, from its last answer on the channel screen, or
-   * none. The bar takes them until the screen's own answer lands, so a video opened from the list
-   * decides its processed line as it will once it lands (stillstats#398).
-   */
-  channelBounds?: RangeBounds | null
+  channelBounds: RangeBounds | null
   /** Takes the bounds of each landed answer for the channel on view. */
-  onBounds?: ((bounds: RangeBounds) => void) | undefined
+  onBounds: (bounds: RangeBounds) => void
+  /**
+   * Whether the channel's stored history may be read (`historyReadableOf`), or null while the page
+   * does not know, as outside App: the placeholder then holds no history card's place.
+   */
+  historyReadable?: boolean | null | undefined
 }) {
   const channelId = channel === null ? null : channel.id
-  const revenueConsented = channel !== null && channel.revenueConsentedAt !== null
-  const [held, setHeld] = useState<{ channelId: string; view: VideoDetailView } | null>(null)
-  const view = held?.channelId === channelId ? viewOfVideo(held.view, video) : null
   const opened = useRef<string | null>(null)
   // The video a step is opening, whose arrival sends no `video_detail_opened`: the next open clears
   // it, so a later arrival by Back or Forward counts.
@@ -751,27 +725,19 @@ export function VideoDetail({
     if (!wasStepped) track({ name: 'video_detail_opened' })
   }, [video, channelId])
 
-  const setView = useCallback(
-    (next: VideoDetailView | null) =>
-      setHeld(next && channelId !== null ? { channelId, view: next } : null),
-    [channelId],
-  )
-  useViewInSavedCurrency(
+  const [view] = useViewInSavedCurrency<VideoDetailView>(
     channelId === null ? null : () => readVideoDetail(channelId, video, route),
-    setView,
     [channelId, video, route.window, route.range?.from, route.range?.to],
   )
 
-  // The bar's bounds stay those of the channel's last landed detail while the next one is read, and
-  // are App's for the channel until the first one lands.
-  const [landedBounds, takeBounds] = useChannelBounds(channelId)
-  const bounds = landedBounds ?? channelBounds
+  useEffect(() => {
+    if (view?.kind === 'detail') onBounds(boundsOf(view.answer))
+  }, [view, onBounds])
+  // The channel's stored history, which the next placeholder reads (`historyKnownFor`).
   useEffect(() => {
     if (view?.kind !== 'detail' || channelId === null) return
-    const landed = boundsOf(view.answer)
-    takeBounds(landed)
-    onBounds?.(landed)
-  }, [view, channelId, takeBounds, onBounds])
+    rememberHistoryOf(channelId, view.answer.history)
+  }, [view, channelId])
   const reading = useRangeFallback(view, route, navigate) === null
   // The video's publish day for the bar (stillstats#398): its landed answer's, else what the page
   // last had answered of it, as the since publish placeholder reads it, so the bar decides the same
@@ -830,10 +796,10 @@ export function VideoDetail({
       <ControlsBar
         route={route}
         navigate={navigate}
-        bounds={bounds}
+        bounds={channelBounds}
         ref={bar}
         processedLine
-        dateRangePicker={dateRangePicker}
+        reading={reading}
         publishDay={publishDay}
       />
       <RouteLink route={routeToList(route)} navigate={navigate}>
@@ -853,9 +819,8 @@ export function VideoDetail({
             route={route}
             navigate={navigate}
             onGiveRevenueConsent={onGiveRevenueConsent}
-            chartToggles={chartToggles}
-            ownRates={ownRates}
-            revenueConsented={revenueConsented}
+            revenueExpected={revenueExpectedFor(channel)}
+            historyExpected={historyKnownFor(channelId, historyReadable) === true}
           />
         )
       )}

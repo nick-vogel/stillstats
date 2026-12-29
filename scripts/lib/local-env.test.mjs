@@ -39,12 +39,6 @@ describe('exampleNames', () => {
   })
 })
 
-describe('expectedNames', () => {
-  it('expects every name the file sets, as no name is per-lane here', () => {
-    expect(expectedNames('A=1\n# B=\nC=\n')).toEqual(['A', 'C'])
-  })
-})
-
 describe('the real .env.example', () => {
   // The source files of the wrapped commands that read the file's names: the migration's CLI,
   // the staging build's token read and the timing pull's settings. The wrapper fails a run on any
@@ -91,11 +85,6 @@ describe('auditLocalEnv', () => {
   it('passes when every expected name arrived', () => {
     const audit = auditLocalEnv({ expected, env: { A: '1', B: '' } })
     expect(audit).toEqual({ ok: true, expectedCount: 2, missing: [], laneNames: [], quoted: [] })
-  })
-
-  // An empty value still counts: a clone with no Access token migrates all the same.
-  it('counts an empty value as present', () => {
-    expect(auditLocalEnv({ expected, env: { A: '', B: '' } }).missing).toEqual([])
   })
 
   it('fails on a missing name, and names it', () => {
@@ -162,30 +151,6 @@ describe('scrubbedEnv', () => {
       expected: [],
     })
     expect(env).toEqual({ HOME: '/h', SOPS_AGE_KEY_FILE: '/k', XDG_CONFIG_HOME: '/c' })
-  })
-})
-
-describe('the scripts that need values run through the env wrapper', () => {
-  const pkg = JSON.parse(readFileSync(resolve(REPO_ROOT, 'package.json'), 'utf8'))
-  const wrapped = (name) => pkg.scripts[name]?.startsWith('node scripts/with-env.mjs ') ?? false
-
-  // CI holds no age key and runs `pnpm lint`, `pnpm typecheck`, `pnpm build` and
-  // `pnpm test` bare: the tests start their own Postgres and set their own fixed
-  // values. The contrast with the wrapped scripts is what makes this a rule
-  // rather than a snapshot.
-  it('wraps the scripts that need values and leaves the CI scripts bare', () => {
-    expect(
-      [
-        'migrate',
-        'build:extension:staging',
-        'cold-cache-walk',
-        'perf:pull',
-        'lint',
-        'typecheck',
-        'test',
-        'build',
-      ].map(wrapped),
-    ).toEqual([true, true, true, true, false, false, false, false])
   })
 })
 

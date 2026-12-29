@@ -6,9 +6,9 @@ import {
   type SponsorReportAnswer,
   type SponsorReportFigure,
 } from '@creator-analytics/api-types'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { track } from './analytics.ts'
-import { latestOnly, readAnswer } from './api.ts'
+import { latestOnly, readAnswer, useRequestState } from './api.ts'
 import { loadingText } from './loading.ts'
 import { LoadingStatus } from './Placeholder.tsx'
 import { notProcessedText } from './processing.ts'
@@ -155,42 +155,42 @@ export function SponsorReport({
   navigate: Navigate
 }) {
   const channelId = channel?.id ?? null
-  const [view, setView] = useState<SponsorReportView | null>(null)
-  // The choice on screen while its save and the next read are on their way, and a refused save's
+  const selection = `${channelId}/${video}`
+  const [view, setView] = useRequestState<SponsorReportView>(selection)
+  // The choice on screen while its save and the next read are on their way, or a refused save's
   // text. Each read or save takes the next turn, so only the latest one lands.
-  const [pending, setPending] = useState<SponsorReportFigure[] | null>(null)
-  const [choiceFailure, setChoiceFailure] = useState<string | null>(null)
+  const [choice, setChoice] = useRequestState<
+    | { kind: 'pending'; figures: SponsorReportFigure[] }
+    | { kind: 'refused'; message: string }
+    | null
+  >(selection)
   const turn = useRef(0)
   useEffect(() => {
     if (channelId === null) return
     turn.current += 1
-    setView(null)
-    setPending(null)
-    setChoiceFailure(null)
     return latestOnly(readSponsorReport(channelId, video), setView, (message) =>
       setView({ kind: 'refused', message }),
     )
-  }, [channelId, video])
-  const answer = view?.kind === 'report' && view.answer.video.id === video ? view.answer : null
+  }, [channelId, video, setView])
+  const answer = view?.kind === 'report' ? view.answer : null
 
   async function choose(figures: SponsorReportFigure[]): Promise<void> {
     if (channelId === null) return
     turn.current += 1
     const mine = turn.current
-    setPending(figures)
-    setChoiceFailure(null)
+    setChoice({ kind: 'pending', figures })
     const failure = await saveSponsorChoice(channelId, figures)
     if (turn.current !== mine) return
     if (failure !== null) {
-      setPending(null)
-      setChoiceFailure(failure)
+      setChoice({ kind: 'refused', message: failure })
       return
     }
     const next = await readSponsorReport(channelId, video)
     if (turn.current !== mine) return
-    setPending(null)
-    if (next.kind === 'report') setView(next)
-    else setChoiceFailure(next.message)
+    if (next.kind === 'report') {
+      setChoice(null)
+      setView(next)
+    } else setChoice(next)
   }
 
   return (
@@ -218,12 +218,12 @@ export function SponsorReport({
         <>
           <SponsorChoice
             answer={answer}
-            chosen={pending ?? answer.figures}
+            chosen={choice?.kind === 'pending' ? choice.figures : answer.figures}
             onChoose={(figures) => void choose(figures)}
           />
-          {choiceFailure && (
+          {choice?.kind === 'refused' && (
             <p role="alert" className="sponsor-report-choice-failure">
-              {choiceFailure}
+              {choice.message}
             </p>
           )}
           {channel && <p className="sponsor-report-channel">{channelNameOf(channel)}</p>}

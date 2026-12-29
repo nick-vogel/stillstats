@@ -6,6 +6,7 @@ import {
   inScope,
   isScopeUser,
   olderThan,
+  oneOf,
   webPolicy,
   workerScopePolicy,
 } from './access.ts'
@@ -22,11 +23,10 @@ const feedbackScreens = [
   'settings',
   'whats_new',
   'extension',
+  'retention',
+  'upgrade',
+  'year_report',
 ] as const
-
-function oneOf(values: readonly string[]) {
-  return sql.raw(values.map((value) => `'${value}'`).join(', '))
-}
 
 /**
  * A feedback message a signed-in creator sent from the web app: its type, its text, the name of

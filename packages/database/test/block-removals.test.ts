@@ -1,11 +1,11 @@
-import { randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
-import { channels, memberships, proPicks, userSubscriptions } from '../src/schema.ts'
+import { memberships, proPicks, userSubscriptions } from '../src/schema.ts'
 import type { Scoped, ScopeKind, WebDatabase, WorkerDatabase } from '../src/scopes.ts'
 import { test } from './harness.ts'
 import { cancelRemoval, recordUserSubscription, scheduleRemoval, unpickChannel } from './pro.ts'
-import { seedUser } from './seed.ts'
+import { refusalOf } from './scope-answers.ts'
+import { ownedChannel } from './seed.ts'
 
 const ownerId = 'removals-owner'
 const otherId = 'removals-other'
@@ -13,17 +13,6 @@ const connectedAt = new Date('2026-11-17T12:00:00.000Z')
 
 /** The time `n` minutes after the first channel was connected. */
 const connected = (n: number) => new Date(connectedAt.getTime() + n * 60 * 1000)
-
-/** A channel the user owns, connected at `at`, with no pick and no end of Pro. */
-async function ownedChannel(web: WebDatabase, worker: WorkerDatabase, userId: string, at: Date) {
-  await seedUser(web, userId)
-  const channelId = randomUUID()
-  await worker.forChannel(channelId, async (scope) => {
-    await scope.sql.insert(channels).values({ id: channelId, youtubeChannelId: `UC${channelId}` })
-    await scope.sql.insert(memberships).values({ channelId, userId, role: 'owner', createdAt: at })
-  })
-  return channelId
-}
 
 async function ownedChannels(
   web: WebDatabase,
@@ -52,18 +41,6 @@ function subscribe(web: WebDatabase, userId: string, quantity = 2) {
   )
 }
 
-/** The error a statement fails with, run in a savepoint so a refusal leaves the scope usable. */
-function refusalOf(scope: Scoped<ScopeKind>, statement: (scope: Scoped<ScopeKind>) => unknown) {
-  return scope.sql
-    .transaction(async (attempt) => {
-      await statement({ ...scope, sql: attempt })
-    })
-    .then(
-      () => undefined,
-      (error: unknown) => error,
-    )
-}
-
 function pendingOf(web: WebDatabase, userId: string) {
   return web.asUser(userId, (scope) =>
     scope.sql
@@ -82,6 +59,13 @@ function marksOf(web: WebDatabase, userId: string) {
       .from(proPicks)
       .where(eq(proPicks.leavesWithRemoval, true))
       .then((rows) => rows.map(({ channelId }) => channelId).sort()),
+  )
+}
+
+/** A disconnect: it ends the ownership at once, and the pick stays until the worker's deletion. */
+function disconnect(worker: WorkerDatabase, channelId: string) {
+  return worker.forChannel(channelId, (scope) =>
+    scope.sql.delete(memberships).where(eq(memberships.channelId, channelId)),
   )
 }
 
@@ -111,6 +95,27 @@ describe("schedule_block_removal and cancel_block_removal, the owner's pending b
     await web.asUser(ownerId, removal([ids[0] ?? '', ids[1] ?? '']))
 
     expect(await marksOf(web, ownerId)).toEqual([ids[0], ids[1]].sort())
+  })
+
+  test('an undo that names a schedule clears that one alone, and leaves a removal made since (stillstats#57)', async ({
+    web,
+    worker,
+  }) => {
+    const ids = await ownedChannels(web, worker, ownerId, 6)
+    await subscribe(web, ownerId)
+    await web.asUser(ownerId, removal([ids[0] ?? '', ids[1] ?? '']))
+
+    expect(
+      await web.asUser(ownerId, (scope) => cancelRemoval(scope, 'sub_sched_released')),
+    ).toEqual({ outcome: 'unchanged', schedule: null })
+    expect(await pendingOf(web, ownerId)).toEqual([{ schedule: 'sub_sched_removals', quantity: 1 }])
+    expect(await marksOf(web, ownerId)).toEqual([ids[0], ids[1]].sort())
+
+    expect(
+      await web.asUser(ownerId, (scope) => cancelRemoval(scope, 'sub_sched_removals')),
+    ).toEqual({ outcome: 'cancelled', schedule: 'sub_sched_removals' })
+    expect(await pendingOf(web, ownerId)).toEqual([{ schedule: null, quantity: null }])
+    expect(await marksOf(web, ownerId)).toEqual([])
   })
 
   test("another user's pick among the leaving channels is never marked", async ({
@@ -154,6 +159,36 @@ describe("schedule_block_removal and cancel_block_removal, the owner's pending b
 
     expect(cancelled).toEqual({ outcome: 'cancelled', schedule: 'sub_sched_removals' })
     expect(again).toEqual({ outcome: 'unchanged', schedule: null })
+    expect(await pendingOf(web, ownerId)).toEqual([{ schedule: null, quantity: null }])
+    expect(await marksOf(web, ownerId)).toEqual([])
+  })
+
+  test('a removal just after a disconnect of a picked channel goes through (stillstats#55)', async ({
+    web,
+    worker,
+  }) => {
+    const ids = await ownedChannels(web, worker, ownerId, 6)
+    await subscribe(web, ownerId)
+    await disconnect(worker, ids[0] ?? '')
+
+    const outcome = await web.asUser(ownerId, removal([ids[5] ?? '']))
+
+    expect(outcome).toBe('scheduled')
+    expect(await marksOf(web, ownerId)).toEqual([ids[5]])
+  })
+
+  test('a cancel just after a disconnect of a marked channel goes through (stillstats#55)', async ({
+    web,
+    worker,
+  }) => {
+    const ids = await ownedChannels(web, worker, ownerId, 6)
+    await subscribe(web, ownerId)
+    await web.asUser(ownerId, removal([ids[5] ?? '']))
+    await disconnect(worker, ids[5] ?? '')
+
+    const cancelled = await web.asUser(ownerId, cancelRemoval)
+
+    expect(cancelled).toEqual({ outcome: 'cancelled', schedule: 'sub_sched_removals' })
     expect(await pendingOf(web, ownerId)).toEqual([{ schedule: null, quantity: null }])
     expect(await marksOf(web, ownerId)).toEqual([])
   })

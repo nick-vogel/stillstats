@@ -27,7 +27,7 @@ type Pills = ReadonlyMap<string, PillView>
  * background's 30-second keep. A read that held no answer draws no pill and does not count.
  * `answered` is true when at least one uploads read answered.
  */
-export interface PillsRead {
+interface PillsRead {
   pills: Pills
   fromCache: boolean
   answered: boolean
@@ -203,6 +203,12 @@ export function pillPlacer(surface: ExtensionSurface) {
       shown.set(host, key)
       drawnFor.set(host, videoId)
       after.after(host)
+    },
+
+    /** Whether `tile` holds a pill drawn for `videoId`. */
+    holds(tile: Element, videoId: string): boolean {
+      const hosts = [...tile.querySelectorAll(`[data-stillstats-surface="${surface}"]`)]
+      return hosts.some((host) => drawnFor.get(host) === videoId)
     },
 
     takeDownRepointed(tiles: Iterable<Element>, idIn: (tile: Element) => string | undefined): void {

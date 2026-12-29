@@ -2,26 +2,24 @@
 // the real grant. Nick disconnecting his own channel on the deployed product, then finding the
 // product gone from his Google account's third-party access page, covers it.
 import type { EntitlementsAnswer } from '@creator-analytics/api-types'
-import { channels, deletionLog, memberships, userSubscriptions } from '@creator-analytics/database'
+import { channels, deletionLog, userSubscriptions } from '@creator-analytics/database'
 import { subscribeOwner, test } from '@creator-analytics/database/testing'
 import { entitlementOf } from '@creator-analytics/entitlements'
 import { recordingReporter } from '@creator-analytics/reporter'
 import { createRetention, deletionJobData } from '@creator-analytics/retention-engine'
-import { eq } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
-import { channelsOf, connect, signIn, userIdOf } from '../test/flows.ts'
+import {
+  channelsOf,
+  connectEachItsOwnMinute,
+  connectedChannel,
+  signIn,
+  userIdOf,
+} from '../test/flows.ts'
 import { startApi } from '../test/start-api.ts'
 
 const creator = { sub: '304729', email: 'disconnect@example.com', name: 'A Creator' }
 const otherCreator = { sub: '404729', email: 'disconnect-other@example.com', name: 'Another' }
-
-async function connectedChannel(browser: Browser): Promise<string> {
-  await connect(browser)
-  const [channel] = (await channelsOf(browser)).channels
-  if (!channel) throw new Error('The connect flow connected no channel')
-  return channel.id
-}
 
 function disconnect(browser: Browser, channelId: string): Promise<Response> {
   return browser.fetch(`/api/channels/${channelId}/disconnect`, { method: 'POST' })
@@ -107,28 +105,15 @@ describe('seam 1: disconnect a channel', () => {
     web,
     worker,
     findJobs,
+    clock,
   }) => {
     const api = await startApi(web)
     const browser = await signIn(api, creator)
-    const channelIds: string[] = []
     // In connection order, the order a purchase fills the slots in.
-    for (let n = 1; n <= 5; n++) {
-      const before = new Set((await channelsOf(browser)).channels.map(({ id }) => id))
+    const channelIds = await connectEachItsOwnMinute(clock, 5, (n) => {
       api.google.pickChannel(`UC-disconnect-${n}`)
-      await connect(browser)
-      const added = (await channelsOf(browser)).channels.find(({ id }) => !before.has(id))
-      if (added) channelIds.push(added.id)
-    }
-    // The test's one transaction gives every membership the connect writes the same now(), where
-    // production gives each connect its own, so each channel gets its connection time here.
-    for (const [n, channelId] of channelIds.entries()) {
-      await worker.forChannel(channelId, (tx) =>
-        tx.sql
-          .update(memberships)
-          .set({ createdAt: new Date(Date.UTC(2026, 10, 1, 12, n)) })
-          .where(eq(memberships.channelId, channelId)),
-      )
-    }
+      return connectedChannel(browser)
+    })
     const [first = ''] = channelIds
     await subscribeOwner(web, worker, first)
     const userId = await userIdOf(web, creator.email)
@@ -145,7 +130,6 @@ describe('seam 1: disconnect a channel', () => {
 
     await disconnect(browser, first)
 
-    expect(await findJobs('cancelSubscription')).toEqual([])
     expect(await findJobs('cancelAccountSubscription')).toEqual([])
     expect(
       await web.asUser(userId, (tx) =>

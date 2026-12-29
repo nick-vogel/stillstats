@@ -190,6 +190,18 @@ chip of any kind, not that a card climb came back empty.
 That is 8 of the 18 surface and profile combinations, 246 cards, and not one chip. The other 10
 combinations all produced at least one.
 
+> **AMENDED 2026-12-17 (stillstats#559), signed in, in a real Chrome.** The home feed, measured
+> directly rather than through the channel Videos tab, showed no `New` chip on any landscape card:
+> 33 cards per run at 1280 (376 x 211, five runs) and 33 at 1440 (373 x 210, one run). Its Shorts
+> shelf did carry one, at 5px and 5px from the top left, in the duration badge's black at 60%: one
+> or two of 10 lockups per run, on 219 x 329 lockups at 1280 and 218 x 326 at 1440 (2 of 10), a
+> shelf the tool does not draw. The channel Videos tab (33 and 43 cards on two channels) and the
+> channel Shorts tab (60 cards) again showed none at 1280. The watch page's suggested rail still
+> carries the white chip at 4px and 4px on its 220 x 124 tiles at 1280 (7 of 50 and 9 of 51 cards
+> on two runs) and at 8px and 8px on its 269 x 151 tiles at 1440 (2 of 29 cards, one run).
+>
+> Limits: one day, one signed-in account. The phone profiles were not re-measured.
+
 **The landscape search tile also produced no badge, but for a different reason and with a weaker
 claim behind it.** The four landscape search box groups in this run hold 11 + 15 + 10 + 14 = 50
 cards and none carried a badge, while the Shorts lockups on the same four pages carried 13 of the

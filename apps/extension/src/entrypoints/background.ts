@@ -7,6 +7,7 @@ import { firstRunOnInstalled } from '../first-run.ts'
 import { heldInstallEvent, indexedDbInstallHold } from '../held-install.ts'
 import { hostAccessOf } from '../host-access.ts'
 import { type AddHostAccessRequest, watchWithheldHostAccess } from '../host-access-request.ts'
+import { indexedDbFlagKeep, keptFlag } from '../kept-flag.ts'
 import type { BackgroundRequest, Settled } from '../messages.ts'
 import { createProductApi } from '../product-api.ts'
 import { usageEventSettled, usageEventsAllowed } from '../usage-events.ts'
@@ -77,14 +78,21 @@ export default defineBackground(() => {
     productApi,
     hostAccess: hostAccess.granted,
     youtubeAccess: youtubeAccess.granted,
+    morePagePills: keptFlag({
+      keep: indexedDbFlagKeep(globalThis.indexedDB, 'release_more_page_pills'),
+      readFlag: () => productApi.readFlag('release_more_page_pills'),
+      now: Date.now,
+    }),
     settle,
     installEvent,
   })
 
+  const openTabIds = async () => (await browser.tabs.query({})).flatMap((tab) => tab.id ?? [])
+
   void watchWithheldHostAccess({
     addHostAccessRequest: addHostAccessRequest?.bind(browser.permissions),
     hostAccess: hostAccess.granted,
-    openTabIds: async () => (await browser.tabs.query({})).flatMap((tab) => tab.id ?? []),
+    openTabIds,
     // Complete comes after the navigation commits, so Chrome's reset of a request on a cross-origin
     // navigation cannot clear this one.
     onTabLoaded: (listener) =>
@@ -111,14 +119,10 @@ export default defineBackground(() => {
       executeScript: ({ target, files }) =>
         browser.scripting.executeScript({ target, files: files as ScriptPublicPath[] }),
     },
-    // With YouTube access granted, the background may read those tabs' URLs with no `tabs`
-    // permission.
     openYouTubeTabIds: async () =>
       (await browser.tabs.query({ url: youtubeOrigins })).flatMap((tab) => tab.id ?? []),
-    // Without the grant the background cannot query tabs by URL, so it tells every tab; the ids
-    // need no `tabs` permission.
     tellOpenTabs: tellEveryTab({
-      tabIds: async () => (await browser.tabs.query({})).flatMap((tab) => tab.id ?? []),
+      tabIds: openTabIds,
       sendToTab: (tabId, message) => browser.tabs.sendMessage(tabId, message),
     }),
     onAccessAdded: (listener) => browser.permissions.onAdded.addListener(listener),

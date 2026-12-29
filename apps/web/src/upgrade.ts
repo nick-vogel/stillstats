@@ -6,10 +6,7 @@ import {
 } from '@creator-analytics/api-types'
 import { longDateOf } from './processing.ts'
 
-// Drafted for creator-analytics#788, and the upgrade screen's own strings replaced by the copy
-// approved word for word in creator-analytics#913, but the line under the pricing cards, drafted
-// for stillstats#25 once Pro was sold in blocks of 4 channels. Each string says which it is; change
-// an approved one only with Nick.
+// Each string says where it was approved or drafted. Change an approved one only with Nick.
 export const upgradeText = {
   /** The line above the upgrade screen's heading: the product's name. */
   eyebrow: 'Stillstats Pro', // approved in creator-analytics#913
@@ -40,10 +37,7 @@ export interface UpgradeFeature {
   lines: readonly string[]
 }
 
-// Approved word for word in creator-analytics#913, and the Retention comparison card in
-// creator-analytics#936 (#952), but the Repackaging view card, drafted for creator-analytics#945.
-// Each string says which it is. The Upload comparisons card adds the channel's own count under its
-// line, and More on the way has the dashed border.
+// Each string says where it was approved or drafted. Change an approved one only with Nick.
 export const upgradeFeatures: readonly UpgradeFeature[] = [
   {
     key: 'reach',

@@ -10,6 +10,16 @@ import { cloudflareEmailPort, type EmailPort, type EmailSettings } from './notif
 import { recordRead } from './request-timing.ts'
 import { createSecurityEventReader } from './risc.ts'
 
+/**
+ * Each signed-in user's Analytics units a day, of the 90,000 every creator shares. Against fake
+ * Google, a sweep of every summary, list, Audience and detail window on one monetized channel with
+ * 120 uploads cost 860 units, and reads cache for 6 hours, so repeating that sweep every 6 hours
+ * costs at most about 3,440 a day. 10,000 covers that on one channel with room to spare, and a
+ * heavy day across a few channels, while it takes 9 users at the limit to spend the shared 90,000.
+ * The worker reads in a channel scope and never counts against it.
+ */
+export const userAnalyticsDailyLimit = 10_000
+
 export interface ModuleOptions {
   /** The origin the API serves, which the connection's Google redirect URI is built from. */
   baseURL: string
@@ -37,6 +47,8 @@ export interface ModuleOptions {
   emailPortOf?: (settings: EmailSettings) => EmailPort
   /** The event limit's clock. Unset, it reads system time. */
   clock?: () => Date
+  /** Each user's Analytics units a day. Unset, `userAnalyticsDailyLimit`. */
+  userAnalyticsDailyLimit?: number | undefined
   reporter: Reporter
   logger: Logger
 }
@@ -67,6 +79,7 @@ export function createModules({
   email,
   emailPortOf = cloudflareEmailPort,
   clock,
+  userAnalyticsDailyLimit: analyticsLimit = userAnalyticsDailyLimit,
   reporter,
   logger,
 }: ModuleOptions): Modules {
@@ -89,6 +102,9 @@ export function createModules({
       callTimeoutMs,
       // Each read's timing goes to the request it ran in, for its Server-Timing and log line.
       onRead: recordRead,
+      // So one user cannot spend the Analytics quota every creator shares. The Data API's reads
+      // are the channel's list and details, cached per channel, and have no limit per user.
+      userDailyLimits: { analytics: analyticsLimit },
     }),
     accounts: createAccounts({ vault }),
     securityEvents: createSecurityEventReader({

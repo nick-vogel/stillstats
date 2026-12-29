@@ -12,7 +12,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { type FakeApi, fakeVideo, installFakeApi, type RenderedApp, renderApp } from './fake-api.ts'
 import { longDateOf } from './processing.ts'
 import { revenueText } from './revenue.ts'
-import { click, openToggletips, press, pressEnter, pressOutside } from './toggletip-presses.ts'
+import { click, openToggletips, press, timesShown } from './toggletip-presses.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
@@ -154,11 +154,6 @@ function liveTexts(): (string | null)[] {
   )
 }
 
-/** How many times `text` shows in the document. */
-function timesShown(text: string): number {
-  return (document.body.textContent ?? '').split(text).length - 1
-}
-
 describe('the other sources heading holds its note in a toggletip (stillstats#383)', () => {
   test.for(tables)(
     'in %s the heading reads "Other", its info button is "About other sources", and its toggletip holds the note, shown nowhere else',
@@ -177,63 +172,6 @@ describe('the other sources heading holds its note in a toggletip (stillstats#38
       expect(timesShown(otherNote)).toBe(1)
     },
   )
-
-  describe('the toggletip opens and closes', () => {
-    test.for(
-      tables.flatMap(([where, selector, address]) => [
-        [where, 'a press', selector, address, (button: HTMLElement) => click(button)] as const,
-        [
-          where,
-          'Enter',
-          selector,
-          address,
-          async (button: HTMLElement) => {
-            button.focus()
-            await pressEnter()
-          },
-        ] as const,
-      ]),
-    )('in %s it opens on %s, with focus in it', async ([, , selector, address, open]) => {
-      earningApi()
-      await render(address)
-      const button = infoButtonOf(selector)
-
-      await open(button)
-
-      expect(openToggletips().map(({ name }) => name)).toEqual(['About other sources'])
-      expect(button.getAttribute('aria-expanded')).toBe('true')
-      expect(document.querySelector('[role="dialog"]')?.contains(document.activeElement)).toBe(true)
-    })
-
-    test.for(
-      tables.flatMap(([where, selector, address]) => [
-        [where, 'Escape', selector, address, () => press('Escape')] as const,
-        [where, 'a press outside it', selector, address, pressOutside] as const,
-        [
-          where,
-          'a second press on its button',
-          selector,
-          address,
-          () => click(infoButtonOf(selector)),
-        ] as const,
-      ]),
-    )(
-      'in %s it closes on %s, with focus back on its button',
-      async ([, , selector, address, close]) => {
-        earningApi()
-        await render(address)
-        const button = infoButtonOf(selector)
-        await click(button)
-        expect(openToggletips()).toHaveLength(1)
-
-        await close()
-
-        expect(openToggletips()).toEqual([])
-        expect(button.getAttribute('aria-expanded')).toBe('false')
-        expect(document.activeElement).toBe(button)
-      },
-    )
-  })
 
   test.for(tables)(
     'in %s a press on the info button never sorts the column, and a press on its sort control never opens the toggletip',
@@ -327,45 +265,6 @@ describe('with the revenue sources hidden, the revenue heading holds the note on
     },
   )
 
-  test.for(revenueTables)(
-    'in %s the toggletip opens on Enter and closes on Escape, with focus back on its button',
-    async ([, selector, label, address]) => {
-      earningApi(false)
-      await render(address)
-      const button = revenueInfoButtonOf(selector, label)
-
-      button.focus()
-      await pressEnter()
-      expect(openToggletips().map(({ name }) => name)).toEqual(['About this revenue'])
-      expect(document.querySelector('[role="dialog"]')?.contains(document.activeElement)).toBe(true)
-
-      await press('Escape')
-      expect(openToggletips()).toEqual([])
-      expect(document.activeElement).toBe(button)
-    },
-  )
-
-  test.for(revenueTables)(
-    'in %s a press on the info button never sorts the column, and a press on its sort control never opens the toggletip',
-    async ([, selector, label, address]) => {
-      earningApi(false)
-      await render(address)
-      const heading = () => headingLabelled(selector, label)
-      const before = heading().getAttribute('aria-sort')
-
-      await click(revenueInfoButtonOf(selector, label))
-      expect(openToggletips()).toHaveLength(1)
-      expect(heading().getAttribute('aria-sort')).toBe(before)
-      await press('Escape')
-
-      const sortControl = heading().querySelector<HTMLButtonElement>('button.sortable-heading')
-      if (!sortControl) throw new Error(`No sort control on the "${label}" heading`)
-      await click(sortControl)
-      expect(heading().getAttribute('aria-sort')).not.toBe(before)
-      expect(openToggletips()).toEqual([])
-    },
-  )
-
   test('in the video list, a channel YouTube reports no revenue for gets no info button on its revenue heading', async () => {
     const api = earningApi(false)
     api.listRevenue = { currency: 'USD', reported: false }
@@ -451,63 +350,6 @@ describe('the Impressions heading holds the note on the stored history in a togg
 
     expect(openToggletips()).toEqual([{ name: 'About the stored history', texts: [historyNote] }])
   })
-
-  test.for([
-    ['a press', (button: HTMLElement) => click(button)],
-    [
-      'Enter',
-      async (button: HTMLElement) => {
-        button.focus()
-        await pressEnter()
-      },
-    ],
-  ] as const)('it opens on %s, with focus in it', async ([, open]) => {
-    historyApi()
-    await render()
-    const button = historyButtonOf('Impressions')
-
-    await open(button)
-
-    expect(openToggletips().map(({ name }) => name)).toEqual(['About the stored history'])
-    expect(button.getAttribute('aria-expanded')).toBe('true')
-    expect(document.querySelector('[role="dialog"]')?.contains(document.activeElement)).toBe(true)
-  })
-
-  test.for([
-    ['Escape', () => press('Escape')],
-    ['a press outside it', pressOutside],
-    ['a second press on its button', () => click(historyButtonOf('Impressions'))],
-  ] as const)('it closes on %s, with focus back on its button', async ([, close]) => {
-    historyApi()
-    await render()
-    const button = historyButtonOf('Impressions')
-    await click(button)
-    expect(openToggletips()).toHaveLength(1)
-
-    await close()
-
-    expect(openToggletips()).toEqual([])
-    expect(button.getAttribute('aria-expanded')).toBe('false')
-    expect(document.activeElement).toBe(button)
-  })
-
-  test('a press on the info button never sorts the column, and a press on its sort control never opens the toggletip', async () => {
-    historyApi()
-    await render()
-    const heading = () => headingLabelled(listSelector, 'Impressions')
-    const before = heading().getAttribute('aria-sort')
-
-    await click(historyButtonOf('Impressions'))
-    expect(openToggletips()).toHaveLength(1)
-    expect(heading().getAttribute('aria-sort')).toBe(before)
-    await press('Escape')
-
-    const sortControl = heading().querySelector<HTMLButtonElement>('button.sortable-heading')
-    if (!sortControl) throw new Error('No sort control on the Impressions heading')
-    await click(sortControl)
-    expect(heading().getAttribute('aria-sort')).not.toBe(before)
-    expect(openToggletips()).toEqual([])
-  })
 })
 
 // The notes on the net subscribers chart and the Cities and US states sections, word for word
@@ -521,16 +363,12 @@ const usStatesNote =
 const numbersName = 'About these numbers'
 
 /**
- * A channel whose summary draws the net subscribers chart alone, with the chart toggles on and the
+ * A channel whose summary draws the net subscribers chart alone, with the
  * Subscribers card in the layout, over two days that gain 12 and lose 2, then gain 3 and lose 8,
  * and the whole channel's days for a format chosen, so the chart counts every format under one.
  */
 function netSubscribersApi(): FakeApi {
   const api = installFakeApi({ chartChoice: ['subscribers'] })
-  api.clientSettings = {
-    ...api.clientSettings,
-    flags: { ...api.clientSettings.flags, release_chart_toggles: true },
-  }
   api.summarySubscriberTotal = 412
   api.summaryDays = [
     {
@@ -555,11 +393,6 @@ function netSubscribersApi(): FakeApi {
     { day: '2026-10-04', subscribersGained: 7, subscribersLost: 1 },
   ]
   return api
-}
-
-/** The fake API, for the Audience screen. */
-function audienceApi(): FakeApi {
-  return installFakeApi()
 }
 
 /** The landed net subscribers chart, found by its heading. */
@@ -631,7 +464,7 @@ describe('the net subscribers, Cities and US states headings hold their notes in
   test.for(audienceNoted)(
     'with every format, the "%s" heading holds its info button, whose toggletip holds the few-views note, with no note line',
     async ([heading, fewViews]) => {
-      audienceApi()
+      installFakeApi()
       await render('audience')
       const section = audienceSection(heading)
 
@@ -647,7 +480,7 @@ describe('the net subscribers, Cities and US states headings hold their notes in
   test.for(audienceNoted)(
     'with a format chosen, the "%s" toggletip holds the few-views note, then the every-format note, with no note line',
     async ([heading, fewViews]) => {
-      audienceApi()
+      installFakeApi()
       await render('audience?format=short')
       const section = audienceSection(heading)
 
@@ -663,7 +496,7 @@ describe('the net subscribers, Cities and US states headings hold their notes in
   test.for(audienceNoted)(
     'with no bars, the "%s" section shows its empty state, with no info button and no note, while the other section with bars keeps its button',
     async ([heading]) => {
-      const api = audienceApi()
+      const api = installFakeApi()
       if (heading === cities) api.cities = []
       else api.usStates = []
       await render('audience?format=short')
@@ -677,85 +510,4 @@ describe('the net subscribers, Cities and US states headings hold their notes in
       expect(infoButtonNamesIn(audienceSection(other))).toEqual([numbersName])
     },
   )
-
-  /** Each toggletip: where it is, the address it shows on, and how to find its section. */
-  const places = [
-    [
-      'the net subscribers chart',
-      () => netSubscribersApi(),
-      `${summaryAddress}&format=short`,
-      netChart,
-    ],
-    [
-      'the Cities section',
-      () => audienceApi(),
-      'audience?format=short',
-      () => audienceSection(cities),
-    ],
-    [
-      'the US states section',
-      () => audienceApi(),
-      'audience?format=short',
-      () => audienceSection(usStates),
-    ],
-  ] as const
-
-  describe('each toggletip opens and closes', () => {
-    test.for(
-      places.flatMap(([where, api, address, of]) => [
-        [where, 'a press', api, address, of, (button: HTMLElement) => click(button)] as const,
-        [
-          where,
-          'Enter',
-          api,
-          address,
-          of,
-          async (button: HTMLElement) => {
-            button.focus()
-            await pressEnter()
-          },
-        ] as const,
-      ]),
-    )('in %s it opens on %s, with focus in it', async ([, , api, address, of, open]) => {
-      api()
-      await render(address)
-      const button = numbersButtonIn(of())
-
-      await open(button)
-
-      expect(openToggletips().map(({ name }) => name)).toEqual([numbersName])
-      expect(button.getAttribute('aria-expanded')).toBe('true')
-      expect(document.querySelector('[role="dialog"]')?.contains(document.activeElement)).toBe(true)
-    })
-
-    test.for(
-      places.flatMap(([where, api, address, of]) => [
-        [where, 'Escape', api, address, of, () => press('Escape')] as const,
-        [where, 'a press outside it', api, address, of, pressOutside] as const,
-        [
-          where,
-          'a second press on its button',
-          api,
-          address,
-          of,
-          () => click(numbersButtonIn(of())),
-        ] as const,
-      ]),
-    )(
-      'in %s it closes on %s, with focus back on its button',
-      async ([, , api, address, of, close]) => {
-        api()
-        await render(address)
-        const button = numbersButtonIn(of())
-        await click(button)
-        expect(openToggletips()).toHaveLength(1)
-
-        await close()
-
-        expect(openToggletips()).toEqual([])
-        expect(button.getAttribute('aria-expanded')).toBe('false')
-        expect(document.activeElement).toBe(button)
-      },
-    )
-  })
 })

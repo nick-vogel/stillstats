@@ -12,10 +12,22 @@ interface ImportMetaEnv {
   readonly VITE_YOUTUBE_IFRAME_API_URL?: string
 }
 
-/** Every highlight in the build, newest release first, from apps/web/highlights-plugin.ts. */
+/**
+ * Every highlight in the build, newest release first, from apps/web/highlights-plugin.ts. Only the
+ * lazy WhatsNew.tsx imports it, so its titles and descriptions stay out of the initial JavaScript.
+ */
 declare module 'virtual:highlights' {
   const highlights: readonly import('./whats-new.ts').BuiltHighlight[]
   export default highlights
+}
+
+/**
+ * The newest highlight's release and day, or null with none, from apps/web/highlights-plugin.ts:
+ * what App.tsx reads for the banner and the saved marker.
+ */
+declare module 'virtual:newest-highlight' {
+  const newest: import('./whats-new.ts').NewestHighlight | null
+  export default newest
 }
 
 /** The site's header and footer, from apps/web/site-shell-plugin.ts (stillstats#240). */

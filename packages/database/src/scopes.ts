@@ -15,6 +15,8 @@ export type ScopeKind = 'user' | 'anonymous' | 'channel' | 'system' | 'admin'
 
 export interface Scoped<K extends ScopeKind> {
   readonly kind: K
+  /** The signed-in user a user or admin scope acts for, and none in any other scope. */
+  readonly userId?: string
   readonly sql: DrizzleTransaction
   /** The clock reading pinned at scope entry, also set as `app.now`. */
   readonly now: Date
@@ -84,6 +86,7 @@ function enter<K extends ScopeKind, T>(
       set_config('app.now', ${now.toISOString()}, true)`)
     return work({
       kind: entry.kind,
+      ...(entry.userId === undefined ? {} : { userId: entry.userId }),
       sql: tx,
       now,
       clock,

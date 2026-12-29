@@ -1,7 +1,7 @@
 import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
 import type { JobWithMetadata, PgBoss } from 'pg-boss'
-import { test as base, inject } from 'vitest'
+import { test as base, expect, inject } from 'vitest'
 import {
   type JobName,
   type JobQueue,
@@ -41,10 +41,24 @@ export {
 export { seedChannel, seedUser } from './seed.ts'
 
 import { turnQueueOf } from './turn-queue.ts'
+import { repositoryPathOf, runUsesPostgres } from './uses-postgres.ts'
 
 /** The connections to the database of the Vitest worker with this VITEST_POOL_ID. */
 export function databaseUrlsOf(poolId: number): DatabaseUrls {
-  const urls = inject('workerDatabaseUrls')[poolId - 1]
+  // Checked for each file, as another file of the run may have started Postgres.
+  const { testPath } = expect.getState()
+  const file = testPath && repositoryPathOf(testPath)
+  if (file && !runUsesPostgres([file])) {
+    throw new Error(`${file} uses Postgres. Add it to packages/database/test/uses-postgres.ts`)
+  }
+  // Undefined in a run that started no Postgres (uses-postgres.ts).
+  const workers: DatabaseUrls[] | undefined = inject('workerDatabaseUrls')
+  if (!workers) {
+    throw new Error(
+      'This run started no Postgres. Add the test file to packages/database/test/uses-postgres.ts',
+    )
+  }
+  const urls = workers[poolId - 1]
   if (!urls) throw new Error(`No test database for the Vitest worker ${poolId}`)
   return urls
 }
@@ -60,6 +74,10 @@ export interface TestClock {
   now(): Date
   set(time: Date): void
   advance(ms: number): void
+  /** Whether the test set the clock, which then stays where it was set or advanced to. */
+  isSet(): boolean
+  /** Lets the clock follow system time again, as it did before the test set it. */
+  reset(): void
 }
 
 function testClock(): TestClock {
@@ -72,6 +90,10 @@ function testClock(): TestClock {
     },
     advance(ms) {
       pinned = new Date(now().getTime() + ms)
+    },
+    isSet: () => pinned !== undefined,
+    reset() {
+      pinned = undefined
     },
   }
 }

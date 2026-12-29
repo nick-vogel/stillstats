@@ -428,6 +428,28 @@
   outline-offset: 2px;
 }
 
+/* The Video length field, in the same well as a segmented control. Wide enough for `10:02:25`, and
+   1rem because iOS zooms the page into a field with smaller type. */
+.t-seg__input {
+  width: 6.5rem;
+  min-width: 0;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: 0.375rem;
+  background: var(--bg-end);
+  color: var(--ink);
+  font: 400 1rem / 1.4 var(--font-body);
+}
+
+.t-seg__input::placeholder {
+  color: var(--ink-soft);
+}
+
+.t-seg__input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+
 /* The zoom note, and the conversion and Shorts hints under the toolbar. */
 .t-hint {
   margin: 0.5rem 0;
@@ -560,10 +582,12 @@
   text-align: left;
 }
 
-/* `cover`, so a candidate of any aspect fills the box the way YouTube fills it. */
+/* `cover`, so a candidate of any aspect fills the box the way YouTube fills it. `--t-corner` is the
+   surface's measured radius, inline from the size table. A card without one stands for no YouTube
+   surface. */
 .t-card img {
   display: block;
-  border-radius: 2px;
+  border-radius: var(--t-corner, 2px);
   object-fit: cover;
   object-position: center;
 }
@@ -635,7 +659,7 @@
   position: absolute;
   inset: 0;
   z-index: 1;
-  border-radius: 2px;
+  border-radius: var(--t-corner, 2px);
   background: linear-gradient(to top, var(--yt-scrim) 0, transparent 100%);
   pointer-events: none;
 }
@@ -672,29 +696,30 @@
 }
 
 /* What the 2:3 grid takes off each end of the 9:16 frame. The height is inline, from
-   `SHORTS_CROP_BAND_FRACTION`, never here. Not a warning state: the crop is normal. The page's ink
-   at partial opacity darkens what is behind without hiding it in both modes, since the visual
-   system has no scrim token. The corners match `.t-card img`'s 2px, since the band sits on the
-   cover's corners. */
+   `SHORTS_CROP_BAND_FRACTION`, never here. Not a warning state: the crop is normal. Uses
+   `--yt-scrim` (`rgba(0, 0, 0, 0.6)`) at 0.75 opacity (45% black) and `--yt-overlay-fg` for the
+   dashed edge, so the band darkens the cover and its edge stays visible on both page themes and
+   both focus stages instead of inverting with `--ink` and `--bg`. The corners match `.t-card img`'s,
+   since the band sits on the cover's corners. */
 .t-cropband {
   position: absolute;
   right: 0;
   left: 0;
-  background: var(--ink);
-  opacity: 0.45;
+  background: var(--yt-scrim);
+  opacity: 0.75;
   pointer-events: none;
 }
 
 .t-cropband--top {
   top: 0;
-  border-bottom: 1px dashed var(--bg);
-  border-radius: 2px 2px 0 0;
+  border-bottom: 1px dashed var(--yt-overlay-fg);
+  border-radius: var(--t-corner, 2px) var(--t-corner, 2px) 0 0;
 }
 
 .t-cropband--btm {
   bottom: 0;
-  border-top: 1px dashed var(--bg);
-  border-radius: 0 0 2px 2px;
+  border-top: 1px dashed var(--yt-overlay-fg);
+  border-radius: 0 0 var(--t-corner, 2px) var(--t-corner, 2px);
 }
 
 /* The caption under the Shorts reference, which explains the bands, so it sits with them. */
@@ -717,7 +742,6 @@
   --bg: var(--yt-surface);
   --bg-end: var(--yt-raised);
   --accent: var(--yt-link);
-  --text-primary: var(--yt-fg);
   min-height: 100vh;
   padding: 2.5rem 2rem 1.5rem;
   background: var(--yt-surface);
@@ -738,29 +762,14 @@
 }
 
 /* YouTube's own chrome on the stage, through the palette alone. */
-.t-focus .t-rail__ctx,
-.t-focus .t-rail__px,
-.t-focus .t-rail__scroll {
-  color: var(--yt-fg2);
-}
-
 .t-focus .t-tag {
   border: none;
   background: var(--yt-chip);
-  color: var(--yt-fg);
 }
 
 .t-focus .t-seg {
   border-color: transparent;
   background: var(--yt-chip);
-}
-
-.t-focus .t-seg button {
-  color: var(--yt-fg2);
-}
-
-.t-focus .t-seg button:hover {
-  color: var(--yt-fg);
 }
 
 /* One rule for both stages: YouTube's pressed option is its foreground on its surface in each. */
@@ -769,15 +778,10 @@
   color: var(--yt-surface);
 }
 
-.t-focus .t-seg__label {
-  color: var(--yt-fg2);
-}
-
 .t-focus .t-button {
   border: none;
   border-radius: 18px;
   background: var(--yt-chip);
-  color: var(--yt-fg);
 }
 
 .t-focus .t-button:hover {
@@ -802,13 +806,12 @@
   color: inherit;
 }
 
-.t-focus .t-tile img {
-  border: none;
-  border-radius: 12px;
+/* A card with a measured radius sets its own inline, which wins over this one. */
+.t-focus .t-card {
+  --t-corner: 12px;
 }
 
 .t-focus .t-chip {
-  border-color: var(--yt-border);
   background: var(--yt-raised);
 }
 

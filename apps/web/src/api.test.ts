@@ -7,12 +7,12 @@ import { describe, expect, onTestFinished, test } from 'vitest'
 import { readAnswer } from './api.ts'
 
 async function serving(listener: RequestListener): Promise<string> {
-  const server = createServer(listener).listen(0)
+  const server = createServer(listener).listen(0, '127.0.0.1')
   onTestFinished(() => {
     server.close()
   })
   await once(server, 'listening')
-  return `http://localhost:${(server.address() as AddressInfo).port}/api/channels`
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/channels`
 }
 
 describe('an answer that is not a JSON answer arrives as an internal error', () => {

@@ -2,26 +2,22 @@ import type { ViewPreference } from '@creator-analytics/api-types'
 import type { ProductEvent } from './landing.ts'
 
 /**
- * The two links out of Stillstats to YouTube (stillstats#100), and the only place the web app
- * writes either address. Google documents neither; the maintainer opened both by hand on 2026-12-01
- * and each reached the right Studio screen. Stillstats uploads nothing and edits nothing: each link
- * opens YouTube in a new tab, and asks for no new scope.
+ * The link out of Stillstats to YouTube's upload screen (stillstats#100), and what the two links to
+ * YouTube share. The other, to a video's edit page, is in `studio-edit-link.ts`. Only these two
+ * modules write either address. Google documents neither; the maintainer opened both by hand on
+ * 2026-12-01 and each reached the right Studio screen. Stillstats uploads nothing and edits nothing:
+ * each link opens YouTube in a new tab, and asks for no new scope.
  */
 
 /** YouTube's upload screen, which opens Studio's upload dialog. */
-export const studioUploadUrl = 'https://www.youtube.com/upload'
-
-/** A video's edit page in Studio, where tools such as Mid-Roll Manager work. */
-export function studioEditUrlOf(videoId: string): string {
-  return `https://studio.youtube.com/video/${encodeURIComponent(videoId)}/edit`
-}
+const studioUploadUrl = 'https://www.youtube.com/upload'
 
 // Approved word for word in stillstats#99/#100. Change them only with Nick.
 export const getMoreViewsText = 'Get more views'
-export const getMoreViewsLabel =
-  'Get more views. Upload a video in YouTube Studio. Opens in a new tab.'
-export const editInStudioText = 'Edit in YouTube Studio'
-export const editInStudioLabel = 'Edit in YouTube Studio. Opens in a new tab.'
+const getMoreViewsLabel = 'Get more views. Upload a video in YouTube Studio. Opens in a new tab.'
+// Nick's words of 2026-12-29 for stillstats#531. Change them only with Nick.
+export const getMoreViewsHelp =
+  "This leaves Stillstats and opens YouTube's upload screen in a new tab. The best way to get more views is to upload more."
 
 /** Which YouTube screen a link opens. */
 export type StudioLinkTarget = 'upload' | 'edit'
@@ -60,15 +56,5 @@ export function uploadLinkOf(place: 'sidebar' | 'summary_card', view: ViewPrefer
     href: studioUploadUrl,
     label: getMoreViewsLabel,
     event: studioLinkOpenedEvent('upload', place, view),
-  }
-}
-
-/** "Edit in YouTube Studio", in the video detail screen's head, its event with the user's view. */
-export function editLinkOf(videoId: string, view: ViewPreference): StudioLink {
-  return {
-    text: editInStudioText,
-    href: studioEditUrlOf(videoId),
-    label: editInStudioLabel,
-    event: studioLinkOpenedEvent('edit', 'detail', view),
   }
 }

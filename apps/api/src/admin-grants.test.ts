@@ -6,18 +6,23 @@ import type {
   EntitlementsAnswer,
   ErrorAnswer,
 } from '@creator-analytics/api-types'
-import { memberships, type WebDatabase, type WorkerDatabase } from '@creator-analytics/database'
-import { test } from '@creator-analytics/database/testing'
+import type { WebDatabase } from '@creator-analytics/database'
+import { type TestClock, test } from '@creator-analytics/database/testing'
 import { endProGrant } from '@creator-analytics/entitlements'
 import { startFakeOpenPanel } from '@creator-analytics/event-relay/testing'
-import { eq } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
 import { Browser } from '../test/browser.ts'
-import { seedChannel, signIn, userIdOf } from '../test/flows.ts'
+import {
+  answerOf,
+  connectEachItsOwnMinute,
+  entitlementsOf,
+  seedChannel,
+  signIn,
+  userIdOf,
+} from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 import { deliverStripeEvent, subscriptionCheckoutEvent, testBilling } from '../test/stripe.ts'
 
-// Emails no other test file signs in with: test files run in parallel against one database.
 const nick = { sub: '924024001', email: 'admin-grants-nick@example.com', name: 'Nick' }
 const creator = { sub: '924024002', email: 'admin-grants-creator@example.com', name: 'A Creator' }
 const subscriber = {
@@ -30,48 +35,21 @@ const now = new Date('2026-11-27T12:00:00.000Z')
 const unknownId = '00000000-0000-4000-8000-000000000000'
 const notFound = { status: 404, body: { error: 'not_found' } satisfies ErrorAnswer }
 
-async function answerOf(response: Response) {
-  const text = await response.text()
-  return { status: response.status, body: text ? JSON.parse(text) : null }
-}
-
 const list = (browser: Browser) => browser.fetch('/api/admin/grants').then(answerOf)
 const grant = (browser: Browser, body: unknown) =>
   browser.postJson('/api/admin/grants', body).then(answerOf)
 const remove = (browser: Browser, id: string) =>
   browser.fetch(`/api/admin/grants/${id}`, { method: 'DELETE' }).then(answerOf)
 
-async function entitlementsOf(browser: Browser): Promise<EntitlementsAnswer> {
-  const response = await browser.fetch('/api/me/entitlements')
-  expect(response.status).toBe(200)
-  return (await response.json()) as EntitlementsAnswer
-}
-
-/** The browser's user connects a new channel, and answers its ID. */
-async function connectChannel(api: StartedApi, browser: Browser, youtubeChannelId: string) {
-  return seedChannel(api, browser, youtubeChannelId)
-}
-
 /** The browser's user connects `count` channels, each its own connection time, in order. */
 async function channelsFor(
   api: StartedApi,
   browser: Browser,
-  worker: WorkerDatabase,
+  clock: TestClock,
   prefix: string,
   count: number,
 ) {
-  const ids: string[] = []
-  for (let n = 1; n <= count; n++) ids.push(await connectChannel(api, browser, `${prefix}-${n}`))
-  // The test's one transaction gives every membership the connect writes the same now().
-  for (const [n, channelId] of ids.entries()) {
-    await worker.forChannel(channelId, (tx) =>
-      tx.sql
-        .update(memberships)
-        .set({ createdAt: new Date(Date.UTC(2026, 10, 1, 12, n)) })
-        .where(eq(memberships.channelId, channelId)),
-    )
-  }
-  return ids
+  return connectEachItsOwnMinute(clock, count, (n) => seedChannel(api, browser, `${prefix}-${n}`))
 }
 
 /** Each channel's tier, pick and purge date, in the order of the IDs given. */
@@ -125,12 +103,11 @@ describe('the admin routes of the Pro grants (stillstats#24)', () => {
 
   test("the admin grants a creator 1 block by email with an end date: the list labels it granted with 0 paid, and the creator's 4 oldest channels read paid with the grant's end", async ({
     web,
-    worker,
     clock,
   }) => {
     clock.set(now)
     const { api, admin, browser } = await startWithAdmin(web)
-    const ids = await channelsFor(api, browser, worker, 'UC-grant', 5)
+    const ids = await channelsFor(api, browser, clock, 'UC-grant', 5)
 
     const created = await grant(admin, {
       email: creator.email,
@@ -166,13 +143,12 @@ describe('the admin routes of the Pro grants (stillstats#24)', () => {
 
   test('a grant beside a paid block lists 1 paid, and the emails are compared lower-cased', async ({
     web,
-    worker,
     clock,
   }) => {
     clock.set(now)
     const { api, admin } = await startWithAdmin(web)
     const owner = await signIn(api, subscriber)
-    const ids = await channelsFor(api, owner, worker, 'UC-grant-paid', 6)
+    const ids = await channelsFor(api, owner, clock, 'UC-grant-paid', 6)
     const userId = await userIdOf(web, subscriber.email)
     const delivered = await deliverStripeEvent(api, subscriptionCheckoutEvent({ userId }))
     expect(delivered.status).toBe(200)
@@ -194,12 +170,11 @@ describe('the admin routes of the Pro grants (stillstats#24)', () => {
 
   test("the removal answers the list without the grant, and the creator's newest picks read free and unpicked with the purge date 30 days on", async ({
     web,
-    worker,
     clock,
   }) => {
     clock.set(now)
     const { api, admin, browser } = await startWithAdmin(web)
-    const ids = await channelsFor(api, browser, worker, 'UC-grant-removed', 6)
+    const ids = await channelsFor(api, browser, clock, 'UC-grant-removed', 6)
     clock.advance(60_000)
     const first = await grant(admin, { email: creator.email, blocks: 1, endsOn: null })
     clock.advance(60_000)
@@ -269,7 +244,7 @@ describe('the admin routes of the Pro grants (stillstats#24)', () => {
   }) => {
     clock.set(now)
     const { api, admin, browser, openPanel } = await startWithAdmin(web)
-    await channelsFor(api, browser, worker, 'UC-grant-quiet', 5)
+    await channelsFor(api, browser, clock, 'UC-grant-quiet', 5)
     const stripeRequests = api.fakeStripe?.requests.length
     const received = openPanel.received.length
 

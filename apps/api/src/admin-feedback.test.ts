@@ -1,6 +1,7 @@
 // Limits: these tests sign in through the fake Google server that start-api.ts starts, so they
 // cannot show Google's real consent screen or the account it signs in. The human step is Nick
 // signing in on the deployed product and reading the feedback messages as the admin.
+import { randomUUID } from 'node:crypto'
 import type {
   AdminFeedbackAnswer,
   AdminFeedbackMessage,
@@ -11,21 +12,15 @@ import { feedbackMessages } from '@creator-analytics/database'
 import { readFeedbackMessages, test } from '@creator-analytics/database/testing'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
-import { signIn, userIdOf } from '../test/flows.ts'
+import { answerOf, signIn, userIdOf } from '../test/flows.ts'
 import { startApi } from '../test/start-api.ts'
 import { adminUserIdsOf } from './admin-feedback.ts'
 
-// Emails no other test file signs in with: test files run in parallel against one database.
 const nick = { sub: '583001', email: 'admin-feedback-nick@example.com', name: 'Nick' }
 const creator = { sub: '583002', email: 'admin-feedback-creator@example.com', name: 'A Creator' }
 const otherCreator = { sub: '583003', email: 'admin-feedback-other@example.com', name: 'Another' }
 
 const unknownId = '00000000-0000-4000-8000-000000000000'
-
-async function answerOf(response: Response) {
-  const text = await response.text()
-  return { status: response.status, body: text ? JSON.parse(text) : null }
-}
 
 function send(browser: Browser, message: Partial<FeedbackRequest>) {
   return browser.postJson('/api/feedback', { type: 'idea', screen: 'audience', ...message })
@@ -112,15 +107,22 @@ describe('the admin routes of the feedback messages (creator-analytics#583)', ()
 
   test('51 messages make two pages of 50, the second holding the oldest, and a page past the last holds none', async ({
     web,
-    clock,
   }) => {
-    clock.set(new Date('2026-11-01T00:00:00Z'))
-    const { admin, sender } = await startWithAdmin(web)
-    // Three hours apart, so the daily limit of 10 never refuses one.
-    for (let place = 1; place <= 51; place += 1) {
-      await send(sender, { text: `Message ${place}` })
-      clock.advance(3 * 60 * 60 * 1000)
-    }
+    const { admin } = await startWithAdmin(web)
+    // Stored directly, past the send's daily limit, one minute apart.
+    const userId = await userIdOf(web, creator.email)
+    await web.asUser(userId, (scope) =>
+      scope.sql.insert(feedbackMessages).values(
+        Array.from({ length: 51 }, (_, index) => ({
+          id: randomUUID(),
+          userId,
+          type: 'idea' as const,
+          text: `Message ${index + 1}`,
+          screen: 'audience' as const,
+          createdAt: new Date(Date.UTC(2026, 10, 1, 0, index + 1)),
+        })),
+      ),
+    )
 
     const first = await listed(admin)
     const second = await listed(admin, '?page=2')
@@ -196,17 +198,24 @@ describe('the admin routes of the feedback messages (creator-analytics#583)', ()
     expect(await clearDone(admin, id)).toEqual(notFound)
   })
 
-  test.for(['?page=0', '?page=-1', '?page=1.5', '?page=two', '?page=', '?open=false', '?open=1'])(
-    'a list asked with %s answers 400 invalid_query',
-    async (query, { web }) => {
-      const { admin } = await startWithAdmin(web)
+  test('a list asked with a malformed page or open filter answers 400 invalid_query', async ({
+    web,
+  }) => {
+    const { admin } = await startWithAdmin(web)
+    const invalidQuery = { status: 400, body: { error: 'invalid_query' } satisfies ErrorAnswer }
 
-      expect(await list(admin, query)).toEqual({
-        status: 400,
-        body: { error: 'invalid_query' } satisfies ErrorAnswer,
-      })
-    },
-  )
+    for (const query of [
+      '?page=0',
+      '?page=-1',
+      '?page=1.5',
+      '?page=two',
+      '?page=',
+      '?open=false',
+      '?open=1',
+    ]) {
+      expect([query, await list(admin, query)]).toEqual([query, invalidQuery])
+    }
+  })
 
   test('a signed-in non-admin, a signed-out visitor, and the admin with an empty allowlist each get 404 from every admin route, and nothing changes', async ({
     web,

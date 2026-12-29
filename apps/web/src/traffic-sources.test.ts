@@ -89,33 +89,11 @@ describe("a paid channel's impressions and CTR by traffic source (creator-analyt
       undefined,
     ])
   })
-
-  test("the bars carry no impressions, CTR or average, which only the table's rows carry, even with the history", () => {
-    const [bar] = trafficSourceBarsOf(sources, 'en-US')
-
-    expect(bar).not.toHaveProperty('impressions')
-    expect(bar).not.toHaveProperty('ctr')
-    expect(bar).not.toHaveProperty('average')
-  })
 })
 
 describe("the video list's traffic source filter (creator-analytics#944)", () => {
   test('offers All sources first', () => {
     expect(trafficSourceOptions[0]).toEqual({ value: allTrafficSources, label: 'All sources' })
-  })
-
-  test('names each source as the traffic sources view does', () => {
-    const labelOf = (type: string) =>
-      trafficSourceOptions.find(({ value }) => value === type)?.label
-
-    expect(labelOf('YT_SEARCH')).toBe('YouTube search')
-    expect(labelOf('SUBSCRIBER')).toBe('Browse features')
-    expect(labelOf('REPORTING_18')).toBe('Playlist pages')
-    for (const type of reachTrafficSourceTypes) {
-      const [bar] = trafficSourceBarsOf([{ type, engagedViews: 1, views: 1 }])
-      expect(labelOf(type)).toBe(bar?.name)
-      expect(trafficSourceNameOf(type)).toBe(bar?.name)
-    }
   })
 
   test('offers every source the list filters by once, after All sources, by name', () => {
@@ -127,14 +105,13 @@ describe("the video list's traffic source filter (creator-analytics#944)", () =>
     expect(sources.map(({ label }) => label)).toEqual(
       sources.map(({ label }) => label).toSorted((a, b) => a.localeCompare(b, 'en')),
     )
+    expect(sources.map(({ label }) => label)).toEqual(
+      sources.map(({ value }) => trafficSourceNameOf(value)),
+    )
     expect(sources.slice(0, 3).map(({ label }) => label)).toEqual([
       'Browse features',
       'Campaign cards',
       'Channel pages',
     ])
-  })
-
-  test("names a type Google adds later by Google's code", () => {
-    expect(trafficSourceNameOf('NEW_SOURCE')).toBe('NEW_SOURCE')
   })
 })

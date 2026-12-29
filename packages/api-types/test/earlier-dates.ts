@@ -80,56 +80,8 @@ export interface MonthWindowExample extends EarlierDatesExample {
 }
 
 /**
- * The earlier range of the calendar month windows, across a leap day and through 12 December 2026,
- * the months before the selected start (stillstats#533): the rows of stillstats#496's test
- * ("last12months and last24months on the channel summary").
- */
-export const monthWindowExamples: readonly MonthWindowExample[] = [
-  {
-    name: 'Last 12 months through 29 February 2024',
-    query: { window: 'last12months' },
-    now: '2024-03-04T19:00:00Z',
-    lastProcessedDay: '2024-02-29',
-    range: { from: '2023-03-01', to: '2024-02-29' },
-    days: 366,
-    earlier: { from: '2022-03-01', to: '2023-02-28' },
-    enGB: '1 March 2022 to 28 February 2023',
-  },
-  {
-    name: 'Last 24 months through 29 February 2024',
-    query: { window: 'last24months' },
-    now: '2024-03-04T19:00:00Z',
-    lastProcessedDay: '2024-02-29',
-    range: { from: '2022-03-01', to: '2024-02-29' },
-    days: 731,
-    earlier: { from: '2020-02-29', to: '2022-02-28' },
-    enGB: '29 February 2020 to 28 February 2022',
-  },
-  {
-    name: 'Last 12 months through 12 December 2026',
-    query: { window: 'last12months' },
-    now: '2026-12-16T19:00:00Z',
-    lastProcessedDay: '2026-12-12',
-    range: { from: '2025-12-13', to: '2026-12-12' },
-    days: 365,
-    earlier: { from: '2024-12-13', to: '2025-12-12' },
-    enGB: '13 December 2024 to 12 December 2025',
-  },
-  {
-    name: 'Last 24 months through 12 December 2026',
-    query: { window: 'last24months' },
-    now: '2026-12-16T19:00:00Z',
-    lastProcessedDay: '2026-12-12',
-    range: { from: '2024-12-13', to: '2026-12-12' },
-    days: 730,
-    earlier: { from: '2022-12-13', to: '2024-12-12' },
-    enGB: '13 December 2022 to 12 December 2024',
-  },
-]
-
-/**
  * One row of the research doc's "Which days count" table and its leap-day and short-month cases
- * (`docs/research/filters-and-controls.md`, stillstats#533), with `release_date_range_picker` on:
+ * (`docs/research/filters-and-controls.md`, stillstats#533):
  * the window and the days it resolves to, the earlier range the API reads for it, how the earlier
  * days match the selected ones (`match`, none for the equal-days rule), and the switch's name and
  * the dates under it in en-GB. The API's tests hold its earlier read to `earlier`, the shared
@@ -401,3 +353,23 @@ export const matchingEarlierExamples: readonly MatchingEarlierExample[] = [
     enGB: '29 February 2020 to 28 February 2022',
   },
 ]
+
+/**
+ * The earlier range of the calendar month windows, across a leap day and through 12 December 2026,
+ * the months before the selected start (stillstats#533): the rows of stillstats#496's test
+ * ("last12months and last24months on the channel summary"), each the row of the same name above
+ * with its window, the time it is read at and its days.
+ */
+export const monthWindowExamples: readonly MonthWindowExample[] = (
+  [
+    ['Last 12 months through 29 February 2024', 'last12months', '2024-03-04T19:00:00Z', 366],
+    ['Last 24 months through 29 February 2024', 'last24months', '2024-03-04T19:00:00Z', 731],
+    ['Last 12 months', 'last12months', '2026-12-16T19:00:00Z', 365],
+    ['Last 24 months', 'last24months', '2026-12-16T19:00:00Z', 730],
+  ] as const
+).map(([name, window, now, days]) => {
+  const row = matchingEarlierExamples.find((example) => example.name === name)
+  if (!row) throw new Error(`No earlier range example is named ${name}`)
+  const { lastProcessedDay, selected: range, earlier, enGB } = row
+  return { name, query: { window }, now, lastProcessedDay, range, days, earlier, enGB }
+})

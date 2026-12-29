@@ -1,0 +1,21 @@
+diff --git a/apps/web/src/year-report.test.ts b/apps/web/src/year-report.test.ts
+index da990830..66d08820 100644
+--- a/apps/web/src/year-report.test.ts
++++ b/apps/web/src/year-report.test.ts
+@@ -309,7 +309,6 @@ describe("the page's cards (stillstats#677)", () => {
+       totals(4000, 48_000, dollars(1000)),
+     ])
+     const card = cardOf(young, 'Engaged views')
+-    expect(card.rows.map(({ year }) => year)).toEqual([2026, 2025])
+     expect(card.card.change?.text).toBe('Too new')
+   })
+ 
+@@ -318,7 +317,7 @@ describe("the page's cards (stillstats#677)", () => {
+       totals(4000, 48_000, dollars(1000)),
+     ])
+     const card = cardOf(first, 'Watch hours')
+-    expect(card.rows.map(({ year }) => year)).toEqual([2025])
++    expect(card.rows).toMatchObject([{ year: 2025, bar: { start: 0, width: 100 } }])
+     expect(card.card.change?.text).toBe('Too new')
+   })
+ 

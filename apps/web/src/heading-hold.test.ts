@@ -3,11 +3,13 @@
 // from the sizes it reads, not where a browser then draws the heading rows. Nick's browser pass in
 // Safari and Chrome, wide and narrow, is the check of that (creator-analytics#155).
 import { describe, expect, test } from 'vitest'
+import { phoneControlsBarClass } from './controls-bar.ts'
 import {
   type HeadingSizes,
   type HoldBrowser,
   headingOffsetOf,
   holdHeadingUnderBar,
+  landOnList,
   listLandingTopOf,
 } from './heading-hold.ts'
 
@@ -121,7 +123,7 @@ function fakeBrowser() {
  * table's style, in order. The style has no other way to be written, and the table records any
  * attribute set on it.
  */
-function fakeList(sizes: HeadingSizes) {
+function fakeList(sizes: HeadingSizes, classes: readonly string[] = []) {
   const writes: string[] = []
   const attributes: string[] = []
   const style = {
@@ -143,6 +145,7 @@ function fakeList(sizes: HeadingSizes) {
   } as unknown as HTMLTableElement
   const bar = {
     getBoundingClientRect: () => ({ bottom: sizes.barBottom }),
+    classList: { contains: (name: string) => classes.includes(name) },
   } as unknown as HTMLElement
   return { table, bar, style, writes, attributes }
 }
@@ -226,5 +229,38 @@ describe("holding the video list's heading rows under the controls bar", () => {
     runFrames()
     expect(attributes).toEqual([])
     expect(Object.keys(style)).toEqual(['setProperty'])
+  })
+
+  test('when the bar scrolls away on a phone, holds the heading rows at the top of the viewport instead of under where the bar was (stillstats#570)', () => {
+    const sizes = { barBottom: -200, tableTop: -140, tableHeight: 1000, headingHeight: 60 }
+    const list = fakeList(sizes, [phoneControlsBarClass])
+    const page = fakeBrowser()
+    const release = holdHeadingUnderBar(list.table, list.bar, page.browser)
+    page.runFrames()
+    expect(list.writes).toEqual(['--heading-offset: 140px'])
+    release()
+  })
+
+  test('when the bar scrolls away on a phone, landing on the list ignores the bar height (stillstats#570)', () => {
+    const scrolled: number[] = []
+    let focused = false
+    const table = {
+      getBoundingClientRect: () => ({ top: 900 }),
+      focus: () => {
+        focused = true
+      },
+    } as unknown as HTMLTableElement
+    const bar = {
+      offsetHeight: 160,
+      classList: { contains: (name: string) => name === phoneControlsBarClass },
+    } as unknown as HTMLElement
+    landOnList(table, bar, {
+      scrollY: 200,
+      scrollTo: (options) => {
+        scrolled.push(typeof options === 'object' ? (options.top ?? 0) : 0)
+      },
+    })
+    expect(scrolled).toEqual([1100])
+    expect(focused).toBe(true)
   })
 })

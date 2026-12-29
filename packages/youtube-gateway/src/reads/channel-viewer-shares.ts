@@ -1,10 +1,6 @@
-import { hourMs, type ReadDefinition } from '../read-definition.ts'
-import {
-  type ChannelRangeRequest,
-  channelRangeKeyOf,
-  contentTypeFiltersOf,
-} from './channel-metrics.ts'
-import { recordsOf } from './result-table.ts'
+import type { ReadDefinition } from '../read-definition.ts'
+import { channelDimensionRead } from './channel-breakdowns.ts'
+import type { ChannelRangeRequest } from './channel-metrics.ts'
 
 /** Google's `viewerPercentage`, 0 to 100, by Google's value of the read's dimension. */
 export type ViewerShares = Record<string, number>
@@ -21,30 +17,15 @@ function channelViewerShares(
   name: 'channelAgeGroups' | 'channelGenders',
   dimension: 'ageGroup' | 'gender',
 ): ReadDefinition<ChannelRangeRequest, ViewerShares> {
-  return {
-    needs: ['yt-analytics.readonly'],
-    cacheKey: (request) => channelRangeKeyOf(name, request),
-    cacheWindowMs: 6 * hourMs,
-    async fetch(google, request) {
-      const { startDate, endDate } = request
-      const response = await google.analytics((api) =>
-        api.reports.query({
-          ids: 'channel==MINE',
-          startDate,
-          endDate,
-          dimensions: dimension,
-          metrics: 'viewerPercentage',
-          ...contentTypeFiltersOf(request),
-        }),
-      )
-      return Object.fromEntries(
-        recordsOf(response.data).map((record) => [
-          String(record[dimension]),
-          Number(record.viewerPercentage ?? 0),
-        ]),
-      )
-    },
-  }
+  return channelDimensionRead({
+    name,
+    dimension,
+    metrics: 'viewerPercentage',
+    toValue: (records) =>
+      Object.fromEntries(
+        records.map((record) => [String(record[dimension]), Number(record.viewerPercentage ?? 0)]),
+      ),
+  })
 }
 
 /** By Google's `ageGroup`, such as `age18-24`. */

@@ -15,6 +15,7 @@ import {
   sponsorReportFigureChoices,
   subscriptions,
   users,
+  yearReportMetricChoices,
 } from '../src/schema.ts'
 import type { WebDatabase, WorkerDatabase } from '../src/scopes.ts'
 import { fixtureNotes } from './fixtures.ts'
@@ -27,6 +28,27 @@ export async function seedUser(web: WebDatabase, userId: string): Promise<void> 
       .values({ id: userId, name: userId, email: `${userId}@example.com` })
       .onConflictDoNothing(),
   )
+}
+
+/**
+ * A channel the user owns, connected at `connectedAt` or else at the scope's clock, with no pick
+ * and no end of Pro, written as the claim writes it.
+ */
+export async function ownedChannel(
+  web: WebDatabase,
+  worker: WorkerDatabase,
+  userId: string,
+  connectedAt?: Date,
+): Promise<string> {
+  await seedUser(web, userId)
+  const channelId = randomUUID()
+  await worker.forChannel(channelId, async (scope) => {
+    await scope.sql.insert(channels).values({ id: channelId, youtubeChannelId: `UC${channelId}` })
+    await scope.sql
+      .insert(memberships)
+      .values({ channelId, userId, role: 'owner', createdAt: connectedAt ?? scope.now })
+  })
+  return channelId
 }
 
 /**
@@ -100,6 +122,9 @@ export async function seedChannel(
     await scope.sql
       .insert(sponsorReportFigureChoices)
       .values({ channelId, figures: ['views'], updatedAt: scope.now })
+    await scope.sql
+      .insert(yearReportMetricChoices)
+      .values({ channelId, metrics: ['views'], updatedAt: scope.now })
     await scope.sql.insert(fixtureNotes).values({ channelId, body: 'fixture' })
   })
   // Stripe's webhook is the one writer of a pick, through the owner's subscription in the anonymous
@@ -130,7 +155,7 @@ export async function seedChannel(
       scope.sql
         .insert(proEnds)
         .values({ channelId: picked, endedAt: scope.now, purgeAfter: null })
-        .onConflictDoNothing(),
+        .onConflictDoUpdate({ target: proEnds.channelId, set: { purgeAfter: null } }),
     )
   }
   return channelId

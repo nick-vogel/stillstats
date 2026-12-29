@@ -68,7 +68,7 @@ export const redrawnFrom = (fromCache: boolean, counts: Redrawn['counts']): Redr
  * The placement an answer of `place` stands for. A cut read drew nothing, so it found nothing; a
  * redrawn one stands for what it counts as.
  */
-export const placementOf = (answer: PlaceAnswer): Placement =>
+const placementOf = (answer: PlaceAnswer): Placement =>
   typeof answer === 'string'
     ? answer
     : answer.placement === 'cut'
@@ -84,6 +84,11 @@ export interface Surface {
    * watch takes the surface's elements down.
    */
   isOn(url: string): boolean
+  /**
+   * True for a surface whose page changes what it shows by rewriting a text in place, so the watch
+   * runs a pass on it. Off by default: YouTube's player rewrites its clock's text while it plays.
+   */
+  watchesText?: true
   /**
    * Takes down at once what the page no longer stands for, outside the pass lock: a pass may be
    * awaiting a read, and the page may change meanwhile. Runs on each scheduled tick, before
@@ -152,12 +157,8 @@ export const giveUpAfterMs = 5_000
  * Whether a surface keeps what it placed `at` rather than asking again. A line (sign in, connect,
  * reconnect, try again, allow access) is kept `signedInReadKeptMs`: the creator acts on it in
  * another tab or in the browser and comes back to Studio, which keeps its page as it was, so only
- * time tells a surface to look again. A shown answer is kept for as long as what it was read for
- * stands: on the card, its Views row; on the Content list, the page's channel and rows, carried into
- * the next navigation until that one settles (one read ahead of WXT's report only a line's time,
- * until a pass of that navigation reuses it); on the analytics page, its key metric header, video
- * and period, and, for a shown figure, the Views number row. A card figure whose comparison row
- * could not be read is kept as a line, so both are asked again.
+ * time tells a surface to look again. A shown answer is kept until its surface judges that what it
+ * was read for no longer stands.
  */
 export function isKept({ placement, at }: { placement: Placement; at: number }): boolean {
   return placement === 'shown' || Date.now() - at < signedInReadKeptMs
@@ -287,6 +288,7 @@ export function watchPage({
    */
   let dropped: string | undefined
   let passTimer: ReturnType<typeof setTimeout> | undefined
+  let stopped = false
   let giveUpTimer: ReturnType<typeof setTimeout> | undefined
   let running: Promise<void> | undefined
   let again = false
@@ -540,7 +542,8 @@ export function watchPage({
   }
 
   function schedulePass(): void {
-    if (passTimer !== undefined) return
+    // A surface may ask for a pass from an answer that lands after the watch stopped.
+    if (passTimer !== undefined || stopped) return
     passTimer = setTimeout(() => {
       passTimer = undefined
       const here = url()
@@ -623,14 +626,22 @@ export function watchPage({
 
   const observer = new MutationObserver(schedulePass)
   // Studio reuses a Content list row for another video when the creator pages or sorts, and may
-  // change only its links' hrefs, which adds and removes no node. The filter alone turns on
+  // change only its links' hrefs, which adds and removes no node. Its new analytics page changes
+  // period with no navigation, and marks the picked one by its `aria-selected`, or, for a second
+  // period picked from its More menu, by that button's text alone. The filter alone turns on
   // watching the names it lists.
-  observer.observe(document, { childList: true, subtree: true, attributeFilter: ['href'] })
+  observer.observe(document, {
+    childList: true,
+    subtree: true,
+    characterData: surfaces.some(({ watchesText }) => watchesText),
+    attributeFilter: ['href', 'aria-selected'],
+  })
   navigated(url())
 
   return {
     navigated,
     stop() {
+      stopped = true
       navigation += 1
       again = false
       observer.disconnect()

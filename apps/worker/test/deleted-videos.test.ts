@@ -14,11 +14,11 @@ import {
   retentionCurves,
   type WorkerDatabase,
 } from '@creator-analytics/database'
-import type { FakeGoogle, FakeUpload } from '@creator-analytics/fake-google'
+import type { FakeGoogle } from '@creator-analytics/fake-google'
 import { quotaDayOf } from '@creator-analytics/youtube-gateway'
 import { asc } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
-import { connectedChannel, test } from './reporting-harness.ts'
+import { connectedChannel, storedDays, test, uploadsAt } from './reporting-harness.ts'
 
 const days = ['2026-11-14', '2026-11-15']
 
@@ -64,17 +64,6 @@ function storedVideos(worker: WorkerDatabase, channelId: string) {
   })
 }
 
-function storedDays(worker: WorkerDatabase, channelId: string) {
-  return worker.forChannel(channelId, async (tx) =>
-    (
-      await tx.sql
-        .select({ day: reachHistoryDays.day })
-        .from(reachHistoryDays)
-        .orderBy(asc(reachHistoryDays.day))
-    ).map(({ day }) => day),
-  )
-}
-
 /** The channel holds a retention curve of each video, two points each, and its read. */
 async function seedCurves(
   worker: WorkerDatabase,
@@ -117,10 +106,6 @@ function storedCurves(worker: WorkerDatabase, channelId: string) {
     ).map(({ videoId }) => videoId)
     return { points, reads }
   })
-}
-
-function uploadsAt(google: FakeGoogle, youtubeChannelId: string, uploads: FakeUpload[]): void {
-  google.setChannel(youtubeChannelId, { createdAt: '2020-01-01T00:00:00Z', uploads })
 }
 
 /** `count` video ids, more than one `videos.list` call of 50 ids can ask. */

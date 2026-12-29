@@ -9,20 +9,36 @@ const root = fileURLToPath(new URL('../../../', import.meta.url))
 const biome = `${root}node_modules/.bin/biome`
 
 /**
- * Lints source written into a package's src directory, and says whether the gateway boundary
- * refused it. Any other lint failure throws, so it cannot pass for the boundary.
+ * Lints the sources, each written into a file of its own in a package's src directory, in one biome
+ * run, and says which of them the gateway boundary refused. Any other lint failure throws, so it
+ * cannot pass for the boundary.
  */
-async function boundaryRefuses(directory: string, source: string): Promise<boolean> {
-  const file = `${root}${directory}/boundary-probe-${randomUUID()}.ts`
-  await writeFile(file, source)
-  onTestFinished(() => rm(file, { force: true }))
+async function boundaryRefusals(
+  directory: string,
+  sources: Record<string, string>,
+): Promise<Record<string, boolean>> {
+  const probes = await Promise.all(
+    Object.entries(sources).map(async ([name, source]) => {
+      const file = `boundary-probe-${randomUUID()}.ts`
+      const path = `${root}${directory}/${file}`
+      await writeFile(path, source)
+      onTestFinished(() => rm(path, { force: true }))
+      return { name, file, path }
+    }),
+  )
+  const answer = (refused: (file: string) => boolean) =>
+    Object.fromEntries(probes.map(({ name, file }) => [name, refused(file)]))
   try {
-    await promisify(execFile)(biome, ['lint', file], { cwd: root })
-    return false
+    // The github reporter writes one line a diagnostic, each naming its file.
+    const paths = probes.map(({ path }) => path)
+    await promisify(execFile)(biome, ['lint', '--reporter=github', ...paths], { cwd: root })
+    return answer(() => false)
   } catch (error) {
-    const { stdout, stderr } = error as { stdout: string; stderr: string }
-    if (`${stdout}${stderr}`.includes('Only the YouTube gateway calls')) return true
-    throw error
+    const { stdout } = error as { stdout: string }
+    const errors = stdout.split('\n').filter((line) => line.startsWith('::error'))
+    const boundary = errors.filter((line) => line.includes('Only the YouTube gateway calls'))
+    if (boundary.length === 0 || boundary.length !== errors.length) throw error
+    return answer((file) => boundary.some((line) => line.includes(file)))
   }
 }
 
@@ -35,18 +51,18 @@ const callers = {
 }
 
 describe('the YouTube gateway boundary', () => {
-  test.each(Object.entries(callers))(
-    'lint fails %s outside the gateway, and passes it inside',
-    async (_, source) => {
-      expect(await boundaryRefuses('packages/accounts/src', source)).toBe(true)
-      expect(await boundaryRefuses('apps/api/src', source)).toBe(true)
-      expect(await boundaryRefuses('packages/youtube-gateway/src', source)).toBe(false)
-    },
-  )
+  test('lint fails each way of calling YouTube outside the gateway, and passes it inside', async () => {
+    const all = (refused: boolean) =>
+      Object.fromEntries(Object.keys(callers).map((name) => [name, refused]))
+
+    expect(await boundaryRefusals('packages/accounts/src', callers)).toEqual(all(true))
+    expect(await boundaryRefusals('apps/api/src', callers)).toEqual(all(true))
+    expect(await boundaryRefusals('packages/youtube-gateway/src', callers)).toEqual(all(false))
+  })
 
   test('lint passes an OAuth scope URL outside the gateway', async () => {
     const scope = `export const scope = 'https://www.googleapis.com/auth/youtube.readonly'\n`
 
-    expect(await boundaryRefuses('packages/accounts/src', scope)).toBe(false)
+    expect(await boundaryRefusals('packages/accounts/src', { scope })).toEqual({ scope: false })
   })
 })

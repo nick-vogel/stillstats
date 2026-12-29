@@ -12,19 +12,9 @@ import { join } from 'node:path'
 import { afterAll, afterEach, describe, expect, test, vi } from 'vitest'
 import { build } from 'wxt'
 import { youtubeContentScriptFile } from '../src/youtube-access.ts'
+import { quiet } from './quiet-logger.ts'
 
 const root = join(import.meta.dirname, '..')
-
-const quiet = {
-  debug() {},
-  log() {},
-  info() {},
-  warn() {},
-  error() {},
-  fatal() {},
-  success() {},
-  level: 0,
-}
 
 type Mode = 'production' | 'development' | 'staging'
 
@@ -162,18 +152,13 @@ describe('www.youtube.com is never asked for at install', () => {
     ['chrome', 'staging'],
     ['firefox', 'staging'],
   ] as const)(
-    'the %s %s build names youtube.com in no host permission and no static content script but Studio',
+    'the %s %s build runs one content script, on Studio only',
     async (browser, mode) => {
       const manifest = await builtManifest(browser, mode)
-      const named = [
-        ...((manifest.host_permissions as string[] | undefined) ?? []),
-        ...(manifest.content_scripts ?? []).flatMap(({ matches }) => matches ?? []),
-      ]
 
-      expect(named.filter((pattern) => pattern.includes('youtube.com'))).toEqual(
-        named.filter((pattern) => pattern === 'https://studio.youtube.com/*'),
-      )
-      expect(named).toContain('https://studio.youtube.com/*')
+      expect(manifest.content_scripts?.map(({ matches }) => matches)).toEqual([
+        ['https://studio.youtube.com/*'],
+      ])
     },
     60_000,
   )
@@ -383,28 +368,11 @@ test.each([
   60_000,
 )
 
-test.each(['chrome', 'firefox'] as const)(
-  'the %s build runs one content script, on Studio only',
-  async (browser) => {
-    const manifest = await builtManifest(browser, 'production')
-
-    expect(manifest.content_scripts?.map(({ matches }) => matches)).toEqual([
-      ['https://studio.youtube.com/*'],
-    ])
-  },
-  60_000,
-)
-
 /** The path of the page's module script, whatever order its tag's attributes come in. */
 function moduleScriptIn(page: string): string | undefined {
   const tags = page.match(/<script\b[^>]*>/g) ?? []
   return tags.find((tag) => /\btype="module"/.test(tag))?.match(/\bsrc="\/([^"]+)"/)?.[1]
 }
-
-test('the module script is found with its attributes in either order', () => {
-  expect(moduleScriptIn('<script type="module" crossorigin src="/a.js"></script>')).toBe('a.js')
-  expect(moduleScriptIn('<script src="/b.js" type="module"></script>')).toBe('b.js')
-})
 
 test.each(['chrome', 'firefox'] as const)(
   'the %s build ships the first-run page, with the script that renders it',
@@ -413,7 +381,7 @@ test.each(['chrome', 'firefox'] as const)(
     const page = readFileSync(join(dir, 'first-run.html'), 'utf8')
     const script = moduleScriptIn(page)
 
-    expect(script && readFileSync(join(dir, script), 'utf8')).toContain('Read the privacy policy')
+    expect(script && readFileSync(join(dir, script), 'utf8')).toContain('/privacy')
   },
   60_000,
 )

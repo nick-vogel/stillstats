@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url'
+import { requireFontshareFiles } from '@creator-analytics/visual-system/fontshare'
 import { fonts } from '@creator-analytics/visual-system/vite'
 import { defineConfig } from 'wxt'
 import { apiOriginOf, manifestOf } from './src/manifest.ts'
@@ -19,10 +20,13 @@ export default defineConfig({
       'import.meta.env.API_HEADERS': JSON.stringify(accessHeadersOf(mode, process.env)),
     },
   }),
+  // Before `wxt zip` writes a ZIP for a store, for either browser. No plain build runs this hook.
+  hooks: { 'zip:start': requireFontshareFiles },
   // The sources ZIP Firefox Add-ons asks for (`wxt zip -b firefox`, creator-analytics#100). The
-  // extension builds from workspace packages, so the ZIP holds the workspace root's files and the
-  // packages the build reads, and a reviewer rebuilds it as SOURCE_CODE_REVIEW.md says. It leaves
-  // out every test, the saved Studio pages, which hold a creator's data, and the store screenshots.
+  // extension builds from workspace packages, so the ZIP holds the workspace root's files, the
+  // patches pnpm-workspace.yaml names, which the install reads (stillstats#652), and the packages the
+  // build reads, and a reviewer rebuilds it as SOURCE_CODE_REVIEW.md says. It leaves out every test,
+  // the saved Studio pages, which hold a creator's data, and the store screenshots.
   // The root is absolute: WXT 0.21.4 spreads this object over its resolved config, so a relative
   // root would be read from whatever folder `wxt zip` runs in.
   zip: {
@@ -37,6 +41,7 @@ export default defineConfig({
       'apps/extension/**',
       'packages/api-types/**',
       'packages/visual-system/**',
+      'patches/**',
     ],
     excludeSources: [
       'apps/extension/store-assets/**',

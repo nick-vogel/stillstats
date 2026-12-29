@@ -11,7 +11,6 @@ import {
   type RefusalAnswer,
   type RetentionCurvesAnswer,
   type StoredRetentionPoint,
-  type VideoSort,
 } from '@creator-analytics/api-types'
 import type { HoverCard } from './chart-slider.ts'
 import type { ProductEvent } from './landing.ts'
@@ -45,6 +44,21 @@ export const pickerText = {
 }
 
 /**
+ * The phone's picks above the candidate list (stillstats#576): the count of picks out of the limit,
+ * and each pick's legend button, "Remove" and its title. Drafts from
+ * `docs/research/filters-and-controls.md`, "What the three directions share", for Nick's word for
+ * word approval on stillstats#576's pull request.
+ */
+export const picksText = {
+  remove: 'Remove',
+}
+
+/** The count of picks out of the limit, as "2 of 5 picked". Draft, as `picksText`. */
+export function pickedCountOf(count: number): string {
+  return `${count} of ${maxComparedCurves} picked`
+}
+
+/**
  * The note while the daily refresh fills the channel's stored curves, with how many published
  * uploads it has not read, in the locale's digits. Approved word for word in creator-analytics#936
  * (#951).
@@ -56,14 +70,7 @@ export function backfillNoteOf(unread: number, locale?: string): string {
 }
 
 /** The sorts the picker offers: publish date and average viewed, in either direction. */
-export const comparisonSorts = [
-  '-publishedAt',
-  'publishedAt',
-  '-averageViewPercentage',
-  'averageViewPercentage',
-] as const satisfies readonly VideoSort[]
-
-export type ComparisonSort = (typeof comparisonSorts)[number]
+export type ComparisonSort = `${'' | '-'}${'publishedAt' | 'averageViewPercentage'}`
 
 // Approved word for word in creator-analytics#936 (#951). Change it only with Nick.
 export const comparisonSortOptions: { value: ComparisonSort; label: string }[] = [
@@ -75,7 +82,7 @@ export const comparisonSortOptions: { value: ComparisonSort; label: string }[] =
 
 /** The picker's sort: the route's, when the picker offers it, else newest first. */
 export function comparisonSortOf({ sort }: Pick<Route, 'sort'>): ComparisonSort {
-  return comparisonSorts.find((each) => each === sort) ?? '-publishedAt'
+  return comparisonSortOptions.find(({ value }) => value === sort)?.value ?? '-publishedAt'
 }
 
 /** The chart's scale over every drawn curve, by the video page's rule, or null with none. */

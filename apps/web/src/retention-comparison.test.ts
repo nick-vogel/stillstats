@@ -1,7 +1,7 @@
 // Limits: these tests cover the retention comparison's scale, labels, shared hover card, view of
 // the API's answer, pick rule and product event, as pure functions, as retention.test.ts covers the
 // video page's pair. The lines TanStack Charts draws are tested in retention-plot.test.ts, and the
-// page in app.test.ts. None shows the overlay's look, the legend at 375 pixels wide, or the cursor
+// page in app-*.test.ts. None shows the overlay's look, the legend at 375 pixels wide, or the cursor
 // moving under a pointer in a real browser; the browser walk visits the page, and Nick checks its
 // look at /app/retention.
 import type { RetentionCurvesAnswer, StoredRetentionCurve } from '@creator-analytics/api-types'

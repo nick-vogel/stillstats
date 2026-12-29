@@ -10,9 +10,21 @@ import {
   type VideoListAnswer,
   type VideoRow,
 } from '@creator-analytics/api-types'
-import { reachHistory, reachHistoryDays, type WorkerDatabase } from '@creator-analytics/database'
-import { test as apiTest, subscribeOwner } from '@creator-analytics/database/testing'
+import {
+  type DrizzleTransaction,
+  reachHistory,
+  reachHistoryDays,
+  type WorkerDatabase,
+} from '@creator-analytics/database'
+import {
+  test as apiTest,
+  databaseUrls,
+  seedChannel as seedOtherChannel,
+  subscribeOwner,
+} from '@creator-analytics/database/testing'
 import type { FakeUpload } from '@creator-analytics/fake-google'
+import { sql } from 'drizzle-orm'
+import pg from 'pg'
 import { describe, expect, test } from 'vitest'
 import type { Browser } from '../test/browser.ts'
 import { seedChannel, signIn } from '../test/flows.ts'
@@ -189,21 +201,6 @@ describe("the newest uploads' average impressions and CTR", () => {
     expect(average).toMatchObject({ count: 2, impressions: 100 })
   })
 
-  test('leaves out an upload younger than the window, whose window the history cannot hold yet', () => {
-    const average = newestHistoryAverageOf(
-      [
-        uploadOf('a', '2026-09-10', 100, 0.1),
-        uploadOf('b', '2026-09-11', 100, 0.1),
-        uploadOf('young', '2026-10-01', 900, 0.1),
-      ],
-      'all',
-      'first7',
-      held,
-    )
-
-    expect(average).toMatchObject({ count: 2, impressions: 100 })
-  })
-
   test('counts only the format asked for: a Short among videos counts under all, not under video', () => {
     const uploads = [
       uploadOf('a', '2026-09-10', 100, 0.1),
@@ -281,7 +278,6 @@ describe("the newest uploads' average impressions and CTR", () => {
   })
 })
 
-// An email no other test file signs in with, as channel-summary.test.ts explains.
 const creator = { sub: '785001', email: 'video-history-reader@example.com', name: 'A Reader' }
 
 // Noon on 2026-10-07 in Pacific Time, so today is 2026-10-07, and Google has processed 2026-10-04.
@@ -417,6 +413,30 @@ describe("seam 1: a paid channel's video list and video screen carry its impress
   )
 
   apiTest(
+    'impressions from one traffic source that add past a 32-bit integer are answered whole, on the list and on the video screen',
+    async ({ web, worker, clock }) => {
+      clock.set(noonToday)
+      const api = await startApi(web)
+      const { browser, channelId } = await connectedCreator(api)
+      await subscribeOwner(web, worker, channelId)
+      await storeReach(worker, channelId, [
+        ['v1', '2026-09-13', 2_000_000_000, 0.1],
+        ['v1', '2026-09-14', 2_000_000_000, 0.1],
+      ])
+
+      const list = await answerOf(browser, channelId, { window: 'last28' })
+      const detail = await detailOf(browser, channelId, 'v1', { window: 'last28' })
+
+      expect(list.status).toBe(200)
+      expect(reachOfRows(list.body as VideoListAnswer).v1).toMatchObject({
+        impressions: 4_000_000_000,
+        ctr: 0.1,
+      })
+      expect(detail.history).toMatchObject({ impressions: 4_000_000_000, ctr: 0.1 })
+    },
+  )
+
+  apiTest(
     'in the first 7 days, each row counts its own 7 days, and the newest average counts the uploads whose whole 7 the history holds, beside an unchanged engaged views average',
     async ({ web, worker, clock }) => {
       clock.set(noonToday)
@@ -472,6 +492,36 @@ describe("seam 1: a paid channel's video list and video screen carry its impress
         { type: 'YT_SEARCH', impressions: 200, ctr: 0.04 },
         { type: 'RELATED_VIDEO', impressions: 100, ctr: 0.17 },
       ])
+    },
+  )
+
+  apiTest(
+    "when Google refuses the format read alone, the video screen in the first 7 days keeps the video's own impressions and CTR and carries no newest average, never one of every format",
+    async ({ web, worker, clock }) => {
+      clock.set(noonToday)
+      const api = await startApi(web)
+      const { browser, channelId } = await connectedCreator(api)
+      await subscribeOwner(web, worker, channelId)
+      await storeHistory(worker, channelId)
+      api.google.failAnalytics(
+        500,
+        undefined,
+        (query) => query.get('dimensions') === 'video,creatorContentType',
+      )
+
+      const detail = await detailOf(browser, channelId, 'v2', { window: 'first7' })
+
+      expect(detail.video.format).toBeNull()
+      expect(detail.trafficSources).toEqual([
+        { type: 'YT_SEARCH', engagedViews: 50, views: 60, impressions: 300, ctr: 0.02 },
+        { type: 'RELATED_VIDEO', engagedViews: 0, views: 0, impressions: 100, ctr: 0.04 },
+      ])
+      expect(detail.history).toEqual({
+        impressions: 400,
+        ctr: 0.025,
+        firstDay: '2026-09-10',
+        newestDay: '2026-10-04',
+      })
     },
   )
 
@@ -746,6 +796,37 @@ describe('seam 1: the video list sorted by impressions or CTR', () => {
   )
 
   apiTest(
+    'in a CTR sort too, a video whose counted days the history does not hold whole follows every complete one, in either direction',
+    async ({ web, worker, clock }) => {
+      clock.set(noonToday)
+      const api = await startApi(web)
+      const { browser, channelId } = await connectedCreator(api)
+      await subscribeOwner(web, worker, channelId)
+      // As above, v3 misses a day, and its CTR runs between v1's and v2's. The history holds none
+      // of v-old's days, so it has no CTR and follows v3.
+      await storeReach(
+        worker,
+        channelId,
+        [
+          ['v1', '2026-09-12', 100, 0.1],
+          ['v2', '2026-09-15', 100, 0.3],
+          ['v3', '2026-09-20', 100, 0.2],
+        ],
+        { firstDay: '2026-09-10', missing: ['2026-09-25'] },
+      )
+
+      const ascending = await idsAcrossPages(browser, channelId, { window: 'first7', sort: 'ctr' })
+      const descending = await idsAcrossPages(browser, channelId, {
+        window: 'first7',
+        sort: '-ctr',
+      })
+
+      expect(ascending).toEqual(['v1', 'v2', 'v3', 'v-old'])
+      expect(descending).toEqual(['v2', 'v1', 'v3', 'v-old'])
+    },
+  )
+
+  apiTest(
     'videos that tie on impressions and CTR run newest first, in either direction',
     async ({ web, worker, clock }) => {
       clock.set(noonToday)
@@ -883,6 +964,7 @@ describe('seam 1: the video list filters by traffic source and minimum impressio
         'minImpressions=-1',
         'minImpressions=1.5',
         'minImpressions=abc',
+        'minImpressions=9007199254740992',
         'minImpressions=100&minImpressions=100',
       ]) {
         const response = await browser.fetch(`/api/channels/${channelId}/videos?${search}`)
@@ -893,7 +975,7 @@ describe('seam 1: the video list filters by traffic source and minimum impressio
       expect(answers).toEqual([
         refusal('invalid_traffic_source'),
         refusal('invalid_traffic_source'),
-        ...Array.from({ length: 5 }, () => refusal('invalid_min_impressions')),
+        ...Array.from({ length: 6 }, () => refusal('invalid_min_impressions')),
       ])
     },
   )
@@ -970,7 +1052,7 @@ describe('seam 1: the video list counts one traffic source in impressions and CT
   )
 
   apiTest(
-    "in the first 7 days, the newest uploads' average impressions and CTR still count every source",
+    "in the first 7 days, the newest uploads' average impressions and CTR count the traffic source alone and name it, and every source with none set (stillstats#836)",
     async ({ web, worker, clock }) => {
       clock.set(noonToday)
       const api = await startApi(web)
@@ -983,10 +1065,21 @@ describe('seam 1: the video list counts one traffic source in impressions and CT
         trafficSource: 'YT_SEARCH',
       })
 
-      // Every source of the four: 2,200 impressions over 4, at (460 + 122 + 60 + 60) / 2,200.
-      expect(search.newestHistoryAverage).toMatchObject({ count: 4, impressions: 550 })
-      expect(search.newestHistoryAverage?.ctr).toBeCloseTo(702 / 2200, 10)
+      const allSources = await listOf(browser, channelId, { window: 'first7' })
+
+      // Search alone, over the same four, v2 with none of it: 700 impressions over 4, at
+      // (10 + 120 + 40) / 700.
+      expect(search.newestHistoryAverage).toMatchObject({
+        count: 4,
+        impressions: 175,
+        trafficSource: 'YT_SEARCH',
+      })
+      expect(search.newestHistoryAverage?.ctr).toBeCloseTo(170 / 700, 10)
       expect(reachOfRows(search).v1?.impressions).toBe(400)
+      // Every source of the four: 2,200 impressions over 4, at (460 + 122 + 60 + 60) / 2,200.
+      expect(allSources.newestHistoryAverage).toMatchObject({ count: 4, impressions: 550 })
+      expect(allSources.newestHistoryAverage?.ctr).toBeCloseTo(702 / 2200, 10)
+      expect(allSources.newestHistoryAverage).not.toHaveProperty('trafficSource')
     },
   )
 })
@@ -1069,6 +1162,113 @@ describe('seam 1: the video list hides videos under a minimum of impressions bef
 
       expect(list).not.toHaveProperty('history')
       expect(list.videos.map(({ id }) => id)).toEqual(['v3', 'v2', 'v1', 'v-old'])
+    },
+  )
+})
+
+/**
+ * How many rows Postgres has read from the history in the test's own transaction, by its own count:
+ * the rows its scans fetched, whether or not the query then answered them.
+ */
+async function historyRowsRead(transaction: DrizzleTransaction): Promise<number> {
+  const { rows } = await transaction.execute<{ read: number }>(sql`
+    select (seq_tup_read + coalesce(idx_tup_fetch, 0))::integer as read
+    from pg_stat_xact_user_tables
+    where relname = 'reach_history'`)
+  return rows[0]?.read ?? 0
+}
+
+/**
+ * Gives Postgres the history's statistics, which autovacuum keeps on a deployed database and which
+ * no other connection can gather here, since the rows are uncommitted. Without them every index of
+ * the table looks equally cheap. The login role may run it only while the grant stands.
+ */
+async function analyzeHistory(transaction: DrizzleTransaction): Promise<void> {
+  const admin = new pg.Client({ connectionString: databaseUrls().admin })
+  await admin.connect()
+  try {
+    await admin.query('grant maintain on reach_history to app_test')
+    await transaction.execute(sql`set local role none`)
+    await transaction.execute(sql`analyze reach_history`)
+  } finally {
+    await admin.query('revoke maintain on reach_history from app_test')
+    await admin.end()
+  }
+}
+
+describe('seam 1: a read of a few videos reads their stored history alone', () => {
+  // v-asked, published a day before the 59 others, has 100 impressions a day, and each of them 300.
+  const others = Array.from({ length: 59 }, (_, i) => `v-other-${i + 1}`)
+  const askedDays = daysFrom('2026-09-11', 24)
+  const otherDays = daysFrom('2026-09-12', 23)
+
+  apiTest(
+    "a list asked for one video, and a video's own screen, read that video's rows alone in a calendar window and lifetime, and a list in a window after publish still averages the newest uploads it was not asked for",
+    async ({ web, worker, clock, transaction }) => {
+      clock.set(noonToday)
+      const api = await startApi(web)
+      const browser = await signIn(api, creator)
+      api.google.setChannel('UC-video-history', {
+        createdAt: '2019-03-01T06:00:00Z',
+        uploads: [
+          videoOn('v-asked', '2026-09-11', 10),
+          ...others.map((videoId) => videoOn(videoId, '2026-09-12', 10)),
+        ],
+      })
+      api.google.setLastProcessedDay('2026-10-04')
+      const channelId = await seedChannel(api, browser, 'UC-video-history')
+      await subscribeOwner(web, worker, channelId)
+      await storeReach(worker, channelId, [
+        ...askedDays.map((day) => ['v-asked', day, 100, 0.1] as const),
+        ...others.flatMap((id) => otherDays.map((day) => [id, day, 300, 0.1] as const)),
+      ])
+      // Another creator's channel holds rows under the same video ID.
+      const otherChannelId = await seedOtherChannel(web, worker, 'video-history-other-owner')
+      await storeReach(
+        worker,
+        otherChannelId,
+        askedDays.map((day) => ['v-asked', day, 900, 0.5] as const),
+      )
+      await analyzeHistory(transaction)
+
+      const readBy = async <T>(request: () => Promise<T>) => {
+        const before = await historyRowsRead(transaction)
+        const answer = await request()
+        return { answer, rows: (await historyRowsRead(transaction)) - before }
+      }
+      const list = (query: Record<string, string>) =>
+        readBy(() => listOf(browser, channelId, query))
+      const detail = (window: string) =>
+        readBy(() => detailOf(browser, channelId, 'v-asked', { window }))
+      const asked = { ids: 'v-asked' }
+
+      const lists = [
+        await list({ ...asked, window: 'last28' }),
+        await list({ ...asked, window: 'lifetime' }),
+      ]
+      const details = [await detail('last28'), await detail('lifetime')]
+      const notAnUpload = await list({ ids: 'not-an-upload', window: 'last28' })
+      const listAfterPublish = await list({ ...asked, window: 'first7' })
+
+      expect(lists.map(({ rows }) => rows)).toEqual([24, 24])
+      for (const { answer } of lists) {
+        expect(answer.history).toEqual({ firstDay: '2026-09-01', newestDay: '2026-10-04' })
+        expect(reachOfRows(answer)).toEqual({
+          'v-asked': { impressions: 2400, ctr: expect.closeTo(0.1, 10), historyPartial: undefined },
+        })
+      }
+      expect(details.map(({ rows }) => rows)).toEqual([24, 24])
+      expect(details.map(({ answer }) => answer.history?.impressions)).toEqual([2400, 2400])
+      expect(notAnUpload.rows).toBe(0)
+      expect(notAnUpload.answer).toMatchObject({
+        videos: [],
+        history: { firstDay: '2026-09-01', newestDay: '2026-10-04' },
+      })
+      // The newest 10 uploads are all videos the list was not asked for.
+      expect(listAfterPublish.answer.newestHistoryAverage).toMatchObject({
+        count: 10,
+        impressions: 2100,
+      })
     },
   )
 })

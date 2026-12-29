@@ -66,7 +66,7 @@ async function apiLoaded(): Promise<void> {
   await Promise.resolve()
 }
 
-const options = { videoId: 'ANIQ6TTkj70', startSeconds: 0, frameTitle: 'Video player: How I edit' }
+const options = { videoId: 'samplevid01', startSeconds: 0, frameTitle: 'Video player: How I edit' }
 
 // happy-dom loads neither the script nor the frame's page. This quiets the script's refusal;
 // happy-dom logs the frame's refusal whatever its settings.
@@ -112,7 +112,7 @@ describe('the YouTube player boundary', () => {
     const source = new URL(frame?.src ?? '')
 
     expect(source.origin).toBe('https://www.youtube-nocookie.com')
-    expect(source.pathname).toBe('/embed/ANIQ6TTkj70')
+    expect(source.pathname).toBe('/embed/samplevid01')
     expect(source.searchParams.get('enablejsapi')).toBe('1')
     expect(source.searchParams.get('origin')).toBe(window.location.origin)
   })
@@ -123,7 +123,7 @@ describe('the YouTube player boundary', () => {
 
     const player = createVideoPlayer(box, options)
     const named = box.querySelector('iframe')?.title
-    player.cue('b0xQUOtGl0A', 0, 'Video player: Why I left')
+    player.cue('samplevid02', 0, 'Video player: Why I left')
 
     expect([named, box.querySelector('iframe')?.title]).toEqual([
       'Video player: How I edit',
@@ -150,15 +150,15 @@ describe('the YouTube player boundary', () => {
       events: { onReady: ready },
     })
     await apiLoaded()
-    player.cue('b0xQUOtGl0A', 0, 'Why I left')
+    player.cue('samplevid02', 0, 'Why I left')
     const [youtube] = players
     youtube?.events.onReady()
-    player.cue('Zs1p7d0vbuQ', 12, 'What I use')
+    player.cue('samplevid03', 12, 'What I use')
 
     expect(ready).toHaveBeenCalledTimes(1)
     expect(youtube?.cueVideoById.mock.calls).toEqual([
-      [{ videoId: 'b0xQUOtGl0A', startSeconds: 0 }],
-      [{ videoId: 'Zs1p7d0vbuQ', startSeconds: 12 }],
+      [{ videoId: 'samplevid02', startSeconds: 0 }],
+      [{ videoId: 'samplevid03', startSeconds: 12 }],
     ])
     expect(Object.keys(player).filter((name) => /play/i.test(name))).toEqual([])
   })
@@ -172,22 +172,43 @@ describe('the YouTube player boundary', () => {
     }
 
     const player = createVideoPlayer(box, options)
-    player.cue('b0xQUOtGl0A', 12, 'Video player: Why I left')
+    player.cue('samplevid02', 12, 'Video player: Why I left')
     const beforeTheApi = shown()
     await apiLoaded()
-    player.cue('Zs1p7d0vbuQ', 0, 'Video player: What I use')
+    player.cue('samplevid03', 0, 'Video player: What I use')
     const beforeReady = shown()
     players[0]?.events.onReady()
-    player.cue('ANIQ6TTkj70', 0, 'Video player: How I edit')
+    player.cue('samplevid01', 0, 'Video player: How I edit')
 
     expect([beforeTheApi, beforeReady, shown()]).toEqual([
-      '/embed/b0xQUOtGl0A?start=12',
-      '/embed/Zs1p7d0vbuQ?start=0',
-      '/embed/Zs1p7d0vbuQ?start=0',
+      '/embed/samplevid02?start=12',
+      '/embed/samplevid03?start=0',
+      '/embed/samplevid03?start=0',
     ])
   })
 
-  test("reads YouTube's current time and state", async () => {
+  // The fake counts the call. That YouTube's own player stops loading on it shows only on staging,
+  // by leaving a video's screen while its player still loads.
+  test('a player destroyed after the API loaded and before it is ready is destroyed at YouTube, and a ready still on its way does nothing', async () => {
+    const { createVideoPlayer } = await playerModule()
+    const ready = vi.fn()
+    const player = createVideoPlayer(document.body.appendChild(document.createElement('div')), {
+      ...options,
+      events: { onReady: ready },
+    })
+    await apiLoaded()
+    player.cue('samplevid02', 0, 'Video player: Why I left')
+    const [youtube] = players
+
+    player.destroy()
+    youtube?.events.onReady()
+
+    expect(youtube?.destroy).toHaveBeenCalledTimes(1)
+    expect(youtube?.cueVideoById).not.toHaveBeenCalled()
+    expect(ready).not.toHaveBeenCalled()
+  })
+
+  test("reads YouTube's current time", async () => {
     const { createVideoPlayer } = await playerModule()
 
     const player = createVideoPlayer(
@@ -197,7 +218,7 @@ describe('the YouTube player boundary', () => {
     await apiLoaded()
     players[0]?.events.onReady()
 
-    expect([player.currentTime(), player.state()]).toEqual([42.5, 2])
+    expect(player.currentTime()).toBe(42.5)
   })
 
   /**
@@ -212,7 +233,7 @@ describe('the YouTube player boundary', () => {
     )
     await apiLoaded()
     players[0]?.events.onReady()
-    player.cue('b0xQUOtGl0A', 0, 'Video player: Why I left')
+    player.cue('samplevid02', 0, 'Video player: Why I left')
     players[0]?.cueVideoById.mockClear()
     for (const data of reported) players[0]?.events.onStateChange({ data })
     fakeState = state
@@ -261,7 +282,7 @@ describe('the YouTube player boundary', () => {
       player.seekTo(80)
 
       expect(youtube?.cueVideoById.mock.calls).toEqual([
-        [{ videoId: 'b0xQUOtGl0A', startSeconds: 80 }],
+        [{ videoId: 'samplevid02', startSeconds: 80 }],
       ])
       expect(youtube?.seekTo).not.toHaveBeenCalled()
       expect(youtube?.playVideo).not.toHaveBeenCalled()
@@ -277,7 +298,7 @@ describe('the YouTube player boundary', () => {
 
     expect(youtube?.seekTo.mock.calls).toEqual([[60, true]])
     expect(youtube?.cueVideoById.mock.calls).toEqual([
-      [{ videoId: 'b0xQUOtGl0A', startSeconds: 80 }],
+      [{ videoId: 'samplevid02', startSeconds: 80 }],
     ])
     expect(youtube?.playVideo).not.toHaveBeenCalled()
   })
@@ -298,7 +319,7 @@ describe('the YouTube player boundary', () => {
     expect(beforeReady).toEqual([0, 0])
     expect(box.querySelector('iframe')?.src).toBe(source)
     expect(youtube?.cueVideoById.mock.calls).toEqual([
-      [{ videoId: 'ANIQ6TTkj70', startSeconds: 95 }],
+      [{ videoId: 'samplevid01', startSeconds: 95 }],
     ])
     expect(youtube?.seekTo).not.toHaveBeenCalled()
   })
@@ -332,6 +353,56 @@ describe('the YouTube player boundary', () => {
     expect(box.querySelector('iframe')).toBeNull()
     expect(players[0]?.destroy).toHaveBeenCalledTimes(1)
   })
+
+  /** Fails the script that matches, as a content blocker or a dropped connection does. */
+  async function blocked(script: Element | null | undefined): Promise<void> {
+    if (!script) throw new Error('No script to block')
+    script.dispatchEvent(new Event('error'))
+    await Promise.resolve()
+    await Promise.resolve()
+  }
+
+  /** The script YouTube's iframe_api adds as it runs, with the API's own `window.YT` before it. */
+  function widgetScriptAdded(): HTMLScriptElement {
+    const widget = document.createElement('script')
+    widget.id = 'www-widgetapi-script'
+    window.YT = { loading: 1, loaded: 0 } as unknown as NonNullable<Window['YT']>
+    document.head.append(widget)
+    apiScripts()[0]?.dispatchEvent(new Event('load'))
+    return widget
+  }
+
+  test.for([
+    ["YouTube's IFrame API script", () => apiScripts()[0]],
+    ['the player script it adds', () => widgetScriptAdded()],
+  ] as const)(
+    'tells each live player that %s did not load, and the next player loads it again (stillstats#718)',
+    async ([, script]) => {
+      const { createVideoPlayer } = await playerModule()
+      const failed = vi.fn()
+      const failedOnceDestroyed = vi.fn()
+      const ready = vi.fn()
+      const box = () => document.body.appendChild(document.createElement('div'))
+
+      createVideoPlayer(box(), { ...options, events: { onLoadError: failed } })
+      createVideoPlayer(box(), {
+        ...options,
+        events: { onLoadError: failedOnceDestroyed },
+      }).destroy()
+      await blocked(script())
+      expect([failed.mock.calls.length, failedOnceDestroyed.mock.calls.length]).toEqual([1, 0])
+      // A retry starts as the first try did: one script, and no half-loaded API left behind.
+      expect([document.querySelectorAll('script').length, window.YT]).toEqual([0, undefined])
+
+      createVideoPlayer(box(), { ...options, events: { onReady: ready } })
+      expect(apiScripts()).toHaveLength(1)
+      installFakeYouTube()
+      await apiLoaded()
+      players[0]?.events.onReady()
+      expect(ready).toHaveBeenCalledTimes(1)
+      expect(failed).toHaveBeenCalledTimes(1)
+    },
+  )
 
   test('a player destroyed before the API loads never becomes a YouTube player', async () => {
     const { createVideoPlayer } = await playerModule()

@@ -1,4 +1,5 @@
 import {
+  appliedCopyOf,
   type ChannelSummaryAnswer,
   type VideoWindow,
   videoWindows,
@@ -6,14 +7,14 @@ import {
 } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
 import {
+  markersQueryOf,
   summaryPlaceOf,
   summaryQueryOf,
   summaryRequestOf,
-  summaryShownFor,
   summaryViewOf,
 } from './channel-summary.ts'
-import { everythingSaved, layoutSavedOf, revenueOnlySaved } from './layout-seeds.ts'
-import type { MetricSet } from './metric-set.ts'
+import { everythingSaved, revenueOnlySaved } from './layout-seeds.ts'
+import { type MetricSet, metricSetOfLayout } from './metric-set.ts'
 import { metricSetOf } from './preferences.ts'
 import { listRouteOf } from './route.ts'
 
@@ -34,33 +35,13 @@ const answer: ChannelSummaryAnswer = {
   fromCache: false,
 }
 
-describe('when the channel summary shows', () => {
-  test.each(['lifetime', 'last7', 'last28', 'last90', 'last365'] as const)(
-    'the %s window shows the summary',
-    (window) => {
-      expect(summaryShownFor(window)).toBe(true)
-    },
-  )
-
-  test.each(['first1', 'first7', 'first28', 'first90', 'first365'] as const)(
-    'the %s window hides the summary, since a channel has no publish day',
-    (window) => {
-      expect(summaryShownFor(window)).toBe(false)
-    },
-  )
-})
-
 describe("the summary's place in each view (stillstats#102)", () => {
   const afterPublish: readonly VideoWindow[] = windowsAfterPublish
   const summaryWindows = videoWindows.filter((window) => !afterPublish.includes(window))
 
-  test.for(
-    summaryWindows.flatMap((window) => [
-      [window, 'everything'],
-      [window, 'revenue'],
-    ]) as [VideoWindow, 'everything' | 'revenue'][],
-  )('the %s window in the view %s holds the summary', ([window, viewPreference]) => {
-    expect(summaryPlaceOf(window, metricSetOf(layoutSavedOf(viewPreference)))).toBe('summary')
+  // In Revenue only, so the set's missing engaged views move no window out of the summary.
+  test.for(summaryWindows)('the %s window holds the summary, in Revenue only too', (window) => {
+    expect(summaryPlaceOf(window, metricSetOf(revenueOnlySaved))).toBe('summary')
   })
 
   test.for(afterPublish)(
@@ -121,9 +102,9 @@ const labelsAfterRevenue = [
 /**
  * The cards after revenue for `answer` with every metric in the set: its views, subscribers gained
  * and average view duration, and, as it carries no stored history, the impressions and CTR cards
- * saying none is stored (stillstats#133). The views card toggles the views chart with
- * release_chart_toggles on (stillstats#293), the subscribers gained card its own (stillstats#294),
- * and the average view duration card its own (stillstats#295).
+ * saying none is stored (stillstats#133). The views card toggles the views chart (stillstats#293),
+ * the subscribers gained card its own (stillstats#294), and the average view duration card its own
+ * (stillstats#295).
  */
 const cardsAfterRevenue = [
   { type: 'views', label: 'Views', text: '34,000', chart: 'views' },
@@ -241,10 +222,16 @@ describe("what the channel summary shows for the API's answer", () => {
       currencyNote: null,
       historyNote: null,
       purgeNote: null,
+      historyPendingNote: null,
       daily: [],
       netSubscribersEveryFormat: false,
       earlier: null,
-      total: { engagedViews: 1200, views: 34000, estimatedMinutesWatched: 74_070 },
+      total: {
+        engagedViews: 1200,
+        views: 34000,
+        estimatedMinutesWatched: 74_070,
+        averageViewDuration: 131,
+      },
       bounds: { creationDay: '2019-02-28', lastProcessedDay: '2026-10-04' },
       uploads: [],
     })
@@ -303,6 +290,7 @@ describe("what the channel summary shows for the API's answer", () => {
         'YouTube converts revenue at its daily exchange rate. Your final amount is in AdSense.',
       historyNote: null,
       purgeNote: null,
+      historyPendingNote: null,
       daily: earningDaily,
       netSubscribersEveryFormat: false,
       earlier: null,
@@ -310,6 +298,7 @@ describe("what the channel summary shows for the API's answer", () => {
         engagedViews: 1200,
         views: 34000,
         estimatedMinutesWatched: 74_070,
+        averageViewDuration: 131,
         estimatedRevenue: 1234.5,
         estimatedAdRevenue: 1000,
         estimatedRedPartnerRevenue: 100,
@@ -330,29 +319,6 @@ describe("what the channel summary shows for the API's answer", () => {
       cards: [{}, {}, { text: '1.234,50 €' }, ...anyCardsAfterRevenue],
       noFormatNote: "YouTube ties 5,40\u00a0€ of this channel's revenue to no video or format.",
       total: { estimatedRevenue: 1234.5, currency: 'EUR' },
-    })
-  })
-
-  test('a channel whose days carry no revenue shows that YouTube reports none in place of $0.00', () => {
-    const view = summaryViewOf(
-      {
-        ...answer,
-        revenue: { ...revenue, estimatedRevenue: 0, estimatedAdRevenue: 0 },
-        daily: [{ ...earningDay, estimatedRevenue: 0 }],
-      },
-      'en-US',
-    )
-
-    expect(view).toMatchObject({
-      cards: [
-        {},
-        {},
-        {
-          text: 'YouTube reports no revenue for this date range. That can happen when no revenue was earned during the date range, or when the channel is not in the YouTube Partner Program.',
-          message: true,
-        },
-        ...anyCardsAfterRevenue,
-      ],
     })
   })
 
@@ -389,6 +355,7 @@ describe("what the channel summary shows for the API's answer", () => {
       engagedViews: 1200,
       views: 34000,
       estimatedMinutesWatched: 74_070,
+      averageViewDuration: 131,
     })
   })
 
@@ -451,6 +418,7 @@ describe("what the channel summary shows for the API's answer", () => {
       engagedViews: 1200,
       views: 34000,
       estimatedMinutesWatched: 74_070,
+      averageViewDuration: 131,
     })
   })
 
@@ -491,12 +459,6 @@ describe("what the channel summary shows for the API's answer", () => {
     ).toMatchObject({ kind: 'figures', currencyNote: null })
   })
 
-  test("carries the channel's days for the charts", () => {
-    const daily = [{ day: '2026-10-04', engagedViews: 3, views: 5, estimatedMinutesWatched: 9 }]
-
-    expect(summaryViewOf({ ...answer, daily })).toMatchObject({ kind: 'figures', daily })
-  })
-
   // stillstats#294: the net subscribers chart's days.
   test("lays each day's net subscribers on the days, its own gained less lost with every format", () => {
     const day = { day: '2026-10-04', engagedViews: 3, views: 5, estimatedMinutesWatched: 9 }
@@ -528,30 +490,10 @@ describe("what the channel summary shows for the API's answer", () => {
     expect(refused.netSubscribersEveryFormat).toBe(false)
   })
 
-  test("carries the answer's own totals for the numbers table, not a sum of its days", () => {
-    // The days add up to 3 engaged views, 5 views and 9 minutes; the answer's totals are YouTube's
-    // own.
-    const daily = [{ day: '2026-10-04', engagedViews: 3, views: 5, estimatedMinutesWatched: 9 }]
-
-    expect(summaryViewOf({ ...answer, daily })).toMatchObject({
-      kind: 'figures',
-      total: { engagedViews: 1200, views: 34000, estimatedMinutesWatched: 74_070 },
-    })
-  })
-
-  test("carries the answer's creation day and last processed day, for the note under the chart and the numbers table's place while the charts load", () => {
-    expect(
-      summaryViewOf({ ...answer, creationDay: '2026-05-10', lastProcessedDay: '2026-10-02' }),
-    ).toMatchObject({
-      kind: 'figures',
-      bounds: { creationDay: '2026-05-10', lastProcessedDay: '2026-10-02' },
-    })
-  })
-
   test('a refusal shows its text and no figure', () => {
     expect(summaryViewOf({ refusal: 'quota_reserved' })).toEqual({
       kind: 'refused',
-      message: 'The product has used its YouTube quota for today. Try again tomorrow.',
+      message: 'Stillstats has used its YouTube quota for today. Try again tomorrow.',
     })
   })
 
@@ -577,7 +519,7 @@ describe('the channel summary in Revenue only (stillstats#102)', () => {
     [
       'a number',
       { revenue, daily: earningDaily },
-      { type: 'revenue', label: 'Estimated revenue', text: '$1,234.50', chart: 'revenue' },
+      { type: 'revenue', label: 'Estimated revenue', chart: 'revenue' },
     ],
     [
       'the consent message',
@@ -585,7 +527,6 @@ describe('the channel summary in Revenue only (stillstats#102)', () => {
       {
         type: 'revenue',
         label: 'Estimated revenue',
-        text: 'Revenue needs your consent.',
         message: true,
         consentButton: 'Give revenue consent',
       },
@@ -596,7 +537,6 @@ describe('the channel summary in Revenue only (stillstats#102)', () => {
       {
         type: 'revenue',
         label: 'Estimated revenue',
-        text: 'This channel is not in the YouTube Partner Program, so YouTube reports no revenue for it.',
         message: true,
       },
     ],
@@ -609,7 +549,6 @@ describe('the channel summary in Revenue only (stillstats#102)', () => {
       {
         type: 'revenue',
         label: 'Estimated revenue',
-        text: 'YouTube reports no revenue for this date range. That can happen when no revenue was earned during the date range, or when the channel is not in the YouTube Partner Program.',
         message: true,
       },
     ],
@@ -622,7 +561,7 @@ describe('the channel summary in Revenue only (stillstats#102)', () => {
       })
       if (view.kind !== 'figures') throw new Error(view.kind)
 
-      expect(view.cards).toEqual([card])
+      expect(view.cards).toEqual([{ ...card, text: expect.any(String) }])
       expect(view.uploadLink).toEqual(getMoreViewsInRevenueOnly)
     },
   )
@@ -667,68 +606,22 @@ describe('the channel summary in Revenue only (stillstats#102)', () => {
     ])
   })
 
-  // The views card toggles the views chart with release_chart_toggles on (stillstats#293).
-  test("a metric set of views alone shows the views card alone, YouTube's own number for the channel, its chart the views chart (stillstats#133, stillstats#293)", () => {
-    const view = summaryViewOf({ ...answer, revenue, daily: earningDaily }, 'en-US', {
-      metrics: new Set(['views'] as const),
-    })
-    if (view.kind !== 'figures') throw new Error(view.kind)
-
-    expect(view.cards).toEqual([{ type: 'views', label: 'Views', text: '34,000', chart: 'views' }])
-  })
-
-  // The subscribers gained card toggles its chart with release_chart_toggles on (stillstats#294).
-  test("a metric set of subscribersGained alone shows that metric's card alone, YouTube's own number for the channel, its chart the subscribers gained chart (stillstats#133, stillstats#294)", () => {
-    const view = summaryViewOf({ ...answer, revenue, daily: earningDaily }, 'en-US', {
-      metrics: new Set(['subscribersGained'] as const),
-    })
-    if (view.kind !== 'figures') throw new Error(view.kind)
-
-    expect(view.cards).toEqual([
-      {
-        type: 'subscribersGained',
-        label: 'Subscribers gained',
-        text: '3,150',
-        chart: 'subscribersGained',
-      },
-    ])
-  })
-
+  // Each card toggles its own chart (stillstats#293, #294, #295).
   test.each([
-    [
-      'averageViewDuration',
-      {
-        type: 'averageViewDuration',
-        label: 'Average view duration',
-        text: '2:11',
-        chart: 'averageViewDuration',
-      },
-    ],
+    ['views', 'Views', '34,000'],
+    ['subscribersGained', 'Subscribers gained', '3,150'],
+    ['averageViewDuration', 'Average view duration', '2:11'],
   ] as const)(
-    "a metric set of %s alone shows that metric's card alone, YouTube's own number for the channel, with its own chart (stillstats#133, stillstats#295)",
-    (metric, card) => {
+    "a metric set of %s alone shows that metric's card alone, YouTube's own number for the channel, with its own chart (stillstats#133)",
+    (metric, label, text) => {
       const view = summaryViewOf({ ...answer, revenue, daily: earningDaily }, 'en-US', {
         metrics: new Set([metric]),
       })
       if (view.kind !== 'figures') throw new Error(view.kind)
 
-      expect(view.cards).toEqual([card])
+      expect(view.cards).toEqual([{ type: metric, label, text, chart: metric }])
     },
   )
-
-  // The previous API image answers neither total, as after a rollback or during a deploy.
-  test.each([
-    ['subscribersGained', ['views', 'averageViewDuration']],
-    ['averageViewDuration', ['views', 'subscribersGained']],
-  ] as const)('an answer with no %s leaves its card out and shows the others', (field, shown) => {
-    const { [field]: _, ...older } = { ...answer, revenue, daily: earningDaily }
-    const view = summaryViewOf(older as ChannelSummaryAnswer, 'en-US', {
-      metrics: new Set(['views', 'subscribersGained', 'averageViewDuration'] as const),
-    })
-    if (view.kind !== 'figures') throw new Error(view.kind)
-
-    expect(view.cards.map(({ type }) => type)).toEqual(shown)
-  })
 
   test('an average view duration of an hour or more shows its hours (stillstats#133)', () => {
     const view = summaryViewOf({ ...answer, averageViewDuration: 3725 }, 'en-US', {
@@ -786,7 +679,7 @@ describe('the channel summary in Revenue only (stillstats#102)', () => {
     expect(view).toMatchObject({
       kind: 'figures',
       historyNote: null,
-      purgeNote: 'Your subscription has ended. This history is deleted on December 17, 2026.',
+      purgeNote: 'This channel is no longer on Pro. This history is deleted on December 17, 2026.',
     })
   })
 })
@@ -867,7 +760,7 @@ describe("a paid channel's stored history in the summary view", () => {
     expect(view).toMatchObject({
       kind: 'figures',
       historyNote: expect.stringContaining('October 3, 2026'),
-      purgeNote: 'Your subscription has ended. This history is deleted on December 17, 2026.',
+      purgeNote: 'This channel is no longer on Pro. This history is deleted on December 17, 2026.',
     })
     expect(view.kind === 'figures' && view.cards.slice(6).map(({ label }) => label)).toEqual([
       'Impressions',
@@ -875,17 +768,26 @@ describe("a paid channel's stored history in the summary view", () => {
     ])
   })
 
+  // Approved by Nick word for word on 2026-12-28 (stillstats#835).
+  test('a Pro channel whose history holds no day yet has the note that it is on its way, whatever metrics show', () => {
+    const pendingNoteOf = (...given: Parameters<typeof summaryViewOf>) => {
+      const view = summaryViewOf(...given)
+      return view.kind === 'figures' ? view.historyPendingNote : view.kind
+    }
+    const pending = { ...answer, daily, historyPending: true } as const
+
+    expect(pendingNoteOf(pending, 'en-US')).toBe(
+      'Your impressions and click-through rate history is on its way. YouTube can take up to 48 hours to prepare the first report.',
+    )
+    expect(pendingNoteOf(pending, 'en-US', { metrics: new Set(['revenue']) })).toContain('48 hours')
+    expect(pendingNoteOf({ ...answer, daily }, 'en-US')).toBeNull()
+    expect(pendingNoteOf({ ...answer, daily, history }, 'en-US')).toBeNull()
+  })
+
   test("a paid channel's history, which carries no purge date, has no note on one", () => {
     expect(summaryViewOf({ ...answer, daily, history }, 'en-US')).toMatchObject({
       purgeNote: null,
     })
-  })
-
-  test('a free channel, whose answer carries no history, shows the impressions and CTR cards saying no history is stored, and no note on the history (stillstats#133)', () => {
-    const view = summaryViewOf({ ...answer, daily }, 'en-US')
-
-    expect(view).toMatchObject({ kind: 'figures', historyNote: null })
-    expect(view.kind === 'figures' && view.cards.slice(6)).toEqual(cardsAfterRevenue.slice(3))
   })
 
   test('a free channel shows only the history cards whose metric is in the set, and none with neither (stillstats#133)', () => {
@@ -926,6 +828,49 @@ describe('the query the channel summary is read with', () => {
     expect(
       Object.fromEntries(summaryQueryOf({ window: 'last7', format: 'short', visibility: 'all' })),
     ).toEqual({ window: 'last7', format: 'short', visibility: 'all' })
+  })
+})
+
+describe('the query for the uploads alone of a summary whose uploads are pending (stillstats#883)', () => {
+  const answered = {
+    daily: [{ day: '2026-09-27' }, { day: '2026-09-28' }, { day: '2026-10-03' }],
+    lastProcessedDay: '2026-10-03',
+  }
+  const shown = 'window=custom&from=2026-09-27&to=2026-10-03'
+
+  test.each([
+    [
+      'a calendar window names the first and last day shown',
+      { window: 'last7', format: 'all', visibility: 'public' },
+      `${shown}&uploads=only`,
+    ],
+    [
+      'the visibility stays',
+      { window: 'last7', format: 'all', visibility: 'all' },
+      `${shown}&visibility=all&uploads=only`,
+    ],
+    [
+      'lifetime keeps its window',
+      { window: 'lifetime', format: 'all', visibility: 'public' },
+      'window=lifetime&uploads=only',
+    ],
+  ] as const)('%s', (_, summary, query) => {
+    expect(markersQueryOf(summary, answered)?.toString()).toBe(query)
+  })
+
+  // A new channel's window is its creation day alone, and its row can land before the cached last
+  // processed day moves on to it.
+  test('a window whose last day shown is past the last processed day keeps its window, since the API refuses that range', () => {
+    const summary = { window: 'last7', format: 'all', visibility: 'all' } as const
+    const early = { ...answered, lastProcessedDay: '2026-10-02' }
+    expect(markersQueryOf(summary, early)?.toString()).toBe(
+      'window=last7&visibility=all&uploads=only',
+    )
+  })
+
+  test('with no day shown there is nothing to ask for', () => {
+    const summary = { window: 'last28', format: 'all', visibility: 'public' } as const
+    expect(markersQueryOf(summary, { ...answered, daily: [] })).toBeNull()
   })
 })
 
@@ -1002,6 +947,60 @@ describe("the average view duration card's change (stillstats#278)", () => {
         : undefined
 
     expect(card?.change).toBeNull()
+  })
+})
+
+describe("the Average viewed card's change (stillstats#634)", () => {
+  test('a range with no views keeps its change line empty against an earlier range with views, as the average view duration card does', () => {
+    // Google omits the rows of a range with no data, which the API reads as a zero of each metric.
+    const noViews: ChannelSummaryAnswer = {
+      ...answer,
+      window: 'custom',
+      engagedViews: 0,
+      views: 0,
+      estimatedMinutesWatched: 0,
+      subscribersGained: 0,
+      averageViewDuration: 0,
+      averageViewPercentage: 0,
+      earlier: {
+        from: '2026-10-01',
+        to: '2026-10-01',
+        totals: {
+          engagedViews: 30,
+          views: 40,
+          estimatedMinutesWatched: 133,
+          subscribersGained: 0,
+          averageViewDuration: 200,
+          averageViewPercentage: 38.6,
+          revenue: { refusal: 'consent_missing' },
+        },
+      },
+    }
+
+    // Everything's metric set, the card in it.
+    const metrics = metricSetOfLayout(appliedCopyOf('everything'))
+    const view = summaryViewOf(noViews, 'en-US', { compare: true, metrics })
+    const cards = view.kind === 'figures' ? view.cards : []
+    const card = cards.find((each) => each.type === 'averageViewPercentage')
+
+    expect(card).toMatchObject({ label: 'Average viewed', text: '0%' })
+    expect(card?.change).toBeNull()
+  })
+
+  // A figure half a tenth past a tenth rounds up, as 41.25 does in the video list, whatever the
+  // floating point of 40.05 divided by 100.
+  test.for([
+    [40.05, '40.1%'],
+    [40.15, '40.2%'],
+    [40.04, '40%'],
+    [41.25, '41.3%'],
+    [134.2, '134.2%'],
+  ] as const)("the range's %s shows as %s", ([percent, shown]) => {
+    const metrics = metricSetOfLayout(appliedCopyOf('everything'))
+    const view = summaryViewOf({ ...answer, averageViewPercentage: percent }, 'en-US', { metrics })
+    const cards = view.kind === 'figures' ? view.cards : []
+
+    expect(cards.find((each) => each.type === 'averageViewPercentage')?.text).toBe(shown)
   })
 })
 

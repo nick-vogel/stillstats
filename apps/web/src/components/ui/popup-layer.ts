@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { barScrollsAway } from '../../controls-bar.ts'
 
 /**
  * Where a Popover, a Tooltip or a Dropdown Menu draws (stillstats#384). Its button is either in the
@@ -25,32 +25,32 @@ const edgePadding = 5
 
 type Padding = number | { top: number; right: number; bottom: number; left: number }
 
-/** How far down the window the controls bar reaches now: 0 on a screen without one. */
-function controlsBarBottom(): number {
+/**
+ * How far down the window a sticky controls bar reaches now: 0 on a screen without one, or when
+ * the bar scrolls away with the page (`.controls-bar-phone`, stillstats#570).
+ */
+export function controlsBarBottom(): number {
   const bar = document.querySelector('.controls-bar')
-  return bar ? Math.max(0, bar.getBoundingClientRect().bottom) : 0
-}
-
-const layers: Record<PopupLayer, { className: string; padding: () => Padding }> = {
-  page: {
-    className: 'isolate z-0',
-    padding: () => ({
-      top: controlsBarBottom() + edgePadding,
-      right: edgePadding,
-      bottom: edgePadding,
-      left: edgePadding,
-    }),
-  },
-  top: { className: 'isolate z-2', padding: () => edgePadding },
+  return bar && !barScrollsAway(bar) ? Math.max(0, bar.getBoundingClientRect().bottom) : 0
 }
 
 /**
- * The positioner's class and collision padding for `layer`. The component that calls it renders
- * inside the Portal, which Base UI mounts only while the popup is open, so the bar is measured as
- * the popup opens, not on every render of a closed one. The bar stuck at the window's top reaches
- * least far, so a scroll after the popup opened leaves the padding at least as tall as the bar.
+ * Each layer's class and collision padding. The page layer's top padding is a getter, as Base UI's
+ * positioner reads each side again whenever it renders, which it does as the popup's place changes:
+ * a popup that is open while the bar grows to a second row, or sticks to the window's top, moves
+ * clear of the bar as it is then drawn (stillstats#485).
  */
-export function usePopupLayer(layer: PopupLayer) {
-  const [collisionPadding] = useState(layers[layer].padding)
-  return { className: layers[layer].className, collisionPadding }
+export const layers: Record<PopupLayer, { className: string; collisionPadding: Padding }> = {
+  page: {
+    className: 'isolate z-0',
+    collisionPadding: {
+      get top() {
+        return controlsBarBottom() + edgePadding
+      },
+      right: edgePadding,
+      bottom: edgePadding,
+      left: edgePadding,
+    },
+  },
+  top: { className: 'isolate z-2', collisionPadding: edgePadding },
 }

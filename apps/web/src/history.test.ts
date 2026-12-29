@@ -1,5 +1,5 @@
 // Limits: these tests cover the history's label, note and start as pure functions. No test here
-// draws a chart or the cards; app.test.ts renders them over the fake API, and the browser walk
+// draws a chart or the cards; app-*.test.ts renders them over the fake API, and the browser walk
 // (`pnpm test:browser`) draws the charts in Chrome.
 import type { ChannelDay } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
@@ -8,7 +8,6 @@ import {
   historyNewestNoteOf,
   historyNoteOf,
   historyPartialOf,
-  historyStartIndexOf,
   purgeNoteOf,
 } from './history.ts'
 
@@ -81,10 +80,6 @@ describe("the history's partial range", () => {
       'Impressions and click-through rate are stored up to 6 October 2026. The history starts on 3 October 2026.',
     ])
   })
-
-  test('the history start falls at the first held day, and nowhere when the range starts with it', () => {
-    expect([historyStartIndexOf(range), historyStartIndexOf(range.slice(2))]).toEqual([2, null])
-  })
 })
 
 describe('a click-through rate', () => {
@@ -108,9 +103,9 @@ describe("the video list's and the video screen's note on the history (creator-a
 })
 
 describe("an ended channel's note on its purge date (creator-analytics#787)", () => {
-  test('says the subscription has ended and the day its history is deleted', () => {
+  test('says the channel is no longer on Pro and the day its history is deleted', () => {
     expect(purgeNoteOf({ ...history, purgeDate: '2026-12-17' }, 'en-US')).toBe(
-      'Your subscription has ended. This history is deleted on December 17, 2026.',
+      'This channel is no longer on Pro. This history is deleted on December 17, 2026.',
     )
   })
 

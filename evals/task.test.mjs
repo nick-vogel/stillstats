@@ -30,7 +30,12 @@ async function scratch() {
   await writeFile(join(task, 'solution.patch'), '')
   await writeFile(
     join(task, 'grade.mjs'),
-    `console.log('admin url:', process.env.${adminUrl} ?? 'unset')\n`,
+    [
+      `console.log('admin url:', process.env.${adminUrl} ?? 'unset')`,
+      "import { readFileSync } from 'node:fs'",
+      "console.log('private terms:', JSON.stringify(readFileSync(process.env.PRIVATE_TERMS_FILE, 'utf8')))",
+      '',
+    ].join('\n'),
   )
 }
 
@@ -52,7 +57,37 @@ describe('node evals/task.mjs grade', () => {
     })
 
     expect(result.status, result.output).toBe(0)
-    expect(result.stdout.trim()).toBe('admin url: unset')
+    expect(result.stdout).toContain('admin url: unset\n')
+  })
+
+  it("gives the grader an empty list of private terms, not the machine's", async () => {
+    await scratch()
+    const list = join(dir, 'terms.txt')
+    await writeFile(list, 'a listed term\n')
+    const { PRIVATE_TERMS_FILE: _, ...withoutList } = process.env
+
+    for (const env of [{ ...process.env, PRIVATE_TERMS_FILE: list }, withoutList]) {
+      const result = task(['grade', 'probe-env', '--tree', join(dir, 'tree')], env)
+
+      expect(result.status, result.output).toBe(0)
+      expect(result.stdout).toContain('private terms: ""\n')
+    }
+  })
+})
+
+describe('node evals/task.mjs grade, piped', () => {
+  // Node writes to a pipe asynchronously on macOS and Linux, so an early exit loses the rest.
+  it("passes on every byte of a long output, and the grader's exit code", async () => {
+    await scratch()
+    await writeFile(
+      join(dir, 'tasks', 'probe-env', 'grade.mjs'),
+      "for (let n = 0; n < 300; n++) console.log('x'.repeat(999))\nprocess.exitCode = 3\n",
+    )
+
+    const result = task(['grade', 'probe-env', '--tree', join(dir, 'tree')])
+
+    expect(result.status).toBe(3)
+    expect(result.stdout).toHaveLength(300_000)
   })
 })
 

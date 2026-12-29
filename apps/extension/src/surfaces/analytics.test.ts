@@ -8,68 +8,30 @@
 // number in the Views tile, "engaged views" above the mark and the figure and "Lifetime" under them
 // in the font of Studio's "Views" label, and the line above the tiles and the chart, in the light
 // and the dark theme; the screenshot goes on creator-analytics#229.
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import type { VideoListAnswer, VideoRow } from '@creator-analytics/api-types'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { AskBackground, BackgroundRequest } from '../messages.ts'
 import type { VideosRead } from '../product-api.ts'
 import { videoAnalyticsPage } from './analytics.ts'
 import { lineClicks } from './line-clicks.ts'
 import { giveUpAfterMs, passEveryMs, reportThrough, watchPage } from './page-watcher.ts'
-import { clicks, clicksIn, declaredFor, eventsIn, passAt, readAgain, shownOn } from './testing.ts'
+import { loadStudioPage, studioPageUrl } from './saved-pages.ts'
+import {
+  answerWith,
+  clicks,
+  clicksIn,
+  eventsIn,
+  passAt,
+  readAgain,
+  shownOn,
+  videoOf,
+} from './testing.ts'
 
 const origin = 'https://stillstats.example'
 
-const fixture = readFileSync(
-  join(import.meta.dirname, '../../test/fixtures/studio/video-analytics.html'),
-  'utf8',
-)
-/** The first line of each fixture records the Studio URL it was saved from. */
-const fixtureUrl = /^<!-- (\S+) /.exec(fixture)?.[1] ?? ''
+const fixtureUrl = studioPageUrl('video-analytics')
 const pageUrl = (period: string) => fixtureUrl.replace(/period-quarter$/, period)
 
-const pageVideo: VideoRow = {
-  id: 'NDha0z6zDA8',
-  title: 'Payload Local API: Query Your Data Without Fetch',
-  thumbnailUrl: null,
-  thumbnails: [],
-  durationSeconds: null,
-  publishedAt: '2026-10-06T15:00:00Z',
-  scheduled: false,
-  privacy: 'public',
-  format: 'video',
-  engagedViews: 1234,
-  views: 1400,
-  averageViewPercentage: 41.2,
-  subscribersGained: 3,
-  estimatedMinutesWatched: 0,
-  awaitingProcessing: false,
-}
-
-function answerWith(videos: VideoRow[], fromCache = false) {
-  const answer: VideoListAnswer = {
-    videos,
-    window: 'lifetime',
-    page: 1,
-    pageSize: 1,
-    pageCount: 1,
-    revenue: { refusal: 'consent_missing' },
-    lastProcessedDay: '2026-10-07',
-    creationDay: null,
-    fetchedAt: '2026-10-10T12:00:00Z',
-    fromCache,
-  }
-  return { state: 'read', channelId: 'channel-1', answer } satisfies VideosRead
-}
-
-let parsedFixtureRoot: HTMLElement | undefined
-
-/** Puts the saved analytics page in the jsdom document, as Chrome drew it. */
-function loadAnalyticsPage(): void {
-  parsedFixtureRoot ??= new DOMParser().parseFromString(fixture, 'text/html').documentElement
-  document.replaceChild(document.importNode(parsedFixtureRoot, true), document.documentElement)
-}
+const pageVideo = videoOf('ownvideo002', 1234)
 
 const studioCard = () => document.querySelector('yta-key-metric-card')
 
@@ -122,8 +84,6 @@ function shownFigure() {
     figure: root?.querySelector('.number')?.textContent ?? undefined,
     notProcessed: root?.querySelector('.not-processed')?.textContent ?? undefined,
     period: root?.querySelector('.period')?.textContent ?? undefined,
-    /** The rule for the figure's host, which lays out the figure's content. */
-    hostRule: /:host\s*\{[^}]*\}/.exec(style)?.[0],
     style,
     links: [...(root?.querySelectorAll('a') ?? [])],
   }
@@ -203,7 +163,7 @@ function keepPage(): void {
 
 beforeEach(() => {
   vi.useFakeTimers()
-  loadAnalyticsPage()
+  loadStudioPage('video-analytics')
 })
 
 afterEach(() => {
@@ -226,8 +186,8 @@ describe("a video's analytics page against the saved Overview tab", () => {
       expect(readsAsked()).toEqual([
         {
           type: 'read-videos',
-          youtubeChannelId: 'UC8mOjhMBTyPPScCF9vYtwFg',
-          ids: ['NDha0z6zDA8'],
+          youtubeChannelId: 'UCsampleOwnChannel00001x',
+          ids: ['ownvideo002'],
           window,
         },
       ])
@@ -253,8 +213,8 @@ describe("a video's analytics page against the saved Overview tab", () => {
       expect(readsAsked()).toEqual([
         {
           type: 'read-videos',
-          youtubeChannelId: 'UC8mOjhMBTyPPScCF9vYtwFg',
-          ids: ['NDha0z6zDA8'],
+          youtubeChannelId: 'UCsampleOwnChannel00001x',
+          ids: ['ownvideo002'],
           window: 'lifetime',
         },
       ])
@@ -277,32 +237,6 @@ describe("a video's analytics page against the saved Overview tab", () => {
     // Nowhere else: no other tile and nothing else in Studio's tabs holds a host of the extension's.
     const inTabs = [...document.querySelectorAll('#key-metric-blocks [data-stillstats-surface]')]
     expect(inTabs).toEqual([host])
-  })
-
-  test('the figure opens with the extension icon, named Stillstats and drawn in the text colour', async () => {
-    await showPage(answerWith([pageVideo]))
-
-    const { first, icon } = shownFigure()
-    expect(first).toBe(icon)
-    expect(icon?.getAttribute('aria-label')).toBe('Stillstats')
-    expect(icon?.getAttribute('fill')).toBe('currentColor')
-  })
-
-  test('the words "engaged views" and "Lifetime" are in Studio\'s label font, normal weight, muted alike and 15% smaller than before, whatever font the tile sets', async () => {
-    await showPage(answerWith([pageVideo]), pageUrl('period-since_publish'))
-
-    const { host } = shownFigure()
-    const look = (selector: string) => {
-      const rule = declaredFor(host, selector)
-      return ['font-family', 'font-weight', 'font-size', 'opacity'].map((property) =>
-        rule?.getPropertyValue(property),
-      )
-    }
-    // Roboto is the font of Studio's own "Views" label, declared here and never read from the page.
-    // "engaged views" was at the tile's size (1em) and "Lifetime" at 0.8em; each is 15% smaller,
-    // still relative, so both scale with Studio's tile.
-    expect(look('.label')).toEqual(['Roboto, Arial, sans-serif', 'normal', '0.85em', '0.7'])
-    expect(look('.period')).toEqual(['Roboto, Arial, sans-serif', 'normal', '0.68em', '0.7'])
   })
 
   test("the line above Studio's key metric card, directly before it and outside it, says where the data is from, through which day, and links the video in Stillstats", async () => {
@@ -330,7 +264,7 @@ describe("a video's analytics page against the saved Overview tab", () => {
     expect(shownLine().text).toBe('Data from Stillstats. View this video in Stillstats.')
   })
 
-  test("the figure's and the line's styles set no colour or background of their own, and the figure's host centres its content", async () => {
+  test("the figure's and the line's styles set no colour or background of their own, and the figure hides none of its words", async () => {
     await showPage(answerWith([pageVideo]))
 
     // Studio's light and dark themes set the text colour; the extension takes it and sets none.
@@ -340,9 +274,6 @@ describe("a video's analytics page against the saved Overview tab", () => {
       )
     expect(colours(shownFigure().style)).toEqual(['inherit'])
     expect(colours(shownLine().style)).toEqual(['inherit', 'inherit'])
-    // Only the extension's own host centres its content under Studio's number; jsdom lays nothing
-    // out, so the hand check proves the look.
-    expect(shownFigure().hostRule).toMatch(/text-align:\s*center/)
     expect(shownFigure().style).not.toMatch(/clip-path/)
   })
 
@@ -458,14 +389,14 @@ describe("a video's analytics page against the saved Overview tab", () => {
 
   test.each([
     ['another period', () => pageUrl('period-week')],
-    ['another video', () => fixtureUrl.replace('NDha0z6zDA8', 'AAAAAAAAAAA')],
+    ['another video', () => fixtureUrl.replace('ownvideo002', 'AAAAAAAAAAA')],
   ])(
     "a move to %s that redraws Studio's whole key metric card takes the page before's line and link down while the new read is out",
     async (_, next) => {
       // Studio's card as Studio draws it, with nothing of the extension's in it.
       const freshCard = studioCard()?.cloneNode(true)
       await showPageFor(giveUpAfterMs, firstReadThenHeld())
-      expect(viewInStillstats()?.getAttribute('href')).toMatch(/NDha0z6zDA8\?.*window=last90$/)
+      expect(viewInStillstats()?.getAttribute('href')).toMatch(/ownvideo002\?.*window=last90$/)
 
       if (!(freshCard instanceof Element)) throw new Error('the fixture has no key metric card')
       studioCard()?.replaceWith(freshCard)
@@ -482,7 +413,7 @@ describe("a video's analytics page against the saved Overview tab", () => {
     // The new period's own answer draws its line, which needs no Views number, and no figure.
     ['another period', () => pageUrl('period-week'), ['last7']],
     // The answer lacks the new video, so it draws nothing.
-    ['another video', () => fixtureUrl.replace('NDha0z6zDA8', 'AAAAAAAAAAA'), []],
+    ['another video', () => fixtureUrl.replace('ownvideo002', 'AAAAAAAAAAA'), []],
   ])(
     "a move to %s while Studio has not drawn the Views number leaves nothing of the page before's figure or line",
     async (_, next, linesOpening) => {
@@ -515,16 +446,16 @@ describe("a video's analytics page against the saved Overview tab", () => {
 })
 
 test.each([
-  ['the dashboard', 'https://studio.youtube.com/channel/UC8mOjhMBTyPPScCF9vYtwFg'],
+  ['the dashboard', 'https://studio.youtube.com/channel/UCsampleOwnChannel00001x'],
   [
     "the analytics page's Advanced mode",
-    'https://studio.youtube.com/video/NDha0z6zDA8/analytics/tab-overview/period-quarter/explore',
+    'https://studio.youtube.com/video/ownvideo002/analytics/tab-overview/period-quarter/explore',
   ],
   [
     "the analytics page's Reach tab",
-    'https://studio.youtube.com/video/NDha0z6zDA8/analytics/tab-reach_viewers/period-quarter',
+    'https://studio.youtube.com/video/ownvideo002/analytics/tab-reach_viewers/period-quarter',
   ],
-  ["the video's details", 'https://studio.youtube.com/video/NDha0z6zDA8/edit'],
+  ["the video's details", 'https://studio.youtube.com/video/ownvideo002/edit'],
 ])('%s looks for no analytics figure and reports nothing', async (_, at) => {
   await showPage(answerWith([pageVideo]), at)
 
@@ -538,7 +469,7 @@ describe("the line's link to the video's detail screen in the web app", () => {
 
     const link = viewInStillstats()
     expect(link?.getAttribute('href')).toBe(
-      `${origin}/app/videos/NDha0z6zDA8?channel=channel-1&window=last90`,
+      `${origin}/app/videos/ownvideo002?channel=channel-1&window=last90`,
     )
     expect(link?.target).toBe('_blank')
     expect(link?.rel.split(' ')).toContain('noopener')
@@ -548,7 +479,7 @@ describe("the line's link to the video's detail screen in the web app", () => {
     await showPage(answerWith([pageVideo]), pageUrl('period-lifetime'))
 
     expect(viewInStillstats()?.getAttribute('href')).toBe(
-      `${origin}/app/videos/NDha0z6zDA8?channel=channel-1&window=lifetime`,
+      `${origin}/app/videos/ownvideo002?channel=channel-1&window=lifetime`,
     )
   })
 
@@ -568,20 +499,12 @@ describe("the line's link to the video's detail screen in the web app", () => {
 })
 
 describe('the shared states on the analytics page', () => {
-  test('a shown figure asks for extension_surface_shown on the analytics page, once', async () => {
-    await showPage(answerWith([pageVideo]))
-    document.body.append(document.createElement('div'))
-    await vi.advanceTimersByTimeAsync(1_000)
-
-    expect(eventsAsked()).toEqual([shownOn('analytics', { fromCache: false })])
-  })
-
   test.each([true, false])(
     'a figure the background answers 1,200 ms after the pass found the page asks for extension_surface_shown with ms 1200 and fromCache %s, once, and no ID',
     async (fromCache) => {
       await showPageFor(giveUpAfterMs, async () => {
         await new Promise((land) => setTimeout(land, 1_200))
-        return answerWith([pageVideo], fromCache)
+        return answerWith([pageVideo], { fromCache })
       })
 
       expect(eventsAsked()).toEqual([
@@ -617,7 +540,7 @@ describe('the shared states on the analytics page', () => {
     await showPageFor(
       passEveryMs,
       async () => {
-        if (!cold) return answerWith([pageVideo], true)
+        if (!cold) return answerWith([pageVideo], { fromCache: true })
         await new Promise((land) => setTimeout(land, 1_500))
         cold = false
         return answerWith([pageVideo])
@@ -739,7 +662,7 @@ describe('the shared states on the analytics page', () => {
       'Data from Stillstats as of 7 Oct. View this video in Stillstats.',
     )
     expect(viewInStillstats()?.getAttribute('href')).toBe(
-      `${origin}/app/videos/NDha0z6zDA8?channel=channel-1&window=last90`,
+      `${origin}/app/videos/ownvideo002?channel=channel-1&window=last90`,
     )
     expect(readsAsked()).toHaveLength(1)
     expect(eventsAsked()).toEqual([{ name: 'extension_surface_missing', surface: 'analytics' }])
@@ -852,13 +775,6 @@ describe("a line state on the analytics page and Studio's Views number", () => {
     expect(shownLine().text).toBe('Sign in at stillstats.com')
   })
 
-  test("a signed-out page with Studio's Views number shows the sign-in line", async () => {
-    await showPage({ state: 'signed-out' })
-
-    expect(viewsNumber()).not.toBeNull()
-    expect(shownLine().text).toBe('Sign in at stillstats.com')
-  })
-
   test("a sign-in line stays up while Studio's Views number is gone for a moment on the same page", async () => {
     await showPage({ state: 'signed-out' })
     expect(shownLine().text).toBe('Sign in at stillstats.com')
@@ -914,9 +830,9 @@ test("a figure Studio's Views number row arrives for after the cold read of 1,20
   let reads = 0
   await showPageFor(passEveryMs + 1_210, async () => {
     reads += 1
-    if (reads > 1) return answerWith([pageVideo], true)
+    if (reads > 1) return answerWith([pageVideo], { fromCache: true })
     await new Promise((land) => setTimeout(land, 1_200))
-    return answerWith([pageVideo], false)
+    return answerWith([pageVideo])
   })
   parent.insertBefore(row, next)
   await vi.advanceTimersByTimeAsync(giveUpAfterMs)

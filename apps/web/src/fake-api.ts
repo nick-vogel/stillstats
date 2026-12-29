@@ -1,4 +1,4 @@
-// Test only: `app.test.ts` renders App against this stand-in for the API. No production file
+// Test only: `app-*.test.ts` renders App against this stand-in for the API. No production file
 // imports it.
 
 import { CSPProvider } from '@base-ui/react/csp-provider'
@@ -7,6 +7,7 @@ import {
   type AdminGrant,
   type AdminGrantRequest,
   type AgeGroup,
+  type AppBootstrap,
   type AudienceAnswer,
   type AudienceRetentionPoint,
   type AudienceWindow,
@@ -35,6 +36,8 @@ import {
   type SponsorReportFigure,
   type StoredRetentionCurve,
   type SubscriberSplit,
+  type SummaryUpload,
+  type SummaryUploadsAnswer,
   type SummaryWindow,
   type SupportAnswer,
   savedLayoutLimit,
@@ -50,9 +53,16 @@ import {
   videoFormatFilters,
   videoWindows,
   windowsAfterPublish,
+  type YearReportAnswer,
+  type YearReportMetric,
+  type YearTotals,
+  yearDaysOf,
+  yearReportChoiceOf,
+  yearsOf,
+  yearsOnViewOf,
 } from '@creator-analytics/api-types'
 import { suiteFlags } from '@creator-analytics/api-types/testing'
-import { act, createElement, StrictMode } from 'react'
+import { act, createElement, Profiler, StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { vi } from 'vitest'
 import { App } from './App.tsx'
@@ -71,6 +81,7 @@ import './SponsorReport.tsx'
 import './Upgrade.tsx'
 import './VideoDetail.tsx'
 import './WhatsNew.tsx'
+import './YearReport.tsx'
 import { readClientSettings } from './client-settings.ts'
 import { boundsOf } from './custom-range.ts'
 import { compareToEarlierRangeOf } from './preferences.ts'
@@ -79,8 +90,8 @@ import { windowOptions } from './windows.ts'
 export const fakeChannel: ListedChannel = {
   id: 'c-1',
   youtubeChannelId: 'UC1234567890',
-  title: 'Nick Vogel',
-  handle: '@nick_vogel',
+  title: 'Example Creator',
+  handle: '@example_creator',
   revenueConsentedAt: null,
 }
 
@@ -173,17 +184,31 @@ const summaryWindows = videoWindows.filter(
   (window): window is SummaryWindow => !windowsAfterPublish.some((each) => each === window),
 )
 
+/** The summary's average view percentage for the query's format, or nothing when none is set. */
+function averageViewPercentageOf(
+  byFormat: FakeApi['summaryAverageViewPercentage'],
+  query: URLSearchParams,
+): Pick<ChannelSummaryAnswer, 'averageViewPercentage'> {
+  const format = videoFormatFilters.find((each) => each === query.get('format')) ?? 'all'
+  const figure = byFormat?.[format]
+  return figure === undefined ? {} : { averageViewPercentage: figure }
+}
+
 function summaryOf(
   {
     creationDay,
     lastProcessedDay,
     summaryRevenue,
     summaryDays,
+    summaryDaysByFormat,
     summaryUploads,
+    summaryUploadsPending,
     summaryHistory,
+    summaryHistoryPending,
     summarySubscriberTotal,
     summaryEarlier,
     summaryEveryFormatSubscribers,
+    summaryAverageViewPercentage,
     preferences,
     fromCache,
   }: Pick<
@@ -192,20 +217,23 @@ function summaryOf(
     | 'lastProcessedDay'
     | 'summaryRevenue'
     | 'summaryDays'
+    | 'summaryDaysByFormat'
     | 'summaryUploads'
+    | 'summaryUploadsPending'
     | 'summaryHistory'
+    | 'summaryHistoryPending'
     | 'summarySubscriberTotal'
     | 'summaryEarlier'
     | 'summaryEveryFormatSubscribers'
+    | 'summaryAverageViewPercentage'
     | 'preferences'
     | 'fromCache'
   >,
   query: URLSearchParams,
 ): ChannelSummaryAnswer {
-  // The query's format only once a test sets the whole channel's subscribers, so every other test's
-  // answer stays every format's.
+  // Answer the query's format when a test supplies format days or whole-channel subscribers.
   const format =
-    summaryEveryFormatSubscribers === undefined
+    summaryEveryFormatSubscribers === undefined && !summaryDaysByFormat
       ? 'all'
       : (videoFormatFilters.find((each) => each === query.get('format')) ?? 'all')
   return {
@@ -216,10 +244,14 @@ function summaryOf(
     estimatedMinutesWatched: 738,
     subscribersGained: 46,
     averageViewDuration: 212,
+    ...averageViewPercentageOf(summaryAverageViewPercentage, query),
     revenue: summaryRevenue,
-    daily: summaryDays,
-    uploads: summaryUploads,
+    daily: summaryDaysByFormat?.[format] ?? summaryDays,
+    ...(summaryUploadsPending && query.get('uploads') === 'when-cached' && format === 'all'
+      ? { uploadsPending: true as const }
+      : { uploads: summaryUploads }),
     ...(summaryHistory ? { history: summaryHistory } : {}),
+    ...(summaryHistoryPending ? { historyPending: summaryHistoryPending } : {}),
     ...(summarySubscriberTotal === undefined ? {} : { subscriberTotal: summarySubscriberTotal }),
     ...(format !== 'all' && summaryEveryFormatSubscribers
       ? { everyFormatSubscribers: summaryEveryFormatSubscribers }
@@ -269,6 +301,81 @@ function audienceOf(
     creationDay,
     fromCache,
   }
+}
+
+/**
+ * The Year report of the query's year, or of the newest year without one, by the API's own rules for
+ * its days and years. Each year answers `yearTotals`' own, or with none, zeros.
+ */
+function yearReportOf(
+  { creationDay, lastProcessedDay, yearTotals, fromCache }: FakeApi,
+  query: URLSearchParams,
+): YearReportAnswer {
+  const bounds = { creationDay, lastProcessedDay }
+  const years = yearsOf(bounds)
+  const selected = years.find((year) => String(year) === query.get('year')) ?? years[0] ?? 0
+  const totalsOf = (year: number) => yearTotals[year] ?? noYearTotals
+  const totals = totalsOf(selected)
+  return {
+    ...freshness,
+    ...bounds,
+    fromCache,
+    years,
+    selected: {
+      ...yearDaysOf(selected, selected, bounds),
+      totals: totals === 'refused' ? noYearTotals : totals,
+    },
+    earlier: yearsOnViewOf(selected, bounds)
+      .filter((year) => year !== selected)
+      .map((year) => {
+        const each = totalsOf(year)
+        const days = yearDaysOf(year, selected, bounds)
+        return each === 'refused'
+          ? { ...days, refusal: 'google_failed' as const }
+          : { ...days, totals: each }
+      }),
+  }
+}
+
+/**
+ * The Year report routes' answer, or undefined for any other route: the report, alike for each of
+ * `channels`, and the channel's own stored metrics, which a PUT replaces by the API's own rule.
+ */
+function yearReportAnswerOf(
+  api: FakeApi,
+  { method, path, query, body }: FakeRequest,
+): Answer | undefined {
+  const [, channelId = '', screen] =
+    /^\/api\/channels\/([^/]+)\/(year-report|year-report-metrics)$/.exec(path) ?? []
+  if (screen === undefined) return undefined
+  if (!api.channels.some(({ id }) => id === channelId)) {
+    return { status: 404, body: { refusal: 'not_connected' } }
+  }
+  if (method === 'GET' && screen === 'year-report') {
+    return { status: 200, body: yearReportOf(api, query) }
+  }
+  if (method === 'GET') {
+    return { status: 200, body: { metrics: api.yearReportChoices[channelId] ?? null } }
+  }
+  if (method !== 'PUT' || screen === 'year-report') return undefined
+  const metrics = yearReportChoiceOf(body)
+  if (!metrics) return { status: 400, body: { error: 'invalid_metric' } }
+  api.yearReportChoices[channelId] = metrics
+  return { status: 200, body: { metrics } }
+}
+
+const noYearTotals: YearTotals = {
+  views: 0,
+  engagedViews: 0,
+  estimatedMinutesWatched: 0,
+  averageViewDuration: 0,
+  averageViewPercentage: 0,
+  likes: 0,
+  comments: 0,
+  shares: 0,
+  subscribersGained: 0,
+  subscribersLost: 0,
+  revenue: { refusal: 'consent_missing' },
 }
 
 function videoListOf(
@@ -500,10 +607,30 @@ export interface FakeApi {
   creationDay: string | null
   /** The channel's last processed day, which every answer carries: `fakeBounds`' unless set. */
   lastProcessedDay: string
+  /**
+   * The totals the Year report answers for each year, or `refused` for one Google failed: none
+   * unless set, when a year answers zeros and no revenue consent.
+   */
+  yearTotals: Record<number, YearTotals | 'refused'>
+  /**
+   * Each channel's stored Year report metrics, by channel id, which a PUT of the choice sets: none
+   * unless set, when the read answers `metrics: null`, as the API does.
+   */
+  yearReportChoices: Record<string, YearReportMetric[]>
   /** The days the channel summary answers in every window: none unless set, so no chart draws. */
   summaryDays: ChannelSummaryAnswer['daily']
+  /**
+   * The days the channel summary answers for a format, in place of `summaryDays`: absent unless
+   * set. Set, the answer follows the query's format.
+   */
+  summaryDaysByFormat?: Partial<Record<VideoFormatFilter, ChannelSummaryAnswer['daily']>>
   /** The uploads the channel summary answers in every window: none unless set, so no marker draws. */
-  summaryUploads: ChannelSummaryAnswer['uploads']
+  summaryUploads: SummaryUpload[]
+  /**
+   * Whether the channel's uploads list is out of the cache, so a summary asked for its uploads only
+   * when cached answers `uploadsPending` in their place (stillstats#883). Off unless set.
+   */
+  summaryUploadsPending?: boolean
   /**
    * The whole channel's subscribers gained and lost by day, which a format's summary answers
    * (stillstats#294). Unset, the summary answers every format whatever the query; set, it answers
@@ -517,6 +644,8 @@ export interface FakeApi {
    * the history fields on the days it holds along with it, as the API answers.
    */
   summaryHistory?: ChannelSummaryAnswer['history']
+  /** Whether the channel summary answers a Pro channel whose history holds no day yet. */
+  summaryHistoryPending?: ChannelSummaryAnswer['historyPending']
   /**
    * The channel's subscriber total, which the channel summary answers in every window: absent
    * unless set, as when Google answers no statistics.
@@ -529,6 +658,13 @@ export interface FakeApi {
    * unless set, as with the comparison off.
    */
   summaryEarlier?: ChannelSummaryAnswer['earlier']
+  /**
+   * YouTube's own average view percentage the channel summary answers for each format the query
+   * asks for, a percent as Google gives it (stillstats#634): 42.5 with no format chosen by default
+   * (`installFakeApi`). A format the record leaves out is answered without the figure; delete the
+   * record for an answer with none at all, as the previous API image's.
+   */
+  summaryAverageViewPercentage?: Partial<Record<VideoFormatFilter, number>>
   /**
    * A paid channel's history ends, which the list answers in every window: absent unless set, as
    * for a free channel. Set `videos` with the history fields on every row along with it, as the
@@ -614,7 +750,7 @@ export interface FakeApi {
    * an owned channel paid and picked while a slot of the paid or granted blocks is free and
    * answers 409 `no_free_slot` while none is; an unpick, `DELETE`, makes it free and unpicked with
    * `fakePurgeDate`. Both answer the changed entitlements. The block preview, `GET /api/me/block-preview`, answers
-   * `fakeBlockPreviewOf` one block more while `canAddBlock`, and 409 `not_subscribed` otherwise;
+   * `fakeBlockPreviewOf` one block more while `canAddBlock`, and 409 `removal_pending` while a removal is, `not_subscribed` otherwise;
    * an add, `POST /api/me/blocks`, of one block more at the preview's proration date raises
    * `blocks` and answers it, of any other count answers 409 `blocks_changed`, and of any other
    * proration date 400 `invalid_blocks`. The removal preview, `GET /api/me/block-removal`,
@@ -707,7 +843,10 @@ function blockAnswerOf(api: FakeApi, { method, path, body }: FakeRequest): Answe
   const route = `${method} ${path}`
   if (route !== 'GET /api/me/block-preview' && route !== 'POST /api/me/blocks') return undefined
   const entitlements = api.entitlements
-  if (!entitlements.canAddBlock) return { status: 409, body: { refusal: 'not_subscribed' } }
+  if (!entitlements.canAddBlock) {
+    const refusal = entitlements.removal ? 'removal_pending' : 'not_subscribed'
+    return { status: 409, body: { refusal } }
+  }
   const next = entitlements.blocks + 1
   const previewed = fakeBlockPreviewOf(next)
   if (method === 'GET') return { status: 200, body: previewed }
@@ -716,7 +855,7 @@ function blockAnswerOf(api: FakeApi, { method, path, body }: FakeRequest): Answe
     return { status: 400, body: { error: 'invalid_blocks' } }
   }
   if (requested.blocks !== next) return { status: 409, body: { refusal: 'blocks_changed' } }
-  api.entitlements = { ...entitlements, blocks: next }
+  api.entitlements = { ...entitlements, blocks: next, canRemoveBlock: next >= 2 }
   return { status: 200, body: { blocks: next } }
 }
 
@@ -861,7 +1000,7 @@ function adminAnswerOf(api: FakeApi, { method, path, query }: FakeRequest): Answ
 export const fakeGrantToday = '2026-11-27'
 
 /** The time the fake API's grant routes give a new grant. */
-export const fakeGrantCreatedAt = '2026-11-27T12:00:00.000Z'
+const fakeGrantCreatedAt = '2026-11-27T12:00:00.000Z'
 
 const grantRoutePattern = /^\/api\/admin\/grants\/([^/]+)$/
 
@@ -1017,6 +1156,9 @@ function answerOf(api: FakeApi, { method, path, query, body }: FakeRequest): Ans
   if (route === 'POST /api/auth/sign-in/google' || route === 'POST /api/channels/connect') {
     return ok({ url: fakeGoogleUrl })
   }
+  if (route === `POST /api/channels/${fakeChannel.id}/revenue-consent`) {
+    return ok({ url: fakeGoogleUrl })
+  }
   if (route === 'POST /api/feedback') return { status: 201, body: null }
   const admin = adminAnswerOf(api, { method, path, query, body })
   if (admin) return admin
@@ -1034,8 +1176,16 @@ function answerOf(api: FakeApi, { method, path, query, body }: FakeRequest): Ans
     }
     return ok({ revokedAtGoogle: true })
   }
+  const yearReport = yearReportAnswerOf(api, { method, path, query, body })
+  if (yearReport) return yearReport
   const channelPath = `/api/channels/${fakeChannel.id}`
-  if (route === `GET ${channelPath}/summary`) return ok(summaryOf(api, query))
+  if (route === `GET ${channelPath}/summary`) {
+    return ok(
+      query.get('uploads') === 'only'
+        ? ({ uploads: api.summaryUploads } satisfies SummaryUploadsAnswer)
+        : summaryOf(api, query),
+    )
+  }
   if (route === `GET ${channelPath}/audience`) return ok(audienceOf(api, query))
   if (route === `GET ${channelPath}/retention-curves`) return retentionCurvesOf(api, query)
   if (
@@ -1087,32 +1237,7 @@ function responseOf({ status, body }: Answer): Response {
   return { ok: status < 400, status, json: async () => body } as Response
 }
 
-/**
- * Sets `release_chart_grouping` in the fake API's client settings, whatever the suite's flags, for
- * a test of how the page draws with it at one value: CI's flag-values job runs the suite with
- * production's flags.
- */
-export function withChartGrouping(api: FakeApi, on: boolean): FakeApi {
-  api.clientSettings = {
-    ...api.clientSettings,
-    flags: { ...api.clientSettings.flags, release_chart_grouping: on },
-  }
-  return api
-}
-
-/**
- * Sets `release_date_range_picker` in the fake API's client settings, whatever the suite's flags,
- * for a test of how the date range control draws with it at one value.
- */
-export function withDateRangePicker(api: FakeApi, on: boolean): FakeApi {
-  api.clientSettings = {
-    ...api.clientSettings,
-    flags: { ...api.clientSettings.flags, release_date_range_picker: on },
-  }
-  return api
-}
-
-/** The Date range picker's trigger button in the controls bar, or null when the select is shown. */
+/** The Date range picker's trigger button in the controls bar, or null when absent. */
 export function dateRangeTriggerIn(container: HTMLElement): HTMLButtonElement | null {
   return container.querySelector<HTMLButtonElement>(
     '.controls-bar button[aria-label^="Date range,"]',
@@ -1120,11 +1245,10 @@ export function dateRangeTriggerIn(container: HTMLElement): HTMLButtonElement | 
 }
 
 /**
- * Puts the fake API in place with the channel's `bounds`, `preferences` saved and
- * `release_date_range_picker` at `on`, for the date range picker's tests.
+ * Puts the fake API in place with the channel's `bounds` and `preferences` saved, for the date
+ * range picker's tests.
  */
 export function pickerApi(
-  on: boolean,
   bounds: { lastProcessedDay: string; creationDay: string | null } = {
     lastProcessedDay: '2026-12-12',
     creationDay: '2019-02-28',
@@ -1134,7 +1258,7 @@ export function pickerApi(
   const api = installFakeApi(preferences)
   api.lastProcessedDay = bounds.lastProcessedDay
   api.creationDay = bounds.creationDay
-  return withDateRangePicker(api, on)
+  return api
 }
 
 /**
@@ -1170,7 +1294,14 @@ export async function click(element: HTMLElement): Promise<void> {
   await settle()
 }
 
-/** The date range picker's field on the page, or null when the select is shown. */
+/** happy-dom's own window API, which sets the viewport its media queries read. */
+export function setViewport(viewport: { width: number; height: number }): void {
+  ;(
+    window as unknown as { happyDOM: { setViewport(size: typeof viewport): void } }
+  ).happyDOM.setViewport(viewport)
+}
+
+/** The date range picker's field on the page, or null when absent. */
 export function pickerField(): HTMLButtonElement | null {
   return dateRangeTriggerIn(document.body)
 }
@@ -1184,7 +1315,9 @@ export function requirePickerField(): HTMLButtonElement {
 
 /** The open date range picker, its desktop panel or its phone sheet, or null when it is closed. */
 export function pickerDialog(): HTMLElement | null {
-  return document.querySelector<HTMLElement>('[role="dialog"]')
+  return document.querySelector<HTMLElement>(
+    '[data-slot="date-range-panel"], [data-slot="date-range-sheet"]',
+  )
 }
 
 /** The open date range picker, failing the test when it is closed. */
@@ -1205,10 +1338,8 @@ function pickerRowByLabel(dialog: HTMLElement, label: string): HTMLButtonElement
 export async function pickerWindowsIn(container: HTMLElement): Promise<string[]> {
   const trigger = dateRangeTriggerIn(container)
   if (!trigger) throw new Error('No Date range picker trigger')
-  await act(async () => trigger.click())
-  await settle()
-  const dialog = document.querySelector<HTMLElement>('[role="dialog"]')
-  if (!dialog) throw new Error('No Date range picker dialog')
+  await click(trigger)
+  const dialog = requirePickerDialog()
   const valueForLabel = (label: string) => {
     const found = windowOptions.find((option) => option.label === label)?.value
     if (!found) throw new Error(`Unknown window label ${label}`)
@@ -1221,23 +1352,11 @@ export async function pickerWindowsIn(container: HTMLElement): Promise<string[]>
       button.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim() ?? '',
     ),
   )
-  const actions = [
-    ...dialog.querySelectorAll<HTMLButtonElement>('[data-slot="picker-actions"] button'),
-  ]
-  const hasCustom = actions.some(
-    (button) =>
-      button.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim() ===
-      'Custom range',
-  )
-  const afterPublishAction = actions.find(
-    (button) =>
-      button.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim() ===
-      'After publish',
-  )
+  const hasCustom = pickerRowByLabel(dialog, 'Custom range') !== undefined
+  const afterPublishAction = pickerRowByLabel(dialog, 'After publish')
   let afterPublish: string[] = []
   if (afterPublishAction) {
-    await act(async () => afterPublishAction.click())
-    await settle()
+    await click(afterPublishAction)
     afterPublish = [
       ...dialog.querySelectorAll<HTMLButtonElement>('[data-slot="picker-list"] button'),
     ].map((button) =>
@@ -1247,37 +1366,26 @@ export async function pickerWindowsIn(container: HTMLElement): Promise<string[]>
     )
   }
   const close = dialog.querySelector<HTMLButtonElement>('button[aria-label="Close date range"]')
-  if (close) {
-    await act(async () => close.click())
-    await settle()
-  }
+  if (close) await click(close)
   return [...recent, ...(hasCustom ? ['custom'] : []), ...afterPublish]
 }
 
-/**
- * Picks `value` in the Date range picker inside `container` when the picker is on the page,
- * returning true if handled and false when the native select is rendered instead.
- */
-export async function choosePickerWindow(container: HTMLElement, value: string): Promise<boolean> {
+/** Picks `value` in the Date range picker inside `container`. */
+export async function choosePickerWindow(container: HTMLElement, value: string): Promise<void> {
   const trigger = dateRangeTriggerIn(container)
-  if (!trigger) return false
-  await act(async () => trigger.click())
-  await settle()
-  const dialog = document.querySelector<HTMLElement>('[role="dialog"]')
-  if (!dialog) throw new Error('No Date range picker dialog')
+  if (!trigger) throw new Error('No Date range picker trigger')
+  await click(trigger)
+  const dialog = requirePickerDialog()
   const targetLabel = windowOptions.find((option) => option.value === value)?.label
   if (!targetLabel) throw new Error(`Unknown window ${value}`)
   if (value.startsWith('first') && !dialog.textContent?.includes('Day one is the day')) {
     const afterPublish = pickerRowByLabel(dialog, 'After publish')
     if (!afterPublish) throw new Error('No After publish action')
-    await act(async () => afterPublish.click())
-    await settle()
+    await click(afterPublish)
   }
   const row = pickerRowByLabel(dialog, targetLabel)
   if (!row) throw new Error(`No picker row "${targetLabel}"`)
-  await act(async () => row.click())
-  await settle()
-  return true
+  await click(row)
 }
 
 /**
@@ -1314,20 +1422,23 @@ export function installFakeApi(preferences: Preferences = {}): FakeApi {
     trafficSources: [],
     playability: {},
     summaryRevenue: { refusal: 'consent_missing' },
+    summaryAverageViewPercentage: { all: 42.5 },
     creationDay: freshness.creationDay,
     lastProcessedDay: freshness.lastProcessedDay,
+    yearTotals: {},
+    yearReportChoices: {},
     summaryDays: [],
     summaryUploads: [],
     listRevenue: { refusal: 'consent_missing' },
     publishDayTop: [],
     fromCache: false,
     countries: [
-      { code: 'US', engagedViews: 2772, views: 3900 },
-      { code: 'IN', engagedViews: 1704, views: 2500 },
-      { code: 'DE', engagedViews: 793, views: 1100 },
+      { code: 'US', engagedViews: 3150, views: 4300 },
+      { code: 'IN', engagedViews: 1420, views: 2100 },
+      { code: 'DE', engagedViews: 640, views: 910 },
     ],
     usStates: [
-      { code: 'US-CA', engagedViews: 557, views: 800 },
+      { code: 'US-CA', engagedViews: 680, views: 940 },
       { code: 'US-TX', engagedViews: 310, views: 400 },
       { code: 'US-NY', engagedViews: 290, views: 380 },
     ],
@@ -1337,13 +1448,13 @@ export function installFakeApi(preferences: Preferences = {}): FakeApi {
       { name: 'London', engagedViews: 90, views: 150 },
     ],
     ageGroups: [
-      { ageGroup: 'age18-24', viewerPercentage: 31.4 },
-      { ageGroup: 'age25-34', viewerPercentage: 40.3 },
+      { ageGroup: 'age18-24', viewerPercentage: 27.4 },
+      { ageGroup: 'age25-34', viewerPercentage: 44.3 },
       { ageGroup: 'age35-44', viewerPercentage: 28.3 },
     ],
     genders: [
-      { gender: 'female', viewerPercentage: 18.4 },
-      { gender: 'male', viewerPercentage: 81.2 },
+      { gender: 'female', viewerPercentage: 37.2 },
+      { gender: 'male', viewerPercentage: 62.4 },
       { gender: 'user_specified', viewerPercentage: 0.4 },
     ],
     devices: [
@@ -1368,6 +1479,7 @@ export function installFakeApi(preferences: Preferences = {}): FakeApi {
       canAddBlock: false,
       canRemoveBlock: false,
       removal: null,
+      cancelsAt: null,
       blocks: 0,
       grants: [],
       slotsInUse: 0,
@@ -1444,6 +1556,11 @@ export interface RenderedApp {
   container: HTMLElement
   /** The address on view under the web app's base, path and query string. */
   address(): string
+  /**
+   * The app's text as each render from now on commits it, one entry a commit: a render the next one
+   * replaces at once is in it, which `container` no longer shows once `act` returns.
+   */
+  watchDraws(): string[]
   unmount(): void
 }
 
@@ -1459,15 +1576,20 @@ export async function renderApp(address = ''): Promise<RenderedApp> {
   const root = createRoot(container)
   // Read before the render, as main.tsx reads it.
   const clientSettings = await readClientSettings()
+  let draws: string[] | null = null
   await act(async () => {
     root.render(
       createElement(
         StrictMode,
         null,
         createElement(
-          CSPProvider,
-          { disableStyleElements: true },
-          createElement(App, { landingMessage: null, clientSettings }),
+          Profiler,
+          { id: 'app', onRender: () => draws?.push(container.textContent ?? '') },
+          createElement(
+            CSPProvider,
+            { disableStyleElements: true },
+            createElement(App, { landingMessage: null, clientSettings }),
+          ),
         ),
       ),
     )
@@ -1476,9 +1598,87 @@ export async function renderApp(address = ''): Promise<RenderedApp> {
   return {
     container,
     address: () => `${window.location.pathname.slice(1)}${window.location.search}`,
+    watchDraws() {
+      draws = []
+      return draws
+    },
     unmount() {
       act(() => root.unmount())
       container.remove()
     },
   }
+}
+
+/** The page's bootstrap for the signed-in creator and the channels `api` holds. */
+export function bootstrapOf(api: FakeApi): Extract<AppBootstrap, { signedIn: true }> {
+  return {
+    signedIn: true,
+    user: { email: api.me.email, name: api.me.name, createdAt: api.me.createdAt },
+    channels: api.channels,
+    channelsNeedNames: false,
+    preferences: preferencesAnswerOf(api.preferences),
+    support: api.support,
+    entitlements: api.entitlements,
+  }
+}
+
+/** Mounts App on the page's own address from a bootstrap, with the errors its root reports. */
+export async function mountFromBootstrap(
+  initialBootstrap: AppBootstrap,
+  clientSettings: ClientSettingsAnswer,
+) {
+  const caught: unknown[] = []
+  const uncaught: unknown[] = []
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container, {
+    onCaughtError: (error) => caught.push(error),
+    onUncaughtError: (error) => uncaught.push(error),
+  })
+  await act(async () => {
+    root.render(
+      createElement(
+        StrictMode,
+        null,
+        createElement(
+          CSPProvider,
+          { disableStyleElements: true },
+          createElement(App, { landingMessage: null, clientSettings, initialBootstrap }),
+        ),
+      ),
+    )
+  })
+  await settle()
+  return {
+    container,
+    caught,
+    uncaught,
+    unmount() {
+      act(() => root.unmount())
+      container.remove()
+    },
+  }
+}
+
+/** The app at a phone's width, and its video list's Filters button. */
+export async function renderPhoneFilters(): Promise<{
+  app: RenderedApp
+  filters: HTMLButtonElement
+}> {
+  const api = pickerApi()
+  api.listHistory = { firstDay: '2026-01-01', newestDay: '2026-12-12' }
+  setViewport({ width: 375, height: 812 })
+  const app = await renderApp('?window=last28')
+  const filters = await vi.waitFor(
+    async () => {
+      await settle()
+      const found = app.container.querySelector<HTMLButtonElement>(
+        '.video-list [aria-label="Filters"]',
+      )
+      if (!found) throw new Error('No Filters button')
+      return found
+    },
+    { timeout: 5000 },
+  )
+  return { app, filters }
 }

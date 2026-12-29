@@ -4,10 +4,13 @@ import type {
   RevenueCurrency,
   VideoListAnswer,
   VideoRow,
+  VideoSort,
 } from '@creator-analytics/api-types'
 import {
+  lazy,
   type MouseEvent,
   type RefObject,
+  Suspense,
   useEffect,
   useId,
   useLayoutEffect,
@@ -16,8 +19,9 @@ import {
 } from 'react'
 import { track } from './analytics.ts'
 import { latestOnly, readAnswer } from './api.ts'
+import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
 import { boundsOf } from './custom-range.ts'
-import { browserOf, holdHeadingUnderBar, landOnList } from './heading-hold.ts'
+import { holdHeadingUnderBar, landOnList } from './heading-hold.ts'
 import { historyNewestNoteOf } from './history.ts'
 import { LaunchSwatch } from './LaunchSwatch.tsx'
 import { ListSelect } from './ListSelect.tsx'
@@ -105,10 +109,15 @@ import {
   videoListViewOf,
   visibilitySwitchLabel,
 } from './video-list.ts'
+import { useWideViewport } from './wide-viewport.ts'
 
-function noHover() {}
+const PhoneVideoControls = lazy(() => import('./PhoneVideoControls.tsx'))
 
-// Rendered at every width, and hidden by CSS above the narrow breakpoint.
+const LazyPhoneVideoList = lazy(() =>
+  import('./PhoneVideoList.tsx').then((module) => ({ default: module.PhoneVideoList })),
+)
+
+// In the table at every width, and shown by CSS at exactly 40rem alone.
 const narrowOnlyClass = 'video-list-narrow-only'
 
 // One for the page load, the nearest the app has to a session, so the event goes once whatever
@@ -314,13 +323,43 @@ export function VideoListRow({
         ))
       ) : (
         <>
-          <td className="video-list-not-processed" colSpan={metrics.colSpan}>
+          {/* With no metric column on a wide screen, the text sits under the views exactly 40rem
+              shows (stillstats#157). */}
+          <td
+            className={`video-list-not-processed ${metrics.colSpan ? '' : narrowOnlyClass}`}
+            colSpan={metrics.colSpan || 1}
+          >
             {metrics.text}
           </td>
-          {metrics.narrowOnlyCell && <td className={narrowOnlyClass} />}
+          {metrics.colSpan > 0 && metrics.narrowOnlyCell && <td className={narrowOnlyClass} />}
         </>
       )}
     </tr>
+  )
+}
+
+function PhoneRowsSuspenseFallback({ rows }: { rows: number }) {
+  return (
+    <ul className="video-list-phone-rows" aria-hidden="true">
+      {Array.from({ length: rows }, (_, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: the placeholder rows are alike and never reorder.
+        <li key={index} className="video-list-phone-row">
+          <div className="video-list-phone-top">
+            <div className="video-list-phone-title-wrap">
+              <Placeholder shape="line" />
+            </div>
+            <div className="video-list-phone-sort-figure">
+              <Placeholder shape="text" />
+            </div>
+          </div>
+          <div className="video-list-phone-sub">
+            <div className="video-list-phone-meta">
+              <Placeholder shape="text" />
+            </div>
+          </div>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -405,33 +444,24 @@ export function Pager({
 }
 
 /**
- * The uploads of a channel, a page at a time, over a window, in a sort, of a format and a
- * visibility. The window and the format are the controls bar's; the page size and the visibility
- * are the list's own, each the address's, then the saved preference, then the default. The column
- * headings sort. The Revenue column, its switch and its sort are there only on a channel with
- * revenue consent. A sort from the address by a watch hours or revenue column that is switched off,
- * revenue without consent included, is replaced by newest first. The list shows the columns whose
- * metric is in the metric set (stillstats#125); in Revenue only the video, its publish date and its
- * revenue (with its sources while they show), with no column switch, traffic source or minimum
- * impressions. It reads a sort by a column the set hides as newest first, and the address without
- * those filters when they are hidden (`listRouteForMetricSet`). The list
+ * The uploads of a channel, a page at a time, over the controls bar's window and format. The list
  * reads again when the saved currency changes, and only once every save made so far has settled, so
- * revenue never comes back in the currency before the change. Its controls show from the first
- * render and stay usable while a page is read, and its rows hold their place meanwhile. With no
- * channel yet, while the channels or the preferences are read, it holds the rows' place and reads
- * nothing. Its heading rows stay under the `controlsBar` as the page scrolls past the list. A pager
- * link brings the table's top under the `controlsBar` and gives the table focus, whose caption,
- * which only a screen reader reads, names the page. When the read a pager link or a sort heading
- * started is refused, focus moves to the refusal message that replaces the table, unless the creator
- * has since moved it elsewhere.
+ * revenue never comes back in the currency before the change. Its controls stay usable while a page
+ * is read, and its rows hold their place meanwhile. With no channel yet, while the channels or the
+ * preferences are read, it holds the rows' place and reads nothing.
+ *
+ * A pager link brings the table's top under the `controlsBar` and gives the table focus, whose
+ * caption, which only a screen reader reads, names the page. When the read a pager link or a sort
+ * heading started is refused, focus moves to the refusal message that replaces the table, unless
+ * the creator has since moved it elsewhere.
  */
 export function VideoList({
   channel,
   route: addressRoute,
   navigate,
   onShown,
-  markedVideoId = null,
-  onRowHover = noHover,
+  markedVideoId,
+  onRowHover,
   onBounds,
   controlsBar,
   paid,
@@ -444,18 +474,18 @@ export function VideoList({
   route: Route
   navigate: Navigate
   /** Told what the list shows, which the summary's place draws in a window after publish. */
-  onShown?: (list: SummaryPlaceList) => void
+  onShown: (list: SummaryPlaceList) => void
   /** The video whose line the launch chart selected, whose row is marked, or null. */
-  markedVideoId?: string | null
+  markedVideoId: string | null
   /** Called with a row's video when a pointer enters it, and null when it leaves. */
-  onRowHover?: (videoId: string | null) => void
+  onRowHover: (videoId: string | null) => void
   /**
    * Told the days a custom range can cover each time a list answer lands, which the controls bar's
    * fields take as their earliest and latest days.
    */
-  onBounds?: (bounds: RangeBounds) => void
-  /** The controls bar the heading rows sit under as the page scrolls; with none, they scroll away. */
-  controlsBar?: RefObject<HTMLElement | null>
+  onBounds: (bounds: RangeBounds) => void
+  /** The controls bar the heading rows sit under as the page scrolls. */
+  controlsBar: RefObject<HTMLElement | null>
   /**
    * Whether the entitlements answer says the channel is paid (`channelPaidOf`), which holds the
    * place of the history's filters before the channel's first answer lands.
@@ -471,8 +501,14 @@ export function VideoList({
   const currentRoute = useRef(route)
   const { window, format } = route
   const [read, setRead] = useState<VideoListRead | null>(null)
-  // A pager link or a sort heading in the table started the read, until it answers or is refused.
-  const tableRead = useRef(false)
+  // When the phone "Sort by" native select chooses a sort, the select announces its own new option,
+  // so we leave the polite live region empty for that sort to avoid a duplicate announcement. Any
+  // other sort change (table heading, hidden column reset, history fallback) announces here.
+  const [silentPhoneSort, setSilentPhoneSort] = useState<string | null>(null)
+  const sortAnnouncementKey = `${route.window}:${route.sort}`
+  if (silentPhoneSort !== null && silentPhoneSort !== sortAnnouncementKey) setSilentPhoneSort(null)
+  // A pager link, sort heading, or phone Sort by select started the read, until it answers or is refused.
+  const listRead = useRef(false)
   const refusal = useRef<HTMLParagraphElement>(null)
   const pageSizeSelect = useRef<HTMLSelectElement>(null)
   // The history filters left the controls row with focus in one, until the list gives it a place.
@@ -514,7 +550,7 @@ export function VideoList({
           return
         }
         if (next.kind === 'list') {
-          onBounds?.(boundsOf(next.answer))
+          onBounds(boundsOf(next.answer))
           // The video screen's placeholder holds the since publish rows of a video opened from
           // here: a row on the page, or a video in the publish day top that may not be on it. The
           // page's rows go last, so a row wins, though both come from this one answer. A row
@@ -539,7 +575,7 @@ export function VideoList({
         // to a source, CTR or impressions sort the list cannot show.
         if (after && after !== currentRoute.current) navigate(after, { replace: true })
         else {
-          if (next.kind === 'list') tableRead.current = false
+          if (next.kind === 'list') listRead.current = false
           setRead({ channelId, key, listKey, view: next })
         }
       },
@@ -600,20 +636,19 @@ export function VideoList({
 
   // After each change of what the list shows, never on a render that changes nothing of it.
   useEffect(() => {
-    onShown?.(
+    onShown(
       placeAnswer && placeChannelId !== null
         ? { kind: 'list', channelId: placeChannelId, answer: placeAnswer }
         : { kind: placeReading ? 'reading' : 'none' },
     )
   }, [onShown, placeReading, placeChannelId, placeAnswer])
 
-  // The refusal unmounts the table a pager link focused, or the sort heading that held focus, so
-  // focus fell to the page; it moves to the refusal message, and focus the creator has since moved
-  // elsewhere stays where it is.
+  // The refusal unmounts the list control that started the read, so focus fell to the page; it
+  // moves to the refusal message, and focus the creator has since moved elsewhere stays where it is.
   useEffect(() => {
-    if (!tableRead.current) return
+    if (!listRead.current) return
     if (refused) {
-      tableRead.current = false
+      listRead.current = false
       if (document.activeElement === document.body || document.activeElement === null) {
         refusal.current?.focus({ preventScroll: true })
       }
@@ -630,8 +665,43 @@ export function VideoList({
     }
   })
 
+  const phone = !useWideViewport()
+  const history = historyFiltersShownOf(shown.answer, channelId, paid, route, metrics)
+  const visibilitySwitch = (
+    <Switch
+      label={visibilitySwitchLabel}
+      checked={visibility === 'all'}
+      onChange={(on) => changeControl({ visibility: on ? 'all' : 'public' })}
+    />
+  )
+  const columns = columnSwitches.map((column) => (
+    <Switch
+      key={column}
+      label={columnSwitchLabels[column]}
+      checked={switches[column]}
+      onChange={(on) => toggleColumn(column, on)}
+    />
+  ))
+  const sourcesButton = sourcesButtonShownOf(shown.answer, switches) && (
+    <RevenueSourcesButton table="list" onHide={() => hideSourcesOn(route, navigate)} />
+  )
   return (
     <section className="video-list" aria-label={listLabel}>
+      {phone && (
+        <ChunkErrorBoundary>
+          <Suspense fallback={null}>
+            <PhoneVideoControls
+              route={route}
+              changeControl={changeControl}
+              history={history}
+              visibility={visibility}
+              visibilitySwitch={visibilitySwitch}
+              columns={columns}
+              sourcesButton={sourcesButton}
+            />
+          </Suspense>
+        </ChunkErrorBoundary>
+      )}
       <div className="controls">
         <ListSelect
           label={pageSizeLabel}
@@ -643,47 +713,35 @@ export function VideoList({
             if (size) changeControl({ pageSize: size })
           }}
         />
-        {/* For a channel whose history is readable, and wherever the address sets one to clear. */}
-        {historyFiltersShownOf(shown.answer, channelId, paid, route, metrics) && (
-          <HistoryFilters
-            route={route}
-            changeControl={changeControl}
-            leftFocused={filtersLeftFocused}
-          />
-        )}
-        <Switch
-          label={visibilitySwitchLabel}
-          checked={visibility === 'all'}
-          onChange={(on) => changeControl({ visibility: on ? 'all' : 'public' })}
-        />
-        {/* Revenue only offers no column switch. */}
-        {columnSwitches.length > 0 && (
-          <fieldset className="column-switches">
-            <legend>{columnsGroupLabel}</legend>
-            <div className="column-switches-options">
-              {columnSwitches.map((column) => (
-                <Switch
-                  key={column}
-                  label={columnSwitchLabels[column]}
-                  checked={switches[column]}
-                  onChange={(on) => toggleColumn(column, on)}
-                />
-              ))}
-            </div>
-          </fieldset>
-        )}
-        {sourcesButtonShownOf(shown.answer, switches) && (
-          <RevenueSourcesButton table="list" onHide={() => hideSourcesOn(route, navigate)} />
+        {!phone && (
+          <>
+            {history && (
+              <HistoryFilters
+                route={route}
+                changeControl={changeControl}
+                leftFocused={filtersLeftFocused}
+              />
+            )}
+            {visibilitySwitch}
+            {columns.length > 0 && (
+              <fieldset className="column-switches">
+                <legend>{columnsGroupLabel}</legend>
+                <div className="column-switches-options">{columns}</div>
+              </fieldset>
+            )}
+            {sourcesButton}
+          </>
         )}
       </div>
-      {/* A screen reader reads a heading's aria-sort only on entering it, so a new sort is announced here. */}
+      {/* A screen reader reads a heading's aria-sort only on entering it, so a new sort is announced
+          here unless the phone Sort by native select just announced its own selection. */}
       <p className="visually-hidden" aria-live="polite">
-        {sortLabelOf(route.window, route.sort)}
+        {silentPhoneSort === sortAnnouncementKey ? '' : sortLabelOf(route.window, route.sort)}
       </p>
       <LoadingStatus text={shown.busy ? loadingText.videos : null} />
       {shown.body.kind === 'refused' ? (
-        // Focused only when it replaces a read a pager link or a sort heading started, so outside
-        // the Tab order.
+        // Focused only when it replaces a read a pager link, sort heading, or Sort by select
+        // started, so outside the Tab order.
         <p role="alert" ref={refusal} tabIndex={-1}>
           {shown.body.message}
         </p>
@@ -697,11 +755,16 @@ export function VideoList({
           adsAndPremiumOnly={rpmAdsAndPremiumOnlyOf(saved)}
           navigate={navigate}
           changeControl={changeControl}
+          onPhoneSort={(sort) => {
+            setSilentPhoneSort(`${route.window}:${sort}`)
+            listRead.current = true
+            changeControl({ sort })
+          }}
           markedVideoId={markedVideoId}
           onRowHover={onRowHover}
           controlsBar={controlsBar}
-          onTableRead={() => {
-            tableRead.current = true
+          onListRead={() => {
+            listRead.current = true
           }}
         />
       )}
@@ -723,10 +786,11 @@ export function VideoListRows({
   adsAndPremiumOnly = false,
   navigate,
   changeControl,
+  onPhoneSort,
   markedVideoId,
   onRowHover,
   controlsBar,
-  onTableRead,
+  onListRead,
 }: {
   shown: Omit<VideoListShown, 'body'>
   /** The shown body, which a refusal replaces before it gets here. */
@@ -738,23 +802,85 @@ export function VideoListRows({
   adsAndPremiumOnly?: boolean
   navigate: Navigate
   changeControl: (control: ListControl) => void
+  /** Called when the phone Sort by native select changes the sort. */
+  onPhoneSort: (sort: VideoSort) => void
   markedVideoId: string | null
   onRowHover: (videoId: string | null) => void
-  controlsBar: RefObject<HTMLElement | null> | undefined
+  controlsBar: RefObject<HTMLElement | null>
   /**
-   * Told when a pager link or a sort heading in the table starts a read: a pager link before it
-   * takes focus, and a sort heading before it changes the sort.
+   * Told when a pager link, a sort heading in the table, or the phone Sort by select starts a read,
+   * so focus moves to a refusal alert if the read fails.
    */
-  onTableRead: () => void
+  onListRead: () => void
 }) {
+  // Below 40rem the list reads as expandable rows with a "Sort by" control (stillstats#573).
+  const phoneRows = !useWideViewport()
   const table = useRef<HTMLTableElement>(null)
+  const phoneList = useRef<HTMLUListElement>(null)
+  const sortSelect = useRef<HTMLSelectElement>(null)
+  const wasPhoneRows = useRef(phoneRows)
+  const sortControlFocused = useRef(false)
+  const restoreSortFocus = useRef(false)
+
+  useEffect(() => {
+    const isSortControl = (target: EventTarget | null) =>
+      target === sortSelect.current ||
+      (target instanceof HTMLElement &&
+        (table.current?.contains(target) ?? false) &&
+        target.closest('button.sortable-heading') !== null)
+    const onFocusIn = (event: FocusEvent) => {
+      sortControlFocused.current = isSortControl(event.target)
+      // The creator moved on while the phone rows were still loading, so they take no focus back.
+      if (!sortControlFocused.current) restoreSortFocus.current = false
+    }
+    const onFocusOut = (event: FocusEvent) => {
+      if (event.relatedTarget !== null) {
+        sortControlFocused.current = isSortControl(event.relatedTarget)
+      } else if (event.target instanceof Node) {
+        const target = event.target
+        // Chrome fires focusout synchronously while removing a focused element (still connected);
+        // deferring to a microtask lets React finish the unmount and run the layout effect first.
+        queueMicrotask(() => {
+          if (target.isConnected && document.activeElement !== target) {
+            sortControlFocused.current = false
+          }
+        })
+      }
+    }
+    document.addEventListener('focusin', onFocusIn)
+    document.addEventListener('focusout', onFocusOut)
+    return () => {
+      document.removeEventListener('focusin', onFocusIn)
+      document.removeEventListener('focusout', onFocusOut)
+    }
+  }, [])
+
+  useLayoutEffect(() => {
+    if (wasPhoneRows.current === phoneRows) return
+    wasPhoneRows.current = phoneRows
+    restoreSortFocus.current = false
+    if (!sortControlFocused.current) return
+    if (phoneRows) {
+      if (sortSelect.current) {
+        sortSelect.current.focus()
+      } else {
+        restoreSortFocus.current = true
+      }
+    } else {
+      const target =
+        table.current?.querySelector<HTMLElement>(
+          'th[aria-sort="ascending"] button.sortable-heading, th[aria-sort="descending"] button.sortable-heading',
+        ) ?? table.current?.querySelector<HTMLElement>('button.sortable-heading')
+      target?.focus()
+    }
+  }, [phoneRows])
   const tableShown = body.kind !== 'empty' && body.kind !== 'placeholder-empty'
   // Holds the heading rows under the bar while the table is on screen, and lets go once it leaves.
   useEffect(() => {
-    const bar = controlsBar?.current
-    if (!tableShown || !table.current || !bar) return
-    return holdHeadingUnderBar(table.current, bar, browserOf(window))
-  }, [controlsBar, tableShown])
+    const bar = controlsBar.current
+    if (phoneRows || !tableShown || !table.current || !bar) return
+    return holdHeadingUnderBar(table.current, bar, window)
+  }, [controlsBar, tableShown, phoneRows])
   // The metric set leaves out the sentences and notes on the numbers it hides, and, without engaged
   // views, the launch swatch, as there is no launch chart for the swatch to name a line of.
   const { metrics = everyMetric } = columnConditions
@@ -803,7 +929,7 @@ export function VideoListRows({
         {...listHeadingOf(column, headingNotes)}
         sort={listHeadingSortOf(column, route.window, route.sort)}
         onSort={(sort) => {
-          onTableRead()
+          onListRead()
           changeControl({ sort })
         }}
         className={cellClassOf(narrowOnly)}
@@ -824,69 +950,96 @@ export function VideoListRows({
           {newestHistoryAverageText && <p>{newestHistoryAverageText}</p>}
           {averageViewedNote && <p className="note">{averageViewedNote}</p>}
           {revenueNote && <p className="note">{revenueNote}</p>}
-          <div className="video-list-scroll">
-            {/* Focused by a pager link only, so outside the Tab order. */}
-            <table ref={table} tabIndex={-1}>
-              {answer && (
-                <caption className="visually-hidden">
-                  {listCaptionOf(route.page, answer.pageCount)}
-                </caption>
-              )}
-              <thead>
-                <tr>
-                  <th scope="col" rowSpan={grouped ? 2 : undefined}>
-                    Video
-                  </th>
-                  {shownColumns
-                    .filter(({ column }) => !column.source)
-                    .flatMap((shownColumn) => {
-                      const heading = headingOf(shownColumn, grouped ? 2 : undefined)
-                      // The sources' heading sits right after Revenue, over the source columns.
-                      return grouped && shownColumn.column.sortKey === 'estimatedRevenue'
-                        ? [
-                            heading,
-                            <th
-                              key={revenueSourcesText.heading}
-                              scope="colgroup"
-                              colSpan={sourceColumns.length}
-                              className="video-list-group"
-                            >
-                              {revenueSourcesText.heading}
-                            </th>,
-                          ]
-                        : [heading]
-                    })}
-                </tr>
-                {grouped && <tr>{sourceColumns.map((shownColumn) => headingOf(shownColumn))}</tr>}
-              </thead>
-              <tbody>
-                {body.kind === 'videos'
-                  ? body.answer.videos.map((video) => (
-                      <VideoListRow
-                        key={video.id}
-                        video={video}
-                        route={route}
-                        switches={switches}
-                        columnConditions={columnConditions}
-                        currency={listRevenueCurrencyOf(body.answer)}
-                        adsAndPremiumOnly={adsAndPremiumOnly}
-                        navigate={navigate}
-                        marked={markedVideoId}
-                        onHover={onRowHover}
-                        launchPosition={launchPositions?.get(video.id)}
-                      />
-                    ))
-                  : Array.from({ length: body.rows }, (_, index) => (
-                      <PlaceholderRow
-                        // biome-ignore lint/suspicious/noArrayIndexKey: the placeholder rows are alike and never reorder.
-                        key={index}
-                        switches={switches}
-                        columnConditions={columnConditions}
-                      />
-                    ))}
-              </tbody>
-            </table>
-          </div>
+          {phoneRows ? (
+            <ChunkErrorBoundary>
+              <Suspense
+                fallback={
+                  <PhoneRowsSuspenseFallback
+                    rows={body.kind === 'placeholder-rows' ? body.rows : body.answer.videos.length}
+                  />
+                }
+              >
+                <LazyPhoneVideoList
+                  answer={answer}
+                  body={body}
+                  route={route}
+                  context={{ switches, columnConditions, adsAndPremiumOnly, headingNotes }}
+                  navigate={navigate}
+                  onSort={onPhoneSort}
+                  markedVideoId={markedVideoId}
+                  onRowHover={onRowHover}
+                  launchPositions={launchPositions}
+                  sortSelect={sortSelect}
+                  phoneList={phoneList}
+                  restoreSortFocus={restoreSortFocus}
+                />
+              </Suspense>
+            </ChunkErrorBoundary>
+          ) : (
+            <div className="video-list-scroll">
+              {/* Focused by a pager link only, so outside the Tab order. */}
+              <table ref={table} tabIndex={-1}>
+                {answer && (
+                  <caption className="visually-hidden">
+                    {listCaptionOf(route.page, answer.pageCount)}
+                  </caption>
+                )}
+                <thead>
+                  <tr>
+                    <th scope="col" rowSpan={grouped ? 2 : undefined}>
+                      Video
+                    </th>
+                    {shownColumns
+                      .filter(({ column }) => !column.source)
+                      .flatMap((shownColumn) => {
+                        const heading = headingOf(shownColumn, grouped ? 2 : undefined)
+                        // The sources' heading sits right after Revenue, over the source columns.
+                        return grouped && shownColumn.column.sortKey === 'estimatedRevenue'
+                          ? [
+                              heading,
+                              <th
+                                key={revenueSourcesText.heading}
+                                scope="colgroup"
+                                colSpan={sourceColumns.length}
+                                className="video-list-group"
+                              >
+                                {revenueSourcesText.heading}
+                              </th>,
+                            ]
+                          : [heading]
+                      })}
+                  </tr>
+                  {grouped && <tr>{sourceColumns.map((shownColumn) => headingOf(shownColumn))}</tr>}
+                </thead>
+                <tbody>
+                  {body.kind === 'videos'
+                    ? body.answer.videos.map((video) => (
+                        <VideoListRow
+                          key={video.id}
+                          video={video}
+                          route={route}
+                          switches={switches}
+                          columnConditions={columnConditions}
+                          currency={listRevenueCurrencyOf(body.answer)}
+                          adsAndPremiumOnly={adsAndPremiumOnly}
+                          navigate={navigate}
+                          marked={markedVideoId}
+                          onHover={onRowHover}
+                          launchPosition={launchPositions?.get(video.id)}
+                        />
+                      ))
+                    : Array.from({ length: body.rows }, (_, index) => (
+                        <PlaceholderRow
+                          // biome-ignore lint/suspicious/noArrayIndexKey: the placeholder rows are alike and never reorder.
+                          key={index}
+                          switches={switches}
+                          columnConditions={columnConditions}
+                        />
+                      ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </>
       )}
       {currencyNote && <p className="note">{currencyNote}</p>}
@@ -896,8 +1049,8 @@ export function VideoListRows({
           route={route}
           navigate={navigate}
           land={() => {
-            onTableRead()
-            landOnList(table.current, controlsBar?.current, window)
+            onListRead()
+            landOnList(phoneRows ? phoneList.current : table.current, controlsBar?.current, window)
           }}
         />
       )}

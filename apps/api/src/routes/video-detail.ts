@@ -7,7 +7,6 @@ import {
 } from '@creator-analytics/api-types'
 import type { Hono } from 'hono'
 import { recordActivityDay } from '../activity-days.ts'
-import type { Flags } from '../flags.ts'
 import {
   answerFailedRead,
   type ChannelReading,
@@ -17,7 +16,7 @@ import {
 } from '../signed-in.ts'
 import { singleQueryOf } from '../single-query.ts'
 import { videoDetail } from '../video-detail.ts'
-import { allowedWindowsOf, windowChoiceOf } from '../window-query.ts'
+import { windowChoiceOf } from '../window-query.ts'
 
 const repeatedRefusals = {
   window: 'invalid_window',
@@ -29,15 +28,13 @@ const repeatedRefusals = {
 export function videoDetailRoute(
   signedIn: Hono<SignedIn>,
   { database, gateway }: ChannelReading,
-  flags: Pick<Flags, 'read'>,
 ): void {
-  const allowedWindows = allowedWindowsOf(videoWindows, flags.read('release_date_range_picker'))
   signedIn.get('/channels/:channelId/videos/:videoId', recordActivityDay(database), async (c) => {
     const single = singleQueryOf(c.req.queries(), repeatedRefusals)
     if (!single.ok) {
       return c.json({ error: single.error } satisfies ErrorAnswer, 400)
     }
-    const windowQuery = windowChoiceOf(allowedWindows, single.query)
+    const windowQuery = windowChoiceOf(videoWindows, single.query)
     if (!windowQuery.ok) return c.json({ error: windowQuery.error } satisfies ErrorAnswer, 400)
     const channelId = channelIdOf(c)
     if (!channelId) return refuse(c, 'not_connected')

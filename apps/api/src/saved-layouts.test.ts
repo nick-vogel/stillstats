@@ -17,7 +17,7 @@ import { describe, expect } from 'vitest'
 import { Browser } from '../test/browser.ts'
 import { signIn, userIdOf } from '../test/flows.ts'
 import { startApi } from '../test/start-api.ts'
-import { createSavedLayout, isLayoutNameTaken } from './saved-layouts.ts'
+import { createSavedLayout } from './saved-layouts.ts'
 
 const creator = { sub: '517391', email: 'saved-layouts@example.com', name: 'A Creator' }
 const otherCreator = { sub: '617391', email: 'saved-layouts-other@example.com', name: 'Another' }
@@ -310,6 +310,18 @@ describe('seam 1: the signed-in user’s saved layouts (stillstats#131)', () => 
     expect(await list(browser)).toEqual({ status: 200, body: { layouts: [kept, other] } })
   })
 
+  test('a rename under the id in capitals, which names the same layout, is saved', async ({
+    web,
+  }) => {
+    const browser = await signIn(await startApi(web), creator)
+    const saved = await created(browser, { name: 'Weekly check', layout: everything })
+
+    expect(await update(browser, saved.id.toUpperCase(), { name: 'Money' })).toEqual({
+      status: 200,
+      body: { ...saved, name: 'Money' },
+    })
+  })
+
   // The ceiling keeps one account from growing the table, and the unpaged list, without bound.
   test('a creator holds at most 100 saved layouts: the 101st is refused as layout_limit_reached and saves nothing', async ({
     web,
@@ -352,6 +364,27 @@ describe('seam 1: the signed-in user’s saved layouts (stillstats#131)', () => 
       method === 'PUT' ? await update(browser, id, { name: 'Money' }) : await remove(browser, id)
 
     expect(answer).toEqual({ status: 404, body: { error: 'not_found' } })
+  })
+
+  test("a rename of another creator's layout, or of an id no layout holds, to a name the creator already uses answers not_found for both", async ({
+    web,
+  }) => {
+    const api = await startApi(web)
+    const browser = await signIn(api, creator)
+    const kept = await created(browser, { name: 'Weekly check', layout: everything })
+    const other = await signIn(api, otherCreator)
+    const theirs = await created(other, { name: 'Money', layout: ownLayout })
+
+    const answers = [
+      await update(browser, theirs.id, { name: 'weekly CHECK' }),
+      await update(browser, unknownId, { name: 'weekly CHECK' }),
+    ]
+
+    expect(answers).toEqual(
+      Array.from({ length: 2 }, () => ({ status: 404, body: { error: 'not_found' } })),
+    )
+    expect(await list(browser)).toEqual({ status: 200, body: { layouts: [kept] } })
+    expect(await list(other)).toEqual({ status: 200, body: { layouts: [theirs] } })
   })
 
   test('a signed-out GET, POST, PUT and DELETE are refused as unauthenticated', async ({ web }) => {
@@ -453,24 +486,6 @@ describe('a rename that breaks the one-name index (stillstats#131)', () => {
         )
     })
   }
-
-  test('isLayoutNameTaken reads the error that breaks the name index as a taken name', async ({
-    web,
-  }) => {
-    const error = await failedUpdateOf(web, 'name')
-
-    expect(error).toMatchObject({
-      cause: { code: '23505', constraint: 'saved_layouts_user_id_name_idx' },
-    })
-    expect(isLayoutNameTaken(error)).toBe(true)
-  })
-
-  test('isLayoutNameTaken reads another unique violation as no taken name', async ({ web }) => {
-    const error = await failedUpdateOf(web, 'id')
-
-    expect(error).toMatchObject({ cause: { code: '23505', constraint: 'saved_layouts_pkey' } })
-    expect(isLayoutNameTaken(error)).toBe(false)
-  })
 
   // The route's write fails with the kept error, as the second of two racing renames would.
   test.for([

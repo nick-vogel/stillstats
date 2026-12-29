@@ -393,6 +393,97 @@
       "when": 1797023520624,
       "tag": "0055_request_timings",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1797518718795,
+      "tag": "0056_claim_channel_scope_clock",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1798157170377,
+      "tag": "0057_year_report_metrics",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1798226043782,
+      "tag": "0058_year_report_metrics_rpm",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1798358934128,
+      "tag": "0059_older_other_subscription_event",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1798362058294,
+      "tag": "0060_late_other_subscription",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1798364536619,
+      "tag": "0061_pend_account_cancellation",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1798382165737,
+      "tag": "0062_purge_window_and_early_renewal",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1798386960778,
+      "tag": "0063_first_grant_lock",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1798395329947,
+      "tag": "0064_pick_insert_owner",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1798422407243,
+      "tag": "0065_subscription_ending",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1798470500364,
+      "tag": "0066_feedback_screens",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1798476727952,
+      "tag": "0067_preferences_chart_choice_backfill",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1798518822086,
+      "tag": "0068_no_pending_channel_cancellation",
+      "breakpoints": true
     }
   ]
 }

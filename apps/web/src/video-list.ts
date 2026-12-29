@@ -3,6 +3,7 @@ import {
   type ErrorAnswer,
   historySortKeys,
   type ListedChannel,
+  type Metric,
   otherSourcesOf,
   type PageSize,
   type Preferences,
@@ -25,6 +26,7 @@ import {
   videoSortKeys,
   type WindowChoice,
 } from '@creator-analytics/api-types'
+import { averageViewedTextOf } from './average-viewed.ts'
 import {
   otherSourcesHeading,
   otherSourcesNoteOf,
@@ -36,13 +38,7 @@ import type { Figure } from './Figures.tsx'
 import { ctrTextOf, historyText } from './history.ts'
 import type { Option } from './ListSelect.tsx'
 import type { HistorySort, ProductEvent } from './landing.ts'
-import {
-  everyMetric,
-  historyShownIn,
-  type Metric,
-  type MetricSet,
-  rpmShownIn,
-} from './metric-set.ts'
+import { everyMetric, historyShownIn, type MetricSet, rpmShownIn } from './metric-set.ts'
 import {
   type ColumnSwitches,
   listColumnsOf,
@@ -65,6 +61,7 @@ import {
   routeWithColumnOff,
   routeWithin,
   sortPartsOf,
+  wholeNumberOfText,
 } from './route.ts'
 import { type HeadingSort, headingSortOf, sortAnnouncementOf } from './tables.ts'
 import { watchHoursTextOf } from './watch-hours.ts'
@@ -416,16 +413,12 @@ export const formatLabels: Record<VideoFormat, string> = {
  */
 export const noDataLabel = 'No data'
 
-function hasNoFormat(format: VideoFormat | null): format is null {
-  return format === null
-}
-
 /**
  * A video with no format, such as a new upload Analytics has no rows for yet, shows the no-format
  * label.
  */
 export function formatLabelOf(format: VideoFormat | null): string {
-  return hasNoFormat(format) ? noDataLabel : formatLabels[format]
+  return format === null ? noDataLabel : formatLabels[format]
 }
 
 export interface Column<Row = VideoRow> {
@@ -468,15 +461,16 @@ export interface ColumnConditions {
   metrics?: MetricSet
 }
 
-interface DetailColumn extends Column {
+export interface DetailColumn extends Column {
   /** Whether the row has no value for the column, so its cell shows muted text. */
   hasNoData?: (row: VideoRow) => boolean
 }
 
-function percentOf(value: number | undefined, locale?: string): string {
-  return value === undefined
-    ? ''
-    : (value / 100).toLocaleString(locale, { style: 'percent', maximumFractionDigits: 1 })
+export const publishedColumn: DetailColumn = {
+  label: 'Published',
+  sortKey: 'publishedAt',
+  textOf: ({ publishedAt }, locale) =>
+    publishedAt ? new Date(publishedAt).toLocaleDateString(locale, { dateStyle: 'medium' }) : '',
 }
 
 /** The columns between the video and its metrics. */
@@ -486,21 +480,17 @@ export const detailColumns: DetailColumn[] = [
     // Format is no metric: it rides with engaged views, the list's lead column.
     shownIn: needs('engagedViews'),
     textOf: ({ format }) => formatLabelOf(format),
-    hasNoData: ({ format }) => hasNoFormat(format),
+    hasNoData: ({ format }) => format === null,
   },
-  {
-    label: 'Published',
-    sortKey: 'publishedAt',
-    textOf: ({ publishedAt }, locale) =>
-      publishedAt ? new Date(publishedAt).toLocaleDateString(locale, { dateStyle: 'medium' }) : '',
-  },
+  publishedColumn,
 ]
 
 export const averageViewedColumn: Column<VideoRowNumbers> = {
   label: 'Average viewed',
   sortKey: 'averageViewPercentage',
   shownIn: needs('averageViewDuration'),
-  textOf: ({ averageViewPercentage }, locale) => percentOf(averageViewPercentage, locale),
+  textOf: ({ averageViewPercentage }, locale) =>
+    averageViewPercentage === undefined ? '' : averageViewedTextOf(averageViewPercentage, locale),
 }
 
 export const subscribersGainedColumn: Column<VideoRowNumbers> = {
@@ -561,7 +551,7 @@ function rpmOfRow(
  * when they show, and counts only ads and YouTube Premium with the RPM switch on
  * (`adsAndPremiumOnly`).
  */
-function metricColumnsOf(
+export function metricColumnsOf(
   currency: RevenueCurrency | undefined,
   adsAndPremiumOnly = false,
 ): Column<MetricRow>[] {
@@ -669,18 +659,18 @@ export const columns: Column[] = [...detailColumns, ...metricColumnsOf(undefined
 
 export interface ShownColumn<Row = VideoRow> {
   column: Column<Row>
-  /** Shown on a narrow screen only: views with its switch off. */
+  /** Shown at exactly 40rem alone: views with its switch off. */
   narrowOnly: boolean
 }
 
 /**
  * Each column the list shows for its switches and its column context, in order. A column switched
- * off is left out, except views, which a narrow screen shows whatever its switch; so are the source
+ * off is left out, except views, which exactly 40rem shows whatever its switch; so are the source
  * columns while the sources are hidden, and average viewed in a window after publish. A column whose
  * metric is out of the metric set is left out too (`shownIn`), so views has no narrow-only place
  * without it either.
  */
-function shownOf<Row>(
+export function shownOf<Row>(
   all: Column<Row>[],
   switches: ColumnSwitches,
   { window, sources = false, history = false, metrics = everyMetric }: ColumnConditions,
@@ -795,14 +785,16 @@ export const minImpressionsLabel = 'Minimum impressions'
 
 /**
  * The control the minimum impressions field commits: a whole number from 1 sets the minimum, an
- * empty field clears it, and any other text commits nothing.
+ * empty field clears it, and any other text commits nothing, a number too long for the API
+ * included.
  */
 export function minImpressionsChangeOf(
   text: string,
 ): { minImpressions: number | undefined } | null {
   const trimmed = text.trim()
   if (trimmed === '') return { minImpressions: undefined }
-  return /^[1-9]\d*$/.test(trimmed) ? { minImpressions: Number(trimmed) } : null
+  const minImpressions = wholeNumberOfText(trimmed)
+  return minImpressions === undefined ? null : { minImpressions }
 }
 
 // Approved word for word in creator-analytics#339. Change it only with Nick.
@@ -837,44 +829,41 @@ const optionalColumnMetrics: Record<OptionalColumn, Metric> = {
 
 /**
  * The list's column switches for the metric set of the saved preferences (`metrics`,
- * stillstats#125). With engaged views in the set, the saved ones (`listColumnsOf`), each off while
- * its metric is out of the set. Without engaged views, as in Revenue only, each column whose metric
- * is in the set is on whatever its saved switch, Revenue only on a channel with revenue consent, and
- * the rest off, so the list never shows no metric at all. Nothing is saved, so a set with engaged
- * views shows the saved switches again.
+ * stillstats#125): each off while its metric is out of the set, and the saved ones (`listColumnsOf`)
+ * where the list offers them (`optionalColumnsOf`). Without engaged views in the set, a switch never
+ * saved is on, Views and Watch hours included, so a creator who touched none sees the set's metrics;
+ * a saved one wins, so a creator can switch every column off and keep Video and Published alone
+ * (stillstats#157). A set whose one column has no switch, as Revenue only, shows it whatever is
+ * saved. Nothing is saved, so a set with engaged views reads the saved switches again.
  */
 export function listSwitchesOf(
   saved: Preferences,
   revenueConsented: boolean,
   metrics: MetricSet = metricSetOf(saved),
 ): ColumnSwitches {
-  const inSet = (column: OptionalColumn) => metrics.has(optionalColumnMetrics[column])
-  if (!metrics.has('engagedViews')) {
-    return {
-      views: inSet('views'),
-      watchTime: inSet('watchTime'),
-      revenue: revenueConsented && inSet('revenue'),
-    }
-  }
-  const switches = listColumnsOf(saved, revenueConsented)
-  return {
-    views: switches.views && inSet('views'),
-    watchTime: switches.watchTime && inSet('watchTime'),
-    revenue: switches.revenue && inSet('revenue'),
-  }
+  const offered = optionalColumnsOf(revenueConsented, metrics).length > 0 ? saved : {}
+  const switches = listColumnsOf(
+    metrics.has('engagedViews')
+      ? offered
+      : { viewsColumn: true, watchTimeColumn: true, ...offered },
+    revenueConsented,
+  )
+  const inSet = (column: OptionalColumn) =>
+    switches[column] && metrics.has(optionalColumnMetrics[column])
+  return { views: inSet('views'), watchTime: inSet('watchTime'), revenue: inSet('revenue') }
 }
 
 /**
  * The column switches the list offers: those whose metric is in the metric set, revenue only on a
- * channel with revenue consent, and none without engaged views in the set, as in Revenue only, whose
- * columns no switch changes (`listSwitchesOf`).
+ * channel with revenue consent. Without engaged views in the set it offers them from two up
+ * (stillstats#157): a set with one, as Revenue only, keeps its one column on with no switch.
  */
 export function optionalColumnsOf(revenueConsented: boolean, metrics: MetricSet): OptionalColumn[] {
-  if (!metrics.has('engagedViews')) return []
   const offered: OptionalColumn[] = revenueConsented
     ? ['views', 'watchTime', 'revenue']
     : ['views', 'watchTime']
-  return offered.filter((column) => metrics.has(optionalColumnMetrics[column]))
+  const inSet = offered.filter((column) => metrics.has(optionalColumnMetrics[column]))
+  return metrics.has('engagedViews') || inSet.length > 1 ? inSet : []
 }
 
 /** The route after the source columns are hidden: a source sort runs newest first, page 1. */
@@ -897,12 +886,13 @@ export function hideSourcesOn(route: Route, navigate: Navigate): void {
 }
 
 /**
- * The route the list reads: a sort by watch hours, revenue or RPM while its column is switched off
- * runs newest first from the first page, as when the creator switches it off; so does a sort by a
- * source while the source columns are hidden. The Revenue column, and RPM with it, is off on a
- * channel without revenue consent, whose revenue sorts the API refuses. A views sort stays, as a
- * narrow screen shows the views column whatever its switch. Otherwise the route itself. The metric
- * set's own rule, for the sorts and filters of what it hides, is `listRouteForMetricSet`.
+ * The route the list reads: a sort by watch hours, revenue or RPM while its column is switched
+ * off runs newest first from the first page, as when the creator switches it off; so does a sort
+ * by a source while the source columns are hidden. The Revenue column, and RPM with it, is off
+ * on a channel without revenue consent, whose revenue sorts the API refuses. A views sort stays,
+ * as the phone's rows show the views the list is sorted by whatever their switch. Otherwise the
+ * route itself. The metric set's own rule, for the sorts and filters of what it hides, is
+ * `listRouteForMetricSet`.
  */
 export function listRouteFor(route: Route, switches: ColumnSwitches, sourcesShown: boolean): Route {
   const sorted = (['watchTime', 'revenue'] as const).reduce(
@@ -1000,11 +990,18 @@ export function listReadOf(
  * The route a failed save of `lost` leaves the list on: the route the list reads once the column
  * switches the save turned on go back off (`listRouteFor`), so the address the save's revert leaves
  * on view is the one the list settles on, and the failed save's notice, which shows on that
- * address, stays. A video, Settings, the Audience screen, "What's new" or the upgrade screen stays,
- * as no list is on view to rewrite its address.
+ * address, stays. A video, Settings, the Audience screen, the Year report, "What's new" or the
+ * upgrade screen stays, as no list is on view to rewrite its address.
  */
 export function routeAfterLostSwitches(route: Route, lost: Preferences): Route {
-  if (route.video || route.settings || route.audience || route.whatsNew || route.upgrade) {
+  if (
+    route.video ||
+    route.settings ||
+    route.audience ||
+    route.yearReport ||
+    route.whatsNew ||
+    route.upgrade
+  ) {
     return route
   }
   return listRouteFor(

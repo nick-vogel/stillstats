@@ -249,7 +249,7 @@ None.
 
 ## Minor / nits
 
-- `dQw4w9WgXcQ`, a real public video's ID, is the sample ID in `studio-links.test.ts:39`, `:43`, `:57`. The repo has used it as its sample since before this branch (31 times in `route.test.ts` at base, 8 files in all); `public-repository` reads strictly against it. A repo-wide swap is a follow-up for Nick to decide.
+- The sample video ID then in use (since replaced, stillstats#343), a real public video's ID, is the sample ID in `studio-links.test.ts:39`, `:43`, `:57`. The repo has used it as its sample since before this branch (31 times in `route.test.ts` at base, 8 files in all); `public-repository` reads strictly against it. A repo-wide swap is a follow-up for Nick to decide.
 - Comment lines past Biome's 100-column `lineWidth`, which Biome does not wrap: `HeaderMenu.tsx:40`, `Sidebar.tsx:49`, `browser-walk.ts:98`, `:2143`, `:2679`, `sidebar-column.ts:12`, `Cards.tsx:14`, `channel-summary.ts:136`, and the `ListRead` doc in `video-list.ts`.
 - `sidebar-column.ts:10-12`: "to about 641px" is worked out, not measured as the comment's earlier figures were; the walk proves 41rem holds, not that 40rem would not.
 - `summaryPlaceOf` returns three places, and its one caller (`ChannelSummaryFigures.tsx:173`) uses only `'empty'`.

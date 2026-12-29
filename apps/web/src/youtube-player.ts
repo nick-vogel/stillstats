@@ -16,6 +16,8 @@ export interface VideoPlayerEvents {
   onStateChange?: (state: PlayerState) => void
   /** YouTube's error codes: 2, 5, 100, 101, 150 and 153. */
   onError?: (code: number) => void
+  /** YouTube's player script did not load, so the player never will. A later player tries again. */
+  onLoadError?: () => void
 }
 
 export interface VideoPlayerOptions {
@@ -34,7 +36,6 @@ export interface VideoPlayer {
   cue(videoId: string, startSeconds: number, frameTitle: string): void
   seekTo(seconds: number): void
   currentTime(): number
-  state(): PlayerState
   destroy(): void
 }
 
@@ -61,8 +62,8 @@ interface YouTubeNamespace {
 
 declare global {
   interface Window {
-    YT?: YouTubeNamespace
-    onYouTubeIframeAPIReady?: () => void
+    YT?: YouTubeNamespace | undefined
+    onYouTubeIframeAPIReady?: (() => void) | undefined
   }
 }
 
@@ -74,14 +75,33 @@ const playerFrameOrigin = 'https://www.youtube-nocookie.com'
 
 let iframeApi: Promise<YouTubeNamespace> | undefined
 
+// The script the IFrame API script adds as it runs, which holds the player's code and calls
+// `onYouTubeIframeAPIReady` (https://www.youtube.com/iframe_api, read 2026-12-26).
+const widgetScriptId = 'www-widgetapi-script'
+
+/**
+ * YouTube's IFrame API, loaded once for the page. When either of its two scripts does not load, it
+ * rejects and leaves nothing behind, as the API's own half-loaded `window.YT` would keep it from
+ * loading again, so the next call starts over (stillstats#718).
+ */
 function loadIframeApi(): Promise<YouTubeNamespace> {
-  iframeApi ??= new Promise((resolve) => {
-    const previous = window.onYouTubeIframeAPIReady
+  iframeApi ??= new Promise((resolve, reject) => {
     window.onYouTubeIframeAPIReady = () => {
-      previous?.()
       if (window.YT) resolve(window.YT)
     }
     const script = document.createElement('script')
+    const fail = () => {
+      iframeApi = undefined
+      script.remove()
+      document.getElementById(widgetScriptId)?.remove()
+      window.YT = undefined
+      window.onYouTubeIframeAPIReady = undefined
+      reject(new Error("YouTube's player script did not load"))
+    }
+    script.addEventListener('error', fail)
+    script.addEventListener('load', () => {
+      document.getElementById(widgetScriptId)?.addEventListener('error', fail)
+    })
     script.src = iframeApiUrl
     document.head.append(script)
   })
@@ -118,6 +138,9 @@ export function createVideoPlayer(
   frame.allow = 'encrypted-media; picture-in-picture; fullscreen'
   element.append(frame)
 
+  // YouTube's player from the moment it exists, which `destroy` needs, and `player` once it is
+  // ready, before which it answers no other call.
+  let created: YouTubePlayer | undefined
   let player: YouTubePlayer | undefined
   let destroyed = false
   // A cue before the player is ready points the frame at the next video, so a script that never
@@ -131,13 +154,14 @@ export function createVideoPlayer(
   // The last state YouTube reported other than buffering (3), which a seek while buffering reads.
   let settledState = -1
 
-  void loadIframeApi().then((YT) => {
+  const create = (YT: YouTubeNamespace) => {
     if (destroyed) return
-    const created = new YT.Player(frame, {
+    created = new YT.Player(frame, {
       events: {
         onReady: () => {
+          if (destroyed) return
           player = created
-          if (pendingCue) player.cueVideoById(pendingCue)
+          if (pendingCue) player?.cueVideoById(pendingCue)
           pendingCue = undefined
           events.onReady?.()
         },
@@ -148,6 +172,9 @@ export function createVideoPlayer(
         onError: ({ data }) => events.onError?.(data),
       },
     })
+  }
+  loadIframeApi().then(create, () => {
+    if (!destroyed) events.onLoadError?.()
   })
 
   return {
@@ -176,12 +203,10 @@ export function createVideoPlayer(
     currentTime() {
       return player?.getCurrentTime() ?? 0
     },
-    state() {
-      return (player?.getPlayerState() ?? -1) as PlayerState
-    },
     destroy() {
       destroyed = true
-      player?.destroy()
+      created?.destroy()
+      created = undefined
       player = undefined
       frame.remove()
     },

@@ -8,6 +8,7 @@ import {
   proGrants,
   proPicks,
   type Scoped,
+  setting,
   type subscriptionPlans,
   userSubscriptions,
 } from '@creator-analytics/database'
@@ -31,12 +32,12 @@ export type Plan = (typeof subscriptionPlans)[number]
 // A failed payment changes nothing until Stripe's retries end the subscription (ADR 0022): Stripe
 // holds it `past_due` while it retries. record_user_subscription and pro_state hold the same two
 // (migration 0041).
-const paidStatuses = new Set(['active', 'past_due'])
+export const paidStatuses = new Set(['active', 'past_due'])
 
 // Stripe's two statuses of a subscription that will never charge again. Any other, `past_due`,
 // `unpaid` or `incomplete` included, can still take a payment, so it is live: a second Checkout
 // would bill twice, and an account deletion cancels it.
-const endedStatuses = ['canceled', 'incomplete_expired']
+export const endedStatuses = ['canceled', 'incomplete_expired']
 
 /** The slots of Pro each block gives, the one place the number is written in code (ADR 0024). */
 export const slotsPerBlock = 4
@@ -57,8 +58,8 @@ async function storedPurgeDateOf(
 
 /**
  * Whether the channel is Pro, as pro_state answers it (migration 0041): its owner picked it, the
- * pick ranks inside the owner's capacity, 4 slots for each live paid block, and the owner still
- * owns it. It answers false for a channel the scope does not admit.
+ * pick ranks inside the owner's capacity, 4 slots for each live paid or granted block, and the owner
+ * still owns it. It answers false for a channel the scope does not admit.
  */
 async function isPro(tx: Scoped<'user' | 'channel'>, channelId: string): Promise<boolean> {
   const result = await tx.sql.execute<{ pro: boolean }>(
@@ -69,7 +70,7 @@ async function isPro(tx: Scoped<'user' | 'channel'>, channelId: string): Promise
 
 /**
  * The channel's Entitlement: paid while the channel is Pro, picked inside its owner's capacity
- * of a live paid subscription, and free otherwise. A free channel carries its own purge date, on
+ * of paid and granted blocks, and free otherwise. A free channel carries its own purge date, on
  * its pro_ends row, while the scope's clock is before it, the ended state. Only a channel the user
  * holds, or the channel scope's own, can read as paid; any other reads as free.
  */
@@ -147,6 +148,8 @@ async function ownSubscriptionOf(tx: Scoped<'user'>) {
       periodEnd: userSubscriptions.currentPeriodEnd,
       removalSchedule: userSubscriptions.removalScheduleId,
       removalQuantity: userSubscriptions.removalQuantity,
+      cancelsAt: userSubscriptions.cancelsAt,
+      updatedAt: userSubscriptions.updatedAt,
     })
     .from(userSubscriptions)
   return subscription
@@ -179,6 +182,8 @@ export interface BlockSubscription {
   quantity: number
   /** Whether a block removal is pending at the period end (stillstats#23). */
   removalPending: boolean
+  /** The second of the last recorded news of it; an older event changes nothing. */
+  updatedAt: Date
 }
 
 /**
@@ -193,6 +198,7 @@ export async function blockSubscriptionOf(tx: Scoped<'user'>): Promise<BlockSubs
     subscription: subscription.subscription,
     quantity: subscription.quantity,
     removalPending: subscription.removalSchedule !== null,
+    updatedAt: subscription.updatedAt,
   }
 }
 
@@ -227,6 +233,8 @@ export interface ProAccount {
    * period, when it takes effect, null until Stripe's event carrying it lands. Null with none.
    */
   removal: { blocks: number; endsAt: Date | null } | null
+  /** When the user's paid subscription ends, while it is set to cancel (stillstats#57); else null. */
+  cancelsAt: Date | null
 }
 
 /**
@@ -277,6 +285,7 @@ export async function proAccountOf(tx: Scoped<'user'>): Promise<ProAccount> {
       removalBlocks !== null
         ? { blocks: removalBlocks, endsAt: subscription?.periodEnd ?? null }
         : null,
+    cancelsAt: blocks > 0 ? (subscription?.cancelsAt ?? null) : null,
   }
 }
 
@@ -360,35 +369,42 @@ export async function blockRemovalOf(tx: Scoped<'user'>): Promise<BlockRemoval |
   }
 }
 
+/** What recording a block removal answers. */
+export type ScheduledRemoval = 'scheduled' | 'not_subscribed' | 'released'
+
 /**
  * Records the block removal Stripe has scheduled, through the schedule_block_removal function
- * (migration 0045): its schedule, the blocks after the cut, and the channels that leave then,
- * marked on their picks. Stripe's change cannot roll back with the transaction, so it never
+ * (migrations 0045 and 0065): its schedule, the blocks after the cut, and the channels that leave
+ * then, marked on their picks. Stripe's change cannot roll back with the transaction, so it never
  * refuses a channel: one no longer the user's counting pick is skipped, and the cut's rank rule
- * covers it. False for a user with no paid subscription, which records nothing.
+ * covers it. It records nothing, and answers so, for a user with no paid subscription and for a
+ * schedule the webhook already knows was released.
  */
 export async function scheduleBlockRemoval(
   tx: Scoped<'user'>,
   { schedule, blocks, leaving }: { schedule: string; blocks: number; leaving: string[] },
-): Promise<boolean> {
-  const result = await tx.sql.execute<{ outcome: 'scheduled' | 'not_subscribed' }>(
+): Promise<ScheduledRemoval> {
+  const result = await tx.sql.execute<{ outcome: ScheduledRemoval }>(
     sql`select outcome from schedule_block_removal(${schedule}, ${blocks}::integer, ${`{${leaving.join(',')}}`}::uuid[])`,
   )
   const [answer] = result.rows
   if (!answer?.outcome) throw new Error('schedule_block_removal answered no outcome')
-  return answer.outcome === 'scheduled'
+  return answer.outcome
 }
 
 /**
- * Clears the scope user's pending block removal once its schedule is released, through the
- * cancel_block_removal function (migration 0045), and answers the schedule it held; null for none
- * pending.
+ * Clears the scope user's pending block removal once its schedule is `released`, through the
+ * cancel_block_removal function (migrations 0045 and 0065), and answers that schedule; null with
+ * none pending, or with another, made since the release, which stays.
  */
-export async function cancelBlockRemoval(tx: Scoped<'user'>): Promise<string | null> {
+export async function cancelBlockRemoval(
+  tx: Scoped<'user'>,
+  released: string,
+): Promise<string | null> {
   const result = await tx.sql.execute<{
     outcome: 'cancelled' | 'unchanged'
     schedule: string | null
-  }>(sql`select outcome, schedule from cancel_block_removal()`)
+  }>(sql`select outcome, schedule from cancel_block_removal(${released})`)
   const [answer] = result.rows
   if (!answer?.outcome) throw new Error('cancel_block_removal answered no outcome')
   return answer.outcome === 'cancelled' ? answer.schedule : null
@@ -398,16 +414,14 @@ export async function cancelBlockRemoval(tx: Scoped<'user'>): Promise<string | n
 export type PickRefusal = 'not_connected' | 'not_owner' | 'no_free_slot'
 
 /** What a pick or an unpick answers: whether it changed the picks, or why it was refused. */
-export type PickAnswer<TRefusal extends PickRefusal = PickRefusal> =
-  | { ok: true; changed: boolean }
-  | { ok: false; refusal: TRefusal }
+export type PickAnswer = { ok: true; changed: boolean } | { ok: false; refusal: PickRefusal }
 
 type PickOutcome = 'picked' | 'unpicked' | 'unchanged' | PickRefusal
 
 /**
  * The scope user picks the channel for one of their Pro slots, through the pick_pro_channel
- * function (migration 0042): only its owner may, and only into a free slot of a live paid
- * subscription, so swapping a channel in takes another out first. A pick that turns the channel
+ * function (migration 0042): only its owner may, and only into a free slot of a paid or granted
+ * block, so swapping a channel in takes another out first. A pick that turns the channel
  * Pro clears its purge date, so a pick before it keeps the history, and sends its history
  * download now, which stores no day the channel was Free (`freePeriods`); after the purge, the
  * download starts again from the reports YouTube still holds, as a return does, and stores only
@@ -427,24 +441,17 @@ export async function pickProChannel(tx: Scoped<'user'>, channelId: string): Pro
  * The freed slot fills with nothing. A pick beyond the capacity that ranks inside it once this one
  * leaves turns Pro, and its history download is sent, as a pick's is.
  */
-export async function unpickProChannel(
-  tx: Scoped<'user'>,
-  channelId: string,
-): Promise<PickAnswer<'not_connected' | 'not_owner'>> {
+export async function unpickProChannel(tx: Scoped<'user'>, channelId: string): Promise<PickAnswer> {
   const result = await tx.sql.execute<{ outcome: PickOutcome; turned_pro: string[] }>(
     sql`select outcome, turned_pro from unpick_pro_channel(${channelId}::uuid, ${purgeDateOf(tx.now).toISOString()}::timestamptz)`,
   )
-  const answer = await pickAnswerOf(tx, result.rows[0], 'unpick_pro_channel')
-  if (!answer.ok && answer.refusal === 'no_free_slot') {
-    throw new Error('unpick_pro_channel answered no_free_slot')
-  }
-  return answer as PickAnswer<'not_connected' | 'not_owner'>
+  return pickAnswerOf(tx, result.rows[0], 'unpick_pro_channel')
 }
 
 /**
  * Fills a free slot of the scope user with the channel they just connected, so a new channel is
- * Pro while a slot is free, and stays free when every slot is in use, or without a live paid
- * subscription, so the bill never grows without the creator's action. Answers whether it picked
+ * Pro while a slot is free, and stays free when every slot is in use, or without a paid or granted
+ * block, so the bill never grows without the creator's action. Answers whether it picked
  * the channel. The claim already sent the channel's history download.
  */
 export async function fillFreeSlot(tx: Scoped<'user'>, channelId: string): Promise<boolean> {
@@ -462,7 +469,7 @@ async function pickAnswerOf(
   name: string,
 ): Promise<PickAnswer> {
   if (!answer?.outcome) throw new Error(`${name} answered no outcome`)
-  await sendTurnedProDownloads(tx, answer.turned_pro ?? [])
+  await sendTurnedProDownloads(tx, answer.turned_pro)
   switch (answer.outcome) {
     case 'picked':
     case 'unpicked':
@@ -485,11 +492,18 @@ const accountCancellationAlarmMs = 12 * hourMs
  * their account deletion (ADR 0022, ADR 0024), in the caller's transaction, before the user row
  * goes and takes the subscription row with it. The worker's job cancels it now and refunds the
  * unused part, and its alarm at 12 hours reports one still pending. Job data holds the
- * cancellation's uuid only. Null for a user with no live subscription, which pends nothing.
+ * cancellation's uuid only. Null when it pends nothing: no live subscription, or one already
+ * pended. It holds the user's subscription lock to the end of the transaction, so call it right
+ * before the user row goes, and after any call to Google.
  */
 export async function requestAccountCancellation(
   tx: Scoped<'user'>,
 ): Promise<{ cancellationId: string } | null> {
+  // Whatever records the user's subscription, picks a channel, or makes or ends a grant takes this
+  // lock first (migration 0063): a user with no subscription yet has no row to lock.
+  await tx.sql.execute(
+    sql`select pg_advisory_xact_lock(hashtext('user_subscriptions'), hashtext(${setting('app.user_id')}))`,
+  )
   const [live] = await tx.sql
     .select({ subscription: userSubscriptions.stripeSubscriptionId })
     .from(userSubscriptions)
@@ -498,16 +512,46 @@ export async function requestAccountCancellation(
   // The id is written here, not returned by the insert: the user scope may pend a cancellation and
   // read none back.
   const cancellationId = randomUUID()
-  await tx.sql
+  const { rowCount } = await tx.sql
     .insert(accountCancellations)
     .values({ id: cancellationId, stripeSubscriptionId: live.subscription, createdAt: tx.now })
+    .onConflictDoNothing()
+  if (!rowCount) return null
+  await sendAccountCancellation(tx, cancellationId)
+  return { cancellationId }
+}
+
+/** Sends a pended cancellation's job now and its alarm at 12 hours, in the caller's transaction. */
+async function sendAccountCancellation(
+  tx: Scoped<'user' | 'anonymous'>,
+  cancellationId: string,
+): Promise<void> {
   await tx.enqueue('cancelAccountSubscription', { cancellationId }, { startAfter: tx.now })
   await tx.enqueue(
     'accountCancellationAlarm',
     { cancellationId },
     { startAfter: new Date(tx.now.getTime() + accountCancellationAlarmMs) },
   )
-  return { cancellationId }
+}
+
+/**
+ * Pends the cancellation of a live subscription a deletion finds at Stripe once its user is gone,
+ * paid on a Checkout open at the deletion, through the pend_account_cancellation function
+ * (migration 0061), and sends the same job and alarm as the deletion does. One already pended is
+ * not pended twice, and one a user's row names is never pended. Only a deletion may call it: a
+ * missing user alone is no proof of one, since a database restored from a backup holds no one who
+ * signed up after it. The caller has read at Stripe that the subscription is live: an ended one
+ * would have its unused share refunded.
+ */
+export async function pendDeletedAccountCancellation(
+  tx: Scoped<'anonymous'>,
+  subscription: string,
+): Promise<void> {
+  const cancellationId = randomUUID()
+  const result = await tx.sql.execute<{ pended: boolean }>(
+    sql`select pend_account_cancellation(${cancellationId}::uuid, ${subscription}, ${tx.now.toISOString()}::timestamptz) as pended`,
+  )
+  if (result.rows[0]?.pended) await sendAccountCancellation(tx, cancellationId)
 }
 
 /** What one Stripe event says of a user's subscription; a null is what it does not carry. */
@@ -531,11 +575,33 @@ export interface SubscriptionFields {
    * end; null for an event that ends nothing.
    */
   purgeAfter: Date | null
+  /**
+   * When the subscription ends, its `at` null while it renews; null for an event that says neither,
+   * which keeps the stored day.
+   */
+  cancellation: { at: Date | null } | null
   /** When Stripe created the event, which orders it against the others it sends unordered. */
   eventCreated: Date
 }
 
-export type RecordedSubscription = 'recorded' | 'unchanged' | 'no_user' | 'other_subscription'
+export type RecordedSubscription =
+  | 'recorded'
+  | 'unchanged'
+  | 'no_user'
+  | 'other_subscription'
+  | 'late_other_subscription'
+
+/** What recording an event answers. */
+export interface SubscriptionRecord {
+  outcome: RecordedSubscription
+  /** The schedule of the subscription's block removal still pending after it; null for none. */
+  pendingSchedule: string | null
+  /**
+   * Whether an event already recorded for the same second says another day, or none, for the
+   * subscription's end. That one's stays until `settleCancellation` stores what Stripe holds.
+   */
+  cancellationConflict: boolean
+}
 
 // The short throttle per channel of the shape agreed on #1034. It is not what stops a repeated or
 // a late delivery from sending a second download: record_user_subscription reports the channels it
@@ -545,12 +611,12 @@ const subscribedSlotSeconds = 10 * 60
 
 /**
  * Records what a Stripe event says of the user's subscription, through the
- * record_user_subscription function (migration 0041), the one write the anonymous scope makes to
- * a user's subscription, its picks and their pro_ends rows: `unchanged` for an event that adds
- * nothing, such as a repeated delivery, an event older than the newest the row holds, or a late
- * event of an ended or an old subscription, `no_user` for a user that does not exist or a legacy
- * channel with no owner, and `other_subscription` for a live subscription other than the stored
- * one of a paid user, which it never records.
+ * record_user_subscription function (migrations 0041, 0060, 0062, 0063 and 0065). It answers `recorded`
+ * for a write, `unchanged` for a repeat or an event that adds nothing, and `no_user` for a missing
+ * user or a legacy channel with no owner. Two answers leave the row alone and tell the webhook
+ * about another subscription. A paid row answers `other_subscription` unless the event says
+ * canceled. A row that is not paid answers `late_other_subscription` for an older event that
+ * says active or past due. Only Stripe can say whether that subscription has since ended.
  *
  * When the stored row turns paid, the function fills the user's free slots with their owned
  * channels in connection order and answers every channel that turned Pro; each one's
@@ -574,24 +640,58 @@ export async function recordSubscription(
     periodEnd,
     quantity,
     purgeAfter,
+    cancellation,
     eventCreated,
   }: SubscriptionFields,
-): Promise<RecordedSubscription> {
-  const result = await tx.sql.execute<{ outcome: RecordedSubscription; turned_pro: string[] }>(
-    sql`select outcome, turned_pro from record_user_subscription(${userId}, ${legacyChannelId}::uuid, ${customer}, ${subscription}, ${plan}, ${status}, ${periodEnd?.toISOString() ?? null}::timestamptz, ${quantity}::integer, ${purgeAfter?.toISOString() ?? null}::timestamptz, ${eventCreated.toISOString()}::timestamptz)`,
+): Promise<SubscriptionRecord> {
+  const result = await tx.sql.execute<{
+    outcome: RecordedSubscription
+    turned_pro: string[]
+    pending_schedule: string | null
+    cancel_conflict: boolean
+  }>(
+    sql`select outcome, turned_pro, pending_schedule, cancel_conflict from record_user_subscription(${userId}, ${legacyChannelId}::uuid, ${customer}, ${subscription}, ${plan}, ${status}, ${periodEnd?.toISOString() ?? null}::timestamptz, ${quantity}::integer, ${purgeAfter?.toISOString() ?? null}::timestamptz, ${eventCreated.toISOString()}::timestamptz, ${cancellation !== null}::boolean, ${cancellation?.at?.toISOString() ?? null}::timestamptz)`,
   )
   const [answer] = result.rows
   if (!answer?.outcome) throw new Error('record_user_subscription answered no outcome')
-  await sendTurnedProDownloads(tx, answer.turned_pro ?? [])
-  return answer.outcome
+  await sendTurnedProDownloads(tx, answer.turned_pro)
+  return {
+    outcome: answer.outcome,
+    pendingSchedule: answer.pending_schedule,
+    cancellationConflict: answer.cancel_conflict,
+  }
 }
 
 /**
- * Sends the ensureReportingJob job of each channel that turned Pro, in the caller's transaction,
- * so its history downloads now and not at the next daily roster run (#1034), throttled to one per
- * channel in each `subscribedSlotSeconds` slot under its own purpose, so the roster's daily slot
- * for the channel neither blocks it nor is taken by it.
+ * Stores when the subscription ends, `at` null while it renews, as Stripe holds it after two events
+ * of the second `asOf` disagreed, through the settle_cancellation function (migration 0065). A
+ * newer event recorded meanwhile says more, and stays.
  */
+export async function settleCancellation(
+  tx: Scoped<'anonymous'>,
+  { subscription, asOf, at }: { subscription: string; asOf: Date; at: Date | null },
+): Promise<void> {
+  await tx.sql.execute(
+    sql`select settled from settle_cancellation(${subscription}, ${asOf.toISOString()}::timestamptz, ${at?.toISOString() ?? null}::timestamptz)`,
+  )
+}
+
+/**
+ * Clears the block removal of a schedule released outside Stillstats, whoever holds it, through the
+ * clear_released_removal function (migration 0065). One already cleared, or replaced, is left. With
+ * none stored, the subscription it was released from keeps the schedule, so that a record of it
+ * still on its way answers `released`.
+ */
+export async function clearReleasedRemoval(
+  tx: Scoped<'anonymous'>,
+  { schedule, subscription }: { schedule: string; subscription: string | null },
+): Promise<void> {
+  await tx.sql.execute(
+    sql`select cleared from clear_released_removal(${schedule}, ${subscription})`,
+  )
+}
+
+/** Sends each channel's ensureReportingJob job now, throttled as `recordSubscription` describes. */
 async function sendTurnedProDownloads(
   tx: Scoped<'anonymous' | 'user' | 'admin'>,
   channelIds: string[],
@@ -649,8 +749,8 @@ export type GrantAnswer = { ok: true; grantId: string } | { ok: false; refusal: 
 
 /**
  * The admin gives the user whose email is given `blocks` blocks of Pro, ending at `endsAt` or
- * never, through the create_pro_grant function (migration 0044). The email is compared
- * lower-cased. A grant is no subscription: it calls no Stripe and sends OpenPanel nothing. Its
+ * never, through the create_pro_grant function (migrations 0044, 0048 and 0063). The email is
+ * compared lower-cased. A grant is no subscription: it calls no Stripe and sends OpenPanel nothing. Its
  * blocks fill the user's free slots with their unpicked owned channels in connection order, as a
  * purchase does, and each channel that turns Pro has its history download sent now. A grant with
  * an end sends its proGrantEnd job for that time, in the same transaction.
@@ -669,7 +769,7 @@ export async function createProGrant(
   const [answer] = result.rows
   if (!answer?.outcome) throw new Error('create_pro_grant answered no outcome')
   if (answer.outcome === 'no_user' || !answer.grant_id) return { ok: false, refusal: 'no_user' }
-  await sendTurnedProDownloads(tx, answer.turned_pro ?? [])
+  await sendTurnedProDownloads(tx, answer.turned_pro)
   if (endsAt) await tx.enqueue('proGrantEnd', { grantId: answer.grant_id }, { startAfter: endsAt })
   return { ok: true, grantId: answer.grant_id }
 }

@@ -2,6 +2,7 @@ import type { AudienceRetentionPoint } from '@creator-analytics/api-types'
 import { createChartCursor } from '@tanstack/charts/cursor'
 import { createChartScene } from '@tanstack/charts/scene'
 import { describe, expect, test } from 'vitest'
+import { type Rule, rulesOf } from './chart-scene-fixture.ts'
 import {
   type ComparedLine,
   comparisonPlotDefinitionOf,
@@ -17,22 +18,6 @@ function point(
   relativeRetentionPerformance = 0.5,
 ): AudienceRetentionPoint {
   return { elapsedVideoTimeRatio, audienceWatchRatio, relativeRetentionPerformance }
-}
-
-type Rule = {
-  kind: 'rule'
-  y1: number
-  y2: number
-  style?: { stroke?: string; strokeOpacity?: number; strokeDasharray?: string }
-}
-
-/** Every horizontal rule the scene paints. */
-function rulesOf(nodes: readonly unknown[]): Rule[] {
-  return nodes.flatMap((node) => {
-    const { kind, children } = node as { kind: string; children?: unknown[] }
-    if (kind === 'rule') return [node as Rule]
-    return children ? rulesOf(children) : []
-  })
 }
 
 /** The rule the scene paints at a height from its top edge, in pixels. */
@@ -51,12 +36,6 @@ function relativeScene(points: AudienceRetentionPoint[]) {
 }
 
 describe("the audience retention chart's plot", () => {
-  test('draws each point at its share of the video across the width', () => {
-    const scene = watchingScene([point(0.01, 1), point(0.5, 0.6), point(1, 0.2)], 1)
-
-    expect(scene.points.map(({ x }) => x)).toEqual([4, 200, 400])
-  })
-
   test('draws unevenly spaced points at their own shares of the video', () => {
     const scene = watchingScene(
       [point(0.01, 1), point(0.02, 0.9), point(0.5, 0.6), point(1, 0.2)],

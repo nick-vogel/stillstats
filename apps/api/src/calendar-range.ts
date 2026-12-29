@@ -22,7 +22,7 @@ import { isOneOf } from './one-of.ts'
 const lastProcessedDaySearchDays = 90
 
 /** A range of days as the gateway's reads take it. */
-function dateRangeOf({ from, to }: CustomRange): DateRange {
+export function dateRangeOf({ from, to }: CustomRange): DateRange {
   return { startDate: from, endDate: to }
 }
 
@@ -56,7 +56,7 @@ export function isAwaitingProcessing(publishDay: string | null, processedThrough
 }
 
 /** Lifetime and the calendar windows: the windows the channel summary covers too. */
-export type LifetimeOrCalendarWindow = Exclude<VideoWindow, WindowAfterPublish>
+type LifetimeOrCalendarWindow = Exclude<VideoWindow, WindowAfterPublish>
 
 /** The channel's creation day: the reporting day in Pacific Time of its creation time, if any. */
 export function creationDayOf(createdAt: string | null): string | null {
@@ -85,7 +85,7 @@ export function rangeOf(
  * The days of a custom range, or null when it starts before the channel's creation day or ends
  * after the last day Google has processed. A channel with no creation day has no lower bound.
  */
-export function customRangeOf(
+function customRangeOf(
   range: CustomRange,
   creationDay: string | null,
   processedThrough: string,
@@ -98,7 +98,7 @@ export function customRangeOf(
  * The days of lifetime or a calendar window, a custom range's included: `rangeOf`, or for `custom`
  * `customRangeOf` over its range. Null only for a custom range outside its bounds.
  */
-export function calendarRangeOf(
+function calendarRangeOf(
   choice: WindowChoice<Exclude<LifetimeOrCalendarWindow, 'custom'>>,
   today: string,
   createdAt: string | null,
@@ -109,11 +109,47 @@ export function calendarRangeOf(
 }
 
 /**
+ * A channel's bounds and its subscriber total: `channelSnippet` and `lastProcessedDay` read
+ * together in one batched cache check / concurrent wave. A refused read refuses them.
+ * `lastProcessedDayFromCache` is false when Google answered that Analytics read in this request, so
+ * a caller need not gate its other Analytics reads on one more answer (stillstats#871).
+ */
+export async function channelBoundsScoped(
+  readMany: ReadChannelMany,
+  today: string,
+): Promise<
+  | {
+      ok: true
+      processedThrough: string
+      createdAt: string | null
+      creationDay: string | null
+      subscriberTotal: number | null
+      lastProcessedDayFromCache: boolean
+    }
+  | { ok: false; refusal: ReadRefusal }
+> {
+  const [snippet, lastProcessed] = await readMany([
+    { name: 'channelSnippet', request: {} },
+    { name: 'lastProcessedDay', request: lastProcessedDaySearch(today) },
+  ] as const)
+  if (!snippet.ok) return snippet
+  if (!lastProcessed.ok) return lastProcessed
+  const { createdAt, subscriberTotal } = snippet.value
+  return {
+    ok: true,
+    processedThrough: processedThroughOf(lastProcessed.value, today),
+    createdAt,
+    creationDay: creationDayOf(createdAt),
+    subscriberTotal,
+    lastProcessedDayFromCache: lastProcessed.fromCache,
+  }
+}
+
+/**
  * The days a channel-wide answer covers for its calendar window or lifetime, with the bounds it
- * carries and the channel's subscriber total: `channelSnippet` and `lastProcessedDay` read
- * together in one batched cache check / concurrent wave, then `calendarRangeOf`. A refused read
- * refuses the range, and a custom range outside its bounds is `invalid_range`, before any metric
- * read.
+ * carries and the channel's subscriber total (`channelBoundsScoped`), then `calendarRangeOf`. A
+ * refused read refuses the range, and a custom range outside its bounds is `invalid_range`, before
+ * any metric read.
  */
 export async function channelRangeScoped(
   readMany: ReadChannelMany,
@@ -126,27 +162,18 @@ export async function channelRangeScoped(
       processedThrough: string
       creationDay: string | null
       subscriberTotal: number | null
+      lastProcessedDayFromCache: boolean
     }
   | { ok: false; refusal: ReadRefusal }
   | { ok: false; error: 'invalid_range' }
 > {
-  const [snippet, lastProcessed] = await readMany([
-    { name: 'channelSnippet', request: {} },
-    { name: 'lastProcessedDay', request: lastProcessedDaySearch(today) },
-  ] as const)
-  if (!snippet.ok) return snippet
-  if (!lastProcessed.ok) return lastProcessed
-  const processedThrough = processedThroughOf(lastProcessed.value, today)
-  const { createdAt, subscriberTotal } = snippet.value
+  const bounds = await channelBoundsScoped(readMany, today)
+  if (!bounds.ok) return bounds
+  const { createdAt, ...answered } = bounds
+  const { processedThrough } = answered
   const range = calendarRangeOf(choice, today, createdAt, processedThrough)
   if (!range) return { ok: false, error: 'invalid_range' }
-  return {
-    ok: true,
-    range,
-    processedThrough,
-    creationDay: creationDayOf(createdAt),
-    subscriberTotal,
-  }
+  return { ...answered, range }
 }
 
 /**

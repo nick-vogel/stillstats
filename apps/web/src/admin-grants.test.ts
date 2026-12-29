@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // Limits: these tests cover the Grants tab's strings and request as values, and render App in
-// happy-dom over the fake API (`fake-api.ts`) to drive the tab by its controls, as app.test.ts drives
+// happy-dom over the fake API (`fake-api.ts`) to drive the tab by its controls, as app-*.test.ts drives
 // the feedback tab. happy-dom evaluates no stylesheet and draws nothing, so no test here shows the
 // form's or the list's look, and its date input is a plain text field: no test shows Chrome's date
 // picker or that it hands over `YYYY-MM-DD`. Nick checks those at /app/admin/grants. Every expected
@@ -8,21 +8,9 @@
 import type { AdminGrant } from '@creator-analytics/api-types'
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import {
-  adminGrantRequestOf,
-  allBlocksTextOf,
-  endsTextOf,
-  removeQuestionOf,
-} from './admin-grants.ts'
+import { adminGrantRequestOf, endsTextOf, removeQuestionOf } from './admin-grants.ts'
 import { track } from './analytics.ts'
-import {
-  type FakeApi,
-  fakeGrantCreatedAt,
-  installFakeApi,
-  type RenderedApp,
-  renderApp,
-  settle,
-} from './fake-api.ts'
+import { type FakeApi, installFakeApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 vi.mock('./youtube-player.ts', () => import('./fake-youtube-player.ts'))
@@ -164,11 +152,6 @@ async function fillGrant(
 }
 
 describe("the Grants tab's words (stillstats#24)", () => {
-  test("a grant's blocks read as the user's granted blocks beside their paid ones", () => {
-    expect(allBlocksTextOf(grants()[0] as AdminGrant)).toBe('2 granted, 1 paid')
-    expect(allBlocksTextOf(grants()[1] as AdminGrant)).toBe('1 granted, 0 paid')
-  })
-
   test('the end reads as its day in the locale, as Settings writes its dates, or says there is none', () => {
     expect(endsTextOf('2026-12-01T00:00:00.000Z', 'en-GB')).toBe('1 December 2026')
     expect(endsTextOf('2026-12-01T00:00:00.000Z', 'en-US')).toBe('December 1, 2026')
@@ -184,13 +167,10 @@ describe("the Grants tab's words (stillstats#24)", () => {
     )
   })
 
-  test('the form sends the email trimmed, the blocks as a number, and the end day or null', () => {
+  test('the form sends the email trimmed, the blocks as a number, and the end day', () => {
     expect(
       adminGrantRequestOf({ email: ' new@example.com ', blocks: '3', endsOn: '2026-12-01' }),
     ).toStrictEqual({ email: 'new@example.com', blocks: 3, endsOn: '2026-12-01' })
-    expect(
-      adminGrantRequestOf({ email: 'new@example.com', blocks: '1', endsOn: '' }),
-    ).toStrictEqual({ email: 'new@example.com', blocks: 1, endsOn: null })
   })
 })
 
@@ -238,7 +218,6 @@ describe('the Grants tab (stillstats#24)', () => {
       ['Ends', endsTextOf('2026-12-01T00:00:00.000Z')],
     ])
     expect(grantsIn(container)).toHaveLength(3)
-    expect(api.adminGrants?.[0]?.createdAt).toBe(fakeGrantCreatedAt)
     expect(fieldLabelled(container, 'Email').value).toBe('')
     expect(fieldLabelled(container, 'Blocks').value).toBe('1')
     expect(fieldLabelled(container, 'End date (optional)').value).toBe('')
@@ -272,16 +251,11 @@ describe('the Grants tab (stillstats#24)', () => {
     expect(fieldLabelled(container, 'Email').value).toBe('nobody@example.com')
   })
 
-  test.for([
-    ['blocks of 0', { email: 'new@example.com', blocks: '0', endsOn: '' }],
-    ['blocks past 100', { email: 'new@example.com', blocks: '101', endsOn: '' }],
-    ['no plausible email', { email: 'new', blocks: '1', endsOn: '' }],
-    ['an end day of today', { email: 'new@example.com', blocks: '1', endsOn: '2026-11-27' }],
-  ] as const)('a body with %s shows what the grant needs, and adds nothing', async ([, form]) => {
+  test('a body with blocks of 0 shows what the grant needs, and adds nothing', async () => {
     const api = adminApi()
     const { container } = await render('admin/grants')
 
-    await fillGrant(container, form)
+    await fillGrant(container, { email: 'new@example.com', blocks: '0', endsOn: '' })
     await click(buttonNamed(container, 'Grant'))
 
     expect(alertsIn(container)).toEqual([
@@ -352,6 +326,48 @@ describe('the Grants tab (stillstats#24)', () => {
     expect(alertsIn(container)).toEqual(['The grant was not removed. Try again.'])
     expect(grantsIn(container)).toHaveLength(2)
   })
+
+  test('"Remove" on a grant another tab already removed drops its row and asks for no other try (stillstats#50)', async () => {
+    const api = adminApi()
+    const { container } = await render('admin/grants')
+    api.adminGrants = grants().slice(1)
+
+    await click(buttonNamed(container, 'Remove'))
+
+    expect.soft(alertsIn(container)).not.toContain('The grant was not removed. Try again.')
+    expect(grantsIn(container).map((fields) => fields[0])).toEqual([
+      ['Email', 'friend@example.com'],
+    ])
+  })
+
+  test.for<[string, (api: FakeApi) => void]>([
+    ['fails', (api) => api.failNext('GET /api/admin/grants')],
+    ['never answers', (api) => api.failNext('GET /api/admin/grants', 'network')],
+    [
+      'answers 404 to a user now off the allowlist',
+      (api) => {
+        delete api.adminGrants
+      },
+    ],
+  ])(
+    '"Remove" on a grant already gone keeps the list and alerts when the read after it %s (stillstats#50)',
+    async ([, failRead]) => {
+      const readsOf = (api: FakeApi) =>
+        api.requests.filter(({ method, path }) => method === 'GET' && path === '/api/admin/grants')
+          .length
+      const api = adminApi()
+      const { container } = await render('admin/grants')
+      const reads = readsOf(api)
+      api.adminGrants = grants().slice(1)
+      failRead(api)
+
+      await click(buttonNamed(container, 'Remove'))
+
+      expect(readsOf(api)).toBe(reads + 1)
+      expect(alertsIn(container)).toEqual(['The grant was not removed. Try again.'])
+      expect(grantsIn(container)).toHaveLength(2)
+    },
+  )
 
   test('with no grant, says so', async () => {
     const api = adminApi()

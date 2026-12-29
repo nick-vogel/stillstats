@@ -1,7 +1,7 @@
 import { packageContentRoot, type Release, readReleaseContent } from './read-release-content.ts'
 import { compareVersions, isAppVersion } from './version.ts'
 
-export interface RollbackCheck {
+interface RollbackCheck {
   version: string
 }
 
@@ -12,8 +12,8 @@ function listOf(versions: readonly string[]): string {
 
 /**
  * The rollback workflow's first step: a rollback may go back to an app version only when no
- * newer app release removed something the target's code still needs. It throws, with a message
- * for the workflow's log, as `checkReleaseTag` does.
+ * newer app release's note says `removes: true`, which marks a schema the target's code may not
+ * fit. It throws, with a message for the workflow's log, as `checkReleaseTag` does.
  */
 export function checkRollback(target: string, releases: readonly Release[]): RollbackCheck {
   if (!isAppVersion(target)) {
@@ -34,7 +34,8 @@ export function checkRollback(target: string, releases: readonly Release[]): Rol
     .map(({ version }) => version)
     .sort(compareVersions)
   if (removals.length > 0) {
-    const which = removals.length === 1 ? 'which removes something' : 'which remove something'
+    const which =
+      removals.length === 1 ? 'whose note says removes: true' : 'whose notes say removes: true'
     throw new Error(
       `A rollback to ${target} would go back past ${listOf(removals)}, ${which}. The code of ${target} may not fit the production schema after it, so fix forward in a new release instead.`,
     )

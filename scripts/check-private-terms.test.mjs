@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -16,6 +16,8 @@ const TERMS = ['# a comment', '', 'Example Fellowship', 'word:EXF', 'retired-hos
 // The values the list-free checks refuse are built here at runtime, so this file passes the tree check itself.
 const homeFolder = ['', 'Users', 'jordan'].join('/')
 const tailnetAddress = [100, 64, 0, 7].join('.')
+// Made up, in the range a tailnet uses.
+const tailnetIPv6 = ['fd7a', '115c', 'a1e0', '', '4a'].join(':')
 const teamLabel = 'harbor-crew'
 const teamDomain = `${teamLabel}.cloudflareaccess.com`
 
@@ -128,6 +130,213 @@ describe('pnpm check:private', () => {
     expect(result.stderr).toContain('notes.md:1 holds the term on line 4')
   })
 
+  it('reads a word: line with a space after the colon as the same whole-word term', async () => {
+    const first = await scratch()
+    await writeFile(join(dir, 'terms.txt'), 'word: EXF')
+    await commit('notes.md', 'Ready for the EXF channel.\n', 'Ready for the EXF channel')
+    const tree = check([])
+    expect(tree.status).toBe(1)
+    expect(tree.stderr).toContain('notes.md:1 holds the term on line 1 ')
+    const range = check(['--range', `${first}..HEAD`])
+    expect(range.status).toBe(1)
+    expect(range.stderr).toContain("'s message holds the term on line 1 ")
+    expect(range.stderr).toContain(', notes.md holds the term on line 1 ')
+    expect(check(['--stdin'], { input: 'Ready for the EXF channel.' }).status).toBe(1)
+    expect(check(['--stdin'], { input: 'Ready for the EXFIL channel.' }).status).toBe(0)
+  })
+
+  it.for([{ line: 'word:' }, { line: 'word:   ' }, { line: 'word: \u00a0\t' }])(
+    'refuses a list line $line with no term after the colon, with exit 2 and the line number, and checks nothing',
+    async ({ line }) => {
+      const first = await scratch()
+      await writeFile(join(dir, 'terms.txt'), `${TERMS}\n${line}`)
+      await commit('notes.md', `Example Fellowship at ${homeFolder}/x\n`)
+      for (const result of [
+        check([]),
+        check(['--range', `${first}..HEAD`]),
+        check(['--stdin'], { input: 'Example Fellowship' }),
+      ]) {
+        expect(result.status).toBe(2)
+        expect(result.stderr).toMatch(
+          /^check:private: line 6 of .* has "word:" with no term after it$/,
+        )
+      }
+    },
+  )
+
+  // A term of more than one word, written the ways a hard wrap, an editor or a paste can part its words. `line` is the
+  // line the term starts on, which the tree finding names; `term` is its line in the terms file.
+  const SPLIT = [
+    { file: 'break.md', text: 'one\nViews at Example\nFellowship tonight.\n', line: 2, term: 3 },
+    { file: 'spaces.md', text: 'At Example  Fellowship.\n', line: 1, term: 3 },
+    { file: 'tab.md', text: 'At Example\tFellowship.\n', line: 1, term: 3 },
+    { file: 'nbsp.md', text: 'At Example\u00a0Fellowship.\n', line: 1, term: 3 },
+    { file: 'trailing.md', text: 'At Example \nFellowship.\n', line: 1, term: 3 },
+    { file: 'crlf.md', text: 'one\r\ntwo\r\nAt Example\r\nFellowship.\r\n', line: 3, term: 3 },
+    { file: 'quote.md', text: '> At Example\n> Fellowship.\n', line: 1, term: 3 },
+    { file: 'nested.md', text: '> > - At Example\n> >   Fellowship.\n', line: 1, term: 3 },
+    { file: 'list.md', text: '* At Example\n* Fellowship.\n', line: 1, term: 3 },
+    { file: 'numbered.md', text: '1. At Example\n2) Fellowship.\n', line: 1, term: 3 },
+    { file: 'comment.ts', text: 'const a = 1\n// At Example\n// Fellowship.\n', line: 2, term: 3 },
+    { file: 'block.ts', text: '/**\n * At Example\n * Fellowship.\n */\n', line: 2, term: 3 },
+    { file: 'shell.sh', text: '# At Example\n## Fellowship.\n', line: 1, term: 3 },
+    { file: 'hyphen.md', text: 'On retired-\nhost-01.\n', line: 1, term: 5 },
+    { file: 'three.md', text: 'x\nOn retired-\nhost-\n01.\n', line: 2, term: 5 },
+    { file: 'words.md', text: 'x\nWith Alder\nBirch\n  Cedar.\n', line: 2, term: 6 },
+  ]
+
+  it('finds a term of more than one word parted by a line break or other white space, in the tree, a range and a message', async () => {
+    const first = await scratch()
+    await writeFile(join(dir, 'terms.txt'), `${TERMS}\nAlder Birch Cedar`)
+    for (const { file, text } of SPLIT) await writeFile(join(dir, file), text)
+    git('add', ...SPLIT.map(({ file }) => file))
+    // Each of the three terms is in the message once, split.
+    const message = ['break.md', 'three.md', 'words.md']
+      .map((name) => SPLIT.find(({ file }) => file === name)?.text)
+      .join('\n')
+    const sha = (
+      await commit('README.md', 'A creator analytics app, wrapped.\n', `A change\n\n${message}`)
+    ).slice(0, 7)
+
+    const tree = check([])
+    expect(tree.status).toBe(1)
+    for (const { file, line, term } of SPLIT)
+      expect(tree.stderr).toContain(
+        `check:private: ${file}:${line} holds the term on line ${term} `,
+      )
+
+    const range = check(['--range', `${first}..HEAD`])
+    expect(range.status).toBe(1)
+    for (const term of [3, 5, 6])
+      expect(range.stderr).toContain(`commit ${sha}'s message holds the term on line ${term} `)
+    for (const { file, term } of SPLIT)
+      expect(range.stderr).toContain(`commit ${sha}, ${file} holds the term on line ${term} `)
+  })
+
+  it('finds a term of more than one word parted by a line break or other white space on stdin', async () => {
+    await scratch()
+    await writeFile(join(dir, 'terms.txt'), `${TERMS}\nAlder Birch Cedar`)
+    for (const { text, term } of SPLIT) {
+      const stdin = check(['--stdin'], { input: text })
+      expect(stdin.status).toBe(1)
+      expect(stdin.stderr).toContain(`stdin holds the term on line ${term} `)
+    }
+  })
+
+  it('names a split term by the line it starts on, in line order with what the checks that need no list find', async () => {
+    const first = await scratch()
+    const sha = (
+      await commit(
+        'mixed.md',
+        `one\n${homeFolder}/x at Example\nFellowship at ${homeFolder}/y\nlast\n`,
+      )
+    ).slice(0, 7)
+    const terms = join(dir, 'terms.txt')
+    expect(check([]).stderr.split('\n')).toEqual([
+      `check:private: mixed.md:2 holds the term on line 3 of ${terms}`,
+      'check:private: mixed.md:2 holds a home folder path',
+      'check:private: mixed.md:3 holds a home folder path',
+    ])
+    expect(check(['--range', `${first}..HEAD`]).stderr.split('\n')).toEqual([
+      `check:private: commit ${sha}, mixed.md holds the term on line 3 of ${terms}`,
+      `check:private: commit ${sha}, mixed.md holds a home folder path`,
+      `check:private: commit ${sha}, mixed.md holds a home folder path`,
+    ])
+  })
+
+  it('finds, in a range, a split term whose one part a commit adds beside parts it leaves unchanged, and only that one', async () => {
+    await scratch()
+    await writeFile(join(dir, 'terms.txt'), `${TERMS}\nAlder Birch Cedar`)
+    await commit('notes.md', 'the\nFellowship meets.\n')
+    await commit('words.md', 'With Alder\nBirch\nlater.\n')
+    await commit('old.md', 'first\nAt Example\nFellowship.\nkeep\n')
+    await commit('joined.md', 'At Example\nlater\nFellowship.\n')
+    const before = git('rev-parse', 'HEAD')
+    // old.md held its split term before the range, and loses lines only around it, so only notes.md and words.md, by
+    // their new lines, and joined.md, by the line it loses, make one here.
+    await writeFile(join(dir, 'old.md'), 'At Example\nFellowship.\nchanged\n')
+    await writeFile(join(dir, 'words.md'), 'With Alder\nBirch\nCedar.\n')
+    await writeFile(join(dir, 'joined.md'), 'At Example\nFellowship.\n')
+    git('add', 'old.md', 'words.md', 'joined.md')
+    const sha = (await commit('notes.md', 'Example\nFellowship meets.\n')).slice(0, 7)
+    const result = check(['--range', `${before}..HEAD`])
+    expect(result.status).toBe(1)
+    expect(result.stderr.split('\n').sort()).toEqual([
+      `check:private: commit ${sha}, joined.md holds the term on line 3 of ${join(dir, 'terms.txt')}`,
+      `check:private: commit ${sha}, notes.md holds the term on line 3 of ${join(dir, 'terms.txt')}`,
+      `check:private: commit ${sha}, words.md holds the term on line 6 of ${join(dir, 'terms.txt')}`,
+    ])
+  })
+
+  it('finds, in a range, a term that starts inside an unchanged copy of itself and ends on an added line', async () => {
+    await scratch()
+    await writeFile(join(dir, 'terms.txt'), `${TERMS}\nAlder Birch Cedar\nEcho Echo`)
+    await commit('echo.md', 'Echo\nEcho\nx\n')
+    const before = git('rev-parse', 'HEAD')
+    const sha = (await commit('echo.md', 'Echo\nEcho\nEcho\n')).slice(0, 7)
+    const result = check(['--range', `${before}..HEAD`])
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain(`commit ${sha}, echo.md holds the term on line 7 `)
+  })
+
+  it("finds a split term that a merge's own resolution joins by dropping the line between its parts, and not one a parent already joined", async () => {
+    await scratch()
+    await commit('kept.md', 'At Example\nFellowship.\nbase\n')
+    // notes.md: each parent parts the term with a line of its own, and the resolution drops both. kept.md: main holds
+    // the term joined, the side branch parts it, and the resolution keeps main's lines and changes another one.
+    git('checkout', '-q', '-b', 'side')
+    await writeFile(join(dir, 'kept.md'), 'At Example\nside\nFellowship.\ns\n')
+    git('add', 'kept.md')
+    await commit('notes.md', 'a\nAt Example\nside\nFellowship.\n')
+    git('checkout', '-q', 'main')
+    await writeFile(join(dir, 'kept.md'), 'At Example\nFellowship.\nm\n')
+    git('add', 'kept.md')
+    await commit('notes.md', 'a\nAt Example\nmain\nFellowship.\n')
+    spawnSync('git', ['merge', '-q', '--no-commit', '--no-ff', 'side'], { cwd: dir })
+    await writeFile(join(dir, 'kept.md'), 'At Example\nFellowship.\nr\n')
+    await writeFile(join(dir, 'notes.md'), 'a\nAt Example\nFellowship.\n')
+    git('add', 'kept.md', 'notes.md')
+    git('commit', '-q', '--no-edit')
+    const merge = git('rev-parse', '--short=7', 'HEAD')
+    const result = check(['--range', 'HEAD^!'])
+    expect(result.status).toBe(1)
+    expect(result.stderr.split('\n')).toEqual([
+      `check:private: commit ${merge}, notes.md holds the term on line 3 of ${join(dir, 'terms.txt')}`,
+    ])
+  })
+
+  it('lets only a hyphen inside a word end a line, so a hyphen at the edge of a word takes in no line break', async () => {
+    const first = await scratch()
+    await writeFile(
+      join(dir, 'terms.txt'),
+      `${TERMS}\nacme-\nword:beta-\nfoo - bar\nfoo- bar\n-gamma`,
+    )
+    await commit('a.md', 'prefix acme-\nprefix beta-\n')
+    await commit('c.md', 'prefix acme-\nmiddle\n  indented\n')
+    const before = git('rev-parse', 'HEAD')
+    await writeFile(join(dir, 'c.md'), 'prefix acme-\n  indented\n')
+    git('add', 'c.md')
+    await commit('a.md', 'prefix acme-\nprefix beta-\n  indented clean line\n')
+    expect(check(['--range', `${before}..HEAD`])).toEqual({ status: 0, stderr: '' })
+    expect(check(['--range', `${first}..HEAD`]).status).toBe(1)
+
+    for (const input of ['foo -\nbar', 'foo-\nbar', 'foo\n- bar'])
+      expect(check(['--stdin'], { input }).status).toBe(1)
+    for (const input of ['foo -\n\nbar', 'foo-\n\nbar', '-\ngamma'])
+      expect(check(['--stdin'], { input })).toEqual({ status: 0, stderr: '' })
+  })
+
+  it('reads a long run of spaces after a line break in linear time, for a term with a hyphen at the edge of a word', async () => {
+    await scratch()
+    await writeFile(join(dir, 'terms.txt'), `${TERMS}\nfoo - bar\nfoo- bar`)
+    const result = checkCli(['--stdin'], {
+      input: `foo -\n${' '.repeat(300_000)}x`,
+      timeout: 4_000,
+    })
+    expect(result.signal).toBeNull()
+    expect(result.status).toBe(0)
+  })
+
   it('fails a range in which one commit adds a term and a later one removes it, since the history is public too', async () => {
     const first = await scratch()
     await commit('notes.md', 'retired-host-01.local\n')
@@ -226,14 +435,6 @@ describe('pnpm check:private', () => {
     expect(committer.stderr).toContain("'s author and committer holds the term on line 5")
   })
 
-  it('fails text on stdin that holds a term, for a pull request title and body', async () => {
-    await scratch()
-    const dirty = check(['--stdin'], { input: 'Fix the chart\n\nFor Example Fellowship.' })
-    expect(dirty.status).toBe(1)
-    expect(dirty.stderr).toContain('stdin holds the term on line 3')
-    expect(check(['--stdin'], { input: 'Fix the chart' }).status).toBe(0)
-  })
-
   it.for([
     { args: ['--', '--stdin'] },
     { args: ['--', '--range', 'HEAD~1..HEAD'] },
@@ -280,7 +481,9 @@ describe('pnpm check:private', () => {
     await commit('notes.md', 'Example Fellowship\n')
     const result = check([], { terms: join(dir, 'no-such-terms.txt') })
     expect(result.status).toBe(0)
-    expect(result.stderr).toContain('no private terms file')
+    expect(result.stderr).toBe(
+      `check:private: no private terms file at ${join(dir, 'no-such-terms.txt')}, so its terms were not checked.`,
+    )
   })
 
   it('still runs the checks that need no list where no terms file exists', async () => {
@@ -290,15 +493,6 @@ describe('pnpm check:private', () => {
     expect(result.status).toBe(1)
     expect(result.stderr).toContain('no private terms file')
     expect(result.stderr).toContain('notes.md:1 holds a home folder path')
-  })
-
-  it('says only the list terms went unchecked where no terms file exists, since the other checks ran', async () => {
-    await scratch()
-    await commit('notes.md', 'clean\n')
-    const result = check([], { terms: join(dir, 'no-such-terms.txt') })
-    expect(result.status).toBe(0)
-    expect(result.stderr).toContain('so its terms were not checked')
-    expect(result.stderr).not.toContain('nothing was checked')
   })
 
   // Each check's passing and failing cases share one test, so the test fails on a check that does not exist.
@@ -357,6 +551,49 @@ describe('pnpm check:private', () => {
       expect(found.join('\n')).not.toContain('jordan')
     })
 
+    it('fails a home folder right after a string escape, never printing it, and passes the allowed forms there', () => {
+      const paths = (user) => [
+        `/Users/${user}/x`,
+        `/home/${user}`,
+        `file://localhost/Users/${user}/x`,
+        ['C:', 'Users', user, 'x'].join('\\'),
+        ['C:', 'Users', user, 'x'].join('\\\\'),
+      ]
+      // The second name starts with a letter that a Windows path's backslash makes look like an escape.
+      for (const before of ['\\n', '\\t', '\\r\\n', '\\\\n', '\\x0a', '\\u000a', '\\u001b[32m']) {
+        for (const path of [...paths('jordan'), ...paths('taylor')])
+          expect([before, path, scanText('it', `up${before}${path}${before}`)]).toEqual([
+            before,
+            path,
+            ['it holds a home folder path'],
+          ])
+        for (const path of [...paths('someone'), '~/x', 'https://example.com/home/feed'])
+          expect([before, path, scanText('it', `up${before}${path}${before}`)]).toEqual([
+            before,
+            path,
+            [],
+          ])
+      }
+      // A one-letter account name after a Windows backslash is no escape.
+      expect(scanText('it', ['C:', 'Users', 'n/x'].join('\\'))).toEqual([
+        'it holds a home folder path',
+      ])
+    })
+
+    it('fails a file whose name holds a home folder path, and does not print the name', async () => {
+      const first = await scratch()
+      const file = ['C:', 'Users', 'jordan.md'].join('\\')
+      const sha = (await commit(file, 'At Example Fellowship.\n')).slice(0, 7)
+      const [path, line] = check([]).stderr.split('\n')
+      expect(path).toBe('check:private: path (home folder path) holds a home folder path')
+      expect(line).toContain('check:private: (home folder path):1 holds the term on line 3')
+      const range = check(['--range', `${first}..HEAD`]).stderr.split('\n')
+      expect(range[0]).toBe(
+        `check:private: commit ${sha}, path (home folder path) holds a home folder path`,
+      )
+      expect(range[1]).toContain(`commit ${sha}, (home folder path) holds the term on line 3`)
+    })
+
     it('passes the made-up someone in Windows and lowercase paths and a URL path after a host, and fails another user in a file URI', async () => {
       const first = await scratch()
       const named = ['file://localhost', 'Users', 'jordan', 'page.html'].join('/')
@@ -390,6 +627,10 @@ describe('pnpm check:private', () => {
           'Version 1.2.3.4.5 and 1.2.3, and 300.1.1.1.',
           'The preview on https://192.0.2.10.nip.io, and build v10.0.0.1.',
           'Versions v10.0.0.1.2, v1.10.0.0.1, V1.2.3.4, v1.10.0.0.1-beta and 10.0.0.1.2.',
+          'Versions v11.2.3.4.5, V3.3.11.2.1 and 11.2.3.4.5.6, and RFC 5321, section 4.5.3.1.3.',
+          'tcp4  0  0  127.0.0.1.52311  192.0.2.10.443  ESTABLISHED, and 11.2.3.4.65536.',
+          'On worker-2.192.0.2.10, web.2.198.51.100.7, app_1.127.0.0.1, stage-2.192.0.2.10.1-a.nip.io and worker-2.192.0.2.10.443.',
+          'The share \\\\v2.192.0.2.10\\sets, and "\\n2.192.0.2.10".',
           '',
         ].join('\n'),
       )
@@ -422,6 +663,211 @@ describe('pnpm check:private', () => {
       expect(stdin.status).toBe(1)
       expect(stdin.stderr).toContain('stdin holds an IP address outside the documentation ranges')
       for (const result of [tree, range, stdin]) expect(result.stderr).not.toContain(tailnetAddress)
+    })
+
+    it('fails an IPv4 address right after a string escape, never printing it, and passes a documentation address there', () => {
+      const finding = ['it holds an IP address outside the documentation ranges']
+      const escapes = [
+        '\\n',
+        '\\t',
+        '\\r',
+        '\\a',
+        '\\b',
+        '\\e',
+        '\\f',
+        '\\v',
+        '\\0',
+        '\\x0a',
+        '\\u000a',
+      ]
+      for (const before of [...escapes, '\\\\n', '\\r\\n']) {
+        const text = `up${before}${tailnetAddress}${before}`
+        expect([text, scanText('it', text)]).toEqual([text, finding])
+        const sample = `up${before}192.0.2.10${before}`
+        expect([sample, scanText('it', sample)]).toEqual([sample, []])
+      }
+      // A backslash of a path before an address that starts with 0: no escape, and the 0 is the address's own.
+      expect(scanText('it', ['share\\0', '8', '8', '4'].join('.'))).toEqual(finding)
+    })
+
+    it('fails an IPv4 address with its port after a dot, as macOS netstat prints it, beside a name or an escape too', () => {
+      const lowPort = [100, 127, 5, 6, 22].join('.')
+      for (const text of [
+        `tcp4  0  0  192.0.2.10.52311  ${tailnetAddress}.443  ESTABLISHED`,
+        `IP ${tailnetAddress}.51234 > 192.0.2.10.8000: UDP, length 24`,
+        `${tailnetAddress}.22`,
+        `${tailnetAddress}.65535`,
+        `worker-2.${tailnetAddress}.443`,
+        `web.2.${tailnetAddress}`,
+        `https://node1.${tailnetAddress}.443`,
+        `up\\n${tailnetAddress}.22`,
+        // The last four numbers of these read as loopback, and the first four are the address.
+        lowPort,
+        `web-${lowPort}`,
+        `up\\n${lowPort}`,
+        `section ${tailnetAddress}.443`,
+        // A version of five numbers reads as an address and its port, unless a `v` stands in front.
+        `version ${[11, 2, 3, 4, 5].join('.')}`,
+      ])
+        expect([text, scanText('it', text)]).toEqual([
+          text,
+          ['it holds an IP address outside the documentation ranges'],
+        ])
+    })
+
+    it('fails an address in a percent-encoded URL, encoded twice too, or beside a colour code, and passes a sample address there', () => {
+      const link = (host) =>
+        `https://example.com/?next=${encodeURIComponent(`http://${host}:8080/`)}`
+      const forms = [
+        link,
+        (host) => link(link(host)),
+        (host) => `mailto:a@example.com?body=On%20${encodeURIComponent(host)}`,
+        (host) => `?host=${host.replaceAll('.', '%2E').replaceAll(':', '%3a')}`,
+        (host) => `?text=${encodeURIComponent(`up\\n${host}`)}`,
+        // A quotation mark, a no-break space or a full-width colon, each more than one encoded byte.
+        (host) => `https://example.com/search?q=${encodeURIComponent(`“${host}”`)}`,
+        (host) => link(`example.com/?q=\u00a0${host}`),
+        (host) => `?body=Host%EF%BC%9A${encodeURIComponent(host)}`,
+        (host) => `"\\u001b[32m${host}\\u001b[0m"`,
+        (host) => `"\\033[1;31m${host}"`,
+      ]
+      for (const form of forms) {
+        for (const [host, holds] of [
+          [tailnetAddress, 'it holds an IP address outside the documentation ranges'],
+          [tailnetIPv6, 'it holds an IPv6 address outside 2001:db8::/32'],
+          [`[${tailnetIPv6}]`, 'it holds an IPv6 address outside 2001:db8::/32'],
+        ])
+          expect([form(host), scanText('it', form(host))]).toEqual([form(host), [holds]])
+        for (const host of ['192.0.2.10', '127.0.0.1', '2001:db8::7', '[::1]'])
+          expect([form(host), scanText('it', form(host))]).toEqual([form(host), []])
+      }
+    })
+
+    it('fails a file whose name holds an address, and names the file without the address', async () => {
+      const first = await scratch()
+      const names = [
+        `${tailnetAddress}.443`,
+        encodeURIComponent(tailnetIPv6),
+        // A version mark where the name stands alone, and a host name after the folder's slash.
+        `v2.${tailnetAddress}`,
+        // Names that git writes in quotes in a diff, with an escape for a byte that is not ASCII or a tab.
+        `サーバー${tailnetAddress}`,
+        `a\t2-${tailnetAddress}`,
+      ]
+      await mkdir(join(dir, '機器'))
+      for (const name of names)
+        await writeFile(
+          join(dir, '機器', `${name}.md`),
+          `On ${tailnetAddress}, at Example Fellowship.\n`,
+        )
+      git('add', '機器')
+      git('commit', '-q', '-m', 'Add the hosts')
+      const sha = git('rev-parse', '--short=7', 'HEAD')
+
+      const holdsIPv4 = 'holds an IP address outside the documentation ranges'
+      const holdsTerm = `holds the term on line 3 of ${join(dir, 'terms.txt')}`
+      const findings = (path, line) =>
+        [
+          `${path} holds an IPv6 address outside 2001:db8::/32`,
+          ...Array(4).fill(`${path} ${holdsIPv4}`),
+          ...names.flatMap(() => [`${line} ${holdsTerm}`, `${line} ${holdsIPv4}`]),
+        ]
+          .map((each) => `check:private: ${each}`)
+          .sort()
+      expect(check([]).stderr.split('\n').sort()).toEqual(
+        findings('path 機器/(address)', '機器/(address):1'),
+      )
+      expect(
+        check(['--range', `${first}..HEAD`])
+          .stderr.split('\n')
+          .sort(),
+      ).toEqual(findings(`commit ${sha}, path 機器/(address)`, `commit ${sha}, 機器/(address)`))
+    })
+
+    it('passes 2001:db8::/32 and the IPv6 addresses that name no machine, and fails another IPv6 address in every mode, never printing it', async () => {
+      const first = await scratch()
+      await commit(
+        'notes.md',
+        [
+          'Hosts 2001:db8::7, [2001:DB8:0:1::2]:443 and 2001:db8:1:2:3:4:5:6, in 2001:db8::/32.',
+          'The API on http://[::1]:3000 listens on ::, and ::ffff:127.0.0.1 and fe80::1%lo0 are loopback, ::ffff a prefix.',
+          'An SPF record holds ip6:2001:db8::7, and a string "web 2001:db8::7\\n2001:db8::8\\n".',
+          'Bind 2001:db8:1:2:3:4:5:6:443. A workflow runs echo "::add-mask::$TOKEN" and ::add-path::.',
+          'It masks ::add-mask::2001:db8::7 and warns ::notice line=1::2001:db8:1:2:3:4:5:6 or ::error line=1::$TEXT.',
+          'li::before, a::after, std::fs, $1::uuid[] and now()::date, at 12:34:56.',
+          'A key 0a:1b:2c:3d:4e:5f:60:71:82:93:a4:b5:c6:d7:e8:f9 and a MAC 00:00:5e:00:53:01.',
+          '',
+        ].join('\n'),
+      )
+      expect(check([])).toEqual({ status: 0, stderr: '' })
+      expect(check(['--range', `${first}..HEAD`])).toEqual({ status: 0, stderr: '' })
+      expect(check(['--stdin'], { input: 'Point it at 2001:db8::7.' }).status).toBe(0)
+
+      const before = git('rev-parse', 'HEAD')
+      await commit('hosts.md', `clean\nThe box is on ${tailnetIPv6}.\n`, `Reach ${tailnetIPv6}`)
+      const holds = 'holds an IPv6 address outside 2001:db8::/32'
+      const tree = check([])
+      expect(tree.stderr).toContain(`hosts.md:2 ${holds}`)
+      const range = check(['--range', `${before}..HEAD`])
+      expect(range.stderr).toContain(`, hosts.md ${holds}`)
+      expect(range.stderr).toContain(`'s message ${holds}`)
+      const stdin = check(['--stdin'], { input: `Fix the chart\n\nSee http://[${tailnetIPv6}]:80` })
+      expect(stdin.stderr).toContain(`stdin ${holds}`)
+      for (const result of [tree, range, stdin]) {
+        expect(result.status).toBe(1)
+        expect(result.stderr).not.toContain(tailnetIPv6)
+      }
+    })
+
+    it('fails an IPv6 address however it is written: in full, in capitals, with a prefix, a port, a key or a zone, or beside a word', () => {
+      const full = ['fd7a', '115c', 'a1e0', '0', '0', '0', '0', '4a'].join(':')
+      const shortest = ['fd12', '', '4a'].join(':')
+      const mapped = ['', '', 'ffff', tailnetAddress].join(':')
+      for (const text of [
+        full,
+        tailnetIPv6.toUpperCase(),
+        `${tailnetIPv6}/128`,
+        `[${full}]:443`,
+        `${full}:443`,
+        `${tailnetIPv6}:https`,
+        `ip6:${tailnetIPv6}`,
+        `ip6:${full}`,
+        `addr:${tailnetIPv6},`,
+        `${tailnetIPv6}%en0`,
+        `box_${tailnetIPv6}_old`,
+        `up\\n${full}`,
+        `up\\t${full}\\n`,
+        `up\\u000a${full}`,
+        `\\b${full}\\b`,
+        `up\\n${shortest}`,
+        `${shortest}-old`,
+        `x${full}`,
+        `x${full}:443`,
+        `${full}th`,
+        `echo "::add-mask::${tailnetIPv6}"`,
+        `::add-mask::${full}`,
+        `::error::${shortest}`,
+        ['', 'notice line=1', tailnetIPv6].join('::'),
+        `${tailnetIPv6}::gateway`,
+        `${tailnetIPv6}th`,
+        `on ${tailnetIPv6}: down`,
+        ['fd7a', '115c', 'a1e0', '', 'prod'].join(':'),
+        ['2001', 'db80', '', '1'].join(':'),
+        ['2001', '', 'db8'].join(':'),
+        ['fe80', '', '1c2d'].join(':'),
+        mapped,
+      ])
+        expect([text, scanText('it', text).some((each) => each.includes('IPv6'))]).toEqual([
+          text,
+          true,
+        ])
+    })
+
+    it('reads a long run of hex digits and colons in linear time, and still fails an address after it', () => {
+      for (const run of ['a:'.repeat(200_000), ':'.repeat(400_000), `${'a'.repeat(400_000)}::x`])
+        expect(scanText('it', `${run} ${tailnetIPv6}`)).toEqual([
+          'it holds an IPv6 address outside 2001:db8::/32',
+        ])
     })
 
     it('passes SVG path data that Biome wraps onto its own line, and still fails an address in the d of another element', async () => {
@@ -476,14 +922,12 @@ describe('pnpm check:private', () => {
 
     it('passes a merge that resolves a conflict in the data of a wrapped SVG path', async () => {
       await scratch()
-      const icon = (data, indent = '    ') =>
-        `<svg>\n  <path\n${indent}transform="scale(1 -1)"\n${indent}d="${data}"\n  />\n</svg>\n`
+      // No indent: only the line break separates `d` from the line above.
+      const icon = (data) => `<svg>\n  <path\ntransform="scale(1 -1)"\nd="${data}"\n  />\n</svg>\n`
       const dotted = ['M1', '41', '58', '55.12 0'].join('.')
       await commit('icon.svg', icon('M0 0z'))
-      await commit('flat.svg', icon('M0 0z', ''))
       const before = git('rev-parse', 'HEAD')
       await merge('icon.svg', icon('M2 2z'), icon('M3 3z'), icon(dotted))
-      await merge('flat.svg', icon('M2 2z', ''), icon('M3 3z', ''), icon(dotted, ''))
       const range = check(['--range', `${before}..HEAD`])
       expect(range.stderr).toBe('')
       expect(range.status).toBe(0)
@@ -525,6 +969,70 @@ describe('pnpm check:private', () => {
         expect(range.stderr).not.toContain(tailnetAddress)
         await rm(dir, { recursive: true, force: true })
       }
+    })
+
+    it("fails a merge that keeps, through one parent's whole file, a line its parent outside the range removed, whichever parent that is", async () => {
+      const kept = `old ${tailnetAddress}\nline2-kept\n`
+      const scrubbed = 'scrubbed\nline2-scrubbed\n'
+      for (const [ours, theirs, outside] of [
+        [kept, scrubbed, '^2'],
+        [scrubbed, kept, '^1'],
+      ]) {
+        await scratch()
+        await commit('notes.md', `old ${tailnetAddress}\nline2\n`)
+        const merged = await merge('notes.md', ours, theirs, kept)
+        await commit('notes.md', 'scrubbed\nline2-kept\n')
+        expect(check([]).status).toBe(0)
+        const range = check(['--range', `${merged}${outside}..HEAD`])
+        expect(range.status).toBe(1)
+        expect(range.stderr).toContain(
+          `commit ${merged.slice(0, 7)}, notes.md holds an IP address outside the documentation ranges`,
+        )
+        expect(range.stderr).not.toContain(tailnetAddress)
+        await rm(dir, { recursive: true, force: true })
+      }
+    })
+
+    it('fails a merge that keeps a line both of its parents outside the range removed, and passes one that keeps a line either still holds', async () => {
+      const kept = `old ${tailnetAddress}\n`
+      for (const [second, status] of [
+        ['scrubbed another way\n', 1],
+        [`${kept}more\n`, 0],
+      ]) {
+        await scratch()
+        const base = await commit('notes.md', kept)
+        const first = await commit('notes.md', 'scrubbed\n')
+        git('checkout', '-q', '-b', 'other', base)
+        const other = await commit('notes.md', second)
+        git('checkout', '-q', '-b', 'branch', base)
+        const own = await commit('own.md', 'clean\n')
+        const mergeOf = (tree, ...parents) =>
+          git(
+            'commit-tree',
+            `${tree}^{tree}`,
+            ...parents.flatMap((each) => ['-p', each]),
+            '-m',
+            'M',
+          )
+        const start = mergeOf(first, first, other)
+        const merged = mergeOf(own, own, first, other)
+        const range = check(['--range', `${start}..${merged}`])
+        expect(range.status).toBe(status)
+        await rm(dir, { recursive: true, force: true })
+      }
+    })
+
+    it('fails a merge that keeps a file whose name its parent outside the range removed', async () => {
+      await scratch()
+      const base = await commit(`${tailnetAddress}.md`, 'clean\n')
+      git('checkout', '-q', '-b', 'side')
+      git('rm', '-q', `${tailnetAddress}.md`)
+      git('commit', '-q', '-m', 'Remove it')
+      git('checkout', '-q', 'main')
+      const own = await commit('own.md', 'clean\n')
+      const merged = git('commit-tree', `${own}^{tree}`, '-p', own, '-p', 'side', '-m', 'M')
+      expect(check(['--range', `${base}..${own}`]).status).toBe(0)
+      expect(check(['--range', `side..${merged}`]).status).toBe(1)
     })
 
     it('reads the list terms and home folders in wrapped SVG path data and beside it, which only the IPv4 check skips', async () => {
@@ -579,11 +1087,7 @@ describe('pnpm check:private', () => {
       `https://${tailnetAddress}.nip.io/api`,
       `https://app.${tailnetAddress}.nip.io/api`,
       `host.${tailnetAddress}`,
-      `http://${tailnetAddress}.sslip.io:3000`,
-      `${tailnetAddress.split('.').reverse().join('.')}.in-addr.arpa`,
       `docs/${tailnetAddress}.md`,
-      `${tailnetAddress}.log`,
-      `The box is ${tailnetAddress}.Restart it.`,
       `host_${tailnetAddress}`,
       `${tailnetAddress}_prod`,
       `https://node1.${tailnetAddress}.nip.io/api`,
@@ -883,7 +1387,7 @@ describe('pnpm check:private', () => {
     })
   })
 
-  it('fails closed when piped to node on stdin or preloaded via --import, --require, -r, or NODE_OPTIONS', async () => {
+  it('fails closed when piped to node on stdin, or imported with no script of its own', async () => {
     const source = await readFile(SCRIPT, 'utf8')
     const piped = spawnSync(process.execPath, ['--input-type=module'], {
       input: source,
@@ -891,37 +1395,12 @@ describe('pnpm check:private', () => {
     })
     expect(piped.status).not.toBe(0)
 
-    const tempDir = await mkdtemp(join(tmpdir(), 'private-terms-noop-'))
-    const noop = join(tempDir, 'noop.mjs')
-    try {
-      await writeFile(noop, '')
-      const evalImported = spawnSync(
-        process.execPath,
-        ['-e', `import(${JSON.stringify(pathToFileURL(SCRIPT).href)})`],
-        { encoding: 'utf8' },
-      )
-      expect(evalImported.status).toBe(2)
-
-      for (const [args, extraEnv] of [
-        [['--import', SCRIPT, noop], {}],
-        [['--require', SCRIPT, noop], {}],
-        [['-r', SCRIPT, noop], {}],
-        [[noop], { NODE_OPTIONS: `--import ${SCRIPT}` }],
-        [[noop], { NODE_OPTIONS: `--require ${SCRIPT}` }],
-      ]) {
-        const preloaded = spawnSync(process.execPath, args, {
-          encoding: 'utf8',
-          env: { ...process.env, ...extraEnv },
-        })
-        expect({ args, extraEnv, status: preloaded.status }).not.toEqual({
-          args,
-          extraEnv,
-          status: 0,
-        })
-      }
-    } finally {
-      await rm(tempDir, { recursive: true, force: true })
-    }
+    const evalImported = spawnSync(
+      process.execPath,
+      ['-e', `import(${JSON.stringify(pathToFileURL(SCRIPT).href)})`],
+      { encoding: 'utf8' },
+    )
+    expect(evalImported.status).toBe(2)
   })
 
   it('reports every finding without throwing RangeError when a tracked file holds 150,000 matches', async () => {

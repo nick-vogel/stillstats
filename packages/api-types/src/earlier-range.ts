@@ -1,4 +1,4 @@
-import { addDays, daysFrom } from './days.ts'
+import { addDays, dayOf, daysFrom, daysInMonth, monthsBefore, partsOf } from './days.ts'
 import {
   type CalendarWindow,
   type CustomRange,
@@ -23,39 +23,6 @@ type DatesShape = 'year' | 'month' | 'yearToDate' | 'monthStart'
 /** An **Earlier range** and how its days match the selected ones, none for equal days. */
 export type EarlierRange = CustomRange & { match?: EarlierMatch }
 
-/** A day's year, month (1 to 12) and day of the month. */
-function partsOf(day: string): [number, number, number] {
-  const [year = 0, month = 1, date = 1] = day.split('-').map(Number)
-  return [year, month, date]
-}
-
-/** How many days a month of a year has, the month 1 to 12. */
-function daysInMonth(year: number, month: number): number {
-  return new Date(Date.UTC(year, month, 0)).getUTCDate()
-}
-
-/** A YYYY-MM-DD day from its parts. */
-function dayOf(year: number, month: number, date: number): string {
-  return [
-    String(year).padStart(4, '0'),
-    String(month).padStart(2, '0'),
-    String(date).padStart(2, '0'),
-  ].join('-')
-}
-
-/**
- * The day `months` calendar months before `day`, on the same day of the month, or the month's last
- * day when it has fewer days: 28 February for 29 February a year back, 30 November for 31 December
- * a month back.
- */
-function monthsBefore(day: string, months: number): string {
-  const [year, month, date] = partsOf(day)
-  const total = year * 12 + (month - 1) - months
-  const targetYear = Math.floor(total / 12)
-  const targetMonth = (((total % 12) + 12) % 12) + 1
-  return dayOf(targetYear, targetMonth, Math.min(date, daysInMonth(targetYear, targetMonth)))
-}
-
 /** The same number of days just before the selected days (stillstats#248). */
 function equalDaysBefore({ from, to }: CustomRange): EarlierRange {
   const days = daysFrom(from, to) + 1
@@ -76,10 +43,8 @@ function shapeOf({ from, to }: CustomRange): DatesShape | null {
 
 /**
  * The **Earlier range** of the selected days, the one rule for the API's earlier read, the dates
- * under the Change switch, its name and the cards' spoken Change (stillstats#533). With
- * `release_date_range_picker` off (`matching`), the same number of days just before, as before.
- * With it on, the earlier period that matches the selection (the research doc's "Which days
- * count" table):
+ * under the Change switch, its name and the cards' spoken Change (stillstats#533): the earlier
+ * period that matches the selection (the research doc's "Which days count" table):
  *
  * - Last 12 and 24 months go back that many months from the day before the selected start, by
  *   #493 Decision 2: a missing 29 February is the 28th, and the span starts the day after.
@@ -96,9 +61,7 @@ function shapeOf({ from, to }: CustomRange): DatesShape | null {
 export function earlierRangeOf(
   window: CalendarWindow | 'custom',
   selected: CustomRange,
-  matching: boolean,
 ): EarlierRange {
-  if (!matching) return equalDaysBefore(selected)
   if (isCalendarMonthWindow(window)) {
     const months = calendarWindowMonths[window]
     const to = addDays(selected.from, -1)
@@ -135,18 +98,16 @@ export function awaitsFirstDay({ lastProcessedDay, creationDay }: ComparisonBoun
 /**
  * The comparison of the selected days (`earlierRangeOf`) for a channel with `bounds`, and whether
  * it is too new for it: an earlier range with even one day before the channel's creation day is no
- * comparison, and the cards say "Too new" over its intended dates. With `matching` on
- * (`release_date_range_picker`), a channel awaiting its first processed day has none at all: no
- * switch and no earlier read. With it off, as before, the day before its creation day, too new.
+ * comparison, and the cards say "Too new" over its intended dates. A channel awaiting its first
+ * processed day has none at all: no switch and no earlier read.
  */
 export function comparisonOf(
   window: CalendarWindow | 'custom',
   selected: CustomRange,
   bounds: ComparisonBounds,
-  matching: boolean,
 ): { earlier: EarlierRange; tooNew: boolean } | null {
-  if (matching && awaitsFirstDay(bounds)) return null
-  const earlier = earlierRangeOf(window, selected, matching)
+  if (awaitsFirstDay(bounds)) return null
+  const earlier = earlierRangeOf(window, selected)
   const { creationDay } = bounds
   return { earlier, tooNew: creationDay !== null && earlier.from < creationDay }
 }
@@ -166,14 +127,7 @@ export function earlierDayMatching(
   const matching =
     match === undefined
       ? addDays(earlier.from, daysFrom(selected.from, day))
-      : monthsBefore(
-          day,
-          match.by === 'months'
-            ? match.months
-            : match.by === 'year' || match.by === 'yearToDate'
-              ? 12
-              : 1,
-        )
+      : monthsBefore(day, matchMonthsOf(match))
   if (matching < earlier.from) return earlier.from
   if (matching > earlier.to) return earlier.to
   return matching

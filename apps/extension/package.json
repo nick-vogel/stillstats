@@ -6,6 +6,7 @@
   "version": "0.3.0",
   "scripts": {
     "build": "wxt build -b chrome --mv3 && wxt build -b firefox --mv3",
+    "package:stores": "wxt zip -b chrome --mv3 && wxt zip -b firefox --mv3",
     "screenshots": "node test/screenshot/take-screenshots.ts",
     "build:dev": "wxt build -b chrome --mv3 --mode development && wxt build -b firefox --mv3 --mode development",
     "build:staging": "wxt build -b chrome --mv3 --mode staging && wxt build -b firefox --mv3 --mode staging",

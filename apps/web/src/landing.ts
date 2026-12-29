@@ -13,6 +13,7 @@ import type {
   VideoWindow,
   ViewPreference,
   Visibility,
+  YearReportMetric,
 } from '@creator-analytics/api-types'
 import type { SiteNavLink } from '@creator-analytics/site/site-nav'
 import type { FreeTool, ToolLinkSource } from './account-menu.ts'
@@ -61,8 +62,7 @@ export type ProductEvent =
   | { name: 'views_chart_mode_changed'; mode: ChartMode }
   /** A grouping chosen in the charts' "Group by" control (stillstats#336), never a fallback. */
   | { name: 'chart_grouping_changed'; grouping: ChartGrouping }
-  | { name: 'chart_metric_changed'; metric: ChartCard }
-  /** A card toggling its chart with `release_chart_toggles` on (stillstats#290). */
+  /** A card toggling its chart (stillstats#290). */
   | { name: 'chart_toggled'; metric: ChartCard; on: boolean }
   | { name: 'currency_changed'; currency: RevenueCurrency }
   | { name: 'rpm_sources_toggled'; state: 'on' | 'off' }
@@ -113,6 +113,11 @@ export type ProductEvent =
   | { name: 'customer_portal_opened' }
   /** A pick of a Pro channel the API accepted: the user's blocks, and no channel or figure. */
   | { name: 'pro_channel_selected'; blocks: number }
+  /**
+   * A channel taken out of Pro the API accepted (stillstats#62): the user's blocks, paid and
+   * granted, as a pick sends them, and no channel or figure.
+   */
+  | { name: 'pro_channel_unselected'; blocks: number }
   /** A block of Pro the API added: the user's blocks after it, and no channel, user or amount. */
   | { name: 'block_added'; blocks: number }
   /**
@@ -130,11 +135,42 @@ export type ProductEvent =
    * and no channel, user or amount.
    */
   | { name: 'block_removed'; blocks: number }
+  /**
+   * "Keep the block" undid a pending removal, once the API accepted it (stillstats#62): the user's
+   * paid blocks, and no channel, user or amount.
+   */
+  | { name: 'block_removal_kept'; blocks: number }
   | { name: 'upgrade_screen_viewed' }
   | { name: 'upgrade_link_clicked'; source: Exclude<UpgradeLinkSource, 'homepage'> }
   | { name: 'upgrade_prompt_dismissed' }
   /** A pick change on the retention page drew 2 or more stored curves: how many it drew. */
   | { name: 'retention_curves_compared'; count: number }
+  /** The Year report opened, once a visit (stillstats#677): no channel, user or figure. */
+  | { name: 'year_report_opened' }
+  /**
+   * A year picked on the Year report (stillstats#677): how many years before the channel's newest
+   * it is, and no channel, user or figure.
+   */
+  | { name: 'year_report_year_changed'; yearsBack: number }
+  /**
+   * A metric ticked or unticked in the Year report's checklist (stillstats#679): its name and
+   * whether it is on, and no channel, user or figure.
+   */
+  | { name: 'year_report_metric_toggled'; metric: YearReportMetric; on: boolean }
+  /** The Year report's "Share image" panel opened (stillstats#688), each time: no property. */
+  | { name: 'year_report_image_opened' }
+  /**
+   * The Year report's picture copied, saved or shared (stillstats#688): its size and how many metrics
+   * it held, and never which, so none says that revenue was in it. No channel, user or figure. A
+   * share the creator cancels sends none.
+   */
+  | {
+      name: 'year_report_image_copied' | 'year_report_image_saved' | 'year_report_image_shared'
+      size: 'chat' | 'story'
+      metrics: number
+    }
+  /** The Year report's "Save as PDF" button (stillstats#680): the count of metrics it shows alone. */
+  | { name: 'year_report_saved'; metrics: number }
   /** The sponsor report's "Save as PDF" button: the count of figures it shows, and no video id. */
   | { name: 'sponsor_export_downloaded'; figures: number }
   /** A budget screen's LCP or INP, in whole ms, the screen named by its route template. */
@@ -186,6 +222,14 @@ const revenueRefusals: Record<string, string> = {
 // Google's error code in `error`, and `access_denied` is Google's code for a cancelled sign-in.
 const signInCancelled = 'You cancelled the Google sign-in, so you are not signed in.'
 const signInFailed = 'Google sign-in failed. Try again.'
+// Better Auth's code when a Google account the API has never seen holds an address a user already
+// holds: only the Google account that user signed up with signs in to it (apps/api/src/auth.ts).
+const signInAccountNotLinked =
+  'This email address belongs to a Stillstats account that signs in with a different Google account, so you are not signed in. Sign in with that Google account.'
+const signInMessages: Record<string, string> = {
+  access_denied: signInCancelled,
+  account_not_linked: signInAccountNotLinked,
+}
 
 /** The query parameters the API redirects back to the web app with. */
 export const landingParameters = [
@@ -210,7 +254,9 @@ export function readLanding(search: string): Landing {
   const signInError = query.get('error')
   if (signInError) {
     return {
-      message: signInError === 'access_denied' ? signInCancelled : signInFailed,
+      message: Object.hasOwn(signInMessages, signInError)
+        ? (signInMessages[signInError] ?? signInFailed)
+        : signInFailed,
       event: null,
     }
   }
@@ -245,7 +291,8 @@ function refusedLanding(
 ): Landing {
   const known = Object.hasOwn(messages, refusal)
   return {
-    message: messages[refusal] ?? `${failure}: ${refusal}`,
+    // Only the object's own codes: a code named like a member every object has is unknown too.
+    message: (known && messages[refusal]) || `${failure}: ${refusal}`,
     // The query is whatever the address bar holds, so only a known refusal code is sent on.
     event: { name: event, refusal: known ? refusal : 'unknown' },
   }

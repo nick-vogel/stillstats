@@ -6,9 +6,6 @@ main {
   max-width: var(--measure);
   margin-inline: auto;
   padding-inline: var(--gutter);
-}
-
-main {
   flex: 1;
 }
 
@@ -56,7 +53,8 @@ a.button {
 }
 
 /* The screenshot shows a made-up channel (ADR 0009: no creator data in marketing), and its caption
-   says so (#39). */
+   says so (#39). Its `sizes` in index.html gives the width it shows at: the measure less two
+   gutters, or a little more between 500px and 1120px wide (stillstats#879). */
 .app-screenshot-figure {
   width: 100%;
   margin: clamp(1.5rem, 5vw, 3rem) 0 0;
@@ -208,18 +206,21 @@ a.button {
   padding-block: clamp(2.5rem, 7vw, 5rem) 0;
 }
 
-.legal h1 {
+.legal h1,
+.tool-page h1 {
   font-size: clamp(2.25rem, 6vw, 3.5rem);
 }
 
-.legal h2 {
+.legal h2,
+.tool-prose h2 {
   margin-top: 2.75rem;
   font-size: 1.5rem;
   letter-spacing: -0.02em;
 }
 
 .legal p,
-.legal ul {
+.legal ul,
+.tool-prose p {
   margin: 1rem 0 0;
 }
 
@@ -313,10 +314,6 @@ main.tool-page {
   max-width: 44rem;
 }
 
-.tool-page h1 {
-  font-size: clamp(2.25rem, 6vw, 3.5rem);
-}
-
 /* The gap above the tool is the privacy line's, not the mount's: focus mode hides the line, so the
    gap goes with it, and a margin on `#thumbnail-tool` would outrank the package's `.t-focus-host`
    and open the stage below a band of the page. */
@@ -325,18 +322,83 @@ main.tool-page {
   color: var(--ink-soft);
 }
 
+/* Holds the tool's place on first paint before the client island mounts, so the prose below does
+   not jump down once scripts load (stillstats issue 728). Scoped to :empty so the reserved height drops
+   away as soon as React mounts inside `#thumbnail-tool`, leaving no gap once the tool is there and
+   never matching in focus mode. Breakpoints follow the tool's 780px column wrap and where its
+   drop-zone actions and toolbar fold onto fewer rows. */
+#thumbnail-tool:empty {
+  min-height: 1502px;
+}
+
+@media (width >= 383px) {
+  #thumbnail-tool:empty {
+    min-height: 1481px;
+  }
+}
+
+@media (width >= 387px) {
+  #thumbnail-tool:empty {
+    min-height: 1461px;
+  }
+}
+
+@media (width >= 396px) {
+  #thumbnail-tool:empty {
+    min-height: 1418px;
+  }
+}
+
+@media (width >= 406px) {
+  #thumbnail-tool:empty {
+    min-height: 1367px;
+  }
+}
+
+@media (width >= 508px) {
+  #thumbnail-tool:empty {
+    min-height: 1316px;
+  }
+}
+
+@media (width >= 650px) {
+  #thumbnail-tool:empty {
+    min-height: 1265px;
+  }
+}
+
+@media (width >= 714px) {
+  #thumbnail-tool:empty {
+    min-height: 1244px;
+  }
+}
+
+@media (width >= 730px) {
+  #thumbnail-tool:empty {
+    min-height: 1223px;
+  }
+}
+
+@media (width > 780px) {
+  #thumbnail-tool:empty {
+    min-height: 598px;
+  }
+}
+
+@media (width >= 823px) {
+  #thumbnail-tool:empty {
+    min-height: 554px;
+  }
+}
+
+@media (width >= 1186px) {
+  #thumbnail-tool:empty {
+    min-height: 503px;
+  }
+}
+
 .tool-prose {
   margin-top: clamp(2.5rem, 6vw, 4rem);
-}
-
-.tool-prose h2 {
-  margin-top: 2.75rem;
-  font-size: 1.5rem;
-  letter-spacing: -0.02em;
-}
-
-.tool-prose p {
-  margin: 1rem 0 0;
 }
 
 .sign-in-band {

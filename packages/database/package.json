@@ -10,7 +10,8 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "generate": "drizzle-kit generate",
-    "migrate": "node src/migrate-cli.ts"
+    "migrate": "node src/migrate-cli.ts",
+    "running-worker-check": "node src/running-worker-check-cli.ts"
   },
   "dependencies": {
     "@creator-analytics/reporter": "workspace:*",

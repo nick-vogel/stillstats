@@ -1,6 +1,5 @@
 import { fileURLToPath } from 'node:url'
 import { jobQueue, openWebDatabase, startJobRunner } from '@creator-analytics/database'
-import { openPanelOptionsFrom } from '@creator-analytics/event-relay'
 import { createLogger, errorTrackingReporter, initErrorTracking } from '@creator-analytics/reporter'
 import { googleOAuthEndpoints, parseTokenKeys } from '@creator-analytics/token-vault'
 import { youtubeRootUrls } from '@creator-analytics/youtube-gateway'
@@ -15,7 +14,12 @@ import { createModules } from './modules.ts'
 import { createRequestTimingWriter } from './request-timing.ts'
 import { googleRiscConfigurationUrl } from './risc.ts'
 import { clientSettingsOf } from './routes/client-settings.ts'
-import { readApiBootConfig, readApiRuntimeConfig, requiredEnv } from './server-config.ts'
+import {
+  readApiBootConfig,
+  readApiRuntimeConfig,
+  readOpenPanelOptions,
+  requiredEnv,
+} from './server-config.ts'
 
 const required = (name: string) => requiredEnv(process.env, name)
 
@@ -39,6 +43,7 @@ const { support, billingSettings, email, flags, accessSettings } = readApiRuntim
 )
 const logger = createLogger()
 const reporter = errorTrackingReporter(logger)
+const openPanel = readOpenPanelOptions(process.env, reporter)
 
 const pool = new pg.Pool({ connectionString: required('DATABASE_URL') })
 const database = await openWebDatabase(pool, {
@@ -51,8 +56,8 @@ const auth = await createAuth(database, {
   baseURL,
   secret: required('BETTER_AUTH_SECRET'),
   google: { discoveryUrl: googleDiscoveryUrl, clientId, clientSecret },
+  logger,
 })
-const openPanel = openPanelOptionsFrom(process.env)
 const modules = createModules({
   baseURL,
   google: {
@@ -64,8 +69,6 @@ const modules = createModules({
   },
   keys: parseTokenKeys(required('TOKEN_ENCRYPTION_KEYS')),
   identifierKey: required('GOOGLE_IDENTIFIER_KEY'),
-  // All three or none: until the self-hosted project has a server-side secret, the relay sends
-  // nothing and the extension's events still answer success.
   ...(openPanel && { openPanel }),
   // None set, as on staging, the API saves feedback messages and emails no one.
   email,

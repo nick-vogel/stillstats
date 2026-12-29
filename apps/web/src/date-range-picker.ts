@@ -10,6 +10,7 @@ import { compactRangeTextOf, rangeDaysOf } from './custom-range.ts'
 import { everyMetric, type MetricSet } from './metric-set.ts'
 import { dayCountOf, formattedRangeOf, longDateOf, longRangeOf } from './processing.ts'
 import { isWindowAfterPublish, type Route } from './route.ts'
+import { dayTextOf } from './utc-format.ts'
 import { windowLabels } from './windows.ts'
 
 // Approved word for word in stillstats#493 (Decisions, item 3, 2026-12-14). Change only with Nick.
@@ -46,7 +47,6 @@ export interface PickerRow {
 export interface PickerModel {
   recent: PickerRow[]
   afterPublish: PickerRow[]
-  showAfterPublish: boolean
 }
 
 /**
@@ -62,12 +62,7 @@ export function shortRangeOf(range: CustomRange, locale?: string): string {
 }
 
 function shortDateWithYearOf(day: string, locale?: string): string {
-  return new Date(`${day}T00:00:00Z`).toLocaleDateString(locale, {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-  })
+  return dayTextOf(day, { day: 'numeric', month: 'short', year: 'numeric' }, locale)
 }
 
 /**
@@ -113,7 +108,7 @@ export function pickerModelOf(
   metrics: MetricSet = everyMetric,
   locale?: string,
 ): PickerModel {
-  const offered = barWindowOptionsOf(route, metrics, true)
+  const offered = barWindowOptionsOf(route, metrics)
   const rolling = offered.filter(
     ({ value }) => value !== 'lifetime' && value !== 'custom' && !isWindowAfterPublish(value),
   )
@@ -126,11 +121,7 @@ export function pickerModelOf(
   const afterPublish: PickerRow[] = offered
     .filter(({ value }) => isWindowAfterPublish(value))
     .map(({ value, label }) => ({ value, label, dates: null }))
-  return {
-    recent,
-    afterPublish,
-    showAfterPublish: afterPublish.length > 0,
-  }
+  return { recent, afterPublish }
 }
 
 /**
@@ -203,11 +194,7 @@ function clippedOf(range: CustomRange, { creationDay, lastProcessedDay }: RangeB
 }
 
 function monthNameOf(year: number, month: number, locale?: string): string {
-  return new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString(locale, {
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  })
+  return dayTextOf(dayOf(year, month, 1), { month: 'long', year: 'numeric' }, locale)
 }
 
 /**
@@ -280,10 +267,7 @@ function monthCellOf(
 ): PickerPeriod {
   const whole = monthRangeOf(year, month)
   const range = clippedOf(whole, bounds)
-  const label = new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString(locale, {
-    month: 'short',
-    timeZone: 'UTC',
-  })
+  const label = dayTextOf(whole.from, { month: 'short' }, locale)
   const partial = range !== null && !sameRange(range, whole)
   return {
     label,

@@ -11,10 +11,33 @@ import { useEffect, useMemo, useRef } from 'react'
 import { signOutItem } from './account-menu.ts'
 import { track } from './analytics.ts'
 import { BlockRemoval } from './BlockRemoval.tsx'
+import {
+  addRefusalTextsOf,
+  type BlockRefusalTextsOf,
+  lastBlockTextOf,
+  removalRefusalTextsOf,
+} from './block-refusals.ts'
+import {
+  keepBlockText,
+  losesProTextOf,
+  pendingRemovalTextOf,
+  portalWaitsText,
+  removeBlockText,
+} from './block-removal.ts'
 import { channelTitleOf } from './channel-picker.ts'
 import { ListSelect } from './ListSelect.tsx'
 import { LoadingStatus, Placeholder } from './Placeholder.tsx'
 import { rpmAdsAndPremiumOnlyOf, usePreferences } from './preferences.ts'
+import {
+  addBlockQuestionOf,
+  grantedBlocksTextOf,
+  pickChannelText,
+  proPurgeTextOf,
+  proSlotsTextOf,
+  slotsFullText,
+  subscriptionEndsTextOf,
+  unpickChannelText,
+} from './pro-section.ts'
 import { QuietButton } from './QuietButton.tsx'
 import { SegmentedControl } from './SegmentedControl.tsx'
 import { Switch } from './Switch.tsx'
@@ -27,33 +50,21 @@ import {
   currencyChangedEvent,
   currencyLabel,
   currencyOptionsOf,
-  grantedBlocksTextOf,
   noChannelText,
-  pickChannelText,
   proHeading,
-  proPurgeTextOf,
-  proSlotsTextOf,
   resetPreferencesButton,
   rpmSourcesHint,
   rpmSourcesLabel,
   rpmSourcesToggledEvent,
-  settingsHeading,
   settingsOpenedEvent,
-  slotsFullText,
   themeLabel,
   themeOptions,
-  unpickChannelText,
 } from './settings.ts'
+import { settingsName } from './settings-name.ts'
 import {
   addBlockText,
-  keepBlockText,
-  lastBlockText,
-  losesProTextOf,
   manageSubscriptionText,
   type ProSection,
-  pendingRemovalTextOf,
-  portalWaitsText,
-  removeBlockText,
   subscribeTexts,
   totalBlocksOf,
 } from './subscribe.ts'
@@ -66,23 +77,11 @@ import {
 } from './support.ts'
 
 /**
- * The creator's channels, each by its name on YouTube, with disconnect and revenue consent, and
- * under each one the user owns whether it is Pro or Free while there is a Pro section, and while
- * the user holds a block its purge date while it has one, that it stays Free while every slot is
- * in use, and its pick or unpick control; the Pro
- * section, with the slots in use once the user holds a block, paid or granted, and under them a line
- * for each grant, a subscribe action for each plan
- * while they may subscribe, "Add a block" while they may add one, "Remove a block" while they may
- * remove one, which opens its chooser in place (`BlockRemoval`), and the Customer Portal's while
- * they may manage, with the line on cancelling there beside it for the last block; while a block
- * removal is pending, its line, "Keep the block" and the note on the Portal, and under each
- * channel that leaves with it the day it loses Pro (stillstats#23); the Support section
- * when the support answer has a link; and account: the currency revenue shows in, the theme, the
- * RPM switch, connect, reset of the preferences, sign-out and delete. The view's switch moved to the
- * layout dialog (stillstats#128). While the channels are read, their place holds a placeholder,
- * until the read fails. A change of currency saves the preference and sends `currency_changed`; a
- * change of the RPM switch saves its preference and sends `rpm_sources_toggled`, with no toast. A change of theme saves it with no toast and no event (Nick, 2026-11-12): App draws it
- * at once. App holds what each action does, with its confirmation and the toast it raises.
+ * The creator's channels, the Pro and Support sections, and the account. App holds what each action
+ * does, with its confirmation and the toast it raises. A change of currency saves the preference
+ * and sends `currency_changed`; a change of the RPM switch saves its preference and sends
+ * `rpm_sources_toggled`, with no toast. A change of theme saves it with no toast and no event
+ * (Nick, 2026-11-12): App draws it at once.
  */
 export function Settings({
   channels,
@@ -90,10 +89,12 @@ export function Settings({
   supportLink,
   supportThanks,
   pro,
+  cancelsAt,
   theme,
   onDisconnect,
   onGiveRevenueConsent,
   onSubscribe,
+  openingCheckout,
   onManage,
   onAddBlock,
   blockChanging,
@@ -118,14 +119,25 @@ export function Settings({
   supportThanks: boolean
   /** The user's Pro, or null for no Pro section (`proSectionOf`). */
   pro: ProSection | null
+  /**
+   * The day the user's subscription ends, ISO 8601, while it is set to cancel; false with the
+   * `release_subscription_ending` flag off. With a day, the section says it, and neither offers to
+   * remove a block, which the API refuses then, nor tells how to cancel.
+   */
+  cancelsAt: string | null | false | undefined
   /** The theme the page draws, which App applies. */
   theme: Theme
   onDisconnect: (channelId: string) => void
   onGiveRevenueConsent: (channelId: string) => void
   onSubscribe: (plan: BillingPlan) => void
+  /** Checkout is opening: the subscribe buttons are disabled until the browser leaves for it. */
+  openingCheckout: boolean
   onManage: () => void
-  /** Adds a block to the user's subscription, once the user confirms its price. */
-  onAddBlock: () => void
+  /**
+   * Adds a block to the user's subscription, once the user confirms the question on its price. This
+   * and the three below take the texts of a refusal, which load with this screen.
+   */
+  onAddBlock: (questionOf: typeof addBlockQuestionOf, textsOf: BlockRefusalTextsOf) => void
   /**
    * A block's add, removal or keep is under way: "Add a block", "Remove the block" and "Keep the
    * block" are disabled until it lands, so a second click sends no second request.
@@ -134,13 +146,13 @@ export function Settings({
   /** The preview of a block removal whose chooser is open; null with it closed. */
   removal: BlockRemovalPreviewAnswer | null
   /** Reads what one block less means, and opens the chooser. */
-  onRemoveBlock: () => void
+  onRemoveBlock: (textsOf: BlockRefusalTextsOf) => void
   /** Removes the block at the period end, with the channels the user chose to leave then. */
-  onConfirmRemoval: (leaving: string[]) => void
+  onConfirmRemoval: (leaving: string[], textsOf: BlockRefusalTextsOf) => void
   /** Closes the chooser, and changes nothing. */
   onCancelRemoval: () => void
   /** Undoes the pending block removal. */
-  onKeepBlock: () => void
+  onKeepBlock: (textsOf: BlockRefusalTextsOf) => void
   /** Picks the channel for one of the user's Pro slots. */
   onPick: (channelId: string) => void
   /** Takes the channel out of its Pro slot, once the user confirms. */
@@ -154,9 +166,21 @@ export function Settings({
   const channelsWaiting = channels === null && !channelsFailed
   const heading = useRef<HTMLHeadingElement>(null)
   const { saved, save } = usePreferences()
+  // The chooser of a block removal answered by its cancel or its confirm, whose buttons leave the
+  // page with it, so focus goes to the Pro section's heading once it closes (stillstats#73), unless
+  // the creator moved it meanwhile. Not to "Keep the block" or "Remove a block": either acts at
+  // once, so an Enter still held from the answer would undo it.
+  const chooserAnswered = useRef(false)
+  const proSection = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (!chooserAnswered.current || removal) return
+    chooserAnswered.current = false
+    if (document.activeElement === document.body) proSection.current?.focus()
+  }, [removal])
   // Named in the browser's language.
   const currencyOptions = useMemo(() => currencyOptionsOf(), [])
   const totalBlocks = pro ? totalBlocksOf(pro) : 0
+  const canRemoveBlock = pro?.canRemoveBlock && !cancelsAt
   const titleOf = (channelId: string) => {
     const channel = channels?.find(({ id }) => id === channelId)
     return channel ? channelTitleOf(channel) : channelId
@@ -189,7 +213,7 @@ export function Settings({
   return (
     <div className="settings">
       <h1 ref={heading} tabIndex={-1}>
-        {settingsHeading}
+        {settingsName}
       </h1>
       {supportThanks && <p>{supportThanksText}</p>}
       <section className="settings-section">
@@ -252,23 +276,29 @@ export function Settings({
       </section>
       {pro && (
         <section className="settings-section">
-          <h2>{proHeading}</h2>
+          <h2 ref={proSection} tabIndex={-1}>
+            {proHeading}
+          </h2>
           {totalBlocks > 0 && <p>{proSlotsTextOf(pro.slotsInUse, totalBlocks)}</p>}
           {pro.grants.map((grant, place) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: a grant carries no ID here, and the list changes only as a whole, with a new answer.
             <p key={place}>{grantedBlocksTextOf(grant.blocks, grant.endsAt)}</p>
           ))}
+          {cancelsAt && <p>{subscriptionEndsTextOf(cancelsAt, pro.grants)}</p>}
           {pro.removal && (
             <>
               <p>{pendingRemovalTextOf(pro.removal, totalBlocks)}</p>
               <div className="app-actions">
-                <QuietButton onClick={onKeepBlock} disabled={blockChanging}>
+                <QuietButton
+                  onClick={() => onKeepBlock(removalRefusalTextsOf)}
+                  disabled={blockChanging}
+                >
                   {keepBlockText}
                 </QuietButton>
               </div>
             </>
           )}
-          {(pro.canSubscribe || pro.canManage || pro.canAddBlock || pro.canRemoveBlock) && (
+          {(pro.canSubscribe || pro.canManage || pro.canAddBlock || canRemoveBlock) && (
             <div className="app-actions">
               {pro.canSubscribe &&
                 billingPlans.map((plan) => (
@@ -276,6 +306,7 @@ export function Settings({
                     className="button"
                     type="button"
                     key={plan}
+                    disabled={openingCheckout}
                     onClick={() => onSubscribe(plan)}
                   >
                     {subscribeTexts[plan]}
@@ -286,13 +317,15 @@ export function Settings({
                   className="button"
                   type="button"
                   disabled={blockChanging}
-                  onClick={onAddBlock}
+                  onClick={() => onAddBlock(addBlockQuestionOf, addRefusalTextsOf)}
                 >
                   {addBlockText}
                 </button>
               )}
-              {pro.canRemoveBlock && removal === null && (
-                <QuietButton onClick={onRemoveBlock}>{removeBlockText}</QuietButton>
+              {canRemoveBlock && removal === null && (
+                <QuietButton onClick={() => onRemoveBlock(removalRefusalTextsOf)}>
+                  {removeBlockText}
+                </QuietButton>
               )}
               {pro.canManage && (
                 <button className="button" type="button" onClick={onManage}>
@@ -301,16 +334,22 @@ export function Settings({
               )}
             </div>
           )}
-          {pro.lastBlock && <p>{lastBlockText}</p>}
+          {pro.lastBlock && !cancelsAt && <p>{lastBlockTextOf(pro.grants)}</p>}
           {pro.removal && <p>{portalWaitsText}</p>}
-          {removal && pro.canRemoveBlock && (
+          {removal && canRemoveBlock && (
             <BlockRemoval
               preview={removal}
               totalBlocks={totalBlocks}
               titleOf={titleOf}
               blockChanging={blockChanging}
-              onConfirm={onConfirmRemoval}
-              onCancel={onCancelRemoval}
+              onConfirm={(leaving) => {
+                chooserAnswered.current = true
+                onConfirmRemoval(leaving, removalRefusalTextsOf)
+              }}
+              onCancel={() => {
+                chooserAnswered.current = true
+                onCancelRemoval()
+              }}
             />
           )}
         </section>

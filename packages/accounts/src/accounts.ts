@@ -1,4 +1,11 @@
-import { channels, memberships, type Scoped, setting, users } from '@creator-analytics/database'
+import {
+  channels,
+  consentStates,
+  memberships,
+  type Scoped,
+  setting,
+  users,
+} from '@creator-analytics/database'
 import type { IdentifiedGrant, ScopeName, TokenVault } from '@creator-analytics/token-vault'
 import { eq, sql } from 'drizzle-orm'
 
@@ -70,11 +77,15 @@ export interface Accounts {
     channelId: string,
   ): Promise<{ ok: true; revokedAtGoogle: boolean } | { ok: false; refusal: DisconnectRefusal }>
   /**
-   * Disconnects each channel the user holds as a user deletion, then deletes the user, whose
-   * sessions, sign-in accounts and consent states go with it. `revokedAtGoogle` is false when
+   * Ends the user's open consents, disconnects each channel they hold as a user deletion, then
+   * deletes the user, whose sessions and sign-in accounts go with it. `beforeUserGoes` runs between the
+   * two, after the last call to Google, in the same transaction. `revokedAtGoogle` is false when
    * Google did not confirm the revoke of one of the channels' grants.
    */
-  deleteUser(tx: Scoped<'user'>): Promise<{ endedChannels: string[]; revokedAtGoogle: boolean }>
+  deleteUser(
+    tx: Scoped<'user'>,
+    beforeUserGoes: () => Promise<unknown>,
+  ): Promise<{ endedChannels: string[]; revokedAtGoogle: boolean }>
 }
 
 type ClaimOutcome =
@@ -107,7 +118,8 @@ export function createAccounts({ vault }: { vault: TokenVault }): Accounts {
       const [claimed] = rows
       if (!claimed) throw new Error('claim_channel returned no row')
       if (claimed.channelId === null) return { ok: false, refusal: claimed.outcome }
-      await vault.attach(tx, claimed.channelId, grant)
+      const attached = await vault.attach(tx, claimed.channelId, grant)
+      if (!attached.ok) return { ok: false, refusal: 'channel_disconnecting' }
       // A job, not a Google call here, so a Reporting API outage never fails a connect; the job
       // exists only if the connection commits, and the daily roster retries a failed one.
       await tx.enqueue('ensureReportingJob', { channelId: claimed.channelId })
@@ -160,7 +172,10 @@ export function createAccounts({ vault }: { vault: TokenVault }): Accounts {
       return { ok: true, revokedAtGoogle }
     },
 
-    async deleteUser(tx) {
+    async deleteUser(tx, beforeUserGoes) {
+      // First, so a connect in progress, which holds its consent's row, ends before the channels are
+      // read here, and one whose callback comes later finds no consent to complete.
+      await tx.sql.delete(consentStates).where(eq(consentStates.userId, setting('app.user_id')))
       // A channel has one owner and no other member in this epic, so the user is the last member
       // of every channel they hold. Agency members (#7) must leave a channel others hold alone.
       const held = await tx.sql.select({ channelId: memberships.channelId }).from(memberships)
@@ -169,6 +184,7 @@ export function createAccounts({ vault }: { vault: TokenVault }): Accounts {
         const disconnected = await vault.disconnect(tx, channelId, 'user_deletion')
         revokedAtGoogle &&= disconnected.revokedAtGoogle
       }
+      await beforeUserGoes()
       await tx.sql.delete(users).where(eq(users.id, setting('app.user_id')))
       return { endedChannels: held.map(({ channelId }) => channelId), revokedAtGoogle }
     },

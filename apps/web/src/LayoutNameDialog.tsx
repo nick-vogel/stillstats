@@ -1,4 +1,8 @@
-import { cleanLayoutName, savedLayoutNameLimit } from '@creator-analytics/api-types'
+import {
+  cleanLayoutName,
+  feedbackLengthOf,
+  savedLayoutNameLimit,
+} from '@creator-analytics/api-types'
 import { type FormEvent, type RefObject, useEffect, useId, useRef, useState } from 'react'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import {
@@ -18,6 +22,21 @@ export type LayoutNameAnswer = 'done' | 'taken' | 'full' | 'failed'
 
 const refusalMessages = { taken: layoutNameTakenMessage, full: layoutLimitMessage }
 
+/**
+ * Holds the field to the name limit, counted as the API counts it, an emoji as one: `maxLength`
+ * counts most emoji as two. What was just typed, pasted or dropped is cut, as a browser cuts it, and
+ * the text after it stays. The new text ends where the selection does: Chrome selects dropped text.
+ */
+function holdToNameLimit(field: HTMLInputElement): void {
+  if (feedbackLengthOf(field.value) <= savedLayoutNameLimit) return
+  const end = field.selectionEnd ?? field.value.length
+  const after = field.value.slice(end)
+  const room = Math.max(0, savedLayoutNameLimit - feedbackLengthOf(after))
+  const before = [...field.value.slice(0, end)].slice(0, room).join('')
+  field.value = before + after
+  field.setSelectionRange(before.length, before.length)
+}
+
 function NameForm({
   initialName,
   onSubmit,
@@ -33,12 +52,22 @@ function NameForm({
   const fieldId = useId()
   const refusalId = useId()
   const cleaned = cleanLayoutName(name)
+  // Whether this form is still on the page once its save answers: one cancelled meanwhile closes no
+  // dialog opened after it (stillstats#187).
+  const onView = useRef(false)
+  useEffect(() => {
+    onView.current = true
+    return () => {
+      onView.current = false
+    }
+  }, [])
 
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (cleaned === '' || busy) return
     setBusy(true)
     const answer = await onSubmit(cleaned)
+    if (!onView.current) return
     if (answer === 'done') {
       onDone()
       return
@@ -55,13 +84,18 @@ function NameForm({
         type="text"
         className="layout-name-field"
         value={name}
-        maxLength={savedLayoutNameLimit}
         autoComplete="off"
         aria-invalid={refusal ? 'true' : undefined}
         aria-describedby={refusal ? refusalId : undefined}
         onChange={(event) => {
+          // Text an input method is still composing is cut once it is whole.
+          if (!(event.nativeEvent as InputEvent).isComposing) holdToNameLimit(event.target)
           setName(event.target.value)
           setRefusal(null)
+        }}
+        onCompositionEnd={(event) => {
+          holdToNameLimit(event.currentTarget)
+          setName(event.currentTarget.value)
         }}
       />
       {refusal && (

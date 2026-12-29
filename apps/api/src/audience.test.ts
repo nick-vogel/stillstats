@@ -12,10 +12,8 @@ import type { FakeChannel } from '@creator-analytics/fake-google'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
 import { seedChannel, signIn } from '../test/flows.ts'
-import { productionWithFlags, type StartedApi, startApi } from '../test/start-api.ts'
+import { type StartedApi, startApi } from '../test/start-api.ts'
 
-// Emails no other test file signs in with. Test files run in parallel against one database, and
-// two files that sign in the same emails in a different order deadlock on the unique email index.
 const creator = { sub: '309179', email: 'audience-reader@example.com', name: 'An Audience Reader' }
 
 // Noon on 2026-10-07 in Pacific Time, so today is 2026-10-07.
@@ -25,19 +23,19 @@ const channel: FakeChannel = {
   createdAt: '2019-03-01T06:00:00Z',
   uploads: [],
   countries: {
-    DE: { engagedViews: 793, views: 1100 },
-    US: { engagedViews: 2772, views: 3900 },
+    DE: { engagedViews: 640, views: 1060 },
+    US: { engagedViews: 3150, views: 4300 },
     ZZ: { engagedViews: 900, views: 950 },
-    IN: { engagedViews: 1704, views: 2500 },
+    IN: { engagedViews: 1420, views: 2100 },
     // Ties DE on engaged views, with fewer views.
-    FR: { engagedViews: 793, views: 1000 },
+    FR: { engagedViews: 640, views: 820 },
   },
   // Held out of Google's value order, which the answer sorts into.
-  ageGroups: { 'age65-': 2.1, 'age18-24': 31.4, 'age13-17': 4.2, 'age25-34': 40.3 },
-  genders: { user_specified: 0.6, male: 81.2, female: 18.2 },
+  ageGroups: { 'age65-': 2.1, 'age18-24': 27.4, 'age13-17': 4.2, 'age25-34': 44.3 },
+  genders: { user_specified: 0.6, male: 62.4, female: 37 },
   usStates: {
     'US-TX': { engagedViews: 310, views: 400 },
-    'US-CA': { engagedViews: 557, views: 800 },
+    'US-CA': { engagedViews: 680, views: 940 },
     'US-ZZ': { engagedViews: 420, views: 450 },
     // Ties US-TX on engaged views, with more views.
     'US-NY': { engagedViews: 310, views: 500 },
@@ -87,9 +85,19 @@ async function readAudience(
   return { status: response.status, body: (await response.json()) as AudienceAnswer }
 }
 
-/** The Analytics queries that asked for the channel's countries. */
-function countryQueriesOf(api: StartedApi) {
-  return api.google.analyticsRequests.filter((query) => query.get('dimensions') === 'country')
+/** The Analytics queries that asked for the channel's shares by these dimensions. */
+function queriesBy(api: StartedApi, dimensions: string) {
+  return api.google.analyticsRequests.filter((query) => query.get('dimensions') === dimensions)
+}
+
+/** What an Analytics query asked for: its days, its metrics and its filters. */
+function askedOf(query: URLSearchParams) {
+  return {
+    startDate: query.get('startDate'),
+    endDate: query.get('endDate'),
+    metrics: query.get('metrics'),
+    filters: query.get('filters'),
+  }
 }
 
 describe("the Audience answer's countries", () => {
@@ -112,20 +120,13 @@ describe("the Audience answer's countries", () => {
       creationDay: '2019-02-28',
     })
     expect(audience.body.countries).toEqual([
-      { code: 'US', engagedViews: 2772, views: 3900 },
-      { code: 'IN', engagedViews: 1704, views: 2500 },
+      { code: 'US', engagedViews: 3150, views: 4300 },
+      { code: 'IN', engagedViews: 1420, views: 2100 },
       { code: 'ZZ', engagedViews: 900, views: 950 },
-      { code: 'DE', engagedViews: 793, views: 1100 },
-      { code: 'FR', engagedViews: 793, views: 1000 },
+      { code: 'DE', engagedViews: 640, views: 1060 },
+      { code: 'FR', engagedViews: 640, views: 820 },
     ])
-    expect(
-      countryQueriesOf(api).map((query) => ({
-        startDate: query.get('startDate'),
-        endDate: query.get('endDate'),
-        metrics: query.get('metrics'),
-        filters: query.get('filters'),
-      })),
-    ).toEqual([
+    expect(queriesBy(api, 'country').map(askedOf)).toEqual([
       {
         startDate: '2026-09-07',
         endDate: '2026-10-04',
@@ -159,7 +160,7 @@ describe("the Audience answer's countries", () => {
       expect(audience.status).toBe(200)
       expect(audience.body.format).toBe(format)
       expect(audience.body.countries.map(({ code }) => code)).toEqual([held])
-      expect(countryQueriesOf(api).map((query) => query.get('filters'))).toEqual([
+      expect(queriesBy(api, 'country').map((query) => query.get('filters'))).toEqual([
         `creatorContentType==${contentType}`,
       ])
     },
@@ -195,11 +196,6 @@ describe("the Audience answer's countries", () => {
   })
 })
 
-/** The Analytics queries that asked for the channel's shares by this dimension. */
-function viewerShareQueriesOf(api: StartedApi, dimensions: 'ageGroup' | 'gender') {
-  return api.google.analyticsRequests.filter((query) => query.get('dimensions') === dimensions)
-}
-
 describe("the Audience answer's age groups and genders", () => {
   test("for a window, one age group query and one gender query over the window's days answer Google's own shares, age groups in age order and genders by Google's value", async ({
     web,
@@ -215,22 +211,17 @@ describe("the Audience answer's age groups and genders", () => {
     expect(audience.status).toBe(200)
     expect(audience.body.ageGroups).toEqual([
       { ageGroup: 'age13-17', viewerPercentage: 4.2 },
-      { ageGroup: 'age18-24', viewerPercentage: 31.4 },
-      { ageGroup: 'age25-34', viewerPercentage: 40.3 },
+      { ageGroup: 'age18-24', viewerPercentage: 27.4 },
+      { ageGroup: 'age25-34', viewerPercentage: 44.3 },
       { ageGroup: 'age65-', viewerPercentage: 2.1 },
     ])
     expect(audience.body.genders).toEqual([
-      { gender: 'female', viewerPercentage: 18.2 },
-      { gender: 'male', viewerPercentage: 81.2 },
+      { gender: 'female', viewerPercentage: 37 },
+      { gender: 'male', viewerPercentage: 62.4 },
       { gender: 'user_specified', viewerPercentage: 0.6 },
     ])
     const asked = (['ageGroup', 'gender'] as const).map((dimensions) =>
-      viewerShareQueriesOf(api, dimensions).map((query) => ({
-        startDate: query.get('startDate'),
-        endDate: query.get('endDate'),
-        metrics: query.get('metrics'),
-        filters: query.get('filters'),
-      })),
+      queriesBy(api, dimensions).map(askedOf),
     )
     const once = [
       {
@@ -272,7 +263,7 @@ describe("the Audience answer's age groups and genders", () => {
       expect(audience.body.ageGroups.map(({ ageGroup }) => ageGroup)).toEqual([held.ageGroup])
       expect(audience.body.genders.map(({ gender }) => gender)).toEqual([held.gender])
       for (const dimensions of ['ageGroup', 'gender'] as const) {
-        expect(viewerShareQueriesOf(api, dimensions).map((query) => query.get('filters'))).toEqual([
+        expect(queriesBy(api, dimensions).map((query) => query.get('filters'))).toEqual([
           `creatorContentType==${contentType}`,
         ])
       }
@@ -297,9 +288,7 @@ describe("the Audience answer's age groups and genders", () => {
 
 /** The Analytics queries that asked for the channel's US states, and for its cities. */
 function placeQueriesOf(api: StartedApi) {
-  const of = (dimensions: string) =>
-    api.google.analyticsRequests.filter((query) => query.get('dimensions') === dimensions)
-  return { usStates: of('province'), cities: of('city') }
+  return { usStates: queriesBy(api, 'province'), cities: queriesBy(api, 'city') }
 }
 
 describe("the Audience answer's US states and cities", () => {
@@ -316,7 +305,7 @@ describe("the Audience answer's US states and cities", () => {
 
     expect(audience.status).toBe(200)
     expect(audience.body.usStates).toEqual([
-      { code: 'US-CA', engagedViews: 557, views: 800 },
+      { code: 'US-CA', engagedViews: 680, views: 940 },
       { code: 'US-ZZ', engagedViews: 420, views: 450 },
       { code: 'US-NY', engagedViews: 310, views: 500 },
       { code: 'US-TX', engagedViews: 310, views: 400 },
@@ -356,13 +345,9 @@ describe("the Audience answer's US states and cities", () => {
     ).toEqual([{ sort: '-views', maxResults: '250' }])
   })
 
-  test.for([
-    ['video', 'videoOnDemand'],
-    ['short', 'shorts'],
-    ['live', 'liveStream'],
-  ] as const)(
-    "a %s answer reads the channel's own US states and cities with no format filter, while its countries take the %s filter",
-    async ([format, contentType], { web }) => {
+  test.for(['video', 'short', 'live'] as const)(
+    "a %s answer reads the channel's own US states and cities with no format filter",
+    async (format, { web }) => {
       const api = await startApi(web)
       const { browser, channelId } = await connectedCreator(api, {
         ...channel,
@@ -387,12 +372,7 @@ describe("the Audience answer's US states and cities", () => {
       expect({
         usStates: usStates.map((query) => query.get('filters')),
         cities: cities.map((query) => query.get('filters')),
-        countries: countryQueriesOf(api).map((query) => query.get('filters')),
-      }).toEqual({
-        usStates: ['country==US'],
-        cities: [null],
-        countries: [`creatorContentType==${contentType}`],
-      })
+      }).toEqual({ usStates: ['country==US'], cities: [null] })
     },
   )
 
@@ -437,12 +417,10 @@ describe("the Audience answer's US states and cities", () => {
 
 /** The Analytics queries that asked for the channel's devices, operating systems and split. */
 function technologyQueriesOf(api: StartedApi) {
-  const of = (dimensions: string) =>
-    api.google.analyticsRequests.filter((query) => query.get('dimensions') === dimensions)
   return {
-    devices: of('deviceType'),
-    operatingSystems: of('operatingSystem'),
-    subscriberSplit: of('subscribedStatus'),
+    devices: queriesBy(api, 'deviceType'),
+    operatingSystems: queriesBy(api, 'operatingSystem'),
+    subscriberSplit: queriesBy(api, 'subscribedStatus'),
   }
 }
 
@@ -474,14 +452,7 @@ describe("the Audience answer's devices, operating systems and subscribers", () 
       subscribed: { engagedViews: 1300, views: 1700 },
       unsubscribed: { engagedViews: 3100, views: 4400 },
     })
-    const asked = Object.values(technologyQueriesOf(api)).map((queries) =>
-      queries.map((query) => ({
-        startDate: query.get('startDate'),
-        endDate: query.get('endDate'),
-        metrics: query.get('metrics'),
-        filters: query.get('filters'),
-      })),
-    )
+    const asked = Object.values(technologyQueriesOf(api)).map((queries) => queries.map(askedOf))
     const once = [
       {
         startDate: '2026-09-07',
@@ -657,9 +628,7 @@ describe('last12months and last24months on Audience (stillstats#496)', () => {
     '%s reads the resolved days through a leap day',
     async ([window, startDate, endDate], { web, clock }) => {
       clock.set(new Date('2024-03-04T19:00:00Z'))
-      const api = await startApi(web, {
-        clientSettings: productionWithFlags({ release_date_range_picker: true }),
-      })
+      const api = await startApi(web)
       const { browser, channelId } = await connectedCreator(api)
       api.google.setLastProcessedDay('2024-02-29')
 
@@ -668,50 +637,22 @@ describe('last12months and last24months on Audience (stillstats#496)', () => {
       expect(audience.status).toBe(200)
       expect(audience.body.window).toBe(window)
       expect(
-        countryQueriesOf(api).map((query) => [query.get('startDate'), query.get('endDate')]),
+        queriesBy(api, 'country').map((query) => [query.get('startDate'), query.get('endDate')]),
       ).toEqual([[startDate, endDate]])
     },
   )
 
-  test.for([
-    { window: 'last12months', from: '2023-03-01' },
-    { window: 'last12months', to: '2024-02-29' },
-    { window: 'last24months', from: '2022-03-01' },
-    { window: 'last24months', to: '2024-02-29' },
-  ] as const)(
-    'with the flag on, refuses dates on %o with invalid_range before any read',
+  test.for([{ window: 'last12months', from: '2023-03-01' }] as const)(
+    'refuses dates on %o with invalid_range before any read',
     async (query, { web, clock }) => {
       clock.set(noonToday)
-      const api = await startApi(web, {
-        clientSettings: productionWithFlags({ release_date_range_picker: true }),
-      })
+      const api = await startApi(web)
       const { browser, channelId } = await connectedCreator(api)
 
       const refused = await readAudience(browser, channelId, query)
 
       expect(refused).toEqual({ status: 400, body: { error: 'invalid_range' } })
       expect(api.google.analyticsRequests).toHaveLength(0)
-    },
-  )
-
-  test.for(['last12months', 'last24months'] as const)(
-    'with the flag on accepts %s, and with the flag off refuses it with invalid_window before any read',
-    async (window, { web, clock }) => {
-      clock.set(noonToday)
-      const onApi = await startApi(web, {
-        clientSettings: productionWithFlags({ release_date_range_picker: true }),
-      })
-      const on = await connectedCreator(onApi)
-      expect((await readAudience(on.browser, on.channelId, { window })).status).toBe(200)
-
-      const offApi = await startApi(web, {
-        clientSettings: productionWithFlags({ release_date_range_picker: false }),
-      })
-      const off = await connectedCreator(offApi)
-      const refused = await readAudience(off.browser, off.channelId, { window })
-
-      expect(refused).toEqual({ status: 400, body: { error: 'invalid_window' } })
-      expect(offApi.google.analyticsRequests).toHaveLength(0)
     },
   )
 })

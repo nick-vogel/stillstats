@@ -1,5 +1,11 @@
 import { pacificDayOf } from '@creator-analytics/api-types'
-import { quotaUsage, readCache, reportingJobs, type Scoped } from '@creator-analytics/database'
+import {
+  accounts,
+  quotaUsage,
+  readCache,
+  reportingJobs,
+  type Scoped,
+} from '@creator-analytics/database'
 import type { Logger, ReadCacheResult, Reporter } from '@creator-analytics/reporter'
 import {
   type AuthorityRefusal,
@@ -21,12 +27,14 @@ import { OAuth2Client } from 'google-auth-library'
 import { catalogue, type Reads } from './catalogue.ts'
 import { type ReachRow, reachRowsOf } from './reach-report.ts'
 import type { GoogleCalls, ReadDefinition } from './read-definition.ts'
+import { maxItemsPerCall } from './reads/uploads.ts'
 import {
   mediaResourceOf,
   type ReachReport,
   reachJobAtGoogle,
   reachReportsAtGoogle,
 } from './reporting-job.ts'
+import { createUserQuota, type UserDailyLimits } from './user-quota.ts'
 
 /** The Google roots this product calls YouTube at in production. */
 export const youtubeRootUrls = {
@@ -39,7 +47,7 @@ export type YouTubeApi = keyof typeof youtubeRootUrls
 
 // No Reporting API limit: Google's Reporting API introduction says its quota is not a concern, and
 // gives no per-call cost or daily limit (read 2026-11-17), so its calls are recorded, never refused.
-const dailyLimits: Partial<Record<YouTubeApi, number>> = {
+const dailyLimits: Record<'data' | 'analytics', number> & { reporting?: undefined } = {
   // The Data API default, from Google's quota page, checked 2026-10-03.
   data: 10_000,
   // "Queries per day" on the Analytics API's Cloud Console quotas page, read 2026-10-04.
@@ -76,6 +84,20 @@ export interface YouTubeGatewayOptions {
   callTimeoutMs?: number | undefined
   /** Told each `read`'s timing when it ends, whatever its outcome. Unset, nothing is told. */
   onRead?: ((timing: ReadTiming) => void) | undefined
+  /**
+   * Each signed-in user's daily units per API, counted on reads in that user's scope. Unset, as in
+   * the worker, whose reads run in a channel's scope, no user has a limit of their own.
+   */
+  userDailyLimits?: UserDailyLimits | undefined
+}
+
+/** What a reservation answered: the units, or whose limit refused them. */
+type QuotaReservation = 'granted' | 'user_limit' | 'shared_limit'
+
+/** Where a read's Google calls take their quota units, and give an unanswered call's back. */
+interface CallQuota {
+  reserve(api: YouTubeApi, cost: number): Promise<QuotaReservation>
+  refund(api: YouTubeApi, cost: number): Promise<void> | void
 }
 
 /** The time a read has spent inside its YouTube API calls so far. */
@@ -94,7 +116,8 @@ export type IdentifyRefusal = 'no_channel' | AuthorityRefusal | GoogleFailure
 /**
  * Google refused a revenue read for a channel outside the YouTube Partner Program, with a 403 (Nick's
  * live check of 2026-10-08). Cached like an answer, so a channel that joins shows revenue once the
- * cache runs out, with no new consent.
+ * cache runs out, with no new consent. Google answers such a channel with zeros as often as with a
+ * 403 (Nick's walk of 2026-10-10), so an answer of zeros does not show that a channel is inside it.
  */
 export type NotMonetized = 'not_monetized'
 
@@ -149,10 +172,6 @@ export type ExistingVideosResult =
   | { ok: true; videoIds: Set<string> }
   | { ok: false; refusal: AuthorityRefusal | 'quota_reserved' | GoogleFailure }
 
-// A videos.list call by id documents no maximum, so 50 ids a call is the assumption the uploads read
-// makes too (`maxItemsPerCall` in reads/uploads.ts).
-const videoIdsPerCall = 50
-
 /**
  * A read's answer, or its refusal. A not_monetized refusal is Google's answer, cached like a value,
  * so it carries when it was fetched and whether it came from the cache.
@@ -162,8 +181,14 @@ export type ReadResult<V> =
   | { ok: false; refusal: Exclude<ReadRefusal, NotMonetized> }
   | { ok: false; refusal: NotMonetized; fetchedAt: Date; fromCache: boolean }
 
-/** Options for `readManyScoped`. */
-export interface ReadManyOptions {
+/** What a read in `deferMisses` answers when the cache holds nothing: it is running, not waited on. */
+export interface PendingRead {
+  ok: false
+  pending: true
+}
+
+/** Options for `readManyScoped`. `Deferred` names the reads in `deferMisses`. */
+export interface ReadManyOptions<Deferred extends keyof Reads = never> {
   /**
    * Read names whose cache misses should probe the first missing entry before fetching the rest of
    * that group (used for revenue reads so a non-monetized channel stops after one Google call while
@@ -183,11 +208,29 @@ export interface ReadManyOptions {
    * `probeMissGroup` carries over: a refused probe answers them, a passed one lets them run.
    */
   optionalMisses?: ReadonlySet<keyof Reads>
+  /**
+   * Read names whose cache misses this batch starts and does not wait on, once its gate has passed
+   * (stillstats#883: the uploads list, which only draws the summary's markers). Each answers
+   * `PendingRead`, and a later read of the same item joins the one running or finds it in the
+   * cache. It runs in the background, as a refresh does (`refreshesSettled`), and tells `onRead`
+   * nothing, since no caller waited on it.
+   */
+  deferMisses?: ReadonlySet<Deferred>
 }
 /** One read entry in a `readManyScoped` batch. */
 export type ScopedReadItem<K extends keyof Reads = keyof Reads> = {
   name: K
   request: Reads[K]['request']
+}
+
+/** A batch's answers in its items' order, `PendingRead` among those of the `Deferred` reads. */
+export type ReadManyResults<
+  Items extends readonly ScopedReadItem[],
+  Deferred extends keyof Reads = never,
+> = {
+  [I in keyof Items]:
+    | ReadResult<Reads[Items[I]['name']]['value']>
+    | ([Deferred] extends [never] ? never : Items[I]['name'] extends Deferred ? PendingRead : never)
 }
 
 export interface YouTubeGateway {
@@ -218,12 +261,24 @@ export interface YouTubeGateway {
    * entry in a single SQL query, then fetches any cache misses concurrently (bounded) with
    * singleflight coalescing and short per-call DB scopes.
    */
-  readManyScoped<Items extends readonly ScopedReadItem[]>(
+  readManyScoped<Items extends readonly ScopedReadItem[], Deferred extends keyof Reads = never>(
     runScope: RunScope,
     channelId: string,
     items: Items,
-    options?: ReadManyOptions,
-  ): Promise<{ [I in keyof Items]: ReadResult<Reads[Items[I]['name']]['value']> }>
+    options?: ReadManyOptions<Deferred>,
+  ): Promise<ReadManyResults<Items, Deferred>>
+  /**
+   * The read's answer from the cache, or from the same read already running in this process, which
+   * it waits for. Null with neither: it never calls Google itself and never spends quota, so a list
+   * past its cache window answers with no refresh (stillstats#883). Checks the caller's connection
+   * as `readScoped` does.
+   */
+  joinScoped<K extends keyof Reads>(
+    runScope: RunScope,
+    channelId: string,
+    name: K,
+    request: Reads[K]['request'],
+  ): Promise<ReadResult<Reads[K]['value']> | null>
   /**
    * Cache-only lookup across one or more channels for a single read definition. Checks each
    * channel's connection status first so a revoked or missing connection never serves a cached
@@ -403,9 +458,20 @@ function retryAfterSecondsOf(headers: unknown): number | undefined {
   return /^\d+$/.test(value.trim()) ? Number(value.trim()) : undefined
 }
 
-type GoogleAnswer<V> =
-  | { answered: true; value: V }
-  | ({ answered: false; status: number | undefined } & RateLimit & GoogleError)
+type GoogleErrorAnswer = { answered: false; status: number | undefined } & RateLimit & GoogleError
+type GoogleAnswer<V> = { answered: true; value: V } | GoogleErrorAnswer
+
+/** Google's error answer to a call, from an error `answeredByGoogle` takes. */
+function errorAnswerOf(error: unknown): GoogleErrorAnswer {
+  const { status, headers } = (error as { response: { status?: number; headers?: unknown } })
+    .response
+  return {
+    answered: false,
+    status,
+    retryAfterSeconds: retryAfterSecondsOf(headers),
+    ...googleErrorOf(error),
+  }
+}
 
 /**
  * Ends a read whose Google call the quota refused, Google failed or rate limited, or Google refused
@@ -415,16 +481,20 @@ class RefusedCall extends Error {
   readonly refusal: 'quota_reserved' | GoogleFailure | NotMonetized | RateLimited
   /** Google's Retry-After, for a rate_limited refusal. */
   readonly rateLimit: RateLimit | undefined
+  /** True when `quota_reserved` came from the caller's own daily limit, not the shared quota. */
+  readonly userLimit: boolean
 
-  constructor(refusal: 'quota_reserved' | GoogleFailure | NotMonetized)
+  constructor(refusal: 'quota_reserved', options?: { userLimit?: boolean })
+  constructor(refusal: GoogleFailure | NotMonetized)
   constructor(refusal: RateLimited, rateLimit: RateLimit)
   constructor(
     refusal: 'quota_reserved' | GoogleFailure | NotMonetized | RateLimited,
-    rateLimit?: RateLimit,
+    extra?: RateLimit | { userLimit?: boolean },
   ) {
     super(refusal)
     this.refusal = refusal
-    this.rateLimit = rateLimit
+    this.rateLimit = extra && 'retryAfterSeconds' in extra ? extra : undefined
+    this.userLimit = extra !== undefined && 'userLimit' in extra && extra.userLimit === true
   }
 }
 
@@ -442,6 +512,12 @@ type CachedPayload<V> = { value: V } | { refusal: NotMonetized }
 
 /** Maximum concurrent cold-cache Google reads inside one `readManyScoped` batch. */
 const maxConcurrentReads = 8
+
+/**
+ * Maximum coalesced retries a joined read makes after caller-scoped leader failures before running
+ * directly under its own scope, bounding waits under a stream of failing leaders.
+ */
+const maxCoalescedRetries = 8
 
 /** Reads whose primary Google API is the YouTube Data API (every other read uses Analytics). */
 const dataApiReads = new Set<keyof Reads>(['channelSnippet', 'uploads'])
@@ -479,6 +555,13 @@ async function mapBounded<T, R>(
   }
   return results
 }
+
+/**
+ * The order a wave locks the quota rows in, both when it reserves its units and when it gives some
+ * back. Two waves that locked them in opposite orders would each wait on the other, and Postgres
+ * would end one with an error.
+ */
+const quotaRowOrder: readonly YouTubeApi[] = ['data', 'analytics', 'reporting']
 
 type AnyReadValue = Reads[keyof Reads]['value']
 
@@ -522,13 +605,55 @@ export function createYouTubeGateway({
   reporter,
   callTimeoutMs = googleCallTimeoutMs,
   onRead,
+  userDailyLimits = {},
 }: YouTubeGatewayOptions): YouTubeGateway {
+  const userQuota = createUserQuota(userDailyLimits)
+  /**
+   * Whose share of the quota a reservation counts against, in a user's scope alone: their Google
+   * account's, which a new user made by deleting the account and signing in again keeps.
+   */
+  const quotaOwners = new Map<string, string>()
+  let quotaOwnersDay: string | undefined
+  async function quotaOwnerOf(
+    tx: Scoped<'user' | 'channel'>,
+    quotaDay: string,
+  ): Promise<string | undefined> {
+    if (tx.kind !== 'user' || tx.userId === undefined) return undefined
+    if (quotaOwnersDay === undefined || quotaDay > quotaOwnersDay) {
+      quotaOwners.clear()
+      quotaOwnersDay = quotaDay
+    }
+    const known = quotaOwners.get(tx.userId)
+    if (known !== undefined) return known
+    const [google] = await tx.sql
+      .select({ subject: accounts.accountId })
+      .from(accounts)
+      .where(and(eq(accounts.userId, tx.userId), eq(accounts.providerId, 'google')))
+      .limit(1)
+    const owner = google === undefined ? `user:${tx.userId}` : `google:${google.subject}`
+    quotaOwners.set(tx.userId, owner)
+    return owner
+  }
+
   /**
    * Process-local singleflight map keyed by `singleflightKey(channelId, cacheKey)` so concurrent
    * requests (such as /summary and /videos arriving together) share one Google fetch instead of
    * duplicating calls. A caller joins only after its own RLS connection check succeeds.
    */
   const inFlight = new Map<string, Promise<FlightResult>>()
+
+  /**
+   * For each batch still running, the reads in flight when it began and those started since. Such a
+   * read can end after the batch's cache lookup and before its wave, while the lookup is out or
+   * the batch waits on its gate. The batch then finds it in neither place, and joins it from here
+   * rather than ask Google again (stillstats#883).
+   */
+  const flightsOfBatches = new Set<Map<string, Promise<FlightResult>>>()
+
+  function startFlight(flightKey: string, flight: Promise<FlightResult>): void {
+    inFlight.set(flightKey, flight)
+    for (const flights of flightsOfBatches) flights.set(flightKey, flight)
+  }
 
   const clientsOf = (authority: GoogleAuthority): Clients => ({
     authority,
@@ -546,31 +671,16 @@ export function createYouTubeGateway({
     api: YouTubeApi,
     cost: number,
     call: () => Promise<V>,
-    /** An error status Google answers in normal use, which is no error of the product's. */
-    expectedStatus?: number,
   ): Promise<GoogleAnswer<V>> {
     let answer: GoogleAnswer<V>
     try {
       answer = { answered: true, value: await call() }
     } catch (error) {
       if (!answeredByGoogle(error)) throw error
-      const { status, headers } = (error as { response: { status?: number; headers?: unknown } })
-        .response
-      answer = {
-        answered: false,
-        status,
-        retryAfterSeconds: retryAfterSecondsOf(headers),
-        ...googleErrorOf(error),
-      }
+      answer = errorAnswerOf(error)
     }
-    await tx.sql
-      .insert(quotaUsage)
-      .values({ api, quotaDay: quotaDayOf(tx.now), units: cost })
-      .onConflictDoUpdate({
-        target: [quotaUsage.api, quotaUsage.quotaDay],
-        set: { units: sql`${quotaUsage.units} + excluded.units` },
-      })
-    if (!answer.answered && answer.status !== expectedStatus) {
+    await addQuotaUnits(tx, api, quotaDayOf(tx.now), cost)
+    if (!answer.answered) {
       // Google's reason tells a quota or rate limit 403 from a permission one. The logger masks
       // the tokens, YouTube ids and numbers the message may carry, as with a revenue read's 403.
       logger.error(`The YouTube ${api} API answered a call with an error, ${reasonText(answer)}`, {
@@ -584,24 +694,25 @@ export function createYouTubeGateway({
    * `monetaryChannel`: the read needs the monetary scope, so a 403 is Google's answer for a channel
    * outside the YouTube Partner Program, every 6 hours of such a channel's reads. The 403 is logged
    * at warn with Google's reason and message, which the logger masks, and the channel's internal
-   * id: no real 403 for such a channel has been seen yet (#119, W21), so the mapping may be too wide.
+   * id: no real 403 for such a channel has shown its reason yet (#119, W21), so the mapping may be
+   * too wide.
    * Every other error Google answers is logged at error with the same reason text.
    *
-   * Reserves each unit atomically via `reserveQuota` before calling Google (and refunds unanswered
-   * calls via `refundQuota`), so worker reads and pipelined multi-page reads share the exact same
-   * atomic `quota_usage` cap as `readManyScoped`.
+   * Each call takes its units from `quota` before it goes, and one Google never answered gives them
+   * back.
    */
-  function googleCalls(
-    tx: Scoped<'user' | 'channel'>,
+  function callsWithin(
+    quota: CallQuota,
     clients: Clients,
     monetaryChannel: string | undefined,
-    /** Adds the time inside each YouTube API call, a read's. Unset, the time is kept nowhere. */
-    googleTime: GoogleTime = { ms: 0 },
+    googleTime: GoogleTime,
   ): GoogleCalls {
     const monetary = monetaryChannel !== undefined
     async function call<T>(api: YouTubeApi, cost: number, run: () => Promise<T>): Promise<T> {
-      const quotaDay = quotaDayOf(tx.now)
-      if (!(await reserveQuota(tx, api, quotaDay, cost))) throw new RefusedCall('quota_reserved')
+      const reservation = await quota.reserve(api, cost)
+      if (reservation !== 'granted') {
+        throw new RefusedCall('quota_reserved', { userLimit: reservation === 'user_limit' })
+      }
       let answer: GoogleAnswer<T>
       let unanswered = false
       const started = performance.now()
@@ -614,17 +725,10 @@ export function createYouTubeGateway({
           logger.error(`The YouTube ${api} API did not answer a call`)
           throw new RefusedCall('google_failed')
         }
-        const { status, headers } = (error as { response: { status?: number; headers?: unknown } })
-          .response
-        answer = {
-          answered: false,
-          status,
-          retryAfterSeconds: retryAfterSecondsOf(headers),
-          ...googleErrorOf(error),
-        }
+        answer = errorAnswerOf(error)
       } finally {
         googleTime.ms += performance.now() - started
-        if (unanswered) await refundQuota(tx, api, quotaDay, cost)
+        if (unanswered) await quota.refund(api, cost)
       }
       const expectedStatus = monetary ? 403 : undefined
       if (!answer.answered && answer.status !== expectedStatus) {
@@ -654,6 +758,25 @@ export function createYouTubeGateway({
       analytics: (run) => call('analytics', 1, () => run(analyticsApi(clients))),
       reporting: (run) => call('reporting', 1, () => run(reportingApi(clients))),
     }
+  }
+
+  /**
+   * Calls whose units are reserved atomically in the caller's transaction, so worker reads and
+   * pipelined multi-page reads share the exact same atomic `quota_usage` cap as `readManyScoped`.
+   */
+  function googleCalls(
+    tx: Scoped<'user' | 'channel'>,
+    clients: Clients,
+    monetaryChannel: string | undefined,
+    /** Adds the time inside each YouTube API call, a read's. Unset, the time is kept nowhere. */
+    googleTime: GoogleTime = { ms: 0 },
+  ): GoogleCalls {
+    const quotaDay = quotaDayOf(tx.now)
+    const quota: CallQuota = {
+      reserve: (api, cost) => reserveQuota(tx, api, quotaDay, cost),
+      refund: (api, cost) => refundQuota(tx, api, quotaDay, cost),
+    }
+    return callsWithin(quota, clients, monetaryChannel, googleTime)
   }
 
   const connectionRefusal: YouTubeGateway['connectionRefusal'] = async (tx, channelId, name) =>
@@ -784,12 +907,128 @@ export function createYouTubeGateway({
     return { ok: true, value: called.value, fetchedAt: tx.now, fromCache: false }
   }
 
+  /** Units a reservation took from a user's own share, less those it gave back. */
+  interface UserUnits {
+    owner: string
+    api: YouTubeApi
+    quotaDay: string
+    units: number
+  }
+
+  /**
+   * Runs a wave's reservation in a scope of its own. A user's share is counted in memory, where no
+   * rollback undoes it, so a scope that fails gives back what its reservations `taken` hold.
+   */
+  async function reserveInScope<T>(
+    runScope: RunScope,
+    reserve: (tx: Scoped<'user' | 'channel'>, taken: UserUnits[]) => Promise<T>,
+  ): Promise<T> {
+    const taken: UserUnits[] = []
+    try {
+      return await runScope((tx) => reserve(tx, taken))
+    } catch (error) {
+      for (const { owner, api, quotaDay, units } of taken) {
+        userQuota.refund(owner, api, quotaDay, units)
+      }
+      throw error
+    }
+  }
+
+  /**
+   * Reserves `cost` units of the user's own daily share first, in a user's scope, then of the shared
+   * quota. Refused at the user's limit, the call goes no further and spends nothing shared, so one
+   * user cannot spend the quota every creator shares (each user's limit is far below it).
+   */
+  async function reserveQuota(
+    tx: Scoped<'user' | 'channel'>,
+    api: YouTubeApi,
+    quotaDay: string,
+    cost: number,
+    taken?: UserUnits[],
+  ): Promise<QuotaReservation> {
+    const owner = await quotaOwnerOf(tx, quotaDay)
+    if (owner !== undefined && userQuota.reserve(owner, api, quotaDay, cost, false) < cost) {
+      logger.warn(`Refused a YouTube ${api} API call at a user's daily limit`, { quotaDay })
+      return 'user_limit'
+    }
+    let reserved: boolean
+    try {
+      reserved = await reserveSharedQuota(tx, api, quotaDay, cost)
+    } catch (error) {
+      if (owner !== undefined) userQuota.refund(owner, api, quotaDay, cost)
+      throw error
+    }
+    if (!reserved) {
+      if (owner !== undefined) userQuota.refund(owner, api, quotaDay, cost)
+      return 'shared_limit'
+    }
+    if (owner !== undefined) taken?.push({ owner, api, quotaDay, units: cost })
+    return 'granted'
+  }
+
+  /**
+   * Like `reserveQuota` for a wave: grants up to `want` of the user's own share in a user's scope,
+   * then up to that of the shared quota, and gives the user back what the shared quota did not
+   * grant.
+   */
+  async function reserveUpTo(
+    tx: Scoped<'user' | 'channel'>,
+    api: 'data' | 'analytics',
+    quotaDay: string,
+    want: number,
+    taken?: UserUnits[],
+  ): Promise<number> {
+    const owner = await quotaOwnerOf(tx, quotaDay)
+    if (owner === undefined) return reserveSharedUpTo(tx, api, quotaDay, want)
+    const userGrant = userQuota.reserve(owner, api, quotaDay, want, true)
+    if (userGrant < want) {
+      logger.warn(`Limited a YouTube ${api} API wave at a user's daily limit`, { quotaDay })
+    }
+    if (userGrant === 0) return 0
+    let grant: number
+    try {
+      grant = await reserveSharedUpTo(tx, api, quotaDay, userGrant)
+    } catch (error) {
+      userQuota.refund(owner, api, quotaDay, userGrant)
+      throw error
+    }
+    userQuota.refund(owner, api, quotaDay, userGrant - grant)
+    if (grant > 0) taken?.push({ owner, api, quotaDay, units: grant })
+    return grant
+  }
+
+  /**
+   * Adds units to the day's count, and says whether it did. With a `limit`, a count that would pass
+   * it is left as it is, but a day's first units are counted whatever the limit, so the caller
+   * checks them against it first.
+   */
+  async function addQuotaUnits(
+    tx: Scoped<'user' | 'channel'>,
+    api: YouTubeApi,
+    quotaDay: string,
+    units: number,
+    limit?: number,
+  ): Promise<boolean> {
+    const added = await tx.sql
+      .insert(quotaUsage)
+      .values({ api, quotaDay, units })
+      .onConflictDoUpdate({
+        target: [quotaUsage.api, quotaUsage.quotaDay],
+        set: { units: sql`${quotaUsage.units} + excluded.units` },
+        ...(limit === undefined
+          ? {}
+          : { setWhere: sql`${quotaUsage.units} + excluded.units <= ${limit}` }),
+      })
+      .returning({ units: quotaUsage.units })
+    return added.length > 0
+  }
+
   /**
    * Atomically reserves `cost` usable units in Postgres `quota_usage`, so concurrent API replicas
    * (`readManyScoped` in short transactions) and the worker (`gateway.read` / `existingVideos`
    * inside their channel scopes) share one authoritative counter. Precedent: `spend` above.
    */
-  async function reserveQuota(
+  async function reserveSharedQuota(
     tx: Scoped<'user' | 'channel'>,
     api: YouTubeApi,
     quotaDay: string,
@@ -797,28 +1036,11 @@ export function createYouTubeGateway({
   ): Promise<boolean> {
     const dailyLimit = dailyLimits[api]
     if (dailyLimit === undefined) {
-      await tx.sql
-        .insert(quotaUsage)
-        .values({ api, quotaDay, units: cost })
-        .onConflictDoUpdate({
-          target: [quotaUsage.api, quotaUsage.quotaDay],
-          set: { units: sql`${quotaUsage.units} + excluded.units` },
-        })
+      await addQuotaUnits(tx, api, quotaDay, cost)
       return true
     }
     const limit = dailyLimit * (1 - reservedShare)
-    if (cost <= limit) {
-      const [row] = await tx.sql
-        .insert(quotaUsage)
-        .values({ api, quotaDay, units: cost })
-        .onConflictDoUpdate({
-          target: [quotaUsage.api, quotaUsage.quotaDay],
-          set: { units: sql`${quotaUsage.units} + excluded.units` },
-          setWhere: sql`${quotaUsage.units} + excluded.units <= ${limit}`,
-        })
-        .returning({ units: quotaUsage.units })
-      if (row) return true
-    }
+    if (cost <= limit && (await addQuotaUnits(tx, api, quotaDay, cost, limit))) return true
     const [used] = await tx.sql
       .select({ units: quotaUsage.units })
       .from(quotaUsage)
@@ -834,42 +1056,23 @@ export function createYouTubeGateway({
   /**
    * Atomically reserves up to `want` usable units in Postgres `quota_usage` for a wave in one
    * short transaction before Google HTTP calls begin. Unused or unanswered units are refunded in
-   * the post-wave flush; a process crash or failed refund between reservation and flush leaves up
-   * to one wave's pre-reserved units counted until the Pacific quota day rolls over (a conservative
-   * over-count, not reconciled automatically).
+   * the post-wave flush. A failed refund leaves up to one wave's unspent units counted, and a
+   * process crash up to those of every wave in flight, until the Pacific quota day rolls over (a
+   * conservative over-count, not reconciled automatically).
    */
-  async function reserveUpTo(
+  async function reserveSharedUpTo(
     tx: Scoped<'user' | 'channel'>,
-    api: YouTubeApi,
+    api: 'data' | 'analytics',
     quotaDay: string,
     want: number,
   ): Promise<number> {
     if (want <= 0) return 0
-    const dailyLimit = dailyLimits[api]
-    if (dailyLimit === undefined) {
-      await tx.sql
-        .insert(quotaUsage)
-        .values({ api, quotaDay, units: want })
-        .onConflictDoUpdate({
-          target: [quotaUsage.api, quotaUsage.quotaDay],
-          set: { units: sql`${quotaUsage.units} + excluded.units` },
-        })
-      return want
-    }
-    const limit = dailyLimit * (1 - reservedShare)
-    if (want <= limit) {
-      const [fast] = await tx.sql
-        .insert(quotaUsage)
-        .values({ api, quotaDay, units: want })
-        .onConflictDoUpdate({
-          target: [quotaUsage.api, quotaUsage.quotaDay],
-          set: { units: sql`${quotaUsage.units} + excluded.units` },
-          setWhere: sql`${quotaUsage.units} + excluded.units <= ${limit}`,
-        })
-        .returning({ units: quotaUsage.units })
-      if (fast) return want
-    }
-    // Near the 90% boundary: lock the existing row briefly and grant only the remaining usable units.
+    const limit = dailyLimits[api] * (1 - reservedShare)
+    if (want <= limit && (await addQuotaUnits(tx, api, quotaDay, want, limit))) return want
+    // Near the 90% boundary: grant only the remaining usable units, from a count no other scope can
+    // change. The refused upsert above already holds the row's lock ("all rows will be locked when
+    // the ON CONFLICT DO UPDATE action is taken", Postgres' INSERT page), and FOR UPDATE takes it
+    // for a wave larger than the limit, which skips the upsert.
     const [existing] = await tx.sql
       .select({ units: quotaUsage.units })
       .from(quotaUsage)
@@ -878,17 +1081,11 @@ export function createYouTubeGateway({
     const current = existing?.units ?? 0
     const grant = Math.min(want, Math.max(0, limit - current))
     if (grant <= 0) return 0
-    await tx.sql
-      .insert(quotaUsage)
-      .values({ api, quotaDay, units: grant })
-      .onConflictDoUpdate({
-        target: [quotaUsage.api, quotaUsage.quotaDay],
-        set: { units: sql`${quotaUsage.units} + excluded.units` },
-      })
+    await addQuotaUnits(tx, api, quotaDay, grant)
     return grant
   }
 
-  /** Refunds unused or unanswered pre-reserved units so unanswered calls record zero quota. */
+  /** Refunds an unanswered call's units, the user's and the shared, so it records zero quota. */
   async function refundQuota(
     tx: Scoped<'user' | 'channel'>,
     api: YouTubeApi,
@@ -896,6 +1093,18 @@ export function createYouTubeGateway({
     refund: number,
   ): Promise<void> {
     if (refund <= 0) return
+    const owner = await quotaOwnerOf(tx, quotaDay)
+    if (owner !== undefined) userQuota.refund(owner, api, quotaDay, refund)
+    await refundSharedQuota(tx, api, quotaDay, refund)
+  }
+
+  /** Refunds the shared quota's units alone, which a rollback of `tx` undoes. */
+  async function refundSharedQuota(
+    tx: Scoped<'user' | 'channel'>,
+    api: YouTubeApi,
+    quotaDay: string,
+    refund: number,
+  ): Promise<void> {
     const [updated] = await tx.sql
       .update(quotaUsage)
       .set({ units: sql`GREATEST(0, ${quotaUsage.units} - ${refund})` })
@@ -921,7 +1130,7 @@ export function createYouTubeGateway({
    * Like `googleCalls`, consuming units pre-reserved atomically in Postgres for this wave (and
    * reserving extra units atomically for multi-page reads such as `uploads`), refunding any
    * unanswered call in the post-wave scope — keeping zero Postgres transaction open during Google
-   * HTTP requests. Precedent: `googleCalls` + `spend` above.
+   * HTTP requests.
    */
   function waveGoogleCalls(
     clients: Clients,
@@ -929,82 +1138,60 @@ export function createYouTubeGateway({
     googleTime: GoogleTime,
     waveQuota: WaveQuota,
   ): GoogleCalls {
-    const monetary = monetaryChannel !== undefined
-    async function call<T>(api: YouTubeApi, cost: number, run: () => Promise<T>): Promise<T> {
-      const available = waveQuota.budget.get(api) ?? 0
-      if (available >= cost) {
-        waveQuota.budget.set(api, available - cost)
-      } else {
-        const reserved = await waveQuota.runScope((tx) =>
-          reserveQuota(tx, api, waveQuota.quotaDay, cost),
+    const quota: CallQuota = {
+      async reserve(api, cost) {
+        const available = waveQuota.budget.get(api) ?? 0
+        if (available >= cost) {
+          waveQuota.budget.set(api, available - cost)
+          return 'granted'
+        }
+        return reserveInScope(waveQuota.runScope, (tx, taken) =>
+          reserveQuota(tx, api, waveQuota.quotaDay, cost, taken),
         )
-        if (!reserved) throw new RefusedCall('quota_reserved')
-      }
-      let answer: GoogleAnswer<T>
-      let unanswered = false
-      const started = performance.now()
-      try {
-        answer = { answered: true, value: await run() }
-      } catch (error) {
-        if (!answeredByGoogle(error)) {
-          unanswered = true
-          // No status, as Google gave none, and no error: its message may carry the call's video ids.
-          logger.error(`The YouTube ${api} API did not answer a call`)
-          throw new RefusedCall('google_failed')
-        }
-        const { status, headers } = (error as { response: { status?: number; headers?: unknown } })
-          .response
-        answer = {
-          answered: false,
-          status,
-          retryAfterSeconds: retryAfterSecondsOf(headers),
-          ...googleErrorOf(error),
-        }
-      } finally {
-        googleTime.ms += performance.now() - started
-        if (unanswered) {
-          waveQuota.refunds.set(api, (waveQuota.refunds.get(api) ?? 0) + cost)
-        }
-      }
-      if (unanswered) throw new RefusedCall('google_failed')
-      const expectedStatus = monetary ? 403 : undefined
-      if (!answer.answered && answer.status !== expectedStatus) {
-        logger.error(
-          `The YouTube ${api} API answered a call with an error, ${reasonText(answer)}`,
-          {
-            status: answer.status,
-          },
-        )
-      }
-      if (!answer.answered) {
-        if (monetary && answer.status === 403) {
-          logger.warn(
-            `The YouTube ${api} API answered a revenue read with a 403, ${reasonText(answer)}`,
-            { channelId: monetaryChannel, status: answer.status },
-          )
-        }
-        if (answer.status === 429) {
-          throw new RefusedCall('rate_limited', { retryAfterSeconds: answer.retryAfterSeconds })
-        }
-        throw new RefusedCall(monetary && answer.status === 403 ? 'not_monetized' : 'google_failed')
-      }
-      return answer.value
+      },
+      refund(api, cost) {
+        waveQuota.refunds.set(api, (waveQuota.refunds.get(api) ?? 0) + cost)
+      },
     }
-    return {
-      data: (cost, run) => call('data', cost, () => run(dataApi(clients))),
-      analytics: (run) => call('analytics', 1, () => run(analyticsApi(clients))),
-      reporting: (run) => call('reporting', 1, () => run(reportingApi(clients))),
-    }
+    return callsWithin(quota, clients, monetaryChannel, googleTime)
   }
 
   /** The reads `readManyScoped` started in the background, each until it ends. */
   const refreshes = new Set<Promise<void>>()
 
   /**
+   * Follows a read in the background to its end. The caller's answer is already out, so a refusal
+   * is logged with `refused`, an error is logged and reported with `failed`, and neither rejects.
+   */
+  function followInBackground(
+    channelId: string,
+    items: readonly ScopedReadItem[],
+    read: Promise<Iterable<ReadResult<AnyReadValue>>>,
+    { refused, failed }: { refused: string; failed: string },
+  ): void {
+    const reads = items.map(({ name }) => name).join(',')
+    const background: Promise<void> = read
+      .then(
+        (results) => {
+          for (const result of results) {
+            if (result.ok || result.refusal === 'not_monetized') continue
+            logger.warn(`${refused}, ${result.refusal}`, { channelId, reads })
+          }
+        },
+        (error: unknown) => {
+          logger.error(failed, { channelId, reads }, error)
+          reporter?.report({ message: failed, error, context: { channelId, reads } })
+        },
+      )
+      .finally(() => refreshes.delete(background))
+    refreshes.add(background)
+  }
+
+  /**
    * Reads again, in the background, each item a read answered from a value past its cache window.
    * An item whose read is already in flight is left to it, and refreshes that start together join
-   * one flight in `runWave`, so Google is asked once. The caller's answer is already out, so
-   * a refusal is logged and an error reported, and the next read past the window tries again.
+   * one flight in `runWave`, so Google is asked once. The next read past the window tries again
+   * after a failed one.
    */
   function refreshInBackground(runScope: RunScope, channelId: string, items: ScopedReadItem[]) {
     const due = items.filter(
@@ -1012,41 +1199,26 @@ export function createYouTubeGateway({
         !inFlight.has(singleflightKey(channelId, catalogue[name].cacheKey(request as never))),
     )
     if (due.length === 0) return
-    const reads = due.map(({ name }) => name).join(',')
-    const refresh: Promise<void> = readManyThrough(runScope, channelId, due, undefined, 'refresh')
-      .then(
-        (results) => {
-          for (const result of results) {
-            if (result.ok || result.refusal === 'not_monetized') continue
-            logger.warn(`A read past its cache window was not refreshed, ${result.refusal}`, {
-              channelId,
-              reads,
-            })
-          }
-        },
-        (error: unknown) => {
-          logger.error(
-            'A read past its cache window failed to refresh',
-            { channelId, reads },
-            error,
-          )
-          reporter?.report({
-            message: 'A read past its cache window failed to refresh',
-            error,
-            context: { channelId, reads },
-          })
-        },
-      )
-      .finally(() => refreshes.delete(refresh))
-    refreshes.add(refresh)
+    followInBackground(
+      channelId,
+      due,
+      readManyThrough(runScope, channelId, due, undefined, 'refresh'),
+      {
+        refused: 'A read past its cache window was not refreshed',
+        failed: 'A read past its cache window failed to refresh',
+      },
+    )
   }
 
-  async function readManyScoped<Items extends readonly ScopedReadItem[]>(
+  async function readManyScoped<
+    Items extends readonly ScopedReadItem[],
+    Deferred extends keyof Reads = never,
+  >(
     runScope: RunScope,
     channelId: string,
     items: Items,
-    options?: ReadManyOptions,
-  ): Promise<{ [I in keyof Items]: ReadResult<Reads[Items[I]['name']]['value']> }> {
+    options?: ReadManyOptions<Deferred>,
+  ): Promise<ReadManyResults<Items, Deferred>> {
     return readManyThrough(runScope, channelId, items, options, 'answer')
   }
 
@@ -1054,20 +1226,44 @@ export function createYouTubeGateway({
    * `answer`: a read for a caller, which answers a value past its window while one is kept, and
    * refreshes it in the background. `refresh`: that background read, which goes to Google for a
    * value past its window and tells `onRead` nothing, since it belongs to no caller's request.
+   * `join`: a read for a caller that starts nothing (`joinScoped`), so a miss that no running read
+   * covers leaves its place in the results empty.
    */
-  async function readManyThrough<Items extends readonly ScopedReadItem[]>(
+  async function readManyThrough<
+    Items extends readonly ScopedReadItem[],
+    Deferred extends keyof Reads = never,
+  >(
     runScope: RunScope,
     channelId: string,
     items: Items,
-    options: ReadManyOptions | undefined,
-    mode: 'answer' | 'refresh',
-  ): Promise<{ [I in keyof Items]: ReadResult<Reads[Items[I]['name']]['value']> }> {
-    type AnyResult = ReadResult<Reads[keyof Reads]['value']>
-    type MissEntry = [string, { item: ScopedReadItem; indices: number[] }]
-    const results = new Array<AnyResult>(items.length)
-    if (items.length === 0) {
-      return results as { [I in keyof Items]: ReadResult<Reads[Items[I]['name']]['value']> }
+    options: ReadManyOptions<Deferred> | undefined,
+    mode: 'answer' | 'refresh' | 'join',
+  ): Promise<ReadManyResults<Items, Deferred>> {
+    const flights = new Map(inFlight)
+    flightsOfBatches.add(flights)
+    try {
+      return await runBatch(runScope, channelId, items, options, mode, flights)
+    } finally {
+      flightsOfBatches.delete(flights)
     }
+  }
+
+  /** `readManyThrough`'s work, with the reads this batch may join (`flightsOfBatches`). */
+  async function runBatch<
+    Items extends readonly ScopedReadItem[],
+    Deferred extends keyof Reads = never,
+  >(
+    runScope: RunScope,
+    channelId: string,
+    items: Items,
+    options: ReadManyOptions<Deferred> | undefined,
+    mode: 'answer' | 'refresh' | 'join',
+    flights: ReadonlyMap<string, Promise<FlightResult>>,
+  ): Promise<ReadManyResults<Items, Deferred>> {
+    type AnyResult = ReadResult<AnyReadValue>
+    type MissEntry = [string, { item: ScopedReadItem; indices: number[] }]
+    const results = new Array<AnyResult | PendingRead>(items.length)
+    if (items.length === 0) return results as ReadManyResults<Items, Deferred>
 
     const timings = new Array<ReadTiming | undefined>(items.length)
     const keys = items.map(({ name, request }) => catalogue[name].cacheKey(request as never))
@@ -1121,8 +1317,8 @@ export function createYouTubeGateway({
       const stale =
         cached !== undefined &&
         isPastWindow(catalogue[item.name], cached.fetchedAt, cacheLookup.now)
-      if (cached && (!stale || mode === 'answer')) {
-        if (stale) staleByKey.set(key, item)
+      if (cached && (!stale || mode !== 'refresh')) {
+        if (stale && mode === 'answer') staleByKey.set(key, item)
         const payload = cached.payload as CachedPayload<Reads[typeof item.name]['value']>
         const result: AnyResult =
           'refusal' in payload
@@ -1171,15 +1367,18 @@ export function createYouTubeGateway({
      * Runs one wave of distinct cache misses: joins any already in-flight singleflight reads,
      * pre-reserves quota atomically in Postgres once for newly owned reads, executes Google calls
      * concurrently with zero open Postgres transactions, and flushes refunds and cache writes in a
-     * single post-wave DB transaction. If a leader fails or loses caller authority mid-flight,
-     * followers fall back once under their own scope instead of inheriting the leader's failure.
+     * single post-wave DB transaction. If a leader fails, hits its own user limit, or loses caller
+     * authority mid-flight, waiting followers retry and coalesce onto one new leader instead of
+     * inheriting the leader's failure or duplicating the Google call.
      */
     async function runWave(
       waveEntries: MissEntry[],
-      allowCoalesce = true,
+      retries = 0,
+      seenFlights = new Set<Promise<FlightResult>>(),
     ): Promise<Map<string, AnyResult>> {
       const waveResults = new Map<string, AnyResult>()
       if (waveEntries.length === 0) return waveResults
+      const allowCoalesce = retries < maxCoalescedRetries
 
       const joined: { entry: MissEntry; flight: Promise<FlightResult> }[] = []
       const owned: {
@@ -1191,15 +1390,18 @@ export function createYouTubeGateway({
 
       for (const entry of waveEntries) {
         const flightKey = singleflightKey(channelId, entry[0])
-        const existing = allowCoalesce ? inFlight.get(flightKey) : undefined
-        if (existing) {
+        const existing = allowCoalesce
+          ? (inFlight.get(flightKey) ?? flights.get(flightKey))
+          : undefined
+        if (existing && !seenFlights.has(existing)) {
+          seenFlights.add(existing)
           joined.push({ entry, flight: existing })
-        } else {
+        } else if (mode !== 'join') {
           let resolve!: (value: FlightResult) => void
           const promise = new Promise<FlightResult>((res) => {
             resolve = res
           })
-          if (allowCoalesce) inFlight.set(flightKey, promise)
+          if (allowCoalesce) startFlight(flightKey, promise)
           owned.push({ entry, flightKey, resolve, promise })
         }
       }
@@ -1258,6 +1460,8 @@ export function createYouTubeGateway({
         const waveBudget = new Map<YouTubeApi, number>()
         const waveRefunds = new Map<YouTubeApi, number>()
         let quotaDay = ''
+        let quotaOwner: string | undefined
+        let userRefunded = false
         let refundsFlushed = false
 
         interface OwnedOutcome {
@@ -1276,7 +1480,11 @@ export function createYouTubeGateway({
                 ok: false
                 refusal: NotMonetized
               }
-            | { cacheable: false; refusal: Exclude<ReadRefusal, NotMonetized> }
+            | {
+                cacheable: false
+                refusal: Exclude<ReadRefusal, NotMonetized>
+                userLimit?: boolean
+              }
         }
 
         const pendingRefunds = (): [YouTubeApi, number][] => {
@@ -1287,14 +1495,27 @@ export function createYouTubeGateway({
           for (const [api, back] of waveRefunds) {
             if (back > 0) totals.set(api, (totals.get(api) ?? 0) + back)
           }
-          return [...totals.entries()]
+          return quotaRowOrder.flatMap((api): [YouTubeApi, number][] => {
+            const units = totals.get(api)
+            return units === undefined ? [] : [[api, units]]
+          })
+        }
+
+        /**
+         * Gives the user back their share of the wave's unspent units, once: it is counted in
+         * memory, so a refund of the shared quota that rolls back and runs again leaves it alone.
+         */
+        const refundUserOnce = (refunds: [YouTubeApi, number][]) => {
+          if (userRefunded || quotaOwner === undefined) return
+          userRefunded = true
+          for (const [api, units] of refunds) userQuota.refund(quotaOwner, api, quotaDay, units)
         }
 
         try {
           let outcomes: OwnedOutcome[]
           const authorized = await vault
             .withScopedAuthority(timedRunScope, channelId, baseNeeds, async (authority) => {
-              const pre = await timedRunScope(async (tx) => {
+              const pre = await reserveInScope(timedRunScope, async (tx, taken) => {
                 const status = everyOwnedNeedsMonetary ? null : await vault.status(tx, channelId)
                 const itemRefusals = owned.map(({ entry }) =>
                   status
@@ -1311,11 +1532,13 @@ export function createYouTubeGateway({
                   if (dataApiReads.has(name)) dataWant += 1
                   else analyticsWant += 1
                 }
-                const dataGrant = await reserveUpTo(tx, 'data', day, dataWant)
-                const analyticsGrant = await reserveUpTo(tx, 'analytics', day, analyticsWant)
-                return { day, itemRefusals, dataGrant, analyticsGrant }
+                const dataGrant = await reserveUpTo(tx, 'data', day, dataWant, taken)
+                const analyticsGrant = await reserveUpTo(tx, 'analytics', day, analyticsWant, taken)
+                const owner = await quotaOwnerOf(tx, day)
+                return { day, owner, itemRefusals, dataGrant, analyticsGrant }
               })
               quotaDay = pre.day
+              quotaOwner = pre.owner
               if (pre.dataGrant > 0) waveBudget.set('data', pre.dataGrant)
               if (pre.analyticsGrant > 0) waveBudget.set('analytics', pre.analyticsGrant)
               const waveQuota: WaveQuota = {
@@ -1372,7 +1595,11 @@ export function createYouTubeGateway({
                     return {
                       item: ownedItem,
                       googleMs: googleTime.ms,
-                      outcome: { cacheable: false, refusal },
+                      outcome: {
+                        cacheable: false,
+                        refusal,
+                        userLimit: error instanceof RefusedCall && error.userLimit,
+                      },
                     }
                   }
                 },
@@ -1401,11 +1628,12 @@ export function createYouTubeGateway({
               entry.outcome.cacheable,
           )
           const refunds = pendingRefunds()
+          refundUserOnce(refunds)
           let fetchedAt = new Date(0)
           if (refunds.length > 0 || cacheWrites.length > 0) {
             fetchedAt = await timedRunScope(async (tx) => {
               for (const [api, amount] of refunds) {
-                await refundQuota(tx, api, quotaDay, amount)
+                await refundSharedQuota(tx, api, quotaDay, amount)
               }
               for (const { item: ownedItem, outcome } of cacheWrites) {
                 const [key, { item }] = ownedItem.entry
@@ -1455,8 +1683,9 @@ export function createYouTubeGateway({
               }
             }
             const callerScopedRefusal =
-              !result.ok &&
-              (result.refusal === 'not_connected' || result.refusal === 'consent_missing')
+              (!result.ok &&
+                (result.refusal === 'not_connected' || result.refusal === 'consent_missing')) ||
+              (!outcome.cacheable && outcome.userLimit === true)
             ownedItem.resolve(
               callerScopedRefusal ? { retry: true } : { retry: false, result, googleMs },
             )
@@ -1469,10 +1698,11 @@ export function createYouTubeGateway({
           }
           if (!refundsFlushed && quotaDay) {
             const refunds = pendingRefunds()
+            refundUserOnce(refunds)
             if (refunds.length > 0) {
               await runScope(async (tx) => {
                 for (const [api, amount] of refunds) {
-                  await refundQuota(tx, api, quotaDay, amount)
+                  await refundSharedQuota(tx, api, quotaDay, amount)
                 }
               }).catch((refundError: unknown) => {
                 logger.warn('Could not refund pre-reserved YouTube quota after a wave error', {
@@ -1488,18 +1718,12 @@ export function createYouTubeGateway({
           }
           for (const ownedItem of owned) ownedItem.resolve({ retry: true })
           throw error
-        } finally {
-          for (const ownedItem of owned) {
-            if (inFlight.get(ownedItem.flightKey) === ownedItem.promise) {
-              inFlight.delete(ownedItem.flightKey)
-            }
-          }
         }
       })()
 
       await Promise.all([runJoined, runOwned])
       if (retryFromJoined.length > 0) {
-        const retried = await runWave(retryFromJoined, false)
+        const retried = await runWave(retryFromJoined, retries + 1, seenFlights)
         for (const [key, value] of retried) waveResults.set(key, value)
       }
       return waveResults
@@ -1573,17 +1797,40 @@ export function createYouTubeGateway({
         }
       }
 
-      if (!gatedOut && rest.length > 0) {
+      const deferMisses: ReadonlySet<keyof Reads> | undefined = options?.deferMisses
+      const deferred = gatedOut ? [] : rest.filter(([, { item }]) => deferMisses?.has(item.name))
+      if (deferred.length > 0) {
+        for (const [, { indices }] of deferred) {
+          for (const index of indices) results[index] = { ok: false, pending: true }
+        }
+        // `runWave` puts each read in `inFlight` before it returns, so any later read joins it. With
+        // no indices it leaves this batch's results and timings alone, which are out by the time it
+        // ends.
+        followInBackground(
+          channelId,
+          deferred.map(([, { item }]) => item),
+          runWave(deferred.map(([key, { item }]) => [key, { item, indices: [] }])).then((read) =>
+            read.values(),
+          ),
+          {
+            refused: 'A read no answer waited on was refused',
+            failed: 'A read no answer waited on failed',
+          },
+        )
+      }
+
+      const waited = rest.filter((entry) => !deferred.includes(entry))
+      if (!gatedOut && waited.length > 0) {
         const optional = options?.optionalMisses
-        const required = rest.filter(([, { item }]) => !optional?.has(item.name))
-        const optionalRest = rest.filter(([, { item }]) => optional?.has(item.name))
+        const required = waited.filter(([, { item }]) => !optional?.has(item.name))
+        const optionalRest = waited.filter(([, { item }]) => optional?.has(item.name))
         const probed = await runProbedWaves(required, undefined)
         if (optionalRest.length > 0) await runProbedWaves(optionalRest, probed)
       }
     }
 
     // Emit timings in deterministic input order so cold and warm reads always match.
-    if (mode === 'answer') {
+    if (mode !== 'refresh') {
       for (const timing of timings) {
         if (timing) onRead?.(timing)
       }
@@ -1592,7 +1839,7 @@ export function createYouTubeGateway({
       refreshInBackground(runScope, channelId, [...staleByKey.values()])
     }
 
-    return results as { [I in keyof Items]: ReadResult<Reads[Items[I]['name']]['value']> }
+    return results as ReadManyResults<Items, Deferred>
   }
 
   return {
@@ -1683,6 +1930,12 @@ export function createYouTubeGateway({
 
     readManyScoped,
 
+    async joinScoped(runScope, channelId, name, request) {
+      const items = [{ name, request }] as const
+      const [result] = await readManyThrough(runScope, channelId, items, undefined, 'join')
+      return result ?? null
+    },
+
     async refreshesSettled() {
       while (refreshes.size > 0) await Promise.all(refreshes)
     },
@@ -1749,11 +2002,11 @@ export function createYouTubeGateway({
         .withAuthority(tx, channelId, ['youtube.readonly'], async (authority) => {
           const google = googleCalls(tx, clientsOf(authority), undefined)
           const existing = new Set<string>()
-          for (let start = 0; start < videoIds.length; start += videoIdsPerCall) {
+          for (let start = 0; start < videoIds.length; start += maxItemsPerCall) {
             const items = await google.data(1, async (api) => {
               const response = await api.videos.list({
                 part: ['id'],
-                id: videoIds.slice(start, start + videoIdsPerCall),
+                id: videoIds.slice(start, start + maxItemsPerCall),
               })
               return response.data.items ?? []
             })

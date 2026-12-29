@@ -6,7 +6,7 @@ import {
 } from '@creator-analytics/api-types'
 import { ctrTextOf } from './history.ts'
 import type { Option } from './ListSelect.tsx'
-import { shareLabelOf, shareOf } from './share.ts'
+import { type TopBar, topBarsOf } from './top-bars.ts'
 
 // The names are approved word for word in creator-analytics#55. Change them only with Nick. The
 // first seventeen are YouTube Studio's, from YouTube Help's traffic source page
@@ -77,32 +77,21 @@ export interface ReachText {
   ctr: string
 }
 
-export interface TrafficSourceBar {
-  type: string
-  name: string
-  engagedViews: string
-  /** The source's share of the engaged views of all the video's sources, such as "(26%)". */
-  share: string
-  /** The bar's length, as a percentage of the longest. */
-  width: number
-}
-
 /**
  * One bar per traffic source, in the API's order, each as long as its engaged views, with its share
  * of the engaged views of all the sources. A type Google adds after the names were approved shows
  * as Google's code.
  */
-export function trafficSourceBarsOf(sources: TrafficSource[], locale?: string): TrafficSourceBar[] {
-  const sourcesEngagedViews = sources.map(({ engagedViews }) => engagedViews)
-  const most = Math.max(0, ...sourcesEngagedViews)
-  const allEngagedViews = sourcesEngagedViews.reduce((sum, engagedViews) => sum + engagedViews, 0)
-  return sources.map(({ type, engagedViews }) => ({
-    type,
-    name: trafficSourceNameOf(type),
-    engagedViews: engagedViews.toLocaleString(locale),
-    share: shareLabelOf(engagedViews, allEngagedViews),
-    width: shareOf(engagedViews, most),
-  }))
+export function trafficSourceBarsOf(sources: TrafficSource[], locale?: string): TopBar[] {
+  return topBarsOf(
+    sources.map(({ type, engagedViews }) => ({
+      key: type,
+      name: trafficSourceNameOf(type),
+      engagedViews,
+    })),
+    undefined,
+    locale,
+  )
 }
 
 /**

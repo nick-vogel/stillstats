@@ -14,6 +14,7 @@ import { readReleaseContent } from '@creator-analytics/releases'
 import { fixtureContentRoot } from '@creator-analytics/releases/testing'
 import {
   createLogger,
+  type Logger,
   type RecordingReporter,
   recordingReporter,
 } from '@creator-analytics/reporter'
@@ -24,7 +25,7 @@ import type { Hono } from 'hono'
 import { inject, onTestFinished } from 'vitest'
 import { createApi } from '../src/app.ts'
 import { type Auth, createAuth } from '../src/auth.ts'
-import { type BillingSettings, createBilling } from '../src/billing.ts'
+import { type BillingSettings, createBilling, type StripeApi } from '../src/billing.ts'
 import type { CloudflareAccess } from '../src/cloudflare-access.ts'
 import { createModules } from '../src/modules.ts'
 import type { EmailPort, EmailSettings } from '../src/notification-email.ts'
@@ -45,24 +46,6 @@ export async function webRootWithIndex(): Promise<string> {
   return root
 }
 
-// Read-only default stand-in for apps/web/dist, created once in globalSetup and removed on teardown.
-async function defaultWebRoot(): Promise<string> {
-  const provided = inject('staticRoots')
-  if (provided?.webRoot) return provided.webRoot
-  return webRootWithIndex()
-}
-
-// Read-only default stand-in for apps/site/dist, created once in globalSetup and removed on teardown.
-async function defaultSiteRoot(): Promise<string> {
-  const provided = inject('staticRoots')
-  if (provided?.siteRoot) return provided.siteRoot
-  const root = await mkdtemp(join(tmpdir(), 'site-'))
-  await writeFile(join(root, 'index.html'), '<!doctype html><title>site</title>')
-  await writeFile(join(root, '404.html'), '<!doctype html><title>not found</title>')
-  onTestFinished(() => rm(root, { recursive: true, force: true }))
-  return root
-}
-
 export const testAuthSecret = 'a test secret that is at least thirty-two characters long'
 
 /** Better Auth as the API builds it, with sign-in pointed at a fake Google server. */
@@ -70,12 +53,14 @@ export function createTestAuth(
   database: WebDatabase,
   google: Pick<FakeGoogle, 'discoveryUrl' | 'clientId' | 'clientSecret'>,
   baseURL = 'http://localhost:3000',
+  logger: Logger = createLogger(() => {}),
 ): Promise<Auth> {
   const { discoveryUrl, clientId, clientSecret } = google
   return createAuth(database, {
     baseURL,
     secret: testAuthSecret,
     google: { discoveryUrl, clientId, clientSecret },
+    logger,
   })
 }
 
@@ -115,11 +100,6 @@ const productionWithNothingSet: ClientSettingsAnswer = {
   flags: suiteFlags(process.env.STILLSTATS_SUITE_FLAGS),
 }
 
-/** Production's client settings with the suite's flags, and these flags as given. */
-export function productionWithFlags(flags: Record<string, boolean>): ClientSettingsAnswer {
-  return { ...productionWithNothingSet, flags: { ...productionWithNothingSet.flags, ...flags } }
-}
-
 /** The app versions of the release package's fixture build: 2026.11.9 and 2026.11.9.1. */
 const fixtureAppVersions: ReadonlySet<string> = new Set(
   readReleaseContent(fixtureContentRoot)
@@ -150,6 +130,9 @@ export async function startApi(
     timingWriter: timingWriterOptions,
     googleCallTimeoutMs,
     stripePriceTimeoutMs,
+    checkoutWaitMs,
+    stripeFront,
+    userAnalyticsDailyLimit,
   }: {
     webRoot?: string
     siteRoot?: string
@@ -181,6 +164,12 @@ export async function startApi(
     googleCallTimeoutMs?: number
     /** The bound on one read of a Stripe price. Unset, production's. */
     stripePriceTimeoutMs?: number
+    /** How long a Checkout waits for the user's one before it. Unset, production's. */
+    checkoutWaitMs?: number
+    /** Starts a server in front of the fake Stripe server for the API's Stripe client to call. */
+    stripeFront?: (fakeStripe: FakeStripe) => Promise<StripeApi>
+    /** Each user's Analytics units a day. Unset, production's. */
+    userAnalyticsDailyLimit?: number
   } = {},
 ): Promise<StartedApi> {
   const google = await startFakeGoogle()
@@ -191,14 +180,18 @@ export async function startApi(
   const server = serve({
     fetch: (request, env) => (app ? app.fetch(request, env) : new Response(null, { status: 503 })),
     port: 0,
+    hostname: '127.0.0.1',
   })
+  await once(server, 'listening')
   onTestFinished(() => {
     server.close()
   })
-  await once(server, 'listening')
-  const origin = `http://localhost:${(server.address() as AddressInfo).port}`
+  const bound = server.address() as AddressInfo
+  const origin = `http://${bound.family === 'IPv6' ? `[${bound.address}]` : bound.address}:${bound.port}`
 
-  const auth = await createTestAuth(database, google, origin)
+  const logs: string[] = []
+  const logger = createLogger((_level, line) => logs.push(line))
+  const auth = await createTestAuth(database, google, origin, logger)
   const {
     clientId,
     clientSecret,
@@ -221,8 +214,6 @@ export async function startApi(
     fakeStripe.addPrice({ id: billing.prices.annual, unitAmount: 7000, interval: 'year' })
   }
   const reporter = recordingReporter()
-  const logs: string[] = []
-  const logger = createLogger((_level, line) => logs.push(line))
   const timingWriter = createRequestTimingWriter({
     database,
     reporter,
@@ -254,6 +245,7 @@ export async function startApi(
     }),
     ...(email && { email: email.settings, emailPortOf: () => email.port }),
     ...(clock && { clock }),
+    userAnalyticsDailyLimit,
     reporter,
     logger,
   })
@@ -270,16 +262,17 @@ export async function startApi(
       createBilling({
         settings: billing,
         baseURL: origin,
-        stripeApi: fakeStripe,
+        stripeApi: stripeFront ? await stripeFront(fakeStripe) : fakeStripe,
         ...(clock && { now: clock }),
         ...(stripePriceTimeoutMs !== undefined && { priceTimeoutMs: stripePriceTimeoutMs }),
+        ...(checkoutWaitMs !== undefined && { checkoutWaitMs }),
       }),
     cloudflareAccess,
     clientSettings,
     appVersions,
     adminUserIds,
-    webRoot: webRoot ?? (await defaultWebRoot()),
-    siteRoot: siteRoot ?? (await defaultSiteRoot()),
+    webRoot: webRoot ?? inject('staticRoots').webRoot,
+    siteRoot: siteRoot ?? inject('staticRoots').siteRoot,
   })
   return {
     origin,

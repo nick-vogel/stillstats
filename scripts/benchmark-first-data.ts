@@ -8,21 +8,27 @@
  * Environment knobs (all optional):
  *   GOOGLE_LATENCY_MS=40   Per-request artificial latency added in front of fake-google
  *   CLIENT_RTT_MS=40       Chrome DevTools emulated network latency
- *   UPLOAD_COUNT=200       Number of uploads seeded on the benchmark channel
+ *   UPLOAD_COUNT=200       Number of uploads seeded on the benchmark channel, 1 or more
  *   CHROME_PATH=...        Path to Chrome/Chromium binary
  */
-import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
 import { existsSync } from 'node:fs'
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { createRequire } from 'node:module'
 import type { AddressInfo } from 'node:net'
-import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
+import { browserSocketUrl, launchChrome } from '../apps/site/test/screenshot/headless-chrome.ts'
+
+const UPLOAD_COUNT = Number(process.env.UPLOAD_COUNT ?? 200)
+// Zero uploads leave no video to read, and a fraction seeds fewer uploads than the report names.
+if (!Number.isSafeInteger(UPLOAD_COUNT) || UPLOAD_COUNT < 1) {
+  console.error(`UPLOAD_COUNT must be a whole number from 1, not "${process.env.UPLOAD_COUNT}"`)
+  process.exit(1)
+}
 
 const repoRoot = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const rootRequire = createRequire(join(repoRoot, 'package.json'))
@@ -45,10 +51,10 @@ const { createModules } = await import(join(repoRoot, 'apps/api/src/modules.ts')
 const { connect, giveRevenueConsent, signIn } = await import(
   join(repoRoot, 'apps/api/test/flows.ts')
 )
+const { testAuthSecret } = await import(join(repoRoot, 'apps/api/test/start-api.ts'))
 
 const GOOGLE_LATENCY_MS = Number(process.env.GOOGLE_LATENCY_MS ?? 40)
 const CLIENT_RTT_MS = Number(process.env.CLIENT_RTT_MS ?? 40)
-const UPLOAD_COUNT = Number(process.env.UPLOAD_COUNT ?? 200)
 
 function findChrome(): string {
   const candidates = [
@@ -163,29 +169,13 @@ class CdpClient {
   }
 }
 
-async function launchChrome() {
-  const userDataDir = await mkdtemp(join(tmpdir(), 'stillstats-bench-chrome-'))
-  const proc = spawn(
-    findChrome(),
-    [
-      '--headless=new',
-      '--disable-gpu',
-      '--no-sandbox',
-      '--remote-debugging-port=0',
-      `--user-data-dir=${userDataDir}`,
-      'about:blank',
-    ],
-    { stdio: ['ignore', 'pipe', 'pipe'] },
-  )
-  const wsUrl = await new Promise<string>((resolveUrl, reject) => {
-    let stderr = ''
-    proc.stderr.on('data', (chunk) => {
-      stderr += String(chunk)
-      const match = /DevTools listening on (ws:\/\/[^\s]+)/.exec(stderr)
-      if (match?.[1]) resolveUrl(match[1])
-    })
-    proc.on('exit', (code) => reject(new Error(`Chrome exited ${code}: ${stderr}`)))
+async function openBenchmarkPage() {
+  // Chromium on Linux may have no sandbox to start in.
+  const chrome = await launchChrome('stillstats-bench-chrome-', {
+    executable: findChrome(),
+    flags: ['--disable-gpu', '--no-sandbox'],
   })
+  const wsUrl = await browserSocketUrl(chrome.profile)
   const versionUrl = wsUrl
     .replace(/^ws:/, 'http:')
     .replace(/\/devtools\/browser\/.*$/, '/json/list')
@@ -200,11 +190,9 @@ async function launchChrome() {
   const cdp = new CdpClient(ws)
   return {
     cdp,
-    async close() {
+    close() {
       cdp.close()
-      proc.kill('SIGTERM')
-      await Promise.race([once(proc, 'exit'), new Promise((done) => setTimeout(done, 1000))])
-      await rm(userDataDir, { recursive: true, force: true }).catch(() => {})
+      chrome.close()
     },
   }
 }
@@ -276,6 +264,7 @@ async function main() {
     fetch: (req: Request, env: unknown) =>
       app ? app.fetch(req, env) : new Response(null, { status: 503 }),
     port: 0,
+    hostname: '127.0.0.1',
   })
   await once(server, 'listening')
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
@@ -284,7 +273,8 @@ async function main() {
   const reporter = recordingReporter()
   const auth = await createAuth(web, {
     baseURL: origin,
-    secret: 'a benchmark secret that is at least thirty-two characters long',
+    // The secret `signIn` signs its session cookie with.
+    secret: testAuthSecret,
     google: {
       discoveryUrl: google.discoveryUrl,
       clientId: google.clientId,
@@ -354,7 +344,7 @@ async function main() {
     handle: '@bench',
     uploads,
   })
-  const browser = await signIn({ origin, google } as Parameters<typeof signIn>[0], {
+  const browser = await signIn({ origin, google, database: web } as Parameters<typeof signIn>[0], {
     sub: 'bench-sub-1',
     email: 'bench@example.com',
     name: 'Bench User',
@@ -420,7 +410,7 @@ async function main() {
   if (!coldVid.ok) throw new Error(`Cold videoDetail failed: ${coldVid.status}`)
 
   // 2. Headless Chrome end-to-end benchmark (navigationStart -> first data displayed)
-  const chrome = await launchChrome()
+  const chrome = await openBenchmarkPage()
   const { cdp } = chrome
   await cdp.send('Page.enable')
   await cdp.send('Network.enable')
@@ -542,7 +532,7 @@ async function main() {
     ),
   )
 
-  await chrome.close()
+  chrome.close()
   server.close()
   await proxy.close()
   await google.close()

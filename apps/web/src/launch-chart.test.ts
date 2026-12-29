@@ -6,7 +6,6 @@
 // ten colored lines and the selected one read over each other, the end dot's size, the card over
 // the lines, the layout at 375 pixels wide, or what a screen reader reads from the plot. Nick
 // checks those at /app in a real browser.
-import type { VideoRow } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
 import { announcementAfter, silence, sliderTextOf } from './chart-slider.ts'
 import {
@@ -21,40 +20,7 @@ import {
   launchSwatchesShown,
   rowsPastLaunchChart,
 } from './launch-chart.ts'
-
-function row(
-  id: string,
-  engagedViewsByDay: number[] | undefined,
-  partial?: VideoRow['partial'],
-): VideoRow {
-  return {
-    id,
-    title: `Title ${id}`,
-    thumbnailUrl: null,
-    thumbnails: [],
-    durationSeconds: null,
-    publishedAt: '2026-09-01T15:00:00Z',
-    scheduled: false,
-    privacy: 'public',
-    format: 'video',
-    engagedViews: 0,
-    views: 0,
-    subscribersGained: 0,
-    estimatedMinutesWatched: 0,
-    awaitingProcessing: false,
-    ...(engagedViewsByDay ? { engagedViewsByDay } : {}),
-    ...(partial ? { partial } : {}),
-  }
-}
-
-/** Twenty-eight days of `value`, with `overrides` at their day (1 the publish day). */
-function days28(value: number, overrides: Record<number, number> = {}): number[] {
-  return Array.from({ length: 28 }, (_, i) => overrides[i + 1] ?? value)
-}
-
-const complete = row('a', days28(0, { 1: 40, 2: 10, 28: 20 }))
-const partial = row('b', [10, 0, 0, 0, 0, 0, 0, 0, 0, 5], { days: 10, of: 28 })
-const unprocessed = row('c', [], { days: 0, of: 28 })
+import { complete, days28, partial, row, unprocessed } from './launch-chart-fixture.ts'
 
 describe('the launch chart', () => {
   test("draws one line per row with a processed day, in the page's order, and none for a video with no processed day", () => {
@@ -93,39 +59,6 @@ describe('the launch chart', () => {
     ])
     expect(chart.lines[0]?.points.at(-1)?.engagedViews).toBe(70)
     expect(chart.lines[1]?.points.at(-1)?.engagedViews).toBe(15)
-  })
-
-  test("draws only the page's first 10 rows, as rows 1 to 10 in order, whatever the page size", () => {
-    const rows = Array.from({ length: 12 }, (_, i) => row(`v${i + 1}`, [i + 1]))
-
-    const chart = launchChartOf(rows, 'first7', 'daily')
-
-    expect(chart.lines.map(({ videoId }) => videoId)).toEqual([
-      'v1',
-      'v2',
-      'v3',
-      'v4',
-      'v5',
-      'v6',
-      'v7',
-      'v8',
-      'v9',
-      'v10',
-    ])
-    expect(chart.lines.map(({ position }) => position)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
-  })
-
-  test('gives each line its color position, so a row with no processed day takes none and leaves no gap', () => {
-    const chart = launchChartOf(
-      [row('a', [1]), row('b', [], { days: 0, of: 7 }), row('c', [2])],
-      'first7',
-      'daily',
-    )
-
-    expect(chart.lines.map(({ videoId, position }) => [videoId, position])).toEqual([
-      ['a', 1],
-      ['c', 2],
-    ])
   })
 
   test('draws the first 10 rows of the page with a processed day, wherever they sit, in color positions 1 to 10 in order', () => {
@@ -294,12 +227,12 @@ describe("the launch chart's day card", () => {
       'daily',
     )
 
-    expect(launchDayCardOf(chart, { line: 0, point: 1 }, 'en-US')).toEqual({
+    expect(launchDayCardOf(chart, { line: 2, point: 1 }, 'en-US')).toEqual({
       heading: 'Day 2',
       rows: [
         { videoId: 'b', title: 'Title b', position: 2, value: '5,000', selected: false },
-        { videoId: 'a', title: 'Title a', position: 1, value: '1,234', selected: true },
-        { videoId: 'd', title: 'Title d', position: 3, value: '20', selected: false },
+        { videoId: 'a', title: 'Title a', position: 1, value: '1,234', selected: false },
+        { videoId: 'd', title: 'Title d', position: 3, value: '20', selected: true },
       ],
     })
   })
@@ -359,16 +292,6 @@ describe("the launch chart's day card", () => {
     expect(launchDayCardOf(chart, { line: 1, point: 9 })?.heading).toBe('Day 10 (10 of 28 days)')
     expect(launchDayCardOf(chart, { line: 0, point: 9 })?.heading).toBe('Day 10')
     expect(launchDayCardOf(chart, { line: 1, point: 8 })?.heading).toBe('Day 9')
-  })
-
-  test("flags the selected video's row only, wherever it sorts", () => {
-    const chart = launchChartOf([complete, partial], 'first28', 'daily')
-
-    const card = launchDayCardOf(chart, { line: 1, point: 9 })
-    expect(card?.rows.map(({ videoId, selected }) => [videoId, selected])).toEqual([
-      ['b', true],
-      ['a', false],
-    ])
   })
 
   test('is none with nothing selected, or a selection that names no point', () => {

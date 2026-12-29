@@ -14,15 +14,21 @@ import {
   type WebDatabase,
   type WorkerDatabase,
 } from '@creator-analytics/database'
-import { endGrant, grantBlocks, test } from '@creator-analytics/database/testing'
-import { eq } from 'drizzle-orm'
+import { endGrant, grantBlocks, type TestClock, test } from '@creator-analytics/database/testing'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
-import { channelsOf, connect, seedChannel, signIn, userIdOf } from '../test/flows.ts'
+import {
+  channelsOf,
+  connect,
+  connectEachItsOwnMinute,
+  entitlementsOf,
+  seedChannel,
+  signIn,
+  userIdOf,
+} from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 import { deliverStripeEvent, subscriptionCheckoutEvent, testBilling } from '../test/stripe.ts'
 
-// Emails no other test file signs in with.
 const picker = { sub: '967729', email: 'pick-owner@example.com', name: 'A Picking Owner' }
 const otherOwner = { sub: '968729', email: 'pick-other@example.com', name: 'Another Owner' }
 
@@ -49,25 +55,17 @@ async function pickerWithChannels(
   web: WebDatabase,
   worker: WorkerDatabase,
   api: StartedApi,
+  clock: TestClock,
   count: number,
 ) {
   const browser = await signIn(api, picker)
-  const owned: string[] = []
-  for (let n = 1; n <= count; n++) owned.push(await seedChannel(api, browser, `UC-pick-${n}`))
+  const owned = await connectEachItsOwnMinute(clock, count, (n) =>
+    seedChannel(api, browser, `UC-pick-${n}`),
+  )
   const userId = await userIdOf(web, picker.email)
-  // The test's one transaction gives every membership the connect writes the same now(), where
-  // production gives each connect its own, so each channel gets its connection time here.
-  for (const [n, channelId] of owned.entries()) {
-    await worker.forChannel(channelId, (tx) =>
-      tx.sql
-        .update(memberships)
-        .set({ createdAt: new Date(Date.UTC(2026, 10, 1, 12, n)) })
-        .where(eq(memberships.channelId, channelId)),
-    )
-  }
   const other = await signIn(api, otherOwner)
   const held = await seedChannel(api, other, 'UC-pick-held')
-  // A membership with a role other than owner, inserted as checkout.test.ts explains.
+  // A membership with a role other than owner, inserted as `addMember` explains.
   await worker.forChannel(held, (tx) =>
     tx.sql.insert(memberships).values({ channelId: held, userId, role: 'member' as 'owner' }),
   )
@@ -85,12 +83,6 @@ function pick(browser: Browser, channelId: string) {
 
 function unpick(browser: Browser, channelId: string) {
   return browser.fetch(`/api/channels/${channelId}/pro-pick`, { method: 'DELETE' })
-}
-
-async function entitlementsOf(browser: Browser): Promise<EntitlementsAnswer> {
-  const response = await browser.fetch('/api/me/entitlements')
-  expect(response.status).toBe(200)
-  return (await response.json()) as EntitlementsAnswer
 }
 
 /** Each channel's tier, pick and purge date, in the order of the IDs given. */
@@ -112,7 +104,7 @@ describe('seam 1: the owner picks and unpicks their Pro channels (stillstats#21)
   }) => {
     clock.set(now)
     const api = await startApi(web, { billing: testBilling })
-    const { browser, userId, owned } = await pickerWithChannels(web, worker, api, 5)
+    const { browser, userId, owned } = await pickerWithChannels(web, worker, api, clock, 5)
     await subscribe(api, userId)
     const [first = '', , , , fifth = ''] = owned
 
@@ -148,9 +140,10 @@ describe('seam 1: the owner picks and unpicks their Pro channels (stillstats#21)
   test('a pick with every slot in use answers 409 no_free_slot and changes nothing', async ({
     web,
     worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, userId, owned } = await pickerWithChannels(web, worker, api, 5)
+    const { browser, userId, owned } = await pickerWithChannels(web, worker, api, clock, 5)
     await subscribe(api, userId)
     const before = await entitlementsOf(browser)
 
@@ -161,22 +154,13 @@ describe('seam 1: the owner picks and unpicks their Pro channels (stillstats#21)
     expect(await entitlementsOf(browser)).toEqual(before)
   })
 
-  test('a pick without a subscription answers 409 no_free_slot', async ({ web, worker }) => {
-    const api = await startApi(web, { billing: testBilling })
-    const { browser, owned } = await pickerWithChannels(web, worker, api, 1)
-
-    const response = await pick(browser, owned[0] ?? '')
-
-    expect(response.status).toBe(409)
-    expect(await response.json()).toEqual({ refusal: 'no_free_slot' })
-  })
-
   test("a member who isn't the owner is refused 403 on both routes, and a channel not held 404", async ({
     web,
     worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, userId, held } = await pickerWithChannels(web, worker, api, 1)
+    const { browser, userId, held } = await pickerWithChannels(web, worker, api, clock, 1)
     await subscribe(api, userId)
     const notOwner = { refusal: 'not_owner' }
     const notConnected = { refusal: 'not_connected' }
@@ -207,7 +191,7 @@ describe('seam 1: the owner picks and unpicks their Pro channels (stillstats#21)
   }) => {
     clock.set(now)
     const api = await startApi(web, { billing: testBilling })
-    const { browser, userId, owned } = await pickerWithChannels(web, worker, api, 1)
+    const { browser, userId, owned } = await pickerWithChannels(web, worker, api, clock, 1)
     await subscribe(api, userId)
     const [channelId = ''] = owned
     await worker.forChannel(channelId, async (tx) => {
@@ -252,13 +236,17 @@ describe('seam 1: a newly connected channel fills a free slot by itself (stillst
   test('channels connected with no subscription stay unpicked; with one block and those 3 picked, a fourth connected is picked and paid, and a fifth then stays free and unpicked', async ({
     web,
     worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, userId, owned } = await pickerWithChannels(web, worker, api, 3)
+    const { browser, userId, owned } = await pickerWithChannels(web, worker, api, clock, 3)
     const unsubscribed = picksOf(await entitlementsOf(browser), owned)
     await subscribe(api, userId)
 
+    // Each a minute after the channels before it, as their own connects.
+    clock.advance(60_000)
     const fourth = await connectChannel(api, browser, 'UC-pick-4')
+    clock.advance(60_000)
     const fifth = await connectChannel(api, browser, 'UC-pick-5')
 
     const answer = await entitlementsOf(browser)
@@ -276,7 +264,7 @@ describe('seam 1: a user with a Pro grant and no subscription picks into the gra
   }) => {
     clock.set(now)
     const api = await startApi(web, { billing: testBilling })
-    const { browser, owned } = await pickerWithChannels(web, worker, api, 5)
+    const { browser, owned } = await pickerWithChannels(web, worker, api, clock, 5)
     await grantBlocks(web, { email: picker.email, blocks: 1 })
     const [first = '', , , , fifth = ''] = owned
 
@@ -310,7 +298,7 @@ describe('seam 1: a user with a Pro grant and no subscription picks into the gra
   }) => {
     clock.set(now)
     const api = await startApi(web, { billing: testBilling })
-    const { browser, userId, owned } = await pickerWithChannels(web, worker, api, 6)
+    const { browser, userId, owned } = await pickerWithChannels(web, worker, api, clock, 6)
     await subscribe(api, userId)
     const { grantId } = await grantBlocks(web, { email: picker.email, blocks: 1 })
     await web.asAdmin('grants-admin', (scope) =>

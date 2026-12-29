@@ -3,13 +3,20 @@ import {
   ArrowLeftIcon,
   CalendarRangeIcon,
   CheckIcon,
-  ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   ListVideoIcon,
   XIcon,
 } from 'lucide-react'
-import { type ReactNode, Suspense, useEffect, useId, useRef, useState } from 'react'
+import {
+  type ReactNode,
+  Suspense,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { Dialog, DialogSheet, DialogTrigger } from '@/components/ui/dialog'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
@@ -17,10 +24,10 @@ import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
 import {
   appliedOf,
   type BarMove,
+  type BarStep,
   customApplyOf,
   dateRangeLabel,
   dayPickedOf,
-  dismissedOf,
   draftOnViewOf,
   rangeFieldsOf,
   untouchedRangeDraft,
@@ -46,8 +53,10 @@ import {
 } from './date-range-picker.ts'
 import { FocusDayOnShow, LazyCustomRangeCalendar } from './LazyCustomRangeCalendar.tsx'
 import { everyMetric, type MetricSet } from './metric-set.ts'
+import { PickerField, pickerTriggerClassOf } from './PickerField.tsx'
 import { dataThroughOf } from './processing.ts'
 import { isWindowAfterPublish, type Route } from './route.ts'
+import { usePickerPanel } from './wide-viewport.ts'
 
 function selectedButtonIn(popup: HTMLElement | null): HTMLButtonElement | null {
   return popup?.querySelector<HTMLButtonElement>('button[data-selected="true"]') ?? null
@@ -55,6 +64,28 @@ function selectedButtonIn(popup: HTMLElement | null): HTMLButtonElement | null {
 
 function firstListButtonIn(popup: HTMLElement | null): HTMLButtonElement | null {
   return popup?.querySelector<HTMLButtonElement>('[data-slot="picker-list"] button') ?? null
+}
+
+/**
+ * Keeps the second press of a double press off the page (stillstats#598). A choice, Apply and Close
+ * take the picker away at once, so that press lands on what was under it, such as a video's link.
+ * Its `mousedown` goes too, since that alone opens a select and focuses an input. A key's click has
+ * no `detail` and always goes through.
+ */
+function ignoreSecondPress() {
+  const until = performance.now() + 400
+  for (const type of ['mousedown', 'click'] as const) {
+    window.addEventListener(
+      type,
+      (event) => {
+        if (event.detail && event.timeStamp < until) {
+          event.preventDefault()
+          event.stopPropagation()
+        }
+      },
+      { capture: true, once: true },
+    )
+  }
 }
 
 function ChoiceRow({
@@ -193,7 +224,7 @@ function YearOfMonthsSection({
       <div className="date-picker-months" data-slot="picker-months">
         {shown.months.map((month) => (
           <PeriodButton
-            key={month.name}
+            key={month.label}
             period={month}
             kind="month"
             selected={isPeriodSelected(month, route)}
@@ -205,7 +236,7 @@ function YearOfMonthsSection({
         <div className="date-picker-years" data-slot="picker-year-buttons">
           {wideYears.map((year) => (
             <PeriodButton
-              key={year.name}
+              key={year.label}
               period={year}
               kind="year"
               selected={isPeriodSelected(year, route)}
@@ -232,8 +263,10 @@ function YearOfMonthsSection({
 }
 
 /**
- * The shared date range picker behind `release_date_range_picker` (stillstats#498): a field button
- * that opens a panel anchored under it on desktop (`>= 40rem`) and a modal bottom sheet on phones.
+ * The shared date range picker (stillstats#498): a field button that opens a panel anchored under
+ * it on a desktop window (at least 40rem wide and tall, `pickerPanelQuery`) and a modal bottom
+ * sheet on phones and other short screens, as a phone held sideways (stillstats#608). `wide`, the
+ * width alone, still sets the Calendar's months and the layout inside either.
  *
  * The main view shows the heading "Date range", the full processed date once `bounds` are known,
  * the Recent rows with their resolved dates beside the rolling ones, the year of months beside
@@ -258,6 +291,7 @@ export function DateRangePicker({
   onMove: (move: BarMove | null) => void
 }) {
   const months: 1 | 2 = wide ? 2 : 1
+  const panel = usePickerPanel()
   const viewKey = viewOf(route)
 
   const [openForView, setOpenForView] = useState<string | null>(null)
@@ -283,6 +317,21 @@ export function DateRangePicker({
   const customActionRef = useRef<HTMLButtonElement>(null)
   const afterPublishActionRef = useRef<HTMLButtonElement>(null)
   const pendingFocus = useRef<'selected' | 'custom-action' | 'after-publish-action' | null>(null)
+  const fieldRef = useRef<HTMLDivElement>(null)
+  const wasPanel = useRef(panel)
+  const refocusTrigger = useRef(false)
+  if (wasPanel.current !== panel) {
+    const active = document.activeElement
+    if (!open && active !== null && (fieldRef.current?.contains(active) ?? false)) {
+      refocusTrigger.current = true
+    }
+  }
+  useLayoutEffect(() => {
+    wasPanel.current = panel
+    if (!refocusTrigger.current) return
+    refocusTrigger.current = false
+    fieldRef.current?.querySelector<HTMLButtonElement>('[data-slot="date-range-trigger"]')?.focus()
+  }, [panel])
 
   const model = pickerModelOf(route, bounds, metrics)
   const openingYear = pickerYearOf(route, bounds)
@@ -317,30 +366,38 @@ export function DateRangePicker({
   function closePicker() {
     pendingFocus.current = null
     setOpenForView(null)
-    setDraft(dismissedOf(draft, route))
+    setDraft(untouchedRangeDraft)
   }
 
-  function handleOpenChange(nextOpen: boolean) {
+  function handleOpenChange(nextOpen: boolean, details: { event: Event; cancel: () => void }) {
     if (nextOpen) {
       openPicker()
+      return
+    }
+    // The label's click presses the field, which closes the panel. Closed here first, that click
+    // would open it again (stillstats#598).
+    if ((details.event.target as HTMLLabelElement | null)?.htmlFor === triggerId) {
+      details.cancel()
       return
     }
     closePicker()
   }
 
-  function chooseWindow(window: VideoWindow) {
-    const step = windowPickedOf(route, window, bounds)
+  function closeWith({ draft, move }: BarStep) {
+    ignoreSecondPress()
     setOpenForView(null)
-    setDraft(step.draft)
-    onMove(step.move)
+    setDraft(draft)
+    onMove(move)
+  }
+
+  function chooseWindow(window: VideoWindow) {
+    closeWith(windowPickedOf(route, window, bounds))
   }
 
   function choosePeriod(range: CustomRange) {
     const applied = customApplyOf(route, range.from, range.to, bounds)
     if (applied && 'error' in applied) return
-    setOpenForView(null)
-    setDraft(untouchedRangeDraft)
-    onMove(applied)
+    closeWith({ draft: untouchedRangeDraft, move: applied })
   }
 
   function openCustomView() {
@@ -356,7 +413,7 @@ export function DateRangePicker({
 
   function backToMain(from: 'custom' | 'after-publish') {
     pendingFocus.current = from === 'custom' ? 'custom-action' : 'after-publish-action'
-    if (from === 'custom') setDraft(dismissedOf(draft, route))
+    if (from === 'custom') setDraft(untouchedRangeDraft)
     setView('main')
   }
 
@@ -366,9 +423,7 @@ export function DateRangePicker({
       setDraft(step.draft)
       return
     }
-    setOpenForView(null)
-    setDraft(step.draft)
-    onMove(step.move)
+    closeWith(step)
   }
 
   const heading =
@@ -405,7 +460,10 @@ export function DateRangePicker({
             type="button"
             className="date-picker-icon-button date-picker-close"
             aria-label={pickerText.closeName}
-            onClick={closePicker}
+            onClick={() => {
+              ignoreSecondPress()
+              closePicker()
+            }}
           >
             <XIcon className="size-4" aria-hidden="true" />
           </button>
@@ -488,7 +546,7 @@ export function DateRangePicker({
         <div
           className={cn(
             'date-picker-actions',
-            model.showAfterPublish && 'date-picker-actions-pair',
+            model.afterPublish.length > 0 && 'date-picker-actions-pair',
           )}
           data-slot="picker-actions"
         >
@@ -513,7 +571,7 @@ export function DateRangePicker({
             </span>
             <ChevronRightIcon className="date-picker-action-chevron" aria-hidden="true" />
           </button>
-          {model.showAfterPublish && (
+          {model.afterPublish.length > 0 && (
             <button
               ref={afterPublishActionRef}
               type="button"
@@ -544,29 +602,22 @@ export function DateRangePicker({
     id: triggerId,
     'data-slot': 'date-range-trigger',
     'aria-label': field.name,
-    className: cn(
-      'w-full min-w-0 cursor-pointer rounded-field! border border-input [background:transparent] py-[0.6rem] ps-[0.8rem] pe-[2.25rem] text-start font-sans text-base/[1.2] font-normal text-foreground [&:hover]:border-primary',
-      open && 'border-primary',
-    ),
+    className: pickerTriggerClassOf(open),
     children: <span className="block">{field.text}</span>,
   }
 
   const fieldWrap = (button: ReactNode) => (
-    <div className="date-picker-field min-w-0 flex-[1_1_12rem] grid gap-[0.35rem] text-[0.875rem] text-muted-foreground">
-      <label htmlFor={triggerId} className="cursor-pointer">
-        {dateRangeLabel}
-      </label>
-      <span className="relative grid min-w-0">
-        {button}
-        <ChevronDownIcon
-          className="pointer-events-none absolute inset-e-[0.8rem] top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-          aria-hidden="true"
-        />
-      </span>
-    </div>
+    <PickerField
+      ref={fieldRef}
+      label={dateRangeLabel}
+      triggerId={triggerId}
+      className="date-picker-field min-w-0 flex-[1_1_12rem]"
+    >
+      {button}
+    </PickerField>
   )
 
-  if (wide) {
+  if (panel) {
     return (
       <Popover open={open} onOpenChange={handleOpenChange}>
         {fieldWrap(<PopoverTrigger {...triggerProps} />)}

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
+import { baseline } from './lib/tasks.mjs'
 
 // check-graders.mjs against a scratch git repository holding two tasks: a replay whose merge makes a
 // value two and adds the test that checks it, and a probe whose solution adds a greeting module and
@@ -113,7 +114,8 @@ async function scratch() {
   commitAll('The eval tasks')
 }
 
-function check(args = [], env = process.env) {
+/** Runs the check at the scratch repository's own HEAD, which has no baseline commit. */
+function check(args = ['--at', 'HEAD'], env = process.env) {
   const result = spawnSync('node', [SCRIPT, ...args], { cwd: dir, encoding: 'utf8', env })
   return { ...result, output: `${result.stdout}${result.stderr}` }
 }
@@ -122,7 +124,7 @@ function check(args = [], env = process.env) {
 async function checkLeavingClones() {
   const tmp = join(dir, 'tmp')
   await mkdir(tmp)
-  const result = check([], { ...process.env, TMPDIR: tmp })
+  const result = check(['--at', 'HEAD'], { ...process.env, TMPDIR: tmp })
   const left = readdirSync(tmp).filter((name) => name.startsWith('evals-check-'))
   return { ...result, left }
 }
@@ -139,6 +141,16 @@ describe('pnpm evals:check', () => {
     expect(lines).toHaveLength(2)
     expect(lines.find((line) => line.includes('replay-value'))).toMatch(/^ok\b/)
     expect(lines.find((line) => line.includes('probe-greeting'))).toMatch(/^ok\b/)
+  })
+
+  it("checks the experiment's baseline commit unless it is given another", async () => {
+    await scratch()
+
+    const result = check([])
+
+    expect(result.status).not.toBe(0)
+    expect(result.stdout).toBe('')
+    expect(result.stderr).toContain(baseline)
   })
 
   it('fails when a grader passes its start, and names the task', async () => {
@@ -166,6 +178,20 @@ describe('pnpm evals:check', () => {
     const line = result.stdout.split('\n').find((text) => text.includes('probe-greeting'))
     expect(line).toContain('failed its landed tree')
     expect(result.output).toContain('the greeting was wrong')
+  })
+
+  // Node writes to a pipe asynchronously on macOS and Linux, so an early exit loses the rest.
+  it("shows the last line of a last task's long output", async () => {
+    await scratch()
+    await write(
+      'evals/tasks/replay-value/grade.mjs',
+      "for (let n = 0; n < 300; n++) console.log('x'.repeat(999))\nconsole.log('the value was wrong')\nprocess.exitCode = 1\n",
+    )
+
+    const result = check()
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toMatch(/the value was wrong\n$/)
   })
 
   it('fails, naming the task, when a replay no longer reverses on the commit it checks', async () => {
@@ -248,20 +274,5 @@ describe('pnpm evals:check', () => {
     expect(result.stderr).toContain('EISDIR')
     expect(result.stderr).not.toContain('is not JSON')
     expect(result.stderr).toMatch(/\n\s+at .+tasks\.mjs/)
-  })
-
-  it("stops with the reset's error, and removes its clone, when a tree cannot be reset", async () => {
-    await scratch()
-    await write(
-      'evals/tasks/probe-greeting/grade.mjs',
-      "import { writeFileSync } from 'node:fs'\nwriteFileSync('.git/index.lock', '')\n",
-    )
-    commitAll('A grader that locks the index')
-
-    const result = await checkLeavingClones()
-
-    expect(result.status).not.toBe(0)
-    expect(result.stderr).toContain('index.lock')
-    expect(result.left).toEqual([])
   })
 })

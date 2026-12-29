@@ -7,7 +7,6 @@
 import { randomUUID } from 'node:crypto'
 import {
   connections,
-  reachHistoryDays,
   reportingJobs,
   type WebDatabase,
   type WorkerDatabase,
@@ -18,7 +17,14 @@ import { recordingReporter } from '@creator-analytics/reporter'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { describe, expect, onTestFinished, vi } from 'vitest'
 import { ensureReportingJob } from '../src/reporting-jobs.ts'
-import { connectedChannel, reachReportType, reportingStub, test } from './reporting-harness.ts'
+import {
+  connectedChannel,
+  reachReportType,
+  reportingStub,
+  setNow,
+  storedDays,
+  test,
+} from './reporting-harness.ts'
 
 function storedJobs(worker: WorkerDatabase, channelId: string) {
   return worker.forChannel(channelId, (tx) =>
@@ -165,15 +171,6 @@ describe('seam 2: the reporting job of every connected channel', () => {
   })
 })
 
-/** The channel's stored reach days. */
-function storedDays(worker: WorkerDatabase, channelId: string) {
-  return worker.forChannel(channelId, async (tx) =>
-    (await tx.sql.select({ day: reachHistoryDays.day }).from(reachHistoryDays)).map(
-      ({ day }) => day,
-    ),
-  )
-}
-
 /** The Stripe webhook records a Checkout that turns the channel paid, as the API does. */
 function recordPaidCheckout(web: WebDatabase, channelId: string, at: Date) {
   return web.asAnonymous((tx) =>
@@ -187,6 +184,7 @@ function recordPaidCheckout(web: WebDatabase, channelId: string, at: Date) {
       periodEnd: null,
       quantity: null,
       purgeAfter: null,
+      cancellation: null,
       eventCreated: at,
     }),
   )
@@ -206,8 +204,7 @@ describe('seam 2: a channel that turns paid downloads its history at once', () =
     keys,
     handlers,
   }) => {
-    clock.set(afterRoster)
-    google.setNow(afterRoster)
+    setNow(clock, google, afterRoster)
     const channelId = await connectedChannel(web, google, keys, 'turns-paid', 'UC-turns-paid')
     google.addReachReport('UC-turns-paid', {
       day: '2026-11-15',
@@ -260,8 +257,7 @@ describe('seam 2: a channel that turns paid downloads its history at once', () =
     keys,
     handlers,
   }) => {
-    clock.set(afterRoster)
-    google.setNow(afterRoster)
+    setNow(clock, google, afterRoster)
     const channelId = await connectedChannel(web, google, keys, 'slot-429', 'UC-slot-429')
     google.addReachReport('UC-slot-429', {
       day: '2026-11-15',

@@ -1,8 +1,14 @@
 import type { PopoverRootChangeEventDetails } from '@base-ui/react/popover'
 import type { SummaryUpload } from '@creator-analytics/api-types'
 import {
+  createContext,
+  type Dispatch,
   type KeyboardEvent,
   type MouseEvent,
+  type ReactNode,
+  type SetStateAction,
+  useContext,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -11,6 +17,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { holdTrackWidthOn } from './chart-axis.ts'
+import { Placeholder } from './Placeholder.tsx'
 import { followInPlace, RouteLink } from './RouteLink.tsx'
 import { hrefOf, type Navigate, type Route, routeToVideo } from './route.ts'
 import {
@@ -112,15 +119,21 @@ function SingleMarker({
   )
 }
 
+type OpenCard = { id: string; pinned: boolean } | null
+
+const UploadCardContext = createContext<[OpenCard, Dispatch<SetStateAction<OpenCard>>] | null>(null)
+
+/** Both rows share one card. The same day's tiles have separate triggers and anchors. */
+export function UploadCards({ children }: { children: ReactNode }) {
+  const card = useState<OpenCard>(null)
+  return <UploadCardContext value={card}>{children}</UploadCardContext>
+}
+
 /**
  * A day of more uploads, or markers on nearby days that would overlap: a tile with their count,
  * named "2 uploads", whose card opens on hover with one row per upload, its shape, text
  * alternative and own publish date, each a link to its video's page. A click, a tap or Enter opens
  * the card and keeps it open until Escape or a press outside it.
- *
- * Base UI keeps a hover-opened card open on a click only within 500ms of its opening, and a later
- * click closes it. So a click on a card the mouse opened pins it instead: that close is cancelled,
- * and so is every hover close after it, until Escape, a press outside or another click closes it.
  */
 function TileMarker({
   marker,
@@ -133,30 +146,36 @@ function TileMarker({
   route,
   navigate,
 }: MarkerProps & { marker: Extract<UploadMarker, { kind: 'tile' }> }) {
-  // How the open card was opened: by the mouse, pinned by a click after that, or otherwise.
-  const opened = useRef<'hover' | 'pinned' | 'other' | null>(null)
+  const id = useId()
+  const card = useContext(UploadCardContext)
+  if (!card) throw new Error('Missing UploadCards')
+  const [active, setActive] = card
+
+  // Resizing can join or split tiles, and hiding a chart can remove the mirror row.
+  useLayoutEffect(
+    () => () => {
+      setActive((current) => (current?.id === id ? null : current))
+    },
+    [id, setActive],
+  )
 
   function onOpenChange(open: boolean, details: PopoverRootChangeEventDetails) {
-    if (open) {
-      if (opened.current !== 'pinned') {
-        opened.current = details.reason === 'trigger-hover' ? 'hover' : 'other'
-      }
-      return
-    }
-    if (details.reason === 'trigger-press' && opened.current === 'hover') {
-      details.cancel()
-      opened.current = 'pinned'
-      return
-    }
-    if (details.reason === 'trigger-hover' && opened.current === 'pinned') {
+    const hover = details.reason === 'trigger-hover'
+    if (hover && active?.pinned) {
       details.cancel()
       return
     }
-    opened.current = null
+    // Base UI asks to close the hover card on a press after 500ms. Pin it just as on a quick press.
+    if (open || details.reason === 'trigger-press') {
+      if (!open) details.cancel()
+      setActive({ id, pinned: !hover })
+    } else {
+      setActive((current) => (current?.id === id ? null : current))
+    }
   }
 
   return (
-    <Popover onOpenChange={onOpenChange}>
+    <Popover open={active?.id === id} onOpenChange={onOpenChange}>
       <PopoverTrigger
         openOnHover
         delay={0}
@@ -231,7 +250,9 @@ export function HistoryStartLine({ place, label }: { place: number; label: strin
       aria-hidden="true"
       style={{ left: `${place * 100}%` }}
     >
-      <span className="history-start-label">{label}</span>
+      <span className="history-start-label" data-before={place > 0.5 || undefined}>
+        {label}
+      </span>
     </span>
   )
 }
@@ -250,6 +271,14 @@ function keepFocusOut(event: MouseEvent<HTMLElement>) {
 }
 
 /**
+ * The place a marker row holds while it has no marker to show, so nothing under it moves when the
+ * uploads land after the numbers (stillstats#883): `reading` while the API reads them, drawn as the
+ * charts' placeholder draws the row, and `kept` once they landed with none in the window, or could
+ * not be read, an empty row.
+ */
+export type MarkerRowPlace = 'reading' | 'kept'
+
+/**
  * The upload markers under the charts' axis: one on each point that holds a publish day of the
  * window's uploads, a day or under a grouping a period, at that point's x on every plot, and markers
  * that would overlap at the track's drawn width joined into one tile, which a resize joins or splits
@@ -257,7 +286,7 @@ function keepFocusOut(event: MouseEvent<HTMLElement>) {
  * and the last, and the focused marker shows its tooltip. With `mirror`, it is the second row,
  * under the first of the stacked plots: the same markers for the pointer only, aria-hidden and out
  * of the Tab order, so a screen reader hears each upload once, from the row under the axis. With no
- * upload in the window, there is no row, so no empty Tab stop.
+ * upload in the window, there is no row, so no empty Tab stop, only its `place` when it has one.
  */
 export function UploadMarkers({
   uploads,
@@ -265,6 +294,7 @@ export function UploadMarkers({
   route,
   navigate,
   mirror = false,
+  place,
 }: {
   uploads: SummaryUpload[]
   /** The plots' points, each by the days it stands for (`Period`). */
@@ -273,6 +303,8 @@ export function UploadMarkers({
   navigate: Navigate
   /** The pointer-only row under the first plot, rather than the fieldset under the axis. */
   mirror?: boolean
+  /** The place to hold with no marker to show, or none. */
+  place?: MarkerRowPlace | undefined
 }) {
   const track = useRef<HTMLDivElement>(null)
   // How many marker widths fit across the track as drawn: null until measured, as in SSR markup and
@@ -293,7 +325,15 @@ export function UploadMarkers({
     )
   }, [shown])
 
-  if (!shown) return null
+  if (!shown) {
+    if (place === undefined) return null
+    if (place === 'reading') return <Placeholder shape="upload-markers" />
+    return (
+      <div className="upload-markers" aria-hidden="true">
+        <div className="upload-markers-track" />
+      </div>
+    )
+  }
   // The markers change with the window, so the remembered one may no longer exist.
   const current = Math.min(focused, markers.length - 1)
 

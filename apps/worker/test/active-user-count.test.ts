@@ -13,10 +13,10 @@ import { createEventRelay, type EventRelay } from '@creator-analytics/event-rela
 import { startFakeOpenPanel } from '@creator-analytics/event-relay/testing'
 import { type Reporter, recordingReporter } from '@creator-analytics/reporter'
 import { createRetention } from '@creator-analytics/retention-engine'
-import type { Job, WorkHandler } from 'pg-boss'
+import type { Job } from 'pg-boss'
 import { describe, expect } from 'vitest'
 import { jobHandlers, work } from '../src/jobs.ts'
-import { reportingStub } from './reporting-harness.ts'
+import { recordingBoss, reportingStub } from './reporting-harness.ts'
 
 /** The worker's handlers, with the active user count sending through `relay`, if any. */
 function handlersWith(
@@ -207,20 +207,14 @@ describe('seam 2: the active user count', () => {
           return timeout.signal
         },
       })
-      const callbacks = new Map<string, WorkHandler<JobData>>()
-      const boss = {
-        work: async (name: string, callback: WorkHandler<JobData>) => {
-          callbacks.set(name, callback)
-          return name
-        },
-      }
+      const boss = recordingBoss()
       const reporter = recordingReporter()
       await work(boss, worker, handlersWith(relay, reporter), reporter)
       const job = { id: '00000000-0000-4000-8000-000000000001', data: {} } as Job<JobData>
       if (failure === 'refuses') openPanel.answerWith(503)
       else openPanel.answerNothing()
 
-      const ran = callbacks.get('activeUserCount')?.([job])
+      const ran = boss.callbacks.get('activeUserCount')?.([job])
       const rejected = ran?.then(
         () => undefined,
         (error: unknown) => error,
@@ -231,14 +225,19 @@ describe('seam 2: the active user count', () => {
       }
       const error = await rejected
 
-      expect(error).toBeInstanceOf(Error)
+      // pg-boss gets an error naming the queue only; the report keeps the send's own error.
+      expect(error).toEqual(new Error('A activeUserCount job failed'))
       expect(reporter.reports).toEqual([
-        { message: 'A activeUserCount job failed', context: { jobId: job.id }, error },
+        {
+          message: 'A activeUserCount job failed',
+          context: { jobId: job.id },
+          error: expect.any(Error),
+        },
       ])
       expect(await readDays(worker)).toEqual(before.filter(({ day }) => day >= '2026-10-12'))
 
       openPanel.answerWith(200)
-      await callbacks.get('activeUserCount')?.([job])
+      await boss.callbacks.get('activeUserCount')?.([job])
 
       expect(openPanel.received).toHaveLength(2)
       expect(openPanel.received[1]?.body).toEqual(openPanel.received[0]?.body)

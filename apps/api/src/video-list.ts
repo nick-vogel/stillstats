@@ -13,6 +13,7 @@ import {
   rpmRevenueOf,
   type VideoFormatFilter,
   type VideoListAnswer,
+  type VideoListRevenueNotRead,
   type VideoRow,
   type VideoRowNumbers,
   type VideoSortKey,
@@ -68,6 +69,7 @@ import {
   countedDaysOf,
   newestHistoryAverageOf,
   readVideoHistory,
+  sourcesOf,
   videoReachOf,
 } from './video-history.ts'
 import {
@@ -95,7 +97,8 @@ export type VideoListRequest = WindowChoice & {
   visibility: Visibility
   /**
    * Null lists every upload. A set lists only those of its ids among the uploads, in any visibility
-   * and scheduled ones included, whatever `visibility` and `includeScheduled` say.
+   * and scheduled ones included, whatever `visibility` and `includeScheduled` say, and reads no
+   * revenue unless the sort needs it.
    */
   ids: ReadonlySet<string> | null
   /** Null counts every traffic source in each row's impressions and CTR; a type counts it alone. */
@@ -104,6 +107,8 @@ export type VideoListRequest = WindowChoice & {
   minImpressions: number | null
   /** Lists only the videos with a stored retention curve that has points, before the sort and paging. */
   withRetentionCurve: boolean
+  /** Reads no revenue unless the sort needs it. */
+  withoutRevenue: boolean
 }
 
 // A scheduled video is private to Google, but `includeScheduled` alone decides whether it lists.
@@ -141,8 +146,8 @@ function publishDaysThrough(publishDays: PublishDays, today: string): Map<string
 /**
  * Each published video's own days of the window after publish, by video id, read concurrently over
  * the daily rows queries that cover every video's window. A video Google answers no day for is
- * absent. With `probeFirst` true (used for revenue reads), the first query runs before the rest so
- * a channel outside the YouTube Partner Program stops after one revenue call.
+ * absent. The first query runs before the rest, so an outage costs one query, and a channel outside
+ * the YouTube Partner Program one revenue query.
  */
 async function daysAfterPublish<Day extends { day: string }>(
   publishDays: PublishDays,
@@ -151,24 +156,17 @@ async function daysAfterPublish<Day extends { day: string }>(
   readBatch: (
     queries: VideoRangeRequest[],
   ) => Promise<readonly ReadResult<Record<string, Day[]>>[]>,
-  probeFirst = false,
 ): Promise<{ ok: true; byVideo: Map<string, Day[]> } | { ok: false; refusal: ReadRefusal }> {
   const publishedDays = publishDaysThrough(publishDays, today)
   const published = [...publishedDays].map(([videoId, publishDay]) => ({ videoId, publishDay }))
   const queries = dailyRowsQueriesOf(published, window, today)
-  if (queries.length === 0) return { ok: true, byVideo: new Map() }
-
-  let batches: readonly ReadResult<Record<string, Day[]>>[]
   const [firstQuery, ...restQueries] = queries
-  if (probeFirst && firstQuery && restQueries.length > 0) {
-    const [first] = await readBatch([firstQuery])
-    if (!first) return { ok: true, byVideo: new Map() }
-    if (!first.ok) return first
-    const rest = await readBatch(restQueries)
-    batches = [first, ...rest]
-  } else {
-    batches = await readBatch(queries)
-  }
+  if (!firstQuery) return { ok: true, byVideo: new Map() }
+
+  const [first] = await readBatch([firstQuery])
+  if (!first) return { ok: true, byVideo: new Map() }
+  if (!first.ok) return first
+  const batches = [first, ...(await readBatch(restQueries))]
 
   const byVideo = new Map<string, Day[]>()
   for (const batch of batches) {
@@ -216,13 +214,8 @@ async function metricsAfterPublish(
     }
   | { ok: false; refusal: ReadRefusal }
 > {
-  const days = await daysAfterPublish(
-    publishDays,
-    window,
-    today,
-    (queries) =>
-      readMany(queries.map((query) => ({ name: 'videoDailyRows' as const, request: query }))),
-    true,
+  const days = await daysAfterPublish(publishDays, window, today, (queries) =>
+    readMany(queries.map((query) => ({ name: 'videoDailyRows' as const, request: query }))),
   )
   if (!days.ok) return days
   const added = addedUp(days, (rows) => {
@@ -267,18 +260,13 @@ async function revenueAfterPublish(
   today: string,
   currency: RevenueCurrency,
 ): Promise<RevenueRead> {
-  const days = await daysAfterPublish(
-    publishDays,
-    window,
-    today,
-    (queries) =>
-      readMany(
-        queries.map((query) => ({
-          name: 'videoDailyRevenueRows' as const,
-          request: { ...query, currency },
-        })),
-      ),
-    true,
+  const days = await daysAfterPublish(publishDays, window, today, (queries) =>
+    readMany(
+      queries.map((query) => ({
+        name: 'videoDailyRevenueRows' as const,
+        request: { ...query, currency },
+      })),
+    ),
   )
   const revenue = addedUp(days, (rows) => {
     const sum = { ...noRevenue }
@@ -311,7 +299,9 @@ async function revenueAfterPublish(
 type RevenuePart =
   | {
       ok: true
-      revenue: { currency: RevenueCurrency; byVideo: Map<string, Revenue>; reported: boolean }
+      revenue:
+        | { currency: RevenueCurrency; byVideo: Map<string, Revenue>; reported: boolean }
+        | VideoListRevenueNotRead
     }
   | ReturnType<typeof refusedRevenue>
 
@@ -320,9 +310,10 @@ type RevenuePart =
  * window, in the creator's saved currency: by video id, a video Google answers no row for absent. A
  * read refused for want of consent or for a channel outside the YouTube Partner Program, which ends
  * at its first refused query, leaves the list answering without revenue; any other refusal refuses
- * the list.
+ * the list. A null read is one the list did not make, and its answer says so.
  */
-function revenuePartOf(currency: RevenueCurrency, revenue: RevenueRead): RevenuePart {
+function revenuePartOf(currency: RevenueCurrency, revenue: RevenueRead | null): RevenuePart {
+  if (!revenue) return { ok: true, revenue: { notRead: true } }
   if (!revenue.ok) return refusedRevenue(revenue.refusal)
   return { ok: true, revenue: { currency, byVideo: revenue.byVideo, reported: revenue.reported } }
 }
@@ -333,9 +324,6 @@ function isRevenueSortKey(key: VideoSortKey): boolean {
 }
 
 type VideoOrder = (a: VideoRow, b: VideoRow) => number
-
-// The list's default order, which the channel summary's uploads reuse.
-export { newestFirst }
 
 /**
  * A video's value for a metric sort. Its RPM is the revenue `rpmRevenueOf` counts per 1,000
@@ -438,7 +426,7 @@ function newestAverageOf(
  * A paid or ended channel's history on the list: each row's impressions, CTR and "N of M days"
  * over its counted days (`countedDaysOf`), of the traffic source alone when one is set, the
  * history's two ends, and in a window after publish the newest uploads' average impressions and CTR
- * over every upload's row and every source, as `newestAverage` is.
+ * over every upload's row, as `newestAverage` is, and of the same traffic source.
  * The rows as they are, and no answer field, for a free channel, an ended one past its purge date,
  * or one whose history holds no day.
  */
@@ -453,9 +441,6 @@ function historyPartOf(
   rows: VideoRow[]
   answer: Pick<VideoListAnswer, 'history' | 'newestHistoryAverage'>
 } {
-  const countedByVideo = new Map(
-    [...publishDays].map(([videoId, publishDay]) => [videoId, countedDaysOf(span, publishDay)]),
-  )
   if (!history) return { rows, answer: {} }
   const average =
     'afterPublish' in span
@@ -463,7 +448,7 @@ function historyPartOf(
           rows.map((video) => ({
             video,
             publishDay: publishDays.get(video.id) ?? null,
-            sources: history.sourcesByVideo.get(video.id) ?? [],
+            sources: sourcesOf(history, video.id, trafficSource),
           })),
           formatFilter,
           span.afterPublish,
@@ -473,7 +458,12 @@ function historyPartOf(
   return {
     rows: rows.map((video) => ({
       ...video,
-      ...videoReachOf(history, video.id, countedByVideo.get(video.id) ?? null, trafficSource),
+      ...videoReachOf(
+        history,
+        video.id,
+        countedDaysOf(span, publishDays.get(video.id) ?? null),
+        trafficSource,
+      ),
     })),
     answer: {
       history: { firstDay: history.firstDay, newestDay: history.newestDay },
@@ -484,6 +474,7 @@ function historyPartOf(
               count: average.count,
               impressions: average.impressions,
               ctr: average.ctr,
+              ...(trafficSource === null ? {} : { trafficSource }),
             },
           }
         : {}),
@@ -515,6 +506,7 @@ export async function listVideos(
     trafficSource,
     minImpressions,
     withRetentionCurve,
+    withoutRevenue,
   } = listRequest
   const { read, readMany, freshness } = scopedFreshnessTracker(gateway, runScope, channelId)
   const historySort = isOneOf(historySortKeys, sort.key)
@@ -545,8 +537,13 @@ export async function listVideos(
   const { now, saved } = preflight
   const today = reportingDayOf(now)
   const isAfterPublish = isOneOf(windowsAfterPublish, window)
+  // The extension shows no revenue, the slowest read of a lifetime list. Only it names its videos,
+  // and from stillstats#873 on it asks for no revenue on every list. A revenue sort still reads it,
+  // since it would order rows by zeros (stillstats#872).
+  const readsRevenue = (ids === null && !withoutRevenue) || isRevenueSortKey(sort.key)
 
-  // Wave 1: read uploads and lastProcessedDay together (singleflight-shared with /summary!).
+  // Wave 1: read uploads, then lastProcessedDay, so a refused uploads read stops before the Analytics
+  // query. Both are singleflight-shared with /summary.
   const channel = await read('uploads', {})
   if (!channel.ok) return channel
   const lastProcessed = await read('lastProcessedDay', lastProcessedDaySearch(today))
@@ -563,9 +560,11 @@ export async function listVideos(
 
   // Kick off DB history + drawable-curves reads in parallel with Google reads, with rejection
   // handlers attached immediately so a DB error can never become an unhandled rejection or be
-  // swallowed behind a Google refusal.
+  // swallowed behind a Google refusal. A window after publish reads every upload's history, since
+  // the newest uploads' average counts videos `ids` leaves out. Any other reads the asked videos'.
   const historyWindows = new Map(
     [...publishDays].flatMap(([videoId, publishDay]): [string, DateRange][] => {
+      if (ids && !isAfterPublish && !ids.has(videoId)) return []
       const range = countedDaysOf(span, publishDay)
       return range ? [[videoId, range]] : []
     }),
@@ -584,7 +583,7 @@ export async function listVideos(
     return { history: historyOutcome.value, drawable: drawableOutcome.value }
   }
 
-  let revenueRead: RevenueRead
+  let revenueRead: RevenueRead | null
   let metrics:
     | {
         ok: true
@@ -605,7 +604,9 @@ export async function listVideos(
       return metrics
     }
     const [revRes, ctReads] = await Promise.all([
-      revenueAfterPublish(readMany, uploads, publishDays, span.afterPublish, today, currency),
+      readsRevenue
+        ? revenueAfterPublish(readMany, uploads, publishDays, span.afterPublish, today, currency)
+        : null,
       readMany(
         batches.map((videoIds) => ({
           name: 'videoContentTypes' as const,
@@ -619,7 +620,9 @@ export async function listVideos(
     // Calendar/lifetime window: batch ALL videoMetrics, ALL videoContentTypes, and ALL videoRevenue
     // batches together in ONE readMany (1 SQL query on warm cache; on cold cache, `gateMiss` stops
     // after 1 Analytics call on an outage and `probeMissGroup` stops after 1 revenue call when
-    // non-monetized).
+    // non-monetized). When Google has just answered `lastProcessedDay` in this request, that answer
+    // is the gate and every read runs at once (stillstats#871); a cached day says nothing of Google
+    // now, so the gate stays.
     const metricItems = batches.map((videoIds) => ({
       name: 'videoMetrics' as const,
       request: { ...span.calendar, videoIds },
@@ -628,13 +631,13 @@ export async function listVideos(
       name: 'videoContentTypes' as const,
       request: { ...lifetime, videoIds },
     }))
-    const revenueItems = batches.map((videoIds) => ({
+    const revenueItems = (readsRevenue ? batches : []).map((videoIds) => ({
       name: 'videoRevenue' as const,
       request: { ...span.calendar, videoIds, currency },
     }))
 
     const combined = await readMany([...metricItems, ...contentTypeItems, ...revenueItems], {
-      gateMiss: 'videoMetrics',
+      ...(lastProcessed.fromCache ? { gateMiss: 'videoMetrics' as const } : {}),
       probeMissGroup: new Set(['videoRevenue'] as const),
     })
     const metricResults = combined.slice(0, batches.length) as ReadResult<
@@ -649,7 +652,7 @@ export async function listVideos(
 
     metrics = mergeUploadBatches(metricResults)
     contentTypes = mergeUploadBatches(contentTypeResults)
-    revenueRead = reportedOf(mergeUploadBatches(revenueResults))
+    revenueRead = readsRevenue ? reportedOf(mergeUploadBatches(revenueResults)) : null
   }
 
   const revenuePart = revenuePartOf(currency, revenueRead)
@@ -668,12 +671,12 @@ export async function listVideos(
 
   const { revenue } = revenuePart
   const { rowRevenueOf, listRevenue } =
-    'refusal' in revenue
-      ? { rowRevenueOf: () => ({}), listRevenue: { refusal: revenue.refusal } }
-      : {
+    'byVideo' in revenue
+      ? {
           rowRevenueOf: (videoId: string) => revenue.byVideo.get(videoId) ?? noRevenue,
           listRevenue: { currency: revenue.currency, reported: revenue.reported },
         }
+      : { rowRevenueOf: () => ({}), listRevenue: revenue }
 
   const none = isAfterPublish ? noAddedMetrics : noMetrics
   const rows = uploads.map((upload): VideoRow => {

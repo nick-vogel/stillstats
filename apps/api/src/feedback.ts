@@ -47,7 +47,13 @@ export function feedbackOf(body: unknown): { message: FeedbackMessage } | { erro
   const { type, text, screen, appVersion = null, replyTo = null } = body as Record<string, unknown>
   if (!isOneOf(feedbackTypes, type)) return { error: 'invalid_feedback_type' }
   const cleaned = typeof text === 'string' ? cleanFeedbackText(text) : ''
-  if (cleaned === '' || feedbackLengthOf(cleaned) > feedbackTextLimit) {
+  // A character is one or two UTF-16 units, so a longer text is over the limit; it is refused
+  // before the count, which builds one string per character.
+  if (
+    cleaned === '' ||
+    cleaned.length > 2 * feedbackTextLimit ||
+    feedbackLengthOf(cleaned) > feedbackTextLimit
+  ) {
     return { error: 'invalid_feedback_text' }
   }
   if (!isOneOf(feedbackScreens, screen)) return { error: 'invalid_feedback_screen' }

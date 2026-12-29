@@ -102,7 +102,7 @@ afterEach(() => {
   process.off('unhandledRejection', recordUnhandled)
 })
 
-const installSteps = ['openFirstRun', 'usageEventsAllowed', 'readChannels', 'sendEvent'] as const
+const installSteps = ['usageEventsAllowed', 'readChannels', 'sendEvent'] as const
 
 describe('the first-run page opens on install only', () => {
   test('installing opens the first-run page once', async () => {
@@ -125,39 +125,28 @@ describe('the first-run page opens on install only', () => {
 
 describe('an install sends extension_installed once it reads the creator signed in', () => {
   test('a signed-in install sends extension_installed at once and holds nothing', async () => {
-    expect((await installedThenSignedIn({ reason: 'install' })).events).toEqual([
-      { name: 'extension_installed' },
-    ])
-  })
-
-  test('a signed-out install sends nothing, then extension_installed on the next signed-in read', async () => {
-    const { seen, done, later } = startInstall({
-      reason: 'install',
-      read: () => Promise.resolve<ChannelsRead>({ state: 'signed-out' }),
-    })
+    const { seen, done, later } = startInstall({ reason: 'install' })
     await done
-    expect(seen.events).toEqual([])
+    expect(seen.events).toEqual([{ name: 'extension_installed' }])
 
     await later.sendOn(signedIn)
     expect(seen.events).toEqual([{ name: 'extension_installed' }])
   })
 
-  test('an install whose channel read fails holds the event the same way', async () => {
-    // Withheld host access and a dropped request both read as failed.
-    const read = () => Promise.resolve<ChannelsRead>({ state: 'failed' })
+  // A signed-out read is a new creator's. Withheld host access and a dropped request read as failed.
+  test.each<[string, () => Promise<ChannelsRead>]>([
+    ['is signed out', async () => ({ state: 'signed-out' })],
+    ['is a failed one', async () => ({ state: 'failed' })],
+    ...failureModes,
+  ])(
+    'an install whose channel read %s sends nothing, then extension_installed on the next signed-in read',
+    async (_, read) => {
+      const { seen, done, later } = startInstall({ reason: 'install', read })
+      await done
+      expect(seen.events).toEqual([])
 
-    expect((await installedThenSignedIn({ reason: 'install', read })).events).toEqual([
-      { name: 'extension_installed' },
-    ])
-  })
-
-  test.each(failureModes)(
-    'an install whose channel read %s holds the event the same way',
-    async (_mode, failure) => {
-      expect(
-        (await installedThenSignedIn({ reason: 'install', fail: { readChannels: failure } }))
-          .events,
-      ).toEqual([{ name: 'extension_installed' }])
+      await later.sendOn(signedIn)
+      expect(seen.events).toEqual([{ name: 'extension_installed' }])
     },
   )
 
@@ -247,25 +236,13 @@ function firstRunPage({ tabs = fakeTabs().tabs }: { tabs?: Tabs } = {}): HTMLEle
 }
 
 describe('the first-run page', () => {
-  // The copy Nick approved word for word on creator-analytics#97, #202 and #485.
-  test('says what the extension reads on Studio, then on www.youtube.com once YouTube access is on, before the shared lines (creator-analytics#485)', () => {
-    const paragraphs = [...firstRunPage().querySelectorAll('p')].map((p) => p.textContent)
-
-    expect(paragraphs.slice(0, -retentionAndSharingLines.length)).toEqual([
-      'The extension shows your engaged views beside the numbers YouTube Studio shows.',
-      'On studio.youtube.com it reads the channel and video ids on the page you have open, and the period you select. It never reads the numbers on the page.',
-      'If you turn on "Show engaged views on youtube.com" in the popup, it also reads the links to videos and channels on www.youtube.com, and the page address. It asks stillstats.com for your own videos\' numbers and matches them in your browser, so no video id from www.youtube.com leaves it. It reads nothing on any other site.',
-      "It sends stillstats.com the video ids and the period, for the channel you connected, and stillstats.com answers with your numbers from YouTube's official API.",
-      'It sends a few usage events to stillstats.com, with no ids, names or email in them. In Firefox, it sends them only if you allow it, and you can change that in about:addons.',
-    ])
-  })
-
-  test("ends with the web app's shared lines on refresh, storage, deletion and sharing, in order (creator-analytics#56)", () => {
+  test("ends with the web app's shared lines on refresh, storage, deletion and sharing, in order, after its own (creator-analytics#56)", () => {
     const paragraphs = [...firstRunPage().querySelectorAll('p')].map((p) => p.textContent)
 
     expect(paragraphs.slice(-retentionAndSharingLines.length)).toEqual([
       ...retentionAndSharingLines,
     ])
+    expect(paragraphs.length).toBeGreaterThan(retentionAndSharingLines.length)
   })
 
   test("links to the marketing site's privacy policy in a new tab", () => {

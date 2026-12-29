@@ -4,7 +4,6 @@ import {
   index,
   integer,
   jsonb,
-  pgPolicy,
   pgTable,
   text,
   timestamp,
@@ -12,15 +11,15 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core'
 import {
-  inScope,
+  anonymousInsertPolicy,
   isScopeUser,
   rosterPolicy,
   webPolicy,
-  webRole,
   workerScopePolicy,
 } from './access.ts'
 import { users } from './auth.ts'
 import { channelOwned } from './channel-owned.ts'
+import type { JobName } from './jobs.ts'
 import type { Scoped } from './scopes.ts'
 
 export interface GrantedScope {
@@ -101,6 +100,16 @@ export async function connectionRoster(tx: Scoped<'system'>): Promise<RosterEntr
 }
 
 /**
+ * Enqueues the job for each active connection's channel, throttled to one per UTC day, so a roster
+ * job that runs again that day sends none twice.
+ */
+export async function enqueueForRoster(tx: Scoped<'system'>, name: JobName): Promise<void> {
+  for (const { channelId } of await connectionRoster(tx)) {
+    await tx.enqueue(name, { channelId }, { throttle: { key: channelId, seconds: 24 * 60 * 60 } })
+  }
+}
+
+/**
  * A verified Google security event that revokes a grant, from the receiver until its job has
  * found the channels it names. The receiver, signed in by no one, only inserts; the system scope
  * reads it and then deletes it, as Google's RISC terms ask of received events.
@@ -114,11 +123,7 @@ export const securityEvents = pgTable(
     receivedAt: timestamp('received_at', { withTimezone: true }).notNull(),
   },
   () => [
-    pgPolicy('security_events_anonymous_insert', {
-      for: 'insert',
-      to: webRole,
-      withCheck: inScope('anonymous'),
-    }),
+    anonymousInsertPolicy('security_events'),
     workerScopePolicy('security_events', 'system', 'select'),
     workerScopePolicy('security_events', 'system', 'delete'),
   ],

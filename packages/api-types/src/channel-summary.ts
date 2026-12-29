@@ -39,7 +39,18 @@ export interface ChannelSummaryQuery extends CustomRangeQuery {
    * `public`.
    */
   visibility?: Visibility
+  /**
+   * `when-cached` takes the answer without its uploads, as `uploadsPending`, when the channel's
+   * uploads list is not in the cache and every format is asked for, rather than wait for it
+   * (stillstats#883). `only` takes the uploads alone (`SummaryUploadsAnswer`), as the page asks for
+   * them after such an answer. Without it, the answer always waits and always carries `uploads`.
+   */
+  uploads?: SummaryUploadsChoice
 }
+
+/** The values of the summary's `uploads` parameter. */
+export const summaryUploadsChoices = ['when-cached', 'only'] as const
+export type SummaryUploadsChoice = (typeof summaryUploadsChoices)[number]
 
 /**
  * What a summary covers, parsed from its query: a window with its custom range, a format, and the
@@ -156,6 +167,14 @@ export interface ChannelDay extends Partial<RevenueAmounts> {
    * reads.
    */
   averageViewDuration?: number
+  /**
+   * YouTube's own average view percentage on the day, a percent: 22.5 is 22.5%, never a share from
+   * 0 to 1, and it can pass 100, as on a Short that loops. 0 on a day YouTube reports no numbers
+   * for, as every figure of such a day is (stillstats#634). The charts weight a period's days by
+   * their engaged views (ADR 0013, stillstats#635). Optional so a day of an answer from before the
+   * field still reads.
+   */
+  averageViewPercentage?: number
   /** Thumbnail impressions on the day, from the stored history. */
   impressions?: number
   /** The day's impressions click-through rate, from 0 to 1; null on a day with no impressions. */
@@ -230,6 +249,11 @@ export interface EarlierTotals {
   subscribersGained: number
   /** In seconds, YouTube's own (ADR 0013). */
   averageViewDuration: number
+  /**
+   * YouTube's own average view percentage, a percent, as the summary's `averageViewPercentage` is
+   * (stillstats#634). Optional so the earlier totals of an answer from before the field still read.
+   */
+  averageViewPercentage?: number
   /** Its estimated revenue, or why it carries none, as the summary's `revenue` says. */
   revenue: EarlierRevenue | RevenueRefusal
   /**
@@ -260,11 +284,11 @@ export type EarlierRefusal =
     >
 
 /**
- * The **Earlier range** of a calendar window or a custom range (`earlierRangeOf`): the same number
- * of days just before it (stillstats#248), or, with `release_date_range_picker` on, the earlier
- * period that matches it, with how its days match (`match`, stillstats#533). Its days, and either
- * its totals or why there are none. With the charts' earlier line on (stillstats#281), its every
- * day too.
+ * The **Earlier range** of a calendar window or a custom range (`earlierRangeOf`): the earlier
+ * period that matches it, with how its days match (`match`, stillstats#533), or the same number of
+ * days just before it for other spans (stillstats#248). Its days, either its totals or why there
+ * are none, and its every day for the charts' earlier line (stillstats#281) or why those are
+ * missing.
  */
 export type ChannelSummaryEarlier = EarlierRange & {
   /**
@@ -272,13 +296,12 @@ export type ChannelSummaryEarlier = EarlierRange & {
    * YouTube reports no numbers for has zeros, the revenue fields are on every day exactly when its
    * daily revenue answered, and the history fields on exactly the days a paid channel's stored
    * history holds, when the summary carries its own `history`. The charts' earlier line draws them.
-   * Present only with `release_chart_grouping` and `release_chart_toggles` on too, and when its
-   * reads answered: a revenue refusal of its daily revenue leaves the days without revenue, and any
-   * other refusal of either read leaves them out for `dailyRefusal`. Neither refuses the summary or
-   * the earlier totals.
+   * Present only when its reads answered: a revenue refusal of its daily revenue leaves the days
+   * without revenue, and any other refusal of either read leaves them out for `dailyRefusal`.
+   * Neither refuses the summary or the earlier totals.
    */
   daily?: ChannelDay[]
-  /** Why `daily` is missing when the charts asked for it and a read of the earlier days refused. */
+  /** Why `daily` is missing when a read of the earlier days refused. */
   dailyRefusal?: Exclude<EarlierRefusal, 'too_new'>
 } & ({ totals: EarlierTotals; refusal?: never } | { refusal: EarlierRefusal; totals?: never })
 
@@ -305,6 +328,13 @@ export interface ChannelSummaryAnswer extends Freshness, RangeBounds {
    * out from the watch time and the views (ADR 0013).
    */
   averageViewDuration: number
+  /**
+   * YouTube's own average view percentage for the channel over the window, a percent: 22.5 is
+   * 22.5%, never a share from 0 to 1, and it can pass 100, as on a Short that loops. Never worked
+   * out from other figures, and never added, averaged or divided (ADR 0013). Optional so an answer
+   * from before the field, as from the previous API image during a deploy, still reads.
+   */
+  averageViewPercentage?: number
   /** The channel's revenue, or why it carries none. */
   revenue: ChannelRevenue | RevenueRefusal
   /**
@@ -323,14 +353,26 @@ export interface ChannelSummaryAnswer extends Freshness, RangeBounds {
   /**
    * Each upload published on a day of `daily`, of the format and the visibility asked for, newest
    * first by publish time, ties by id, as the video list's newest first. A scheduled upload is
-   * never among them.
+   * never among them. Absent exactly when `uploadsPending` is present, which never means that the
+   * window has no uploads: that is an empty list.
    */
-  uploads: SummaryUpload[]
+  uploads?: SummaryUpload[]
+  /**
+   * Present in place of `uploads` when the request took `uploads=when-cached` and the channel's
+   * uploads list is still being read (stillstats#883). A request with `uploads=only` joins that read
+   * and answers them.
+   */
+  uploadsPending?: true
   /**
    * The channel's impressions and CTR history, present only for a paid or an ended channel whose
    * history holds at least one day.
    */
   history?: ChannelHistory
+  /**
+   * Present only for a paid channel whose history holds no day yet, as right after a subscription:
+   * its first report is still on its way (stillstats#835). Never beside `history`.
+   */
+  historyPending?: true
   /**
    * The channel's subscriber total, YouTube's own figure, rounded down by YouTube to three
    * significant figures above 1,000, and passed through as given. Absent when Google answers no
@@ -339,9 +381,18 @@ export interface ChannelSummaryAnswer extends Freshness, RangeBounds {
   subscriberTotal?: number
   /**
    * The earlier range's days and totals, which the cards' **Change** reads (stillstats#248).
-   * Present only with `release_card_comparison` on and the user's `compareToEarlierRange`
-   * preference on, on a calendar window or a custom range: never on
-   * lifetime. Its refusal never refuses the summary.
+   * Present only with the user's `compareToEarlierRange` preference on, on a calendar window or a
+   * custom range: never on lifetime. Its refusal never refuses the summary.
    */
   earlier?: ChannelSummaryEarlier
+}
+
+/**
+ * The answer of GET /api/channels/:channelId/summary with `uploads=only` (stillstats#883): the
+ * summary's `uploads` alone, over the days its window or custom range covers. Null when the API
+ * process holds no uploads list and is reading none, as after a failed read: this request never
+ * starts one.
+ */
+export interface SummaryUploadsAnswer {
+  uploads: SummaryUpload[] | null
 }

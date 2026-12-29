@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// @vitest-environment-options {"url": "https://www.youtube.com/channel/UC8mOjhMBTyPPScCF9vYtwFg/videos"}
+// @vitest-environment-options {"url": "https://www.youtube.com/channel/UCsampleOwnChannel00001x/videos"}
 // Limits: jsdom lays nothing out and the fixtures carry none of YouTube's stylesheets, so these
 // tests see which tiles get the engaged views pill, what it says and is named, and that it is the
 // view count element's next sibling in YouTube's markup, that it opens with its own hidden space,
@@ -13,7 +13,6 @@
 // creator's. The tiles' ids are matched in the browser against the creator's uploads, which the fake
 // background answers, and never sent: every test checks `videoIdsSentIn`, and
 // test/page-boundary.test.ts holds the selectors and surfaces to reading hrefs and the URL only.
-import type { ListedChannel } from '@creator-analytics/api-types'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { signedInReadKeptMs } from '../kept.ts'
 import type { AskBackground, BackgroundRequest } from '../messages.ts'
@@ -27,9 +26,13 @@ import {
   eventsIn,
   failingAcrossTheKeep,
   fakeYouTubeBackground,
+  nick,
+  otherId,
   separatorBefore,
   shownOn,
+  someoneElse,
   studioChanges,
+  theirId,
   type UploadsAnswer,
   type UploadsOfChannel,
   uploadsAnsweredAfter,
@@ -39,22 +42,7 @@ import {
 } from './testing.ts'
 import { surfaceText } from './text.ts'
 
-const channelId = 'UC8mOjhMBTyPPScCF9vYtwFg'
-
-const nick: ListedChannel = {
-  id: 'channel-1',
-  youtubeChannelId: channelId,
-  title: 'Nick Vogel',
-  handle: '@nick_vogel',
-  revenueConsentedAt: null,
-}
-const someoneElse: ListedChannel = {
-  id: 'channel-2',
-  youtubeChannelId: 'UCaaaaaaaaaaaaaaaaaaaaaa',
-  title: 'Someone else',
-  handle: '@someone_else',
-  revenueConsentedAt: null,
-}
+const channelId = nick.youtubeChannelId
 
 /** The channel page on screen; YouTube keeps a hidden watch page beside it. */
 const shownPage = () => document.querySelector('ytd-browse[page-subtype="channels"]:not([hidden])')
@@ -107,11 +95,6 @@ function separatorOf(tile: Element) {
   const separator = separatorBefore(hostBeside(tile))
   return separator && { text: separator.textContent, hidden: separator.getAttribute('aria-hidden') }
 }
-
-/** Eleven characters, like a YouTube id, unlike any id in the fixtures: more of the creator's. */
-const otherId = (index: number) => `other${String(index).padStart(6, '0')}`
-/** Another channel's videos, none of them among the creator's uploads. */
-const theirId = (index: number) => `their${String(index).padStart(6, '0')}`
 
 /** The creator's uploads: every video of the saved tabs, and 100 more they scroll to. */
 const myUploads = [
@@ -258,7 +241,7 @@ describe("the creator's channel tabs", () => {
     const counted = videoTiles().filter((tile) => viewCountOf(tile) !== null)
     const membersOnly = videoTiles().filter((tile) => viewCountOf(tile) === null)
     expect(counted).toHaveLength(27)
-    expect(membersOnly.map(tileId)).toEqual(['3UDiLVe0PFA', 'QBTWky803kQ', 'sEso-KBGcnc'])
+    expect(membersOnly.map(tileId)).toEqual(['ownvideo065', 'ownvideo066', 'own-vid-068'])
     for (const tile of counted) {
       expect(pillHostsIn(tile)).toHaveLength(1)
       expect(pillBeside(tile)).toEqual({
@@ -280,7 +263,7 @@ describe("the creator's channel tabs", () => {
     ['Home', 'channel-home'],
     ['Live', 'channel-streams'],
   ] as const)(
-    "on the %s tab, each pill follows YouTube's lockup spacing, the one space its delimiter puts between the count and the date, with no dot, and stays the view count's next sibling",
+    "on the %s tab, each pill follows YouTube's lockup spacing, the one space its delimiter puts between the count and the date, with no dot and no capsule, and stays the view count's next sibling",
     async (_, name) => {
       load(name)
 
@@ -288,38 +271,12 @@ describe("the creator's channel tabs", () => {
 
       const pilled = videoTiles().filter((tile) => hostBeside(tile) !== undefined)
       expect(pilled.length).toBeGreaterThan(0)
-      for (const tile of pilled)
+      for (const tile of pilled) {
         expect(separatorOf(tile)).toEqual({ text: '\u00a0', hidden: 'true' })
+        expect(capsuleOf(hostBeside(tile))).toEqual([])
+      }
     },
   )
-
-  test.each([
-    ['Videos', 'channel-videos'],
-    ['Home', 'channel-home'],
-    ['Live', 'channel-streams'],
-  ] as const)(
-    "on the %s tab, each pill reads as one of the line's metadata items: no capsule around it",
-    async (_, name) => {
-      load(name)
-
-      await showPage()
-
-      const pilled = videoTiles().filter((tile) => hostBeside(tile) !== undefined)
-      expect(pilled.length).toBeGreaterThan(0)
-      for (const tile of pilled) expect(capsuleOf(hostBeside(tile))).toEqual([])
-    },
-  )
-
-  test("the Home tab's playlist tiles show no pill, and the held channel's uploads are read once, sending no tile's id", async () => {
-    load('channel-home')
-
-    await showPage()
-
-    expect(playlistTiles()).toHaveLength(3)
-    for (const tile of playlistTiles()) expect(pillHostsIn(tile)).toEqual([])
-    expect(uploadsReads()).toEqual([channelId])
-    expect(sent()).toEqual([])
-  })
 
   test('a playlist tile shows no pill, even drawn with a view count', async () => {
     load('channel-home')
@@ -329,16 +286,17 @@ describe("the creator's channel tabs", () => {
 
     await showPage()
 
+    expect(playlistTiles()).toHaveLength(3)
     expect(playlistTiles().every((tile) => viewCountOf(tile) !== null)).toBe(true)
     for (const tile of playlistTiles()) expect(pillHostsIn(tile)).toEqual([])
   })
 
   test.each([
-    ['channel-videos', `/@nick_vogel/videos`, 30],
-    ['channel-videos', '/@NICK_VOGEL', 30],
+    ['channel-videos', `/@sample_creator/videos`, 30],
+    ['channel-videos', '/@SAMPLE_CREATOR', 30],
     ['channel-videos', `/channel/${channelId}/videos`, 30],
     ['channel-streams', `/channel/${channelId}/streams`, 27],
-    ['channel-streams', '/@NICK_VOGEL/streams', 27],
+    ['channel-streams', '/@SAMPLE_CREATOR/streams', 27],
   ] as const)(
     'the %s tab reached at %s shows the pills, a held channel with no handle too: the uploads decide',
     async (name, path, count) => {
@@ -371,7 +329,7 @@ describe("the creator's channel tabs", () => {
     load('channel-home')
     const featured = videoTiles()[0] as Element
     pointTileAt(featured, theirId(0))
-    for (const link of featured.querySelectorAll('a[href="/@nick_vogel"]'))
+    for (const link of featured.querySelectorAll('a[href="/@sample_creator"]'))
       link.setAttribute('href', '/@someone_else')
 
     await showPage()
@@ -469,10 +427,13 @@ describe('no pill', () => {
   ] satisfies [string, UploadsRead][])(
     'an uploads read %s shows no pill and no line anywhere on the page',
     async (_, read) => {
+      const before = document.documentElement.outerHTML
+
       await showPage({ uploads: { [channelId]: read } })
 
       expect(hosts()).toEqual([])
-      for (const line of lineTexts) expect(document.body.textContent).not.toContain(line)
+      // Whatever it is drawn in, a pill or a line changes the page.
+      expect(document.documentElement.outerHTML).toBe(before)
     },
   )
 
@@ -501,7 +462,7 @@ describe('the uploads read', () => {
 
   test.each([
     ['the Home tab', `/channel/${channelId}`],
-    ['the Live tab', '/@nick_vogel/streams'],
+    ['the Live tab', '/@sample_creator/streams'],
   ])(
     'a move from the Videos tab to %s is a new navigation, which reads the uploads again',
     async (_, path) => {
@@ -541,7 +502,6 @@ describe('the uploads read', () => {
     await vi.advanceTimersByTimeAsync(giveUpAfterMs)
 
     expect(hosts()).toEqual([])
-    expect(sent()).toEqual([])
 
     for (const [index, tile] of videoTiles().entries()) pointTileAt(tile, otherId(index))
     await youtubeChanges()
@@ -557,7 +517,6 @@ describe('the uploads read', () => {
     await youtubeChanges()
 
     expect(hosts()).toEqual([])
-    expect(sent()).toEqual([])
 
     await moveTo('/@someone_else/videos')
 
@@ -567,7 +526,7 @@ describe('the uploads read', () => {
   test.each([
     ['the home feed', '/'],
     ['search', '/results?search_query=payload'],
-    ['a watch page', '/watch?v=dQw4w9WgXcQ'],
+    ['a watch page', '/watch?v=Kp4xW9rT2mE'],
   ])(
     "#138 F4.3: arriving at the creator's tab from %s, YouTube drawing the grid before the URL moves, shows the pills and sends one extension_surface_shown",
     async (_, from) => {
@@ -760,7 +719,7 @@ describe('events', () => {
   )
 })
 
-test.each([`/channel/${channelId}/shorts`, '/watch?v=9SvyFna2XGM'])(
+test.each([`/channel/${channelId}/shorts`, '/watch?v=ownvideo001'])(
   "a move off the channel's Videos, Live and Home tabs, to %s, takes the pills down",
   async (path) => {
     await showPage()

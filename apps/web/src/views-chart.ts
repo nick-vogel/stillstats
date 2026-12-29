@@ -1,7 +1,8 @@
 import type { ChannelDay, ChartMode, RevenueAmounts, VideoDay } from '@creator-analytics/api-types'
 import type { HoverCard } from './chart-slider.ts'
-import { dayCtrOf, impressionsOf } from './history.ts'
+import { impressionsOf } from './history.ts'
 import type { ProductEvent } from './landing.ts'
+import { dayTextOf } from './utc-format.ts'
 
 /**
  * A channel summary's day, with its net subscribers, gained less lost, once the summary lays them on
@@ -83,7 +84,9 @@ export function daysCarry(days: ChartDay[], column: (typeof subscriberColumns)[n
 /**
  * A point's average view duration in seconds, or null for one that carries none: a video's day, or a
  * day of an answer from before the field. A day's is YouTube's own (stillstats#288), and a period's
- * its minutes watched over its views (`periodsOf`, stillstats#391). A running total point carries
+ * a figure Stillstats works out, not Google's own: its minutes watched over its engaged views, where
+ * a live read found YouTube's own figure, since YouTube documents no formula
+ * (`averageViewDurationPartOf`, ADR 0013, stillstats#589). A running total point carries
  * its own day's or period's, as the running total adds only its sums (`runningTotalOf`).
  */
 export function averageViewDurationOf(day: ChartDay): number | null {
@@ -93,6 +96,21 @@ export function averageViewDurationOf(day: ChartDay): number | null {
 /** Whether every day carries its average view duration (stillstats#295). */
 export function daysCarryAverageViewDuration(days: ChartDay[]): boolean {
   return days.length > 0 && days.every((day) => averageViewDurationOf(day) !== null)
+}
+
+/**
+ * A point's average view percentage, a percent that can pass 100 on an upload that loops, or null
+ * for one that carries none: a video's day, or a day of an answer from before the field. A day's is
+ * YouTube's own, and a period's a figure Stillstats works out, weighted by engaged views
+ * (`averageViewedPartOf`, ADR 0013, stillstats#635).
+ */
+export function averageViewPercentageOf(day: ChartDay): number | null {
+  return 'averageViewPercentage' in day ? (day.averageViewPercentage ?? null) : null
+}
+
+/** Whether every day carries its average view percentage (stillstats#635). */
+export function daysCarryAverageViewPercentage(days: ChartDay[]): boolean {
+  return days.length > 0 && days.every((day) => averageViewPercentageOf(day) !== null)
 }
 
 /** A day's subscribers gained, or null for a day that carries none, as a video's. */
@@ -109,23 +127,21 @@ export function netSubscribersOf(day: ChartDay): number | null {
  * Each day with the numbers of every day up to it added together, its revenue too when the days
  * carry it, and its subscribers gained and net subscribers when they carry them. The last day's
  * numbers can differ from YouTube's own total over the window, which is never a sum of the days. A
- * day the stored history holds carries the impressions of every held day up to it, and their
- * channel CTR (ADR 0013), never a sum of daily CTRs; a day it does not hold carries neither.
+ * day the stored history holds carries the impressions of every held day up to it; a day it does
+ * not hold carries none.
  */
 export function runningTotalOf<Day extends ChartDay>(days: Day[]): Day[] {
   const columns = summedColumnsOf(days)
   type Column = (typeof columns)[number]
   const sums = Object.fromEntries(columns.map((column) => [column, 0])) as Record<Column, number>
-  const reach = { impressions: 0, clicks: 0 }
+  let reach = 0
   return days.map((day) => {
     const numbers: Partial<Record<Column, number>> = day
     for (const column of columns) sums[column] += numbers[column] ?? 0
     const impressions = impressionsOf(day)
     if (impressions === null) return { ...day, ...sums }
-    reach.impressions += impressions
-    reach.clicks += impressions * (dayCtrOf(day) ?? 0)
-    const ctr = reach.impressions === 0 ? null : reach.clicks / reach.impressions
-    return { ...day, ...sums, impressions: reach.impressions, ctr }
+    reach += impressions
+    return { ...day, ...sums, impressions: reach }
   })
 }
 
@@ -155,10 +171,7 @@ export function axisLabelOf(day: ChartDay, locale?: string): string {
   const dayAfterPublish = dayAfterPublishOf(day)
   if (dayAfterPublish !== undefined) return `Day ${dayAfterPublish}`
   // The day is a Pacific reporting day, written as it is, whatever the screen's time zone.
-  return new Date(`${day.day}T00:00:00Z`).toLocaleDateString(locale, {
-    dateStyle: 'medium',
-    timeZone: 'UTC',
-  })
+  return dayTextOf(day.day, { dateStyle: 'medium' }, locale)
 }
 
 /**

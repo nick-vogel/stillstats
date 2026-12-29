@@ -78,7 +78,7 @@ describe('the colour rules', () => {
 
   test('a colour keyword outside a declaration value is not read as a colour', () => {
     const css = [
-      '/* ivory */ .white:hover{--white:#123456;color:var(--white)}',
+      '/* ivory, #128 */ .white:hover{--white:#123456;color:var(--white)}',
       '@font-face{font-family:Ivory Sans;src:url(/fonts/beige.woff2)}',
       `.a{font:400 1rem 'Snow';background-image:url("data:image/svg+xml,%3Csvg id='ivory'/%3E")}`,
       '@media (prefers-color-scheme:white){.b{color:transparent}}',

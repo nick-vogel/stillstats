@@ -9,14 +9,14 @@
     <!-- include partials/header.html -->
     <main class="legal">
       <h1>Privacy Policy</h1>
-      <p class="legal-updated">Last updated December 17, 2026</p>
+      <p class="legal-updated">Last updated December 29, 2026</p>
 
       <p>
         Stillstats is a read-only analytics product for YouTube creators. NLVogel, LLC, a Virginia
-        limited liability company, operates Stillstats. In this policy, "we" and "us" mean NLVogel,
-        LLC. This policy explains what information Stillstats accesses, how it
-        uses, stores and shares that information, and how you delete it. You agree to this policy
-        when you sign in to Stillstats.
+        limited liability company, operates Stillstats. In this policy, "we" and "us" mean
+        NLVogel, LLC. This policy explains what information Stillstats accesses, how it uses, stores
+        and shares that information, and how you delete it. You agree to this policy when you sign
+        in to Stillstats.
       </p>
 
       <h2>YouTube API Services and Google</h2>
@@ -49,8 +49,10 @@
           view your YouTube Analytics reports. It reads your channel's ID each time you connect the
           channel or give revenue consent, to know which channel the permission is for.
           <!-- Approved word for word in creator-analytics#61, with #158's countries clause and #268's audience clause, reworded in #329, and with stillstats#149's subscriber total in release 2026.12.5. -->
+          <!-- The uploads list's details approved word for word in release 2026.12.28. -->
           It reads your channel's name, handle, creation date and subscriber total, your uploads list with each
-          video's title, thumbnail, publish date, privacy status and length, and the analytics of
+          video's title, thumbnail, publish date, scheduled date, privacy status and length, whether
+          it can play on other sites and whether it is made for kids, and the analytics of
           your channel and your videos: views, engaged views, watch time, average percentage viewed,
           audience retention, traffic sources, the split between subscribers and non-subscribers,
           and subscribers gained, for each day and in total over the window you pick, and on each
@@ -58,6 +60,10 @@
           a single video, it also reads the countries, US states and cities your viewers watch from,
           the age group and gender of signed-in viewers, and the device types and operating systems
           they watch on, in total over the window you pick.
+          <!-- The next two sentences approved word for word in release 2026.12.26. -->
+          For your Year report, it reads your channel's totals for the year you pick and for up to
+          four years before it. For that report and for a video's sponsor report, it also reads
+          likes, comments and shares.
           It reads each video's format (video, Short or live stream) from the video's views since it
           was published, whatever window you pick. It also reads your channel's numbers for each day
           of the last 90 days, to know which days Google has finished counting.
@@ -67,11 +73,12 @@
         <li>
           <strong>Revenue consent, only if you choose to give it.</strong> Stillstats asks to view
           the monetary reports of YouTube Analytics.
-          <!-- Approved word for word in creator-analytics#61. -->
+          <!-- Approved word for word in creator-analytics#61, with the Year report's sentence in release 2026.12.26. -->
           It reads the estimated revenue of your channel and of each video, with its sources, its
           revenue by day and your channel's revenue by format, over the window you pick and, on each
           video's page, since the video was published, and shows it in your channel summary, your
-          video list and each video's page.
+          video list and each video's page. It also reads your channel's estimated revenue for the
+          year you pick in your Year report and for up to four years before it, and shows it there.
           If you never give revenue consent, Stillstats never reads revenue data.
         </li>
         <li>
@@ -85,9 +92,14 @@
           Stillstats downloads the channel's new reach reports each day. The first time the channel
           is on Stillstats Pro after you connect it, Stillstats also downloads every report YouTube
           still holds, up to 60 days. When the channel returns to Stillstats Pro, Stillstats
-          downloads no reports of the days it was not on Stillstats Pro. With the permission to view
+          downloads no reports of the days it was not on Stillstats Pro.
+          <!-- The next three sentences approved word for word in stillstats#745. -->
+          With the permission to view your YouTube Analytics reports, Stillstats also reads the
+          audience retention curve of each of the channel's videos: about once a day for a video's
+          first 28 days, and about once a month after that. With the permission to view
           your YouTube account, it also asks YouTube once a day which of the videos in the history
-          still exist.
+          or with a stored audience retention curve still exist, for as long as it keeps them. That
+          includes the 30 days after the channel stops being on Stillstats Pro.
         </li>
       </ul>
       <p>
@@ -154,13 +166,15 @@
           store your IP address with a session.
         </li>
         <li>
-          <!-- Approved word for word in creator-analytics#64 pre-PR review 3, with #329's sidebar clause, #589's Settings and #691's theme, and the layout and saved layouts of release 2026.12.4. -->
-          Your display preferences: page size, which columns and charts show, whether the charts
-          show daily numbers or a running total, your currency, whether the video list shows
-          unlisted and private videos, whether the sidebar is open, your theme (Light, Dark or
-          System), and your layout: which cards your channel summary shows, in what order and at
-          what width.
-          They stay until you reset them in Settings or delete yourself from the product.
+          <!-- Approved word for word in creator-analytics#64 pre-PR review 3, with #329's sidebar clause, #589's Settings and #691's theme, and the layout and saved layouts of release 2026.12.4, and in stillstats#745. -->
+          Your preferences: page size, which columns and charts show, whether the charts show daily
+          numbers or a running total and how they group the days, whether the cards show their
+          change from an earlier period, whether RPM counts only ads and YouTube Premium, your
+          currency, whether the video list shows unlisted and private videos, whether the sidebar is
+          open, your theme (Light, Dark or System), and your layout: which cards your channel
+          summary shows, in what order and at what width. They also hold when you hid "Support
+          Stillstats" or "Upgrade" in the sidebar, and the newest release you have seen in "What's
+          new". They stay until you reset them in Settings or delete yourself from the product.
         </li>
         <li>
           Each layout you save: the name you give it and its cards. Resetting your preferences
@@ -206,13 +220,26 @@
           holds no numbers.
         </li>
         <li>
+          <!-- Approved word for word in stillstats#681. -->
+          For each connected channel, the metrics you chose to include in its Year report. It holds
+          no numbers.
+        </li>
+        <li>
           <!-- This item and the next four approved word for word in stillstats#66. -->
           If you subscribe to Stillstats Pro, your subscription: the Stripe customer ID and
           subscription ID, the plan, the subscription's status, the number of blocks it pays for,
           the end of the paid period and, while the removal of a block waits for the end of the paid
           period, the Stripe ID of the removal and the number of blocks after it.
+          <!-- The next two sentences approved word for word in release 2026.12.28. -->
+          If you cancel, it also holds the day your subscription ends. If the removal of a block is
+          called off at Stripe, it can hold the Stripe ID of that removal.
           It also holds the Stripe invoice ID of each payment, so that each payment counts once in
           the product analytics described below. It holds no email, name, card or amount.
+        </li>
+        <li>
+          <!-- Approved word for word in stillstats#745. -->
+          If you leave a tip, the fact of the tip: the ID of the Stripe checkout, your Stillstats
+          account and when Stillstats recorded it. It holds no amount, card, email or name.
         </li>
         <li>
           For each channel you pick for Stillstats Pro, when you picked it, and whether it leaves
@@ -233,33 +260,43 @@
           nothing of it.
         </li>
         <li>
-          The analytics results Stillstats shows you, and your channel's name and handle, for a
-          short time only. See "How long Stillstats keeps your data" below.
+          <!-- Approved word for word in release 2026.12.28. -->
+          For a short time only: the analytics results Stillstats shows you, your channel's name,
+          handle, creation date and subscriber total, and your uploads list, with each video's
+          title, thumbnail address, publish date, scheduled date, privacy status and length, whether
+          it can play on other sites and whether it is made for kids. See "How long Stillstats keeps
+          your data" below.
         </li>
       </ul>
 
       <h2>How Stillstats uses your data</h2>
       <p>
-        <!-- Approved word for word in creator-analytics#61, with #589's Settings, and the sponsor report, the sort and filter and the retention curves in release 2026.11.24. -->
+        <!-- Approved word for word in creator-analytics#61, with #589's Settings, and the sponsor report, the sort and filter and the retention curves in release 2026.11.24, and the Year report in release 2026.12.26, and the check for deleted videos in stillstats#745, and the heading, the sponsor report's name, the unlisted and private switch and the two uses of the uploads list's details in release 2026.12.28. -->
         Stillstats uses your Google user data only to provide the features you see in Stillstats:
-        showing which channel is connected and its name, in the channel picker and in Settings,
-        and its handle in the channel picker; using your channel's creation date as the earliest
+        showing which channel is connected and its name, in the channel picker, in Settings, in a
+        heading that screen readers read out on your channel summary and in each video's sponsor
+        report, and its handle in the channel picker; using your channel's creation date as the earliest
         day you can pick; showing your channel's numbers, and your videos' titles and numbers, in
         your channel summary; showing each video's title, thumbnail, length and numbers in your
         video list and on each video's page, and its publish date, privacy status and format in
-        your video list, where you can also filter by format; using each video's publish date to
-        count its numbers from the day it was published; showing a video's numbers over its first
-        7, 14 and 30 days in its sponsor report; and showing your channel's and each
-        video's estimated revenue if you gave revenue consent, in your channel summary, your video
-        list and each video's page;
+        your video list, where you can also filter by format and choose whether unlisted and private
+        videos show; using each video's publish date to count its numbers from the day it was
+        published, and its scheduled date to leave it out until then; using whether a video can play
+        on other sites to know when to show YouTube's player, and whether it is made for kids to
+        record no usage events from its player; showing a video's numbers over its first
+        7, 14 and 30 days in its sponsor report; showing your channel's name and its totals for up
+        to five years in your Year report, and in the PDF or image you make from it; and showing
+        your channel's and each video's estimated revenue if you gave revenue consent, in your
+        channel summary, your video list and each video's page, and your channel's estimated revenue
+        in your Year report;
         and, for a channel on Stillstats Pro, storing its impressions and click-through rate as
         history, showing them in your channel summary and its charts, in your video list, where you
         can also sort and filter by them, in each video's traffic sources and in its sponsor
         report, showing each new upload beside the average of your newest
         uploads of its format over the same days since publish, storing the audience retention
-        curve of each of its videos, to show up to 5 of them on one chart, and checking which
-        videos in the history still exist, to delete the history and the retention curve of a
-        deleted one.
+        curve of each of its videos, to show up to 5 of them on one chart, and checking,
+        for as long as it keeps them, which of those videos still exist, to delete the history and
+        the retention curve of a deleted one.
         Stillstats does not use your data for advertising, to determine creditworthiness or for
         lending, or to train any AI model. We never use your channel or its data in case studies or
         marketing.
@@ -275,14 +312,15 @@
 
       <h2>How Stillstats shares your data</h2>
       <p>
-        We do not sell your data. We share it with no one beyond the infrastructure that delivers
-        Stillstats, described below, and Stripe, only when you open the tip link or one of
-        Stillstats Pro's Stripe pages.
+        <!-- The second and third sentences approved word for word in stillstats#745. -->
+        We do not sell your data. We share it only with the infrastructure that delivers Stillstats
+        and, for a tip or for Stillstats Pro, with Stripe. Both are described below.
         Stillstats sends no data to an AI processor, an advertising platform or a data broker.
         Stillstats loads no ad pixels, and no third-party script except YouTube's video player,
         which loads only when you ask for it, as described below.
       </p>
-      <p>We transfer your data only in these cases:</p>
+      <!-- Approved word for word in stillstats#745. -->
+      <p>Beyond that, we transfer your data only in these cases:</p>
       <ul>
         <li>to comply with the law;</li>
         <li>
@@ -318,19 +356,32 @@
         Tips go through Stripe. The tip link opens Stripe's own page. When you open the tip link,
         Stripe receives a Stillstats account ID, an opaque code that holds no name or email
         address, so that Stillstats knows which account tipped. Stripe receives that account ID even
-        if you do not pay. If you tip, Stripe also receives what you type on Stripe's page.
+        if you do not pay.
+        <!-- The next sentence approved word for word in stillstats#745. -->
+        Stripe also receives what you type on its page, and can receive it even if you do not pay.
         Stillstats loads no Stripe script, and it stores only the fact of the tip. When you delete
         your account, Stripe keeps its own record of the payment under its own obligations.
       </p>
       <p>
         Stillstats Pro goes through Stripe too. Subscribing opens Stripe Checkout, and managing or
         cancelling a subscription opens the Stripe Customer Portal, each Stripe's own page.
-        <!-- The next two sentences approved word for word in stillstats#66. -->
+        <!-- The next sentence approved word for word in stillstats#66. -->
         When you open Checkout, Stripe receives your Stillstats account ID, an opaque code that
         holds no name or email address, so that Stillstats knows whose subscription it is, the plan
-        you chose, and, if you subscribed before, your earlier Stripe customer. When you add or
-        remove a block in Settings, Stillstats sends Stripe the new number of blocks, and nothing
-        about your channels.
+        you chose, and, if you subscribed before, your earlier Stripe customer.
+        <!-- The next sentence approved word for word in stillstats#745. -->
+        When you open the Customer Portal, Stripe receives your Stripe customer ID, so that it shows
+        your subscription.
+        <!-- The next sentence approved word for word in stillstats#66. -->
+        When you add or remove a block in Settings, Stillstats sends Stripe the new number of
+        blocks, and nothing about your channels.
+        <!-- The next two sentences approved word for word in stillstats#745. -->
+        When you delete your account, Stillstats sends Stripe the ID of your subscription, to cancel
+        it and refund the unused share, with a note that the account was deleted and a random code
+        for that cancellation. The note and the code hold no name or email address.
+        <!-- The next sentence approved word for word in release 2026.12.28. -->
+        If a Stripe Checkout page you opened in the last 48 hours is still open, Stillstats also
+        tells Stripe to close it, so that nobody can pay on it.
         Stripe sells Stillstats Pro as the merchant of record, through Stripe Managed Payments, so
         Stripe also receives what you type on its pages, and it keeps its own records of your
         payments under its own obligations. Stillstats loads no Stripe script, and it stores only
@@ -400,6 +451,18 @@
         your account. To remove it then, clear your browser's data for stillstats.com. It is not a
         cookie, so your browser does not send it with any request.
       </p>
+      <!-- The next two paragraphs approved word for word on 2026-12-28. -->
+      <p>
+        The Stillstats extension keeps up to three small records in its own storage in your browser.
+        Two note that you installed it and that you clicked its sign-in link, and each stays until
+        it is sent as a usage event or is no longer needed. The third is whether a new feature is
+        turned on and when the extension last checked, so that it does not ask stillstats.com on
+        every page. None of them holds your name, your channel or a page you visited.
+      </p>
+      <p>
+        The app also notes in the open tab when it last reloaded itself, so that it does not reload
+        in a loop. That note goes when you close the tab.
+      </p>
       <p>
         OpenPanel sets no cookie and keeps no identifier on your device. Stillstats sets no
         advertising cookies and no third-party cookies. The one exception is YouTube's video player
@@ -411,8 +474,9 @@
       <h2>How long Stillstats keeps your data</h2>
       <ul>
         <li>
-          Analytics results are cached for 24 hours or less. On the free tier, Stillstats never
-          keeps them as history. On Stillstats Pro, it also keeps a channel's impressions and
+          <!-- The first two sentences approved word for word in release 2026.12.28. -->
+          Analytics results, your channel's details and your uploads list are cached for 24 hours or
+          less. On the free tier, Stillstats never keeps analytics results as history. On Stillstats Pro, it also keeps a channel's impressions and
           click-through rate as history, for as long as the next item says.
         </li>
         <li data-policy="pro-purge">
@@ -441,8 +505,9 @@
           retention curve at the next daily check. A private or unlisted video keeps both.
         </li>
         <li>
-          Your account, your sessions and your sign-in tokens stay until you delete your account.
-          When you delete it, Stillstats deletes them at once.
+          <!-- The next sentence approved word for word in stillstats#745. -->
+          Your account, your sessions, your sign-in tokens and the record of any tip stay until you
+          delete your account. When you delete it, Stillstats deletes them at once.
         </li>
         <li>
           The record of the days on which you used Stillstats is kept for 30 days, then deleted. When
@@ -497,7 +562,8 @@
         </li>
         <li>
           <strong>Delete your account.</strong> Stillstats disconnects every channel and deletes your
-          account, your sessions and your sign-in tokens.
+          account, your sessions, your sign-in tokens, your preferences and the record of any tip.
+          <!-- The sentence before approved word for word in stillstats#745. -->
           If you subscribe to Stillstats Pro, it also cancels your subscription at once and refunds
           the unused share of your payment for the current period, as the Terms of Service set out.
         </li>

@@ -1,4 +1,4 @@
-import highlights from 'virtual:highlights'
+import newestHighlight from 'virtual:newest-highlight'
 import type {
   AppBootstrap,
   BillingPlan,
@@ -51,6 +51,7 @@ import {
 import { SidebarProvider, useSidebarColumn } from '@/components/ui/sidebar'
 import { Toaster } from '@/components/ui/toast'
 import { track } from './analytics.ts'
+import type { BlockRefusalTextsOf } from './block-refusals.ts'
 import { ChangeSwitch } from './ChangeSwitch.tsx'
 import {
   ChannelSummaryFigures,
@@ -60,7 +61,13 @@ import {
 import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
 import { ConsentScreen } from './ConsentScreen.tsx'
 import { ControlsBar, useChannelBounds } from './ControlsBar.tsx'
-import { CanUpgradeContext, canUpgradeOf, channelPaidOf } from './can-upgrade.ts'
+import {
+  CanReturnToProContext,
+  canReturnToProOf,
+  channelPaidOf,
+  historyReadableOf,
+  upgradeOfferedFor,
+} from './can-upgrade.ts'
 import { channelTitleOf, selectedChannelOf } from './channel-picker.ts'
 import { summaryShownFor } from './channel-summary.ts'
 import { flagOf } from './client-settings.ts'
@@ -77,12 +84,15 @@ import {
   signInPathOf,
 } from './consent.ts'
 import { EditLayoutBar } from './EditLayoutBar.tsx'
+import { sendFeedbackText } from './feedback.ts'
 import { Header } from './Header.tsx'
 import { LayoutDialog, useEditOffered } from './LayoutDialog.tsx'
 import { type LayoutNameAnswer, LayoutNameDialog } from './LayoutNameDialog.tsx'
 import { blankLayout, firstRunOf, layoutStartBlankEvent } from './layout-choice.ts'
 import {
   appliedSavedCopyOf,
+  applyLayoutQuestionOf,
+  builtInLayoutNames,
   deleteLayoutQuestionOf,
   type LayoutPick,
   layoutAppliedEvent,
@@ -106,6 +116,7 @@ import {
   saveAsNewLayoutText,
   withScreen,
 } from './layout-edit.ts'
+import { lazyScreen } from './lazy-screen.tsx'
 import {
   type FailedSave,
   failedSaveAfterFailureOf,
@@ -122,16 +133,17 @@ import {
   screenSwitchesOf,
   settledOf,
   sidebarOpenOf,
-  studioLinkViewOf,
   themeOnViewOf,
   toastCloseLabel,
   viewPreferenceOf,
   writeQueue,
 } from './preferences.ts'
+import { RouteLink } from './RouteLink.tsx'
 import { refusalMessageOf } from './refusals.ts'
 import {
   addressOf,
   revertAddressAfterFailedSave,
+  routeToFeedback,
   routeToList,
   routeToUpgrade,
   routeWithControl,
@@ -149,8 +161,8 @@ import {
   resetPreferencesWarning,
   unpickWarning,
 } from './settings.ts'
+import { yearReportLinkText } from './sidebar.ts'
 import {
-  addBlockQuestionOf,
   blockAddDeclinedEvent,
   blockAddedEvent,
   blockAddedTextOf,
@@ -158,13 +170,9 @@ import {
   blockKeptText,
   blockRemovedEvent,
   blockRemovedTextOf,
-  blocksChangedText,
   checkoutStartedEvent,
-  paymentDeclinedText,
   portalOpenedEvent,
-  previewExpiredText,
   proSectionOf,
-  removalRefusalTexts,
   totalBlocksOf,
 } from './subscribe.ts'
 import {
@@ -202,7 +210,7 @@ const AdminFeedback = lazy(() =>
 const AdminGrants = lazy(() =>
   import('./AdminGrants.tsx').then((m) => ({ default: m.AdminGrants })),
 )
-const Audience = lazy(() => import('./Audience.tsx').then((m) => ({ default: m.Audience })))
+const Audience = lazyScreen(() => import('./Audience.tsx').then((m) => m.Audience))
 const Feedback = lazy(() => import('./Feedback.tsx').then((m) => ({ default: m.Feedback })))
 const RetentionComparison = lazy(() =>
   import('./RetentionComparison.tsx').then((m) => ({ default: m.RetentionComparison })),
@@ -212,10 +220,12 @@ const SponsorReport = lazy(() =>
   import('./SponsorReport.tsx').then((m) => ({ default: m.SponsorReport })),
 )
 const Upgrade = lazy(() => import('./Upgrade.tsx').then((m) => ({ default: m.Upgrade })))
-const VideoDetail = lazy(() =>
-  import('./VideoDetail.tsx').then((m) => ({ default: m.VideoDetail })),
-)
+const VideoDetail = lazyScreen(() => import('./VideoDetail.tsx').then((m) => m.VideoDetail))
 const WhatsNew = lazy(() => import('./WhatsNew.tsx').then((m) => ({ default: m.WhatsNew })))
+const YearReport = lazy(() => import('./YearReport.tsx').then((m) => ({ default: m.YearReport })))
+
+/** How long after the sign-in is known the screens load ahead, behind the first screen's own files. */
+const loadAheadAfterMs = 1_000
 
 type Session =
   | { state: 'loading' }
@@ -236,6 +246,24 @@ function assertAnswered(response: Response): void {
   if (!response.ok) throw new Error(`The API answered ${response.status}`)
 }
 
+/** The API's answer at the path, thrown out when its status is an error. */
+async function answerOf<Answer>(path: string, init?: RequestInit): Promise<Answer> {
+  const response = await fetch(path, init)
+  assertAnswered(response)
+  return (await response.json()) as Answer
+}
+
+/** The API's answer at the path, or the refusal its 409 carries. */
+async function answerOrRefusalOf<Answer>(
+  path: string,
+  init?: RequestInit,
+): Promise<Answer | RefusalAnswer> {
+  const response = await fetch(path, init)
+  if (response.status === 409) return (await response.json()) as RefusalAnswer
+  assertAnswered(response)
+  return (await response.json()) as Answer
+}
+
 async function readSession(): Promise<Session> {
   const response = await fetch('/api/me')
   if (response.status === 401) return { state: 'signed-out' }
@@ -245,46 +273,35 @@ async function readSession(): Promise<Session> {
 
 /** Starts a Google consent through one of the API's routes, which answers with Google's URL. */
 async function goToGoogle(path: string): Promise<void> {
-  const response = await fetch(path, jsonPost)
-  assertAnswered(response)
-  const { url } = (await response.json()) as ConsentStartAnswer
+  const { url } = await answerOf<ConsentStartAnswer>(path, jsonPost)
   window.location.assign(url)
 }
 
 async function readChannels(): Promise<ListedChannel[]> {
-  const response = await fetch('/api/channels')
-  assertAnswered(response)
-  return ((await response.json()) as ChannelsAnswer).channels
+  return (await answerOf<ChannelsAnswer>('/api/channels')).channels
 }
 
-async function readPreferences(): Promise<Preferences> {
-  const response = await fetch('/api/me/preferences')
-  assertAnswered(response)
-  return (await response.json()) as PreferencesAnswer
-}
+const readPreferences = () => answerOf<PreferencesAnswer>('/api/me/preferences')
 
-async function readSupport(): Promise<SupportAnswer> {
-  const response = await fetch('/api/me/support')
-  assertAnswered(response)
-  return (await response.json()) as SupportAnswer
-}
+const readSupport = () => answerOf<SupportAnswer>('/api/me/support')
 
-async function readEntitlements(): Promise<EntitlementsAnswer> {
-  const response = await fetch('/api/me/entitlements')
-  assertAnswered(response)
-  return (await response.json()) as EntitlementsAnswer
-}
+const readEntitlements = () => answerOf<EntitlementsAnswer>('/api/me/entitlements')
 
-/** Opens Stripe's Checkout for the user's Pro subscription, one block, as a Google consent opens. */
-async function startCheckout(plan: BillingPlan): Promise<void> {
+/**
+ * Opens Stripe's Checkout for the user's Pro subscription, one block, as a Google consent opens.
+ * Answers false, and opens nothing, for a user the API refuses because they already have one.
+ */
+async function startCheckout(plan: BillingPlan): Promise<boolean> {
   track(checkoutStartedEvent(plan))
   const response = await fetch('/api/me/checkout', {
     ...jsonPost,
     body: JSON.stringify({ plan }),
   })
+  if (response.status === 409) return false
   assertAnswered(response)
   const { url } = (await response.json()) as CheckoutStartAnswer
   window.location.assign(url)
+  return true
 }
 
 /**
@@ -292,23 +309,16 @@ async function startCheckout(plan: BillingPlan): Promise<void> {
  * once the API has answered the Portal's URL, so a refused open is not counted.
  */
 async function openPortal(): Promise<void> {
-  const response = await fetch('/api/me/portal', jsonPost)
-  assertAnswered(response)
-  const { url } = (await response.json()) as PortalStartAnswer
+  const { url } = await answerOf<PortalStartAnswer>('/api/me/portal', jsonPost)
   track(portalOpenedEvent)
   window.location.assign(url)
 }
 
 /**
  * What one more block costs, read from Stripe by the API, or the refusal of a user with no live
- * paid subscription.
+ * paid subscription, or with a change of the blocks pending.
  */
-async function readBlockPreview(): Promise<BlockPreviewAnswer | RefusalAnswer> {
-  const response = await fetch('/api/me/block-preview')
-  if (response.status === 409) return (await response.json()) as RefusalAnswer
-  assertAnswered(response)
-  return (await response.json()) as BlockPreviewAnswer
-}
+const readBlockPreview = () => answerOrRefusalOf<BlockPreviewAnswer>('/api/me/block-preview')
 
 /**
  * Adds the block the preview priced, by the count and the proration date it answered, so the card
@@ -330,61 +340,38 @@ async function postBlock({
   return (await response.json()) as BlockAddAnswer
 }
 
-/** What `Alert.from` names a failed add of a block by. */
-const addBlockAlert = 'add-block'
+/**
+ * What `Alert.from` names a failed add, removal or keep of a block by. The three share it, since
+ * one that goes through ends what the alert of another said: keeping the block, the advice to.
+ */
+const blockAlert = 'block'
 
 /**
  * What one block less means, read by the API from Stripe and the user's picks, or the refusal of
  * one that takes no removal now (stillstats#23).
  */
-async function readBlockRemoval(): Promise<BlockRemovalPreviewAnswer | RefusalAnswer> {
-  const response = await fetch('/api/me/block-removal')
-  if (response.status === 409) return (await response.json()) as RefusalAnswer
-  assertAnswered(response)
-  return (await response.json()) as BlockRemovalPreviewAnswer
-}
+const readBlockRemoval = () => answerOrRefusalOf<BlockRemovalPreviewAnswer>('/api/me/block-removal')
 
 /**
  * Removes a block at the period end, by the count the preview answered, with the channels the user
  * chose to leave then, and answers the changed entitlements or the API's refusal.
  */
-async function postBlockRemoval(
-  blocks: number,
-  leaving: string[],
-): Promise<EntitlementsAnswer | RefusalAnswer> {
-  const response = await fetch('/api/me/block-removal', {
-    ...jsonPost,
-    body: JSON.stringify({ blocks, leaving }),
-  })
-  if (response.status === 409) return (await response.json()) as RefusalAnswer
-  assertAnswered(response)
-  return (await response.json()) as EntitlementsAnswer
-}
+const postBlockRemoval = (blocks: number, leaving: string[]) =>
+  answerOrRefusalOf<EntitlementsAnswer>(
+    '/api/me/block-removal',
+    jsonRequest('POST', { blocks, leaving }),
+  )
 
 /** Undoes the pending block removal, and answers the changed entitlements or the refusal. */
-async function deleteBlockRemoval(): Promise<EntitlementsAnswer | RefusalAnswer> {
-  const response = await fetch('/api/me/block-removal', { method: 'DELETE' })
-  if (response.status === 409) return (await response.json()) as RefusalAnswer
-  assertAnswered(response)
-  return (await response.json()) as EntitlementsAnswer
-}
-
-/** What `Alert.from` names a failed removal of a block, or its undo, by. */
-const removeBlockAlert = 'remove-block'
+const deleteBlockRemoval = () =>
+  answerOrRefusalOf<EntitlementsAnswer>('/api/me/block-removal', { method: 'DELETE' })
 
 /**
  * Picks the channel for one of the user's Pro slots, or with DELETE takes it out, and answers the
  * changed entitlements, or the refusal of a pick with no free slot, which the alert explains.
  */
-async function changeProPick(
-  channelId: string,
-  method: 'PUT' | 'DELETE',
-): Promise<EntitlementsAnswer | RefusalAnswer> {
-  const response = await fetch(`/api/channels/${channelId}/pro-pick`, { method })
-  if (response.status === 409) return (await response.json()) as RefusalAnswer
-  assertAnswered(response)
-  return (await response.json()) as EntitlementsAnswer
-}
+const changeProPick = (channelId: string, method: 'PUT' | 'DELETE') =>
+  answerOrRefusalOf<EntitlementsAnswer>(`/api/channels/${channelId}/pro-pick`, { method })
 
 /** What `Alert.from` names a failed pick or unpick of the channel by. */
 const proPickAlertOf = (channelId: string) => `pro-pick:${channelId}`
@@ -398,14 +385,24 @@ async function savePreferences(change: PreferencesUpdate): Promise<void> {
   assertAnswered(response)
 }
 
-async function clearPreferences(): Promise<void> {
-  assertAnswered(await fetch('/api/me/preferences', { method: 'DELETE' }))
+/**
+ * Resets the saved preferences and answers what the server then holds. The server has saved the
+ * reset once the status lands, so a body lost after it is not a failed reset: the preferences are
+ * read again, and with that read failed too, `fallback` answers what the server saved, so no
+ * warning is needed (stillstats#638). The reset is never sent twice.
+ */
+async function clearPreferences(fallback: () => PreferencesAnswer): Promise<PreferencesAnswer> {
+  const response = await fetch('/api/me/preferences', { method: 'DELETE' })
+  assertAnswered(response)
+  try {
+    return (await response.json()) as PreferencesAnswer
+  } catch {
+    return readPreferences().catch(fallback)
+  }
 }
 
 async function readSavedLayouts(): Promise<SavedLayout[]> {
-  const response = await fetch('/api/me/layouts')
-  assertAnswered(response)
-  return ((await response.json()) as SavedLayoutsAnswer).layouts
+  return (await answerOf<SavedLayoutsAnswer>('/api/me/layouts')).layouts
 }
 
 function jsonRequest(method: 'POST' | 'PUT', body: unknown): RequestInit {
@@ -441,9 +438,7 @@ async function updateSavedLayout(
 
 /** Deletes the saved layout, answering the ones left. */
 async function deleteSavedLayout(id: string): Promise<SavedLayout[]> {
-  const response = await fetch(`/api/me/layouts/${id}`, { method: 'DELETE' })
-  assertAnswered(response)
-  return ((await response.json()) as SavedLayoutsAnswer).layouts
+  return (await answerOf<SavedLayoutsAnswer>(`/api/me/layouts/${id}`, { method: 'DELETE' })).layouts
 }
 
 /** The list with `updated` in the place of the saved layout it replaces. */
@@ -465,22 +460,28 @@ async function signInWithGoogle(landing: ConsentLanding | undefined): Promise<vo
   await goToGoogle(signInPathOf(landing))
 }
 
+/** What the creator still has to do when Google did not confirm that it removed the access. */
+const unconfirmedRevoke =
+  "Google did not confirm that it removed Stillstats's access, so remove it in your Google Account settings."
+
 const disconnectWarning =
-  'Disconnect this channel? The product revokes its access and deletes all of its data within 24 hours.'
+  "Disconnect this channel? Stillstats revokes its access and deletes its copy of the channel's data within 24 hours. Nothing on YouTube changes."
 
 /**
  * Disconnects the channel, and answers its message: what the creator still has to do, if anything,
  * and whether that asks them to act.
  */
 async function disconnectChannel(channelId: string): Promise<{ text: string; asksToAct: boolean }> {
-  const response = await fetch(`/api/channels/${channelId}/disconnect`, jsonPost)
-  assertAnswered(response)
-  const { revokedAtGoogle } = (await response.json()) as DisconnectAnswer
-  const disconnected = 'The channel is disconnected. Its data is deleted within 24 hours.'
+  const { revokedAtGoogle } = await answerOf<DisconnectAnswer>(
+    `/api/channels/${channelId}/disconnect`,
+    jsonPost,
+  )
+  const disconnected =
+    "The channel is disconnected. Stillstats's copy of its data is deleted within 24 hours. The channel on YouTube is unchanged."
   return revokedAtGoogle
     ? { text: disconnected, asksToAct: false }
     : {
-        text: `${disconnected} Google did not confirm that it removed the product's access, so remove it in your Google Account settings.`,
+        text: `${disconnected} ${unconfirmedRevoke}`,
         asksToAct: true,
       }
 }
@@ -492,18 +493,48 @@ const disconnectAlertOf = (channelId: string) => `disconnect:${channelId}`
 const resetAlert = 'reset'
 
 const deleteUserWarning =
-  'Delete yourself from the product? It signs you out, revokes its access to each of your channels and deletes all of their data within 24 hours.'
+  'Delete yourself from Stillstats? It signs you out, revokes its access to each of your channels and deletes its copy of their data within 24 hours. Nothing on YouTube changes.'
 
 /** Deletes the user, and answers what the creator still has to do, if anything. */
 async function deleteUser(): Promise<string> {
-  const response = await fetch('/api/me', { method: 'DELETE' })
-  assertAnswered(response)
-  const { revokedAtGoogle } = (await response.json()) as DeleteMeAnswer
+  const { revokedAtGoogle } = await answerOf<DeleteMeAnswer>('/api/me', { method: 'DELETE' })
   const deleted =
-    'You are deleted from the product. The data of your channels is deleted within 24 hours.'
-  return revokedAtGoogle
-    ? deleted
-    : `${deleted} Google did not confirm that it removed the product's access, so remove it in your Google Account settings.`
+    "You are deleted from Stillstats. Its copy of your channels' data is deleted within 24 hours. Your channels on YouTube are unchanged."
+  return revokedAtGoogle ? deleted : `${deleted} ${unconfirmedRevoke}`
+}
+
+/** How long "Sign out" waits for the save of edit mode's draft, in milliseconds. */
+const signOutSaveWait = 3000
+
+/** Resolves once `work` does, or after `wait` milliseconds. */
+async function settledWithin(work: Promise<unknown>, wait: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const waited = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, wait)
+  })
+  await Promise.race([work, waited]).finally(() => clearTimeout(timer))
+}
+
+/** An edited layout whose save has started, and whether that save landed. */
+interface SavingEdit {
+  layout: Layout
+  landed: boolean
+}
+
+/** One stay in edit mode, from its start to its end. */
+interface EditSession {
+  /**
+   * The layout on view when edit mode started, or the draft last saved since with edit mode kept
+   * (`saveDraft`); undefined when the creator held none.
+   */
+  startedFrom: Layout | undefined
+  /**
+   * An earlier session's edits this one started from while their save was out, or null. Until it
+   * lands they count as this session's own, kept or undone.
+   */
+  inherited: SavingEdit | null
+  /** Whether a save of its draft is on its way, meanwhile it takes no edit and no other save. */
+  saving: boolean
 }
 
 export function App({
@@ -548,6 +579,7 @@ export function App({
   const [removalPreview, setRemovalPreview] = useState<BlockRemovalPreviewAnswer | null>(null)
   // A block's add, removal or keep is under way, whose buttons wait for it (stillstats#56, E).
   const [blockChanging, setBlockChanging] = useState(false)
+  const [openingCheckout, setOpeningCheckout] = useState(false)
   // Whether the first read of the preferences has landed or failed. Not `saved`, which a change
   // made before the read sets, while the server's switches are still unknown.
   const [preferencesRead, setPreferencesRead] = useState(() => signedInBootstrap !== null)
@@ -595,6 +627,9 @@ export function App({
   const [signedOutNotice, setSignedOutNotice] = useState<string | null>(null)
   const [failedSave, setFailedSave] = useState<FailedSave | null>(null)
   const [consentRequest, setConsentRequest] = useState<ConsentRequest | null>(null)
+  // The consent screen on view when a wait ends, which a Cancel may have closed meanwhile.
+  const consentOnView = useRef(consentRequest)
+  consentOnView.current = consentRequest
   // What the video list shows, which the summary's place draws in a window after publish, and the
   // video whose list row is hovered or whose launch chart line is selected: the list is the chart's
   // legend, so the two share it. A mark from either surface replaces the other's, but a clear from
@@ -620,11 +655,11 @@ export function App({
   const [savedLayouts, setSavedLayouts] = useState<SavedLayout[] | null>(null)
   const [savingAsNew, setSavingAsNew] = useState(false)
   const layoutWriteFailures = useRef(0)
-  // Whether a "Save layout" PUT is on its way: the ref for a second press before React draws, the
-  // state to disable the button. Edit mode takes no edit meanwhile, so the draft the PUT carries is
-  // the one the current layout gets.
-  const layoutSavingNow = useRef(false)
+  // Whether the edit session on view is saving its draft (`EditSession.saving`), which disables the
+  // bar's saves. The session's own flag stops a second press before React draws.
   const [layoutSaving, setLayoutSaving] = useState(false)
+  // "Save layout" from two edit sessions, the first still on its way, lands in the order pressed.
+  const [writeSavedLayout] = useState(writeQueue)
   const saveAsNewButton = useRef<HTMLElement | null>(null)
   // Edit mode (stillstats#129): the draft of the layout the creator edits, null outside it; the
   // sentence its live region says; and the card focus goes to after each edit, its key or null for
@@ -636,8 +671,15 @@ export function App({
     request: 0,
   })
   const editFocusTaken = useRef(0)
+  // The edit session on view, null outside edit mode (stillstats#171).
+  const editSession = useRef<EditSession | null>(null)
+  // The last edited layout whose save is still on its way, with no reset asked for since.
+  const savingEdit = useRef<SavingEdit | null>(null)
+  // The draft an apply in edit mode took off the page, held until the apply's save settles, so a
+  // failed one brings it back (stillstats#185). None once the creator leaves the summary or starts
+  // edit mode again.
+  const replacedDraft = useRef<{ draft: EditDraft; session: EditSession } | null>(null)
   const editInstructionsId = useId()
-  const editOffered = useEditOffered()
   // The channel screen's visually hidden heading, where focus goes once a pick from the first-run
   // choice or "Choose default layout" takes the pressed button off the page (stillstats#132).
   const channelHeading = useRef<HTMLHeadingElement>(null)
@@ -652,6 +694,49 @@ export function App({
       if (sessionNumber.current === started) setError({ text: String(reason), from })
     }
   }, [])
+  // The turns the reads and changes of the user's Pro state took, and the state on view with the turn
+  // it came from, so a read that lands after a later state, or after a change, is dropped.
+  const proTurns = useRef<{ taken: number; shown: number; answer: EntitlementsAnswer | null }>({
+    taken: 0,
+    shown: 0,
+    answer: null,
+  })
+  /** Marks a change to the user's Pro state, which every read already under way is older than. */
+  const proChanged = () => {
+    proTurns.current.taken += 1
+    proTurns.current.shown = proTurns.current.taken
+  }
+  /** Shows the Pro state a change answered. */
+  const showEntitlements = (answer: EntitlementsAnswer) => {
+    proChanged()
+    proTurns.current.answer = answer
+    setEntitlements(answer)
+  }
+  /**
+   * Reads the Pro state and shows it, unless a later one is shown or the session has ended.
+   * Answers the later of the two.
+   */
+  const refreshEntitlements = useCallback(async () => {
+    const turns = proTurns.current
+    turns.taken += 1
+    const turn = turns.taken
+    const started = sessionNumber.current
+    const answer = await readEntitlements()
+    if (turn < turns.shown) return turns.answer ?? answer
+    if (sessionNumber.current === started) {
+      turns.shown = turn
+      turns.answer = answer
+      setEntitlements(answer)
+    }
+    return answer
+  }, [])
+  // The last add, removal or keep of a block to go through or be refused, whose alert alone shows.
+  const blockOutcome = useRef(0)
+  /** Clears the alert of an earlier refusal, one still waiting for its read included. */
+  const blockChangeAccepted = () => {
+    blockOutcome.current += 1
+    clearAlertFrom(blockAlert)
+  }
   /** Starts an action, whose failure shows in the alert while the session that started it lasts. */
   function start(action: () => Promise<void>, from: string | null = null) {
     const showError = alertOnFailure(from)
@@ -666,11 +751,9 @@ export function App({
     setBlockChanging(true)
     start(() => action().finally(() => setBlockChanging(false)), from)
   }
-  // Whether the date range picker epic's choices are on (stillstats#496).
-  const dateRangePicker = flagOf(clientSettings, 'release_date_range_picker')
   // Before useRoute, whose read of the address drops the parameter, so a reload thanks no one twice.
   const [supportThanks] = useState(() => supportThanksOf(window.location.search))
-  const [route, navigate] = useRoute(dateRangePicker)
+  const [route, navigate] = useRoute()
   const selected = channels && selectedChannelOf(channels, route)
   // A channel screen waits for the preferences read too, so its chart never draws the default mode
   // and then jumps to the saved one, and the list never resets an address sort by the default
@@ -690,6 +773,7 @@ export function App({
   // below the column the header holds it, and its Menu holds the sidebar's items, as the sidebar
   // renders nothing there (creator-analytics#891).
   const sidebarColumn = useSidebarColumn()
+  const editOffered = useEditOffered(sidebarColumn && sidebarOpenOf(saved ?? {}))
   const sessionReadBesideColumn = session.state === 'loading' && sidebarColumn
   const headerShown =
     (session.state === 'loading' && !sidebarColumn) ||
@@ -697,8 +781,7 @@ export function App({
   const sidebarSupportLink = sidebarSupportLinkOf(support, saved ?? {})
   // The switches that lead Audience and Retention into the sidebar and the Menu, both off in Revenue
   // only (stillstats#101, stillstats#125), the metric set the controls bar reads, and the view the
-  // "Get more views" event reports. Everything until the preferences read lands, as the sidebar is
-  // open until then.
+  // "Get more views" event reports. The last two are Everything's until the preferences read lands.
   // In edit mode the whole app shows the draft at once (stillstats#129): the summary, the list's
   // columns, the nav and the layout dialog's mark read the draft's layout, and nothing is saved
   // until "Done".
@@ -706,16 +789,17 @@ export function App({
     () => (editDraft ? { ...(saved ?? {}), layout: editDraft.layout } : (saved ?? {})),
     [saved, editDraft],
   )
-  const screenSwitches = screenSwitchesOf(shownSaved)
+  // The layout is a guess while the first preferences read is out, unless a reset or an apply has
+  // set one meanwhile, so the nav, the layout dialog and the screens' places name none (stillstats#107).
+  const layoutKnown = preferencesRead || serverPreferencesKnown || shownSaved.layout !== undefined
+  const screenSwitches = layoutKnown ? screenSwitchesOf(shownSaved) : null
   const metrics = metricSetOf(shownSaved)
-  const studioLinkView = studioLinkViewOf(shownSaved)
-  // Whether the summary's cards compare with the earlier range (stillstats#248).
-  const cardComparison = flagOf(clientSettings, 'release_card_comparison')
+  const studioLinkView = viewPreferenceOf(shownSaved)
   const shownChannelId = channelOnView ? channelOnView.id : null
-  // Whether the user may subscribe the channel on view: not until the entitlements answer lands.
-  const canUpgrade = canUpgradeOf(entitlements, shownChannelId)
-  // The sidebar's "Upgrade" item, for the channel on view: its owner's while it is free and the
-  // Pro is offered, until the item is hidden (creator-analytics#907). Its dismissal lives
+  // Whether the channel on view is offered a purchase: not until the entitlements answer lands.
+  const canUpgrade = upgradeOfferedFor(entitlements, shownChannelId)
+  // The sidebar's "Upgrade" item, for the channel on view: its owner's while it is free, Pro
+  // is offered and no granted slot is free, until the item is hidden (creator-analytics#907). Its dismissal lives
   // only in the preferences, unlike the support prompt's, which the support answer carries too, so
   // it waits for the server's preferences, and a failed read keeps it hidden for the visit.
   const knownPreferences = serverPreferencesKnown ? (saved ?? {}) : null
@@ -728,13 +812,19 @@ export function App({
   // screen, or of a video's detail screen (stillstats#398). They are the channel's own, so another
   // channel's are dropped.
   const [channelBounds, takeListBounds] = useChannelBounds(shownChannelId)
+  // Whether the channel screen's bounds can still land: not once the list's read was refused.
+  const boundsReading = summaryPlaceList.kind !== 'none'
   const address = addressOf(route)
   const failedSaveOnView = failedSaveOn(failedSave, address)
+  // Dropped for good once the address changes, so a return to it shows none.
+  const [lastAddress, setLastAddress] = useState(address)
+  if (lastAddress !== address) {
+    setLastAddress(address)
+    setFailedSave(failedSaveOnView)
+  }
   // The route on view when a save fails, which can come after the screen it was made on.
   const routeOnView = useRef(route)
   routeOnView.current = route
-
-  useEffect(() => setFailedSave((failed) => failedSaveOn(failed, address)), [address])
 
   // The theme on view, on the page's root and in the browser's copy, which the head script reads
   // at the next load: a change shows at once, before its save lands, and a failed save, the read
@@ -752,6 +842,13 @@ export function App({
 
   useEffect(() => {
     if (session.state !== 'signed-in') return
+    const showError = alertOnFailure()
+    // The saved layouts are never in the bootstrap, so every session reads them: only the layout
+    // dialog and edit mode's save wait on them, never the first data.
+    readSavedLayouts().then(setSavedLayouts, (reason: unknown) => {
+      showError(reason)
+      setSavedLayouts([])
+    })
     if (signedInBootstrap !== null && sessionNumber.current === 0) {
       // Initial bootstrap already populated channels, preferences, support, and entitlements from
       // local Postgres. If any channel lacked a cached YouTube snippet, refresh titles in the
@@ -765,26 +862,14 @@ export function App({
           () => {},
         )
       }
-      // The saved layouts are not in the bootstrap, so they are read here as on any other session:
-      // only the layout dialog and edit mode's save wait on them, never the first data.
-      const showLayoutsError = alertOnFailure()
-      readSavedLayouts().then(setSavedLayouts, (reason: unknown) => {
-        showLayoutsError(reason)
-        setSavedLayouts([])
-      })
       return
     }
-    const showError = alertOnFailure()
     readChannels().then(setChannels, (reason: unknown) => {
       setChannelsFailed(true)
       showError(reason)
     })
     readSupport().then(setSupport, () => setSupport(null))
-    readEntitlements().then(setEntitlements, () => setEntitlements(null))
-    readSavedLayouts().then(setSavedLayouts, (reason: unknown) => {
-      showError(reason)
-      setSavedLayouts([])
-    })
+    refreshEntitlements().catch(() => setEntitlements(null))
     readPreferences().then(
       (read) => {
         const reset = resetSinceOpened.current
@@ -800,7 +885,19 @@ export function App({
         setPreferencesRead(true)
       },
     )
-  }, [session.state, alertOnFailure, signedInBootstrap])
+  }, [session.state, alertOnFailure, refreshEntitlements, signedInBootstrap])
+
+  // The two screens opened most from the first one, so the click that opens either draws it at once
+  // (stillstats#875).
+  const signedIn = session.state === 'signed-in'
+  useEffect(() => {
+    if (!signedIn) return
+    const timer = setTimeout(() => {
+      VideoDetail.loadAhead()
+      Audience.loadAhead()
+    }, loadAheadAfterMs)
+    return () => clearTimeout(timer)
+  }, [signedIn])
 
   // The change shows at once; the save goes on behind it. A failed save puts the values it changed
   // back, in the saved preferences and the address, so the screen never shows a choice the server
@@ -810,7 +907,7 @@ export function App({
       saved: saved ?? {},
       confirmed: confirmedSaved,
       confirmedNow,
-      save(change: Preferences): Promise<boolean> {
+      save(change: PreferencesUpdate): Promise<boolean> {
         setSaved((current) => ({ ...current, ...change }))
         const id = saves.started(change)
         return writePreferences(() => savePreferences(change)).then(
@@ -849,8 +946,8 @@ export function App({
   )
   // What every screen reads: the preferences, with edit mode's draft as the layout while it lasts.
   const shownPreferences = useMemo(
-    () => (editDraft ? { ...preferences, saved: shownSaved } : preferences),
-    [preferences, editDraft, shownSaved],
+    () => ({ ...preferences, saved: shownSaved, layoutKnown }),
+    [preferences, shownSaved, layoutKnown],
   )
 
   function openConsentScreen(request: ConsentRequest) {
@@ -889,7 +986,6 @@ export function App({
   async function disconnect(channelId: string) {
     track({ name: 'disconnect_channel_clicked' })
     if (!window.confirm(disconnectWarning)) return
-    const started = sessionNumber.current
     const answer = await disconnectChannel(channelId).catch((reason: unknown) => {
       if (disconnected.current.has(channelId)) return null
       throw reason
@@ -901,12 +997,7 @@ export function App({
     }
     setChannels(await readChannels())
     setRemovalPreview(null)
-    await readEntitlements().then(
-      (next) => {
-        if (sessionNumber.current === started) setEntitlements(next)
-      },
-      () => {},
-    )
+    await refreshEntitlements().catch(() => {})
     // Any failure that passed the set check before the add has written its alert by now.
     clearAlertFrom(disconnectAlertOf(channelId))
   }
@@ -924,40 +1015,79 @@ export function App({
       return
     }
     clearAlertFrom(proPickAlertOf(channelId))
-    setEntitlements(answer)
+    showEntitlements(answer)
     track(proChannelSelectedEvent(totalBlocksOf(answer)))
   }
 
-  /** Takes the channel out of Pro once the user confirms, and redraws Settings from the answer. */
+  /**
+   * Takes the channel out of Pro once the user confirms, and redraws Settings from the answer. An
+   * accepted unpick sends `pro_channel_unselected` with the user's blocks, as a pick does.
+   */
   async function unpickChannel(channelId: string) {
     if (!window.confirm(unpickWarning)) return
     const answer = await changeProPick(channelId, 'DELETE')
     if ('refusal' in answer) throw new Error(`The API refused the unpick: ${answer.refusal}`)
     clearAlertFrom(proPickAlertOf(channelId))
-    setEntitlements(answer)
+    showEntitlements(answer)
+    track({ name: 'pro_channel_unselected', blocks: totalBlocksOf(answer) })
   }
 
   /**
-   * Adds a block once the user confirms the price and the prorated charge Stripe gave, then
+   * Opens Checkout. A user who already has Pro, whose payment landed after this screen was read, is
+   * charged no second time: the screen reads what is true now and says no error (stillstats#645).
+   * The subscribe buttons stay disabled until the browser leaves for Stripe, since a second press
+   * opens another Checkout and closes the one the browser is on its way to.
+   */
+  async function subscribe(plan: BillingPlan) {
+    setOpeningCheckout(true)
+    const enable = () => setOpeningCheckout(false)
+    let opened = false
+    try {
+      opened = await startCheckout(plan)
+      if (!opened) await refreshEntitlements()
+    } finally {
+      // As the page is left, since Back can restore it from the back/forward cache as it was then.
+      if (opened) window.addEventListener('pagehide', enable, { once: true })
+      else enable()
+    }
+  }
+
+  /**
+   * Redraws Settings from a fresh read once a block's add, removal or keep is refused, since what
+   * refused it often happened in another tab, and shows why in the alert, in the text that fits what
+   * the user holds now. A read that fails leaves the screen as it is. A later add, removal or keep
+   * that lands during the read has its own outcome to show, so this one's reason is dropped.
+   */
+  async function refuseBlockChange(
+    answer: RefusalAnswer,
+    textsOf: BlockRefusalTextsOf,
+    showError: (reason: unknown) => void,
+  ) {
+    blockOutcome.current += 1
+    const outcome = blockOutcome.current
+    const held = await refreshEntitlements().catch(() => null)
+    if (blockOutcome.current !== outcome) return
+    showError(refusalMessageOf(answer, 'Pro', textsOf(held)))
+  }
+
+  /**
+   * Adds a block once the user confirms the price and the prorated charge Stripe gave, in the
+   * question Settings passes, which loads with it, then
    * redraws Settings with the new slots, raises a toast and sends `block_added` with the blocks
    * after it. A payment the bank asks the user to authenticate sends
    * `block_add_needs_authentication` and goes to Stripe's page for it, as Checkout does, and the
    * block arrives once they pay. A declined card sends `block_add_declined`; both carry the blocks
-   * the add tried to reach. A cancel, or any other refusal, which the alert explains, sends nothing.
+   * the add tried to reach. A cancel, or any other refusal, which the alert explains
+   * (`refuseBlockChange`), sends nothing.
    */
-  async function addBlock() {
-    const showError = alertOnFailure(addBlockAlert)
-    const refusalTexts = {
-      blocks_changed: blocksChangedText,
-      preview_expired: previewExpiredText,
-      payment_declined: paymentDeclinedText,
-    }
+  async function addBlock(
+    questionOf: (preview: BlockPreviewAnswer) => string,
+    textsOf: BlockRefusalTextsOf,
+  ) {
+    const showError = alertOnFailure(blockAlert)
     const preview = await readBlockPreview()
-    if ('refusal' in preview) {
-      showError(refusalMessageOf(preview, 'Pro', refusalTexts))
-      return
-    }
-    if (!window.confirm(addBlockQuestionOf(preview))) return
+    if ('refusal' in preview) return refuseBlockChange(preview, textsOf, showError)
+    if (!window.confirm(questionOf(preview))) return
     const added = await postBlock(preview)
     if ('url' in added) {
       track(blockAddNeedsAuthenticationEvent(preview.blocks))
@@ -966,27 +1096,24 @@ export function App({
     }
     if ('refusal' in added) {
       if (added.refusal === 'payment_declined') track(blockAddDeclinedEvent(preview.blocks))
-      showError(refusalMessageOf(added, 'Pro', refusalTexts))
-      setEntitlements(await readEntitlements())
-      return
+      return refuseBlockChange(added, textsOf, showError)
     }
-    clearAlertFrom(addBlockAlert)
+    blockChangeAccepted()
+    proChanged()
     track(blockAddedEvent(added.blocks))
-    const answer = await readEntitlements()
-    setEntitlements(answer)
+    const answer = await refreshEntitlements()
     // The toast says the slots the user now holds, a grant's included; the event, the paid blocks.
     showSuccess(blockAddedTextOf(totalBlocksOf(answer)))
   }
 
   /** Reads what one block less means and opens its chooser; a refusal shows why in the alert. */
-  async function removeBlock() {
-    const showError = alertOnFailure(removeBlockAlert)
+  async function removeBlock(textsOf: BlockRefusalTextsOf) {
+    const showError = alertOnFailure(blockAlert)
+    const outcome = blockOutcome.current
     const preview = await readBlockRemoval()
-    if ('refusal' in preview) {
-      showError(refusalMessageOf(preview, 'Pro', removalRefusalTexts))
-      return
-    }
-    clearAlertFrom(removeBlockAlert)
+    if ('refusal' in preview) return refuseBlockChange(preview, textsOf, showError)
+    // An add refused meanwhile, for a declined card say, keeps its alert beside the chooser.
+    if (blockOutcome.current === outcome) blockChangeAccepted()
     setRemovalPreview(preview)
   }
 
@@ -996,34 +1123,30 @@ export function App({
    * effect. A refusal shows why in the alert, closes the chooser, redraws from a fresh read and
    * sends nothing.
    */
-  async function confirmRemoval(leaving: string[]) {
+  async function confirmRemoval(leaving: string[], textsOf: BlockRefusalTextsOf) {
     const preview = removalPreview
     if (!preview) return
-    const showError = alertOnFailure(removeBlockAlert)
+    const showError = alertOnFailure(blockAlert)
     const answer = await postBlockRemoval(preview.blocks, leaving)
     setRemovalPreview(null)
-    if ('refusal' in answer) {
-      showError(refusalMessageOf(answer, 'Pro', removalRefusalTexts))
-      setEntitlements(await readEntitlements())
-      return
-    }
-    clearAlertFrom(removeBlockAlert)
-    setEntitlements(answer)
+    if ('refusal' in answer) return refuseBlockChange(answer, textsOf, showError)
+    blockChangeAccepted()
+    showEntitlements(answer)
     track(blockRemovedEvent(preview.blocks))
     showSuccess(blockRemovedTextOf(preview.periodEnd))
   }
 
-  /** Undoes the pending removal, redraws Settings from the answer and raises a toast; no event. */
-  async function keepBlock() {
-    const showError = alertOnFailure(removeBlockAlert)
+  /**
+   * Undoes the pending removal, redraws Settings from the answer, raises a toast and sends
+   * `block_removal_kept` with the paid blocks the user keeps. A refusal sends nothing.
+   */
+  async function keepBlock(textsOf: BlockRefusalTextsOf) {
+    const showError = alertOnFailure(blockAlert)
     const answer = await deleteBlockRemoval()
-    if ('refusal' in answer) {
-      showError(refusalMessageOf(answer, 'Pro', removalRefusalTexts))
-      setEntitlements(await readEntitlements())
-      return
-    }
-    clearAlertFrom(removeBlockAlert)
-    setEntitlements(answer)
+    if ('refusal' in answer) return refuseBlockChange(answer, textsOf, showError)
+    blockChangeAccepted()
+    showEntitlements(answer)
+    track({ name: 'block_removal_kept', blocks: answer.blocks })
     showSuccess(blockKeptText)
   }
 
@@ -1031,6 +1154,7 @@ export function App({
     track({ name: 'delete_user_clicked' })
     if (!window.confirm(deleteUserWarning)) return
     const notice = await deleteUser()
+    dropDraft()
     clearToasts()
     // The alert of a failed try belongs to the session that has just ended, as the toasts do.
     setError(null)
@@ -1042,13 +1166,19 @@ export function App({
 
   async function resetPreferences() {
     if (!window.confirm(resetPreferencesWarning)) return
+    // The reset replaces the edits whose save is still out, so an edit session started from here on
+    // does not hold them as its own to save again (stillstats#171).
+    savingEdit.current = null
     const mark = saves.count()
-    await writePreferences(clearPreferences)
+    // The server answers a reset with a copy of the Everything layout (stillstats#126), and the
+    // comparison switch and the chart grouping at their defaults (stillstats#245). Once the status
+    // lands, the server has saved the reset, and with neither its answer nor a follow-up read to go
+    // by, Everything here is what the server saved, so no warning is needed (stillstats#638).
+    const afterReset = await writePreferences(() =>
+      clearPreferences(() => preferencesAnswerOf({ layout: appliedCopyOf('everything') })),
+    )
     clearAlertFrom(resetAlert)
     resetSinceOpened.current = true
-    // The server answers a reset with a copy of the Everything layout (stillstats#126), and the
-    // comparison switch and the chart grouping at their defaults (stillstats#245).
-    const afterReset = preferencesAnswerOf({ layout: appliedCopyOf('everything') })
     confirmed.current = afterReset
     setConfirmedSaved(afterReset)
     setServerPreferencesKnown(true)
@@ -1071,7 +1201,7 @@ export function App({
   // screen it opens. Its release is null for no banner.
   const bannerRelease =
     session.state === 'signed-in' && preferencesRead && !route.whatsNew
-      ? bannerReleaseOf(highlights, saved?.whatsNewMarker, session.user.createdAt)
+      ? bannerReleaseOf(newestHighlight, saved?.whatsNewMarker, session.user.createdAt)
       : null
 
   // "What's new" on view, by any path (the sidebar, the header's Menu, the banner or the address),
@@ -1079,7 +1209,7 @@ export function App({
   // preferences read lands, whose marker may already be there or past it, and never back.
   const markerToSave =
     session.state === 'signed-in' && preferencesRead && route.whatsNew
-      ? markerAfterOpen(highlights, saved?.whatsNewMarker)
+      ? markerAfterOpen(newestHighlight, saved?.whatsNewMarker)
       : undefined
   // Once per visit to the screen: a failed save puts the old marker back, and a second try then
   // would follow every failure with another.
@@ -1131,9 +1261,20 @@ export function App({
   function applyLayout(pick: LayoutPick) {
     const applied = appliedLayoutOf(pick)
     if (!applied) return
-    // An apply in edit mode drops the draft, and the confirmed layout replaces it.
-    setEditDraft(null)
-    preferences.save({ layout: applied.layout, view: applied.view })
+    // An apply in edit mode ends it, and the confirmed layout replaces the draft. A failed save
+    // brings both back, as a failed "Done" keeps them.
+    const session = editSession.current
+    const replaced = editDraft && session ? { draft: editDraft, session } : null
+    dropDraft()
+    replacedDraft.current = replaced
+    void preferences.save({ layout: applied.layout, view: applied.view }).then((landed) => {
+      if (!replaced || replacedDraft.current !== replaced) return
+      replacedDraft.current = null
+      if (landed) return
+      editSession.current = replaced.session
+      setLayoutSaving(replaced.session.saving)
+      setEditDraft(replaced.draft)
+    })
     track(layoutAppliedEvent(pick.kind === 'builtIn' ? pick.key : 'saved'))
   }
 
@@ -1165,20 +1306,26 @@ export function App({
   // saved layout, so a later "Save layout" updates it. A name already held answers back to the name
   // dialog. `layout_saved_as_new` goes once the API saved it, with no name.
   async function saveLayoutAsNew(name: string): Promise<LayoutNameAnswer> {
-    if (!editDraft) return 'done'
+    const session = editSession.current
+    if (!editDraft || !session) return 'done'
     const layout = savedLayoutBodyOf(editDraft.layout)
+    const release = holdEdits(session)
     let created: SavedLayout | 'taken' | 'full'
     try {
       created = await createSavedLayout({ name, layout })
     } catch {
       showLayoutWriteFailure()
       return 'failed'
+    } finally {
+      release()
     }
     if (created === 'taken' || created === 'full') return created
     const { id } = created
     setSavedLayouts((list) => [...(list ?? []), created])
     // The latest render's, as edit mode's state may have moved while the save ran.
-    finishEditingNow.current(false, { ...layout, from: { saved: id } })
+    if (editSession.current === session) {
+      finishEditingNow.current(false, { ...layout, from: { saved: id } })
+    }
     track(layoutSavedAsNewEvent)
     return 'done'
   }
@@ -1187,13 +1334,14 @@ export function App({
   // draft's cards and switches, then ends edit mode as "Done" does. `layout_saved` goes once the
   // API saved it, with no name. A press while one is on its way does nothing.
   async function saveLayout(source: SavedLayout, draft: Readonly<Layout>) {
-    if (layoutSavingNow.current) return
-    layoutSavingNow.current = true
-    setLayoutSaving(true)
+    const session = editSession.current
+    if (!session || session.saving) return
+    const release = holdEdits(session)
     try {
       let updated: SavedLayout | 'taken' | 'full'
       try {
-        updated = await updateSavedLayout(source.id, { layout: savedLayoutBodyOf(draft) })
+        const layout = savedLayoutBodyOf(draft)
+        updated = await writeSavedLayout(() => updateSavedLayout(source.id, { layout }))
       } catch {
         showLayoutWriteFailure()
         return
@@ -1201,11 +1349,10 @@ export function App({
       // Only a rename can be refused for its name, and only a create for the ceiling.
       if (updated === 'taken' || updated === 'full') return
       setSavedLayouts((list) => withSavedLayout(list, updated))
-      finishEditingNow.current(true, draft)
+      if (editSession.current === session) finishEditingNow.current(true, draft)
       track(layoutSavedEvent)
     } finally {
-      layoutSavingNow.current = false
-      setLayoutSaving(false)
+      release()
     }
   }
 
@@ -1226,7 +1373,7 @@ export function App({
   // "Delete" in the layout dialog asks first (stillstats#131), as it cannot be undone. The current
   // layout stays as it is: one from a deleted saved layout shows no mark and no "Save layout". No
   // event.
-  async function removeSavedLayout(layout: SavedLayout): Promise<boolean> {
+  async function removeSavedLayout(layout: Pick<SavedLayout, 'id' | 'name'>): Promise<boolean> {
     if (!window.confirm(deleteLayoutQuestionOf(layout.name))) return false
     try {
       setSavedLayouts(await deleteSavedLayout(layout.id))
@@ -1253,7 +1400,17 @@ export function App({
       ? list
       : routeWithControl(list, { window: defaultVideoWindow })
     if (addressOf(onSummary) !== addressOf(route)) navigate(onSummary)
-    const draft = editDraft ?? editDraftOf(from ?? layoutOf(saved ?? {}))
+    const draft = editDraft ?? editDraftOf(from ?? shownSaved.layout ?? appliedCopyOf('everything'))
+    if (!editDraft) {
+      replacedDraft.current = null
+      const edit = savingEdit.current
+      editSession.current = {
+        startedFrom: shownSaved.layout,
+        inherited: edit && edit.layout === shownSaved.layout ? edit : null,
+        saving: false,
+      }
+      setLayoutSaving(false)
+    }
     if (add) {
       applyEdit(addedTo(draft, add))
       return
@@ -1264,10 +1421,11 @@ export function App({
   }
 
   // A pick from the first-run choice or "Choose default layout" (stillstats#132) applies the
-  // built-in layout as the layout dialog's apply does, with no confirmation, as there is no layout
+  // built-in layout as the layout dialog's apply does, with no confirmation when there is no layout
   // on view to replace; then focus goes to the channel's heading, as the pressed button leaves the
   // page.
   function chooseLayout(key: BuiltInLayoutKey) {
+    if (layoutReplaced && !window.confirm(applyLayoutQuestionOf(builtInLayoutNames[key]))) return
     applyLayout({ kind: 'builtIn', key })
     channelHeading.current?.focus()
   }
@@ -1286,7 +1444,7 @@ export function App({
   }
 
   function applyEdit(edited: Edited) {
-    if (layoutSavingNow.current) return
+    if (editSession.current?.saving) return
     setEditDraft(edited.draft)
     setEditAnnouncement(edited.announcement)
     requestEditFocus(edited.focus)
@@ -1301,7 +1459,7 @@ export function App({
     if (editDraft) applyEdit(movedTo(editDraft, index, to))
   }
   function editResize(index: number, width: number, done: boolean) {
-    if (layoutSavingNow.current) return
+    if (editSession.current?.saving) return
     if (done) {
       if (editDraft) applyEdit(resizedTo(editDraft, index, width))
       return
@@ -1325,41 +1483,119 @@ export function App({
     )
   }
 
+  // Takes the edit session's write lock (stillstats#187): from here to the release it answers, the
+  // session takes no edit and the bar no save. It is the session's own, so a save still on its way
+  // from an earlier session holds up no later one. A lock already held stays its holder's.
+  function holdEdits(session: EditSession): () => void {
+    if (session.saving) return () => {}
+    session.saving = true
+    setLayoutSaving(true)
+    return () => {
+      session.saving = false
+      if (editSession.current === session) setLayoutSaving(false)
+    }
+  }
+
+  // Ends edit mode with nothing saved, as when the session it could be saved in has just ended.
+  function dropDraft() {
+    replacedDraft.current = null
+    editSession.current = null
+    setEditDraft(null)
+    setEditAnnouncement('')
+    setSavingAsNew(false)
+  }
+
+  // Whether edit mode's `layout` is a change to save: it differs from the layout edit mode started
+  // from, so a draft nobody edited never saves over a stored layout that moved meanwhile, as a reset
+  // or a failed apply moves it (stillstats#171). A first-run user holds no layout, so the Everything
+  // they saw in edit mode is a change to keep. A failed read holds none either, but cannot tell that
+  // user from one with a layout.
+  function editedIn(session: EditSession, layout: Layout): boolean {
+    const { startedFrom, inherited } = session
+    if (inherited && !inherited.landed) return true
+    if (startedFrom === undefined && serverPreferencesKnown && saved?.layout === undefined) {
+      return true
+    }
+    return !sameLayout(layout, startedFrom ?? layoutOf({}))
+  }
+
+  // Saves the edited `layout` as the current layout, with the view beside it.
+  async function saveEdited(layout: Layout): Promise<boolean> {
+    const edit: SavingEdit = { layout, landed: false }
+    savingEdit.current = edit
+    edit.landed = await preferences.save({ layout, view: viewPreferenceOf({ layout }) })
+    if (savingEdit.current === edit) savingEdit.current = null
+    return edit.landed
+  }
+
   // "Done" saves the draft as the current layout when it changed anything, or when the creator
   // held no layout, with the view beside it, as an apply does, under the edit-mode write lock, and
   // ends edit mode once the save lands; a failed save says so as any save does and keeps edit mode
   // and the draft, so "Done" can be pressed again. Focus goes back to the control that opened the
-  // layout dialog. Leaving the channel summary, or a window narrowed below 48rem, ends it at once
-  // with focus where it is, and its failed save puts the layout back, as any save does. "Save
-  // layout" and "Save as new layout" end it at once with `finished`, the draft they saved.
+  // layout dialog. Leaving the channel summary, or a window narrowed, or the sidebar
+  // opened, so that the grid has no 12 columns (stillstats#194), ends it at once with focus where
+  // it is, and its failed save puts the layout back, as any save does. "Save layout" and "Save as
+  // new layout" end it at once with `finished`, the draft they saved.
   async function finishEditing(returnFocus: boolean, finished?: Layout) {
     const draft = editDraft
-    if (!draft) return
+    const session = editSession.current
+    if (!draft || !session) return
     const layout = finished ?? draft.layout
-    // A first-run user holds no layout, so the Everything they saw in edit mode is a change to keep.
-    // A failed read holds none either, but cannot tell that user from one with a layout.
     const changed =
-      (serverPreferencesKnown && saved?.layout === undefined) ||
-      !sameLayout(layout, layoutOf(saved ?? {}))
+      editedIn(session, layout) &&
+      (saved?.layout === undefined || !sameLayout(layout, saved.layout))
     if (returnFocus && !finished && changed) {
-      if (layoutSavingNow.current) return
-      layoutSavingNow.current = true
-      setLayoutSaving(true)
-      try {
-        if (!(await preferences.save({ layout, view: viewPreferenceOf({ layout }) }))) return
-      } finally {
-        layoutSavingNow.current = false
-        setLayoutSaving(false)
+      if (session.saving) return
+      const release = holdEdits(session)
+      const landed = await saveEdited(layout)
+      release()
+      if (!landed) return
+      // The creator ended this session while its save was out, and may be in a later one, which
+      // keeps its draft, its name dialog and its focus (stillstats#187). An apply that ended it has
+      // no draft to bring back now, as this save holds it.
+      if (editSession.current !== session) {
+        if (replacedDraft.current?.session === session) replacedDraft.current = null
+        return
       }
     }
-    setEditDraft(null)
-    setEditAnnouncement('')
-    setSavingAsNew(false)
+    dropDraft()
     if (changed && !(returnFocus && !finished)) {
-      preferences.save({ layout, view: viewPreferenceOf({ layout }) })
+      void saveEdited(layout)
     }
     if (returnFocus) layoutReturnFocus.current?.focus()
   }
+  // Saves the draft, when it is a change to save, before the page or the session goes, and keeps edit
+  // mode on, as the way out may still be cancelled or fail. Answers whether nothing is left unsaved.
+  // Edit mode takes no edit until the save lands, as for "Done".
+  async function saveDraft(): Promise<boolean> {
+    const session = editSession.current
+    if (!editDraft || !session || !editedIn(session, editDraft.layout)) return true
+    const { layout } = editDraft
+    const release = holdEdits(session)
+    const landed = await saveEdited(layout)
+    if (landed) {
+      session.startedFrom = layout
+      session.inherited = null
+    }
+    release()
+    return landed
+  }
+
+  // "Continue to Google" leaves the page, so a card's revenue consent in edit mode saves the draft
+  // first (stillstats#172). A failed save closes the consent screen, back to edit mode and the
+  // draft, where the toast says so, and a Cancel during the wait keeps the page.
+  async function continueFromConsent(request: ConsentRequest) {
+    if (editDraft) {
+      const landed = await saveDraft()
+      if (consentOnView.current !== request) return
+      if (!landed) {
+        setConsentRequest(null)
+        return
+      }
+    }
+    await continueToGoogle(request)
+  }
+
   const finishEditingNow = useRef(finishEditing)
   finishEditingNow.current = finishEditing
   // Whether the channel screen, with its summary, is on view: the last branch of the screens below.
@@ -1376,17 +1612,24 @@ export function App({
     !route.video &&
     !route.retention &&
     !route.audience &&
+    !route.yearReport &&
     summaryShownFor(route.window)
-  const editEnds = editDraft !== null && (!summaryOnView || !editOffered)
+  const editPossible = summaryOnView && editOffered
+  const editEnds = editDraft !== null && !editPossible
   useEffect(() => {
     if (editEnds) finishEditingNow.current(false)
   }, [editEnds])
+  useEffect(() => {
+    if (!editPossible) replacedDraft.current = null
+  }, [editPossible])
   // The saved layout "Save layout" updates: the one the draft came from, while the creator holds it.
   const layoutSource = editDraft
     ? savedLayoutSourceOf({ layout: editDraft.layout }, savedLayouts ?? [])
     : undefined
   // The first run (stillstats#132): a user whose known preferences hold no layout, outside edit mode.
   const firstRun = firstRunOf(saved, serverPreferencesKnown, editDraft !== null)
+  // Whether applying a layout replaces one of cards: the layout on view, or edit mode's draft.
+  const layoutReplaced = !firstRun && layoutOf(shownSaved).cards.length > 0
   const summaryStart: SummaryStart = {
     firstRun,
     editOffered,
@@ -1423,9 +1666,13 @@ export function App({
     setSuccessToast(null)
   }
 
+  // "Sign out" in edit mode saves the draft first, while the session still lasts (stillstats#173). A
+  // save that fails, or is still out after the wait, does not keep the creator signed in.
   async function signOut() {
+    if (editDraft) await settledWithin(saveDraft(), signOutSaveWait)
     // A failed sign-out leaves the session cookie, so the signed-in screen stays with the alert.
     assertAnswered(await fetch('/api/auth/sign-out', jsonPost))
+    dropDraft()
     clearToasts()
     setError(null)
     sessionNumber.current += 1
@@ -1508,7 +1755,7 @@ export function App({
       {session.state === 'signed-in' && consentRequest && (
         <ConsentScreen
           request={consentRequest}
-          onContinue={() => continueToGoogle(consentRequest)}
+          onContinue={() => continueFromConsent(consentRequest)}
           onError={alertOnFailure()}
           onCancel={() => setConsentRequest(null)}
         />
@@ -1520,7 +1767,7 @@ export function App({
         // the page has its offset and the wordmark stays the same element once the session lands.
         <div className="signed-in-view" hidden={consentRequest !== null}>
           <PreferencesContext value={shownPreferences}>
-            <CanUpgradeContext value={canUpgrade}>
+            <CanReturnToProContext value={canReturnToProOf(entitlements, shownChannelId)}>
               {/* Open until the preferences read lands, and then as saved, while the screen still
                 waits for that read, so nothing with numbers moves. */}
               <SidebarProvider
@@ -1569,22 +1816,31 @@ export function App({
                           supportLink={support?.link ?? null}
                           supportThanks={supportThanks}
                           pro={proSectionOf(entitlements)}
+                          cancelsAt={
+                            flagOf(clientSettings, 'release_subscription_ending') &&
+                            entitlements?.cancelsAt
+                          }
                           theme={theme}
                           onDisconnect={(channelId) =>
                             start(() => disconnect(channelId), disconnectAlertOf(channelId))
                           }
                           onGiveRevenueConsent={giveRevenueConsent}
-                          onSubscribe={(plan) => start(() => startCheckout(plan))}
+                          onSubscribe={(plan) => start(() => subscribe(plan))}
+                          openingCheckout={openingCheckout}
                           onManage={() => start(openPortal)}
-                          onAddBlock={() => startBlockChange(addBlock, addBlockAlert)}
+                          onAddBlock={(questionOf, textsOf) =>
+                            startBlockChange(() => addBlock(questionOf, textsOf), blockAlert)
+                          }
                           blockChanging={blockChanging}
                           removal={removalPreview}
-                          onRemoveBlock={() => start(removeBlock, removeBlockAlert)}
-                          onConfirmRemoval={(leaving) =>
-                            startBlockChange(() => confirmRemoval(leaving), removeBlockAlert)
+                          onRemoveBlock={(textsOf) => start(() => removeBlock(textsOf), blockAlert)}
+                          onConfirmRemoval={(leaving, textsOf) =>
+                            startBlockChange(() => confirmRemoval(leaving, textsOf), blockAlert)
                           }
                           onCancelRemoval={() => setRemovalPreview(null)}
-                          onKeepBlock={() => startBlockChange(keepBlock, removeBlockAlert)}
+                          onKeepBlock={(textsOf) =>
+                            startBlockChange(() => keepBlock(textsOf), blockAlert)
+                          }
                           onPick={(channelId) =>
                             start(() => pickChannel(channelId), proPickAlertOf(channelId))
                           }
@@ -1635,6 +1891,11 @@ export function App({
                         >
                           Connect a channel
                         </button>
+                        <p>
+                          <RouteLink route={routeToFeedback(route)} navigate={navigate}>
+                            {sendFeedbackText}
+                          </RouteLink>
+                        </p>
                       </>
                     ) : screenShown && route.upgrade ? (
                       <Suspense fallback={null}>
@@ -1642,7 +1903,8 @@ export function App({
                           channelId={shownChannelId}
                           route={route}
                           canUpgrade={canUpgrade}
-                          onSubscribe={(plan) => start(() => startCheckout(plan))}
+                          onSubscribe={(plan) => start(() => subscribe(plan))}
+                          openingCheckout={openingCheckout}
                         />
                       </Suspense>
                     ) : screenShown && route.video && route.sponsorReport ? (
@@ -1662,11 +1924,9 @@ export function App({
                           route={route}
                           navigate={navigate}
                           onGiveRevenueConsent={giveShownChannelRevenueConsent}
-                          chartToggles={flagOf(clientSettings, 'release_chart_toggles')}
-                          ownRates={flagOf(clientSettings, 'release_chart_grouping')}
-                          dateRangePicker={dateRangePicker}
                           channelBounds={channelBounds}
                           onBounds={takeListBounds}
+                          historyReadable={historyReadableOf(entitlements, shownChannelId)}
                         />
                       </Suspense>
                     ) : screenShown && route.retention ? (
@@ -1685,7 +1945,18 @@ export function App({
                           navigate={navigate}
                           bounds={channelBounds}
                           onBounds={takeListBounds}
-                          dateRangePicker={dateRangePicker}
+                        />
+                      </Suspense>
+                    ) : screenShown && route.yearReport ? (
+                      <Suspense fallback={null}>
+                        <YearReport
+                          name={yearReportLinkText}
+                          channel={channelOnView || null}
+                          route={route}
+                          navigate={navigate}
+                          bounds={channelBounds}
+                          onBounds={takeListBounds}
+                          onGiveRevenueConsent={giveShownChannelRevenueConsent}
                         />
                       </Suspense>
                     ) : (
@@ -1705,15 +1976,13 @@ export function App({
                             ref={controlsBar}
                             metrics={metrics}
                             processedLine
-                            dateRangePicker={dateRangePicker}
+                            reading={boundsReading}
                           >
-                            {cardComparison && (
-                              <ChangeSwitch
-                                route={route}
-                                bounds={channelBounds}
-                                dateRangePicker={dateRangePicker}
-                              />
-                            )}
+                            <ChangeSwitch
+                              route={route}
+                              bounds={channelBounds}
+                              reading={boundsReading}
+                            />
                           </ControlsBar>
                           <div className="channel-content">
                             {editDraft && (
@@ -1725,7 +1994,7 @@ export function App({
                                 focusTaken={editFocusTaken}
                                 onAdd={(type: CardType) => applyEdit(addedTo(editDraft, type))}
                                 onScreen={(screen, on) => {
-                                  if (!layoutSavingNow.current) {
+                                  if (!editSession.current?.saving) {
                                     setEditDraft(withScreen(editDraft, screen, on))
                                   }
                                 }}
@@ -1753,11 +2022,9 @@ export function App({
                               markedVideoId={markedVideoId}
                               markedBy={markedBy}
                               onMark={markVideoBy('chart')}
-                              grouped={flagOf(clientSettings, 'release_chart_grouping')}
-                              chartToggles={flagOf(clientSettings, 'release_chart_toggles')}
-                              cardComparison={cardComparison}
                               bounds={channelBounds}
                               onBounds={takeListBounds}
+                              historyReadable={historyReadableOf(entitlements, shownChannelId)}
                             />
                             <VideoList
                               channel={channelOnView}
@@ -1777,7 +2044,7 @@ export function App({
                   </ChunkErrorBoundary>
                 </div>
               </SidebarProvider>
-            </CanUpgradeContext>
+            </CanReturnToProContext>
             {session.state === 'signed-in' && (
               <LayoutDialog
                 open={layoutDialogOpen}
@@ -1787,8 +2054,9 @@ export function App({
                 onApply={applyLayout}
                 onRename={renameSavedLayout}
                 onDelete={removeSavedLayout}
-                onEdit={serverPreferencesKnown ? () => startEditing() : null}
+                onEdit={editOffered && serverPreferencesKnown ? () => startEditing() : null}
                 firstRun={firstRun}
+                replaces={layoutReplaced}
               />
             )}
             {session.state === 'signed-in' && (

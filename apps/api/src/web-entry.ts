@@ -20,12 +20,10 @@ import {
 import type { Context } from 'hono'
 import type { ApiDependencies } from './app.ts'
 import { readSession, webAppPath } from './auth.ts'
-import { flagsOf } from './flags.ts'
 import { isOneOf } from './one-of.ts'
 import { readPreferences } from './preferences.ts'
 import { entitlementsAnswerOf } from './routes/billing.ts'
 import { supportAnswerOf } from './routes/support.ts'
-import { allowedWindowsOf } from './window-query.ts'
 
 function escapeAttr(value: string): string {
   return value
@@ -44,15 +42,13 @@ function metaJson(name: string, value: unknown): string {
 const unconditionalSorts = new Set(['-publishedAt', 'publishedAt'])
 
 function positiveIntOf(value: string | null): number | undefined {
-  if (!value || !/^[1-9]\d*$/.test(value)) return undefined
-  return Number(value)
+  const number = value && /^[1-9]\d*$/.test(value) ? Number(value) : undefined
+  return Number.isSafeInteger(number) ? number : undefined
 }
 
 function pageSizeOfParam(value: string | null): PageSize | undefined {
   const parsed = positiveIntOf(value)
-  return parsed !== undefined && (pageSizes as readonly number[]).includes(parsed)
-    ? (parsed as PageSize)
-    : undefined
+  return isOneOf(pageSizes, parsed) ? parsed : undefined
 }
 
 /**
@@ -64,8 +60,7 @@ export function preloadUrlsFor(
   requestUrl: string,
   channel: ListedChannel,
   saved: Preferences,
-  historyEnabled = true,
-  dateRangePicker = false,
+  historyEnabled: boolean,
 ): string[] {
   const url = new URL(requestUrl)
   const rawPath = url.pathname.startsWith(webAppPath)
@@ -74,7 +69,6 @@ export function preloadUrlsFor(
   const path = rawPath.replace(/\/+$/, '')
   const search = url.searchParams
 
-  const allowedWindows = allowedWindowsOf(videoWindows, dateRangePicker)
   const rawWindow = search.get('window')
   let window: VideoWindow = defaultVideoWindow
   let range: { from: string; to: string } | undefined
@@ -86,39 +80,37 @@ export function preloadUrlsFor(
     if (!parsedRange.ok) return []
     window = 'custom'
     range = parsedRange.range
-  } else if (rawWindow !== null && isOneOf(allowedWindows, rawWindow)) {
+  } else if (isOneOf(videoWindows, rawWindow)) {
     window = rawWindow
   }
 
   const rawFormat = search.get('format')
-  const format: VideoFormatFilter =
-    rawFormat !== null && isOneOf(videoFormatFilters, rawFormat) ? rawFormat : 'all'
+  const format: VideoFormatFilter = isOneOf(videoFormatFilters, rawFormat) ? rawFormat : 'all'
 
   // Channel screen (/app or /app/)
   if (path === '') {
     const rawVisibility = search.get('visibility')
-    const visibility: Visibility =
-      rawVisibility !== null && isOneOf(visibilities, rawVisibility)
-        ? rawVisibility
-        : (saved.visibility ?? 'public')
+    const visibility: Visibility = isOneOf(visibilities, rawVisibility)
+      ? rawVisibility
+      : (saved.visibility ?? 'public')
     const pageSize: PageSize = pageSizeOfParam(search.get('pageSize')) ?? saved.pageSize ?? 10
     const page = positiveIntOf(search.get('page')) ?? 1
     const rawSort = search.get('sort')
     const sort = rawSort ?? '-publishedAt'
     const rawTraffic = search.get('trafficSource')
-    const trafficSource =
-      rawTraffic !== null && isOneOf(reachTrafficSourceTypes, rawTraffic) ? rawTraffic : undefined
+    const trafficSource = isOneOf(reachTrafficSourceTypes, rawTraffic) ? rawTraffic : undefined
     const minImpressions = positiveIntOf(search.get('minImpressions'))
 
     const isAfterPublish = isOneOf(windowsAfterPublish, window)
     const isRevenueOnly = saved.view === 'revenue'
     const urls: string[] = []
 
-    // Summary URL matches ChannelSummaryFigures -> summaryQueryOf
+    // Summary URL matches ChannelSummaryFigures -> numbersFirstQueryOf
     if (!isAfterPublish) {
       const summaryQuery = new URLSearchParams({ window, ...range })
       if (format !== 'all') summaryQuery.set('format', format)
       if (visibility !== 'public') summaryQuery.set('visibility', visibility)
+      summaryQuery.set('uploads', 'when-cached')
       urls.push(`/api/channels/${channel.id}/summary?${summaryQuery.toString()}`)
     }
 
@@ -260,15 +252,11 @@ export function createWebEntryHandler(deps: WebEntryDependencies) {
           )
           const historyEnabled =
             selectedEntitlement !== undefined && selectedEntitlement.tier !== 'free'
-          const dateRangePicker = flagsOf(deps.clientSettings.flags).read(
-            'release_date_range_picker',
-          )
           for (const preloadUrl of preloadUrlsFor(
             c.req.url,
             selected,
             data.preferences,
             historyEnabled,
-            dateRangePicker,
           )) {
             tags.push(
               `<link rel="preload" href="${escapeAttr(preloadUrl)}" as="fetch" crossorigin="use-credentials">`,

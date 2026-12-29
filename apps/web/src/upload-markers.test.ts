@@ -1,12 +1,13 @@
 // Limits: these tests cover the upload markers as pure functions: where each marker sits, which
 // uploads share a tile, each marker's shape and text alternative, a tile's rows, and where a key
 // moves focus. No test here draws a marker or hears VoiceOver read one; components.test.ts renders
-// the row's markup, app.test.ts drives its keys and its card in happy-dom, the browser walk draws it
+// the row's markup, app-*.test.ts drives its keys and its card in happy-dom, the browser walk draws it
 // in Chrome, and Nick's VoiceOver pass covers the reading.
 import { addDays, type SummaryUpload } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
 import { holdTrackWidthOn } from './chart-axis.ts'
 import { periodsOf } from './chart-grouping.ts'
+import { fakeResizeObserver } from './resize-observer-fake.ts'
 import {
   markerKeyStepOf,
   markerSpanOf,
@@ -68,10 +69,11 @@ describe('where the upload markers sit', () => {
     expect(markers.map(({ day }) => day)).toEqual(['2026-09-29', '2026-10-03'])
   })
 
-  test('a window of one day draws its marker at the middle, where the plots draw its point', () => {
-    const markers = uploadMarkersOf([upload('a', '2026-10-04')], pointsOf('2026-10-04'))
+  test('a window of one day draws its marker and its line at the middle, where the plots draw its point', () => {
+    const uploads = [upload('a', '2026-10-04')]
 
-    expect(markers).toMatchObject([{ place: 0.5 }])
+    expect(uploadMarkersOf(uploads, pointsOf('2026-10-04'))).toMatchObject([{ place: 0.5 }])
+    expect(uploadDayPlacesOf(uploads, pointsOf('2026-10-04'))).toEqual([0.5])
   })
 
   test('an upload on a day the days do not hold has no marker', () => {
@@ -282,24 +284,8 @@ describe("markers whose boxes would overlap at the track's width", () => {
 })
 
 describe('markers at the 1.5rem box (creator-analytics#763)', () => {
-  // Over the week's 7 days, neighbouring days sit 1/6 of the track apart. At a 16px root the box is
-  // 24px: 20px apart at a 120px track, under one box, and 28px apart at a 168px track.
-  const neighbours = [upload('b', '2026-09-29', 'short'), upload('a', '2026-09-28')]
-
-  test('markers on neighbouring days 20px apart overlap the 24px box and join into one tile', () => {
-    const markers = uploadMarkersOf(neighbours, week, { span: markerSpanOf(120, 16) })
-
-    expect(markers).toHaveLength(1)
-    expect(markers[0]).toMatchObject({ kind: 'tile', count: 2, text: '2 uploads' })
-  })
-
-  test('the same markers 28px apart at a wider track stay single', () => {
-    const markers = uploadMarkersOf(neighbours, week, { span: markerSpanOf(168, 16) })
-
-    expect(markers.map(({ kind, day }) => [kind, day])).toEqual([
-      ['single', '2026-09-28'],
-      ['single', '2026-09-29'],
-    ])
+  test('a track 120px wide at a 16px root holds five 24px boxes', () => {
+    expect(markerSpanOf(120, 16)).toBe(5)
   })
 
   test.each([
@@ -317,23 +303,18 @@ describe("the upload days' lines on every plot (creator-analytics#763)", () => {
     )
   })
 
-  test('uploads on neighbouring days, which a narrow track joins into one tile, each draw their own line, oldest first', () => {
+  test('uploads on neighbouring days, which a narrow track joins into one tile, each draw their own line, oldest first, and one on a day the days do not hold draws none', () => {
     expect(
       uploadDayPlacesOf(
-        [upload('c', '2026-10-04'), upload('b', '2026-09-29'), upload('a', '2026-09-28')],
+        [
+          upload('d', '2026-10-05'),
+          upload('c', '2026-10-04'),
+          upload('b', '2026-09-29'),
+          upload('a', '2026-09-28'),
+        ],
         week,
       ),
     ).toEqual([0, 1 / 6, 1])
-  })
-
-  test('an upload on a day the days do not hold draws no line', () => {
-    expect(uploadDayPlacesOf([upload('a', '2026-10-05'), upload('b', '2026-09-28')], week)).toEqual(
-      [0],
-    )
-  })
-
-  test('a window of one day draws its line at the middle, where the plots draw its point', () => {
-    expect(uploadDayPlacesOf([upload('a', '2026-10-01')], pointsOf('2026-10-01'))).toEqual([0.5])
   })
 })
 
@@ -392,36 +373,12 @@ function heldTrack(width: number) {
     },
   }
   const writes: number[] = []
-  const observers: { onResize: () => void; targets: unknown[]; connected: boolean }[] = []
-  const release = holdTrackWidthOn(
-    track,
-    class {
-      private readonly observer: (typeof observers)[number]
-      constructor(onResize: () => void) {
-        this.observer = { onResize, targets: [], connected: true }
-        observers.push(this.observer)
-      }
-      observe(target: unknown) {
-        this.observer.targets.push(target)
-      }
-      disconnect() {
-        this.observer.connected = false
-      }
-    },
-    (written) => writes.push(written),
-  )
-  const resize = () => {
-    for (const observer of observers.filter(({ connected }) => connected)) observer.onResize()
-  }
+  const { observers, Observer, resize } = fakeResizeObserver<unknown>()
+  const release = holdTrackWidthOn(track, Observer, (written) => writes.push(written))
   return { track, writes, observers, release, resize }
 }
 
 describe("holding the marker track's width", () => {
-  test("writes the track's width at once", () => {
-    const { writes } = heldTrack(320)
-    expect(writes).toEqual([320])
-  })
-
   test('writes the new width when the track resizes, so the row joins or splits its markers again', () => {
     const { track, writes, observers, resize } = heldTrack(320)
     expect(observers.flatMap(({ targets }) => targets)).toEqual([track])

@@ -27,14 +27,21 @@
 // A grader runs as `node <grader> <task folder>` with the tree as its working directory, and passes
 // when it exits 0. The arm commit and the repository it is read from are the caller's: the runner
 // passes its arm, and the validity check passes the commit it checks.
+//
+// The set is written for one arm, the experiment's `baseline` below, and for the arms cut from it.
+// `main` moves on, and a replay's start stops applying there once later commits edit the same lines.
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { copyFile, mkdir, writeFile } from 'node:fs/promises'
+import { devNull } from 'node:os'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 /** The shared replay grader, run for a task whose `grader` is `"replay"`. */
 export const replayGrader = fileURLToPath(new URL('../graders/replay.mjs', import.meta.url))
+
+/** The commit the experiment starts from, as recorded on stillstats#251. */
+export const baseline = '3b0c19793d3f413f5263471c6d890cc7555079a3'
 
 /** The task set in this repository. */
 export const defaultTasksDir = fileURLToPath(new URL('../tasks/', import.meta.url))
@@ -214,14 +221,15 @@ export async function restoreHidden(task, { tree, arm, git }) {
  * Runs the task's grader on the tree. Resolves with whether it passed, its exit code, and its
  * standard output and error together, in the order it wrote them. The grader never sees
  * TEST_DATABASE_ADMIN_URL: with it set, the test database setup drops a database another run is
- * using.
+ * using. It reads an empty list of private terms, as the machine's own list is no part of the tree
+ * and changes over time, so the same tree could pass one day and fail the next.
  */
-export function grade(task, { tree, env = process.env }) {
-  const { TEST_DATABASE_ADMIN_URL: _, ...graderEnv } = env
+export function grade(task, { tree }) {
+  const { TEST_DATABASE_ADMIN_URL: _, ...env } = process.env
   return new Promise((resolvePromise) => {
     const child = spawn(process.execPath, [task.grader, task.dir], {
       cwd: tree,
-      env: graderEnv,
+      env: { ...env, PRIVATE_TERMS_FILE: devNull },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     const chunks = []

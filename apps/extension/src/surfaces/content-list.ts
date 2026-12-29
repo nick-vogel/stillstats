@@ -4,6 +4,7 @@ import type { VideosRead } from '../product-api.ts'
 import {
   pageTitleIn,
   tableHeaderIn,
+  titleIsInset,
   videoHrefIn,
   videoListIn,
   videoRowsIn,
@@ -110,11 +111,13 @@ export function contentList(options: SurfaceOptions): Surface {
   /**
    * The page last answered: its channel and ids, its navigation, whether it was read ahead of
    * WXT's report of that navigation, its rows and the video each row showed when the read landed,
-   * the read, its elements (the line under Studio's page title, and the pill's anchor after the
-   * Views heading's line for a page with figures), which come down together, what that placed, and
-   * when. A shown page is kept for its navigation and carried into the next one until that one
-   * settles; a line is kept only `signedInReadKeptMs` (see `isKept`), and so is an answer read
-   * ahead, until a pass of its reported navigation reuses it.
+   * the read, each request's own read, its elements (the line under Studio's page title, and the
+   * pill's anchor after the Views heading's line for a page with figures), which come down together,
+   * what that placed, and when. A shown page is kept for its navigation and carried into the next
+   * one until that one settles; a line is kept only `signedInReadKeptMs` (see `isKept`), and so is
+   * an answer read ahead, until a pass of its reported navigation reuses it, and a `partial` page,
+   * one of whose requests was not answered when last asked, so it is asked for again. A request not
+   * answered then keeps the answer it had earlier in the navigation.
    */
   let answered:
     | {
@@ -124,6 +127,8 @@ export function contentList(options: SurfaceOptions): Surface {
         rows: Element[]
         rowIds: (string | undefined)[]
         read: VideosRead
+        reads: VideosRead[]
+        partial: boolean
         pageHosts: Element[]
         placement: Placement
         at: number
@@ -201,6 +206,7 @@ export function contentList(options: SurfaceOptions): Surface {
       document,
       surface: 'content_list',
       view,
+      inset: titleIsInset(title),
       lineOpened: (click) => lineClicks.opened('content_list', click),
     })
     title.after(line)
@@ -267,19 +273,12 @@ export function contentList(options: SurfaceOptions): Surface {
     // elements of a list Studio no longer shows; the sweep does both, outside the pass lock.
     sweep(document, passAgain) {
       const list = videoListIn(document)
-      if (!list) {
-        const reReading = readingKey !== undefined && readingKey === answered?.key
-        emptySweeps = reReading ? emptySweeps + 1 : 0
-        if (reReading && emptySweeps === 1) passAgain()
-        else takeDownPage()
-        return
-      }
-      const rows = videoRowsIn(list)
+      const rows = list ? videoRowsIn(list) : []
       dropChangedRows(rows)
-      const empty = tableHeaderIn(list) !== null && !rows.some((row) => rowIdOf(row))
+      const empty = !list || (tableHeaderIn(list) !== null && !rows.some((row) => rowIdOf(row)))
       const reReading = readingKey !== undefined && readingKey === answered?.key
       emptySweeps = reReading && empty ? emptySweeps + 1 : 0
-      if (!empty || readingKey === undefined) return
+      if (!empty || (list && readingKey === undefined)) return
       // Rows a read is out for, other than the answered ones, are a page the page's elements (the
       // line under the title, and the pill in the Views heading) do not stand on yet, so a list with
       // none is no redraw of its rows: they come down at once. While the answered rows themselves
@@ -303,13 +302,9 @@ export function contentList(options: SurfaceOptions): Surface {
       emptyPasses = list && header && ids.length === 0 ? emptyPasses + 1 : 0
       if (emptyPasses === 1) passAgain()
       if (emptyPasses >= 2) takeDownPage()
-      // With no Views heading, a figure would show with no pill near it to say what it counts;
-      // with no page title, the line that dates the figures, or a line state's line, has nowhere to
-      // go. The page's elements come down together, so a list whose header stands without either
-      // takes the line, the pill and the rows' figures down. The Views heading's line that holds the
-      // word "Views", which the pill's anchor follows, is needed only by an answer with figures: an
-      // answer with figures held from before comes down too when that line is gone, while a line
-      // state's line goes under the title and stands on no label, so the page is read to know.
+      // Without a Views heading or a page title nothing can stand (`takeDownPageAndRows`). Without
+      // the heading's line that holds the word "Views", a held answer with figures comes down too,
+      // while a line state does not need that line, so the held read decides.
       if (
         list &&
         header &&
@@ -342,8 +337,9 @@ export function contentList(options: SurfaceOptions): Surface {
       }
       if (
         answered?.key === key &&
-        isKept(answered) &&
-        (answeredHere || (!settled && rowsStandAsAnswered(rows)))
+        (answeredHere
+          ? isKept(answered.partial ? { ...answered, placement: 'placed' } : answered)
+          : isKept(answered) && !settled && rowsStandAsAnswered(rows))
       ) {
         // Once WXT has reported its navigation, an answer read ahead is kept as any other.
         if (answeredHere && !ahead) answered.ahead = false
@@ -372,7 +368,8 @@ export function contentList(options: SurfaceOptions): Surface {
 
       dropChangedRows(rows)
       readingKey = key
-      const reads = await Promise.all(
+      const earlier = answered?.key === key && answeredHere ? answered.reads : []
+      const newReads = await Promise.all(
         chunksOf(ids).map((chunk) =>
           readVideosAndSendHeldClicks(options, {
             youtubeChannelId,
@@ -382,6 +379,10 @@ export function contentList(options: SurfaceOptions): Surface {
         ),
       ).finally(() => {
         readingKey = undefined
+      })
+      const reads = newReads.map((newRead, index) => {
+        const held = earlier[index]
+        return newRead.state !== 'read' && held?.state === 'read' ? held : newRead
       })
       const read = readOfAll(reads)
       // Studio may redraw the list, its headings or its title while the background answers; the
@@ -403,6 +404,8 @@ export function contentList(options: SurfaceOptions): Surface {
         rows: rowsNow,
         rowIds: rowsNow.map(rowIdOf),
         read,
+        reads,
+        partial: read.state === 'read' && newReads.some(({ state }) => state !== 'read'),
         at: Date.now(),
       }
       const view = pageViewOf({ read, origin, locale })

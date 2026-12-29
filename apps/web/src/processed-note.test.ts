@@ -18,6 +18,7 @@ import {
   renderApp,
   settle,
 } from './fake-api.ts'
+import { click, openToggletips, timesShown } from './toggletip-presses.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
@@ -50,11 +51,6 @@ const screens = [
   ["a video's detail screen", 'videos/video-1'],
 ] as const
 
-/** How many times `text` shows in the document. */
-function timesShown(text: string): number {
-  return (document.body.textContent ?? '').split(text).length - 1
-}
-
 /** The controls bar on view; each screen here has one. */
 function bar(): HTMLElement {
   const bars = document.querySelectorAll<HTMLElement>('.controls-bar')
@@ -63,12 +59,31 @@ function bar(): HTMLElement {
   return only
 }
 
-/** The open toggletips, found by their role in the document's body, as their name and texts. */
-function openToggletips(): { name: string | null; texts: (string | null)[] }[] {
-  return [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].map((dialog) => ({
-    name: dialog.getAttribute('aria-label'),
-    texts: [...dialog.querySelectorAll('p')].map(({ textContent }) => textContent),
-  }))
+/** Lets the held `reads` answer, and what they start land. */
+async function release(reads: { release(): void }[]): Promise<void> {
+  await act(async () => {
+    for (const read of reads) read.release()
+  })
+  await settle()
+}
+
+/** Moves the app to `address` as Back and Forward do. */
+async function moveTo(address: string): Promise<void> {
+  await act(async () => {
+    window.history.pushState(null, '', `/${address}`)
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  })
+  await settle()
+}
+
+/** Leaves every read of the second channel unanswered. */
+function hangSecondChannel(): void {
+  const inner = globalThis.fetch
+  vi.stubGlobal('fetch', (input: string, init?: RequestInit) =>
+    new URL(input, 'http://localhost').pathname.startsWith('/api/channels/c-2/')
+      ? new Promise<Response>(() => {})
+      : inner(input, init),
+  )
 }
 
 describe('the note on how current the numbers are, in the controls bar (stillstats#385)', () => {
@@ -84,8 +99,7 @@ describe('the note on how current the numbers are, in the controls bar (stillsta
 
       const button = bar().querySelector<HTMLButtonElement>(`button[aria-label="${buttonName}"]`)
       if (!button) throw new Error(`No "${buttonName}" button in the bar`)
-      await act(async () => button.click())
-      await settle()
+      await click(button)
 
       expect(openToggletips()).toEqual([{ name: buttonName, texts: [note] }])
       expect(timesShown(note)).toBe(1)
@@ -114,10 +128,7 @@ describe('the note on how current the numbers are, in the controls bar (stillsta
     expect(bar().textContent).not.toContain('Data through')
     expect(bar().querySelector(`button[aria-label="${buttonName}"]`)).toBeNull()
 
-    await act(async () => {
-      for (const read of reads) read.release()
-    })
-    await settle()
+    await release(reads)
 
     expect(bar().textContent).toContain(line)
   })
@@ -134,10 +145,7 @@ describe('the note on how current the numbers are, in the controls bar (stillsta
     expect(bar().textContent).toContain(line)
     expect(bar().querySelector(`button[aria-label="${buttonName}"]`)).not.toBeNull()
 
-    await act(async () => {
-      for (const read of reads) read.release()
-    })
-    await settle()
+    await release(reads)
 
     expect(timesShown(line)).toBe(1)
   })
@@ -157,18 +165,11 @@ describe('the note on how current the numbers are, in the controls bar (stillsta
   test("a channel switch drops the other channel's processed day until the new channel's answer lands", async () => {
     const api = quietApi()
     api.channels = [fakeChannel, { ...fakeChannel, id: 'c-2', title: 'Second channel' }]
-    const inner = globalThis.fetch
-    vi.stubGlobal('fetch', (input: string, init?: RequestInit) =>
-      new URL(input, 'http://localhost').pathname.startsWith('/api/channels/c-2/')
-        ? new Promise<Response>(() => {})
-        : inner(input, init),
-    )
+    hangSecondChannel()
     rendered = await renderApp('?window=last28')
     expect(bar().textContent).toContain(line)
 
-    await act(async () => window.history.pushState(null, '', '/?channel=c-2&window=last28'))
-    await act(async () => window.dispatchEvent(new PopStateEvent('popstate')))
-    await settle()
+    await moveTo('?channel=c-2&window=last28')
 
     expect(rendered.address()).toContain('channel=c-2')
     expect(bar().textContent).not.toContain('Data through')
@@ -201,7 +202,6 @@ describe('the line on how current the numbers are shows only on a range that rea
       'holds no line',
       '?window=custom&from=2026-09-01&to=2026-09-30',
     ],
-    ['the launch chart, whose newest videos run to it', 'holds the line', '?window=first7'],
     [
       "a video's detail screen in a window after publish it is still in",
       'holds the line',
@@ -211,11 +211,6 @@ describe('the line on how current the numbers are shows only on a range that rea
       "a video's detail screen on a publish day long past",
       'holds no line',
       'videos/video-1?window=first1',
-    ],
-    [
-      "a video's detail screen in a custom range ending before the last processed day",
-      'holds no line',
-      'videos/video-1?window=custom&from=2026-09-01&to=2026-10-03',
     ],
   ] as const
 
@@ -237,20 +232,13 @@ describe('the line on how current the numbers are shows only on a range that rea
       api.hold('GET /api/channels/c-1/videos/video-1'),
     ]
 
-    await act(async () => {
-      window.history.pushState(null, '', '/videos/video-1?window=last28')
-      window.dispatchEvent(new PopStateEvent('popstate'))
-    })
-    await settle()
+    await moveTo('videos/video-1?window=last28')
 
     expect(document.querySelector('.video-detail')).not.toBeNull()
     expect(stillLoading()).toBe(true)
     expect(barHoldsLine()).toBe(true)
 
-    await act(async () => {
-      for (const read of reads) read.release()
-    })
-    await settle()
+    await release(reads)
 
     expect(barHoldsLine()).toBe(true)
   })
@@ -278,10 +266,7 @@ describe('the line on how current the numbers are shows only on a range that rea
     expect(stillLoading()).toBe(true)
     expect(barHoldsLine()).toBe(true)
 
-    await act(async () => {
-      for (const read of reads) read.release()
-    })
-    await settle()
+    await release(reads)
 
     expect(barHoldsLine()).toBe(true)
   })
@@ -302,10 +287,7 @@ describe('the line on how current the numbers are shows only on a range that rea
     expect(stillLoading()).toBe(true)
     expect(barHoldsLine()).toBe(true)
 
-    await act(async () => {
-      for (const read of reads) read.release()
-    })
-    await settle()
+    await release(reads)
 
     expect(barHoldsLine()).toBe(true)
   })
@@ -315,18 +297,9 @@ describe('the line on how current the numbers are shows only on a range that rea
     api.channels = [fakeChannel, { ...fakeChannel, id: 'c-2', title: 'Second channel' }]
     rendered = await renderApp('videos/video-1?channel=c-1&window=last28')
     expect(barHoldsLine()).toBe(true)
-    const inner = globalThis.fetch
-    vi.stubGlobal('fetch', (input: string, init?: RequestInit) =>
-      new URL(input, 'http://localhost').pathname.startsWith('/api/channels/c-2/')
-        ? new Promise<Response>(() => {})
-        : inner(input, init),
-    )
+    hangSecondChannel()
 
-    await act(async () => {
-      window.history.pushState(null, '', '/videos/video-1?channel=c-2&window=last28')
-      window.dispatchEvent(new PopStateEvent('popstate'))
-    })
-    await settle()
+    await moveTo('videos/video-1?channel=c-2&window=last28')
     expect(barHoldsLine()).toBe(false)
 
     await follow('Back to videos')
@@ -376,19 +349,12 @@ describe('the line on how current the numbers are shows only on a range that rea
         api.hold(`GET /api/channels/c-1/${path}`),
       ])
 
-      await act(async () => {
-        window.history.pushState(null, '', `/${to}`)
-        window.dispatchEvent(new PopStateEvent('popstate'))
-      })
-      await settle()
+      await moveTo(to)
 
       expect(stillLoading()).toBe(true)
       expect(barHoldsLine()).toBe(holds)
 
-      await act(async () => {
-        for (const read of reads) read.release()
-      })
-      await settle()
+      await release(reads)
 
       expect(barHoldsLine()).toBe(holds)
     })

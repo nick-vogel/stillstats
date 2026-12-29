@@ -14,6 +14,7 @@ import {
   videoWindows,
   windowsAfterPublish,
 } from '@creator-analytics/api-types'
+import { isInternalId } from '@creator-analytics/database'
 import type { ReadCacheResult } from '@creator-analytics/reporter'
 import { isOneOf } from './one-of.ts'
 
@@ -54,7 +55,7 @@ function entriesOf(header: string): TimingEntry[] {
 /**
  * Reads the header `serverTimingOf` (`request-timing.ts`) writes: `total`, then a `read<i>-google`
  * and a `read<i>-db` entry for each read, each description the read's name, its cache result and
- * where the time went.
+ * where the time went. The stored history's `history<i>-db` entries are no gateway read, and stay out.
  */
 export function timingOfServerTiming(header: string | null): HeaderTiming {
   if (header === null) return { totalMs: null, reads: [] }
@@ -168,11 +169,6 @@ export function walkStepsOf(): WalkStep[] {
   return steps
 }
 
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-/** Whether the text is an internal channel id, the uuid the API's channel routes take. */
-export const isInternalChannelId = (text: string): boolean => uuidPattern.test(text)
-
 /**
  * The one statement that clears the channel's read cache, for Nick to run as the superuser in the
  * staging database terminal: no app role sees those rows outside the channel's own scope, and the
@@ -180,7 +176,7 @@ export const isInternalChannelId = (text: string): boolean => uuidPattern.test(t
  * but the id.
  */
 export function cacheClearSqlOf(channelId: string): string {
-  if (!isInternalChannelId(channelId)) {
+  if (!isInternalId(channelId)) {
     throw new Error('The channel must be an internal channel id, a uuid')
   }
   return `DELETE FROM read_cache WHERE channel_id = '${channelId}';`
@@ -193,7 +189,7 @@ export function cacheClearSqlOf(channelId: string): string {
  * read cache's 24-hour constraint. Nick runs it as the superuser, as with `cacheClearSqlOf`.
  */
 export function cacheAgeSqlOf(channelId: string, hours: number): string {
-  if (!isInternalChannelId(channelId)) {
+  if (!isInternalId(channelId)) {
     throw new Error('The channel must be an internal channel id, a uuid')
   }
   if (!isAgeHours(hours)) throw new Error('The age must be a whole number of hours, 1 to 22')
@@ -230,7 +226,7 @@ export interface WalkTiming {
   read: WalkReadName
   route: string
   window: PresetWindow | null
-  /** The answer's status, or `skipped` for a video's detail when the channel lists no video. */
+  /** The answer's status, or `skipped` for a video's detail when no list named a video. */
   status: number | 'skipped'
   /** The walk's own clock from the request to the answer's last byte, a trip `totalMs` leaves out. */
   elapsedMs: number | null
@@ -325,6 +321,7 @@ export async function walk({
   const startedAt = new Date().toISOString()
   const timings: WalkTiming[] = []
   let videoId: string | undefined
+  let listAnswered = false
   for (const pass of passes) {
     if (pass === preparation.nextPass) await prepareCache(preparation)
     for (const step of steps) {
@@ -341,7 +338,8 @@ export async function walk({
           totalMs: null,
           reads: [],
         })
-        log(`${pass} ${screen} ${read} ${window} skipped: the channel lists no video`)
+        const reason = listAnswered ? 'the channel lists no video' : 'no video list answered'
+        log(`${pass} ${screen} ${read} ${window} skipped: ${reason}`)
         continue
       }
       const path = route
@@ -357,6 +355,7 @@ export async function walk({
         if (refusal) throw new Error(refusal)
       }
       if (pass === passes[0] && read === 'videoList' && videoId === undefined && response.ok) {
+        listAnswered = true
         videoId = (JSON.parse(body) as VideoListAnswer).videos[0]?.id
       }
       const { totalMs, reads } = timingOfServerTiming(response.headers.get('server-timing'))
@@ -398,6 +397,19 @@ export const walkUsage =
 
 const localHosts = new Set(['localhost', '127.0.0.1', '[::1]'])
 
+/** The origin `--target` names, or why a tool that sends the session cookie refuses it. */
+export function targetOriginOf(target: string): { origin: string } | { refusal: string } {
+  if (!URL.canParse(target)) return { refusal: "--target must be the API's origin, a URL." }
+  const { protocol, hostname, origin } = new URL(target)
+  if (protocol !== 'https:' && !(protocol === 'http:' && localHosts.has(hostname))) {
+    return {
+      refusal:
+        '--target must be https, or http on this machine only, so the cookie never crosses a network in clear.',
+    }
+  }
+  return { origin }
+}
+
 // The one origin behind staging's Access application. `pnpm cold-cache-walk` always sets the token
 // from the secrets repo, so the walk sends it nowhere else, whatever `--target` names.
 const stagingOrigin = 'https://staging.stillstats.com'
@@ -431,20 +443,12 @@ export function walkSettingsOf(
     return refuse(option ? `Unknown option ${option.split('=')[0]}.` : 'Unknown argument.')
   }
   const { channel, target, out, 'age-hours': age } = values
-  if (!channel || !isInternalChannelId(channel)) {
+  if (!channel || !isInternalId(channel)) {
     return refuse('--channel must be the internal channel id, a uuid.')
   }
-  let url: URL
-  try {
-    url = new URL(target ?? '')
-  } catch {
-    return refuse("--target must be the API's origin, a URL.")
-  }
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && localHosts.has(url.hostname))) {
-    return refuse(
-      '--target must be https, or http on this machine only, so the cookie never crosses a network in clear.',
-    )
-  }
+  const checked = targetOriginOf(target ?? '')
+  if ('refusal' in checked) return refuse(checked.refusal)
+  const { origin } = checked
   if (!out) return refuse('--out must name the file to write.')
   const ageHours = age === undefined ? undefined : Number(age)
   if (ageHours !== undefined && (!/^\d+$/.test(age ?? '') || !isAgeHours(ageHours))) {
@@ -474,7 +478,7 @@ export function walkSettingsOf(
     ok: true,
     settings: {
       channelId: channel,
-      target: url.origin,
+      target: origin,
       // pnpm runs the script inside apps/api, so a relative file resolves against INIT_CWD: the
       // directory pnpm ran from, or the repository root through `pnpm cold-cache-walk`, whose
       // wrapper starts the inner pnpm there.
@@ -483,7 +487,7 @@ export function walkSettingsOf(
         cookie,
         ...(clientId &&
           clientSecret &&
-          url.origin === stagingOrigin && { access: { clientId, clientSecret } }),
+          origin === stagingOrigin && { access: { clientId, clientSecret } }),
       },
       ...(ageHours !== undefined && { ageHours }),
     },

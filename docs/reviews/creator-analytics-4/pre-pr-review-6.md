@@ -66,7 +66,7 @@ if (!videoId || !youtubeChannelId || !header || !viewsNumberRow) return 'not-fou
 ```
 The only removals of an analytics host are in `videoRowPlacer` (`video-row.ts:130`, `if (held && !sameRead) for (const host of held.hosts) host.remove()`, and `removeSurface(root, surface)` at `:156`) and in `watch.ts:327`'s `stop()`. The first two run only after every selector matched; the analytics surface has no `sweep`.
 
-**Failure mode** — Shown on `period-quarter` (both hosts up: "1,234 engaged views" in the Views tile, "Data from Stillstats as of 7 Oct. View this video in Stillstats." above the chart). Studio's number row goes, the URL moves to `period-week` (or to video `AAAAAAAAAAA`), `navigated` fires, the give-up passes. Executed (`repro/review-6.test.ts`, both cases red): both hosts of the page before are still there, the figure still the last 90 days' and the link still `.../app/videos/NDha0z6zDA8?channel=channel-1&window=last90`; `extension_surface_missing` is reported, so the miss reaches the maintainer, but the creator sees the old number in Studio's tile for as long as the selector misses.
+**Failure mode** — Shown on `period-quarter` (both hosts up: "1,234 engaged views" in the Views tile, "Data from Stillstats as of 7 Oct. View this video in Stillstats." above the chart). Studio's number row goes, the URL moves to `period-week` (or to video `AAAAAAAAAAA`), `navigated` fires, the give-up passes. Executed (`repro/review-6.test.ts`, both cases red): both hosts of the page before are still there, the figure still the last 90 days' and the link still `.../app/videos/ownvideo002?channel=channel-1&window=last90`; `extension_surface_missing` is reported, so the miss reaches the maintainer, but the creator sees the old number in Studio's tile for as long as the selector misses.
 
 **Recommended fix**
 
@@ -128,9 +128,9 @@ Checked in a scratch worktree at `07308de`: the repro goes green, the extension 
 **Recommended fix**
 
 ```diff
--  const card: VideoRow = { ...videoOf('NDha0z6zDA8', 1234), format: 'video' }
+-  const card: VideoRow = { ...videoOf('ownvideo002', 1234), format: 'video' }
 +  const card: VideoRow = {
-+    ...videoOf('NDha0z6zDA8', 1234),
++    ...videoOf('ownvideo002', 1234),
 +    format: 'video',
 +    engagedViewsByDay: [1234, 0],
 +  }

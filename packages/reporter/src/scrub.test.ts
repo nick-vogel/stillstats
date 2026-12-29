@@ -84,6 +84,84 @@ describe('the scrubbing hook', () => {
     })
   })
 
+  test('an event keeps the Stripe IDs a payment report carries, which find the payment in the dashboard', () => {
+    const payment = {
+      checkoutSession: 'cs_live_a1B2c3D4e5F6',
+      stripeObject: 'sub_1Q2w3E4r5T6y7U',
+      schedule: 'sub_sched_1Q2w3E4r5T6y7U',
+      invoice: 'in_1Q2w3E4r5T6y7U',
+      refund: 're_3Q2w3E4r5T6y7U',
+    }
+
+    const scrubbed = scrubEvent({
+      type: undefined,
+      extra: { ...payment, customer: 'cus_Q2w3E4r5T6y7U', clientReferenceId: 'a-user-reference' },
+    })
+
+    expect(scrubbed.extra).toEqual(payment)
+  })
+
+  test.for<[string, string]>([
+    ['invalid input value for enum plan: "a word"', 'invalid input value for enum plan: [value]'],
+    ['date/time field value out of range: "a word"', 'date/time field value out of range: [value]'],
+    [
+      'value "a word" is out of range for type integer',
+      'value [value] is out of range for type integer',
+    ],
+    ['"1e999" is out of range for type real', '[value] is out of range for type real'],
+    [
+      'error: "1e999" is out of range for type real',
+      'error: [value] is out of range for type real',
+    ],
+    ['invalid value "a word" for "YYYY"', 'invalid value [value] for "YYYY"'],
+    ['time zone "a "quoted" word" not recognized', 'time zone [value] not recognized'],
+    // Postgres escapes no quote in the value, so it can hold the words another message ends with.
+    ['time zone "a "word" for "today"" not recognized', 'time zone [value] not recognized'],
+    ['time zone "a "word" invalid: "b"" not recognized', 'time zone [value] not recognized'],
+    ['time zone "a" not recognized "word" not recognized', 'time zone [value] not recognized'],
+    ['invalid value "a "word" b: "c",\nand more" for "YYYY"', 'invalid value [value] for "YYYY"'],
+    ['invalid value "a" for "word" for "YYYY"', 'invalid value [value] for "YYYY"'],
+    [
+      'value "a" for "word" is out of range for type integer',
+      'value [value] is out of range for type integer',
+    ],
+    [
+      'invalid input syntax for type integer: "a" is out of range for type word"',
+      'invalid input syntax for type integer: [value]',
+    ],
+    [
+      'invalid input syntax for type integer: "word time zone "a" not recognized"',
+      'invalid input syntax for type integer: [value]',
+    ],
+    // Inside a longer text, where the value ends is not certain, so all after its start goes.
+    [
+      'A read failed: time zone "a word" not recognized, "b" kept',
+      'A read failed: time zone [value]',
+    ],
+    ['Read of "b": invalid value "a word" for "YYYY"', 'Read of "b": invalid value [value]'],
+  ])(
+    'an event leaves without the value Postgres refused in %s (stillstats#669)',
+    ([message, left]) => {
+      const { exception } = scrubEvent({
+        type: undefined,
+        exception: { values: [{ type: 'error', value: message }] },
+      })
+
+      expect(exception?.values?.[0]?.value).toBe(left)
+    },
+  )
+
+  test.for([
+    'duplicate key value violates unique constraint "users_email_unique"',
+    'null value in column "plan" of relation "user_subscriptions" violates not-null constraint',
+    'new row violates row-level security policy "picks_owned" for table "pro_picks"',
+    'column "plan" is of type integer but expression is of type text',
+    'relation "pro_picks" does not exist',
+    'invalid reference to FROM-clause entry for table "pro_picks"',
+  ])('an event keeps the names Postgres quotes: %s', (message) => {
+    expect(scrubEvent({ type: undefined, message }).message).toBe(message)
+  })
+
   test('an event leaves with no analytics number in its message or its exception', () => {
     const scrubbed = scrubEvent({
       type: undefined,
@@ -127,7 +205,7 @@ describe('the scrubbing hook', () => {
   })
 
   test('an event leaves with no YouTube video id in a video path', () => {
-    const videoId = 'dQw4w9WgXcQ'
+    const videoId = 'Kp4xW9rT2mE'
     const event: ErrorEvent = {
       type: undefined,
       message: `GET /api/channels/${channelId}/videos/${videoId} failed`,
@@ -141,7 +219,7 @@ describe('the scrubbing hook', () => {
   })
 
   test("an event's transaction name, the request's path the SDK names it by, leaves with no YouTube video id and keeps the internal id", () => {
-    const videoId = 'dQw4w9WgXcQ'
+    const videoId = 'Kp4xW9rT2mE'
     const event: ErrorEvent = {
       type: undefined,
       transaction: `GET /api/channels/${channelId}/videos/${videoId}`,

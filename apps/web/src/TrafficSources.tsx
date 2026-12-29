@@ -1,9 +1,8 @@
 import type { TrafficSource, VideoDetailAnswer } from '@creator-analytics/api-types'
 import { useId } from 'react'
-import { Bar } from './Bar.tsx'
 import { historyNewestNoteOf, historyText, videoHistoryText } from './history.ts'
 import { newestUploadsNoteOf } from './newest-average.ts'
-import { numberWithShareOf } from './share.ts'
+import { TopBarsSection } from './TopBarsSection.tsx'
 import { trafficSourceBarsOf, trafficSourceReachRowsOf } from './traffic-sources.ts'
 import { historyShownOf } from './video-detail.ts'
 
@@ -13,22 +12,14 @@ import { historyShownOf } from './video-detail.ts'
  */
 export function TrafficSources({ sources }: { sources: TrafficSource[] }) {
   if (sources.length === 0) return null
-  const bars = trafficSourceBarsOf(sources)
+  // The heading and the row are approved word for word in creator-analytics#69, the source names in
+  // creator-analytics#55.
   return (
-    <section className="video-detail-section">
-      {/* The heading and the row are approved word for word in creator-analytics#69, the source
-          names in creator-analytics#55. */}
-      <h2>Traffic sources (engaged views)</h2>
-      <ul className="bars">
-        {bars.map(({ type, name, engagedViews, share, width }) => (
-          <li key={type}>
-            <span className="bars-name">{name}</span>
-            <span className="bars-number">{numberWithShareOf(engagedViews, share)}</span>
-            <Bar width={width} />
-          </li>
-        ))}
-      </ul>
-    </section>
+    <TopBarsSection
+      heading="Traffic sources (engaged views)"
+      bars={trafficSourceBarsOf(sources)}
+      notes={[]}
+    />
   )
 }
 

@@ -30,10 +30,12 @@ const filterNames: ReadonlySet<string> = new Set(
     sort: true,
     format: true,
     visibility: true,
+    uploads: true,
     ids: true,
     trafficSource: true,
     minImpressions: true,
     withRetentionCurve: true,
+    withoutRevenue: true,
   } satisfies Record<FilterName, true>),
 )
 
@@ -53,7 +55,7 @@ function filtersOf(query: URLSearchParams): string | undefined {
  * `hit` when every read came from the cache, `miss` when none did, `mixed` otherwise. A `stale`
  * read came from the cache and waited on no Google call, so it counts as a hit.
  */
-export function cacheOf(reads: readonly Pick<ReadTiming, 'cache'>[]): TraceAttributes['cache'] {
+function cacheOf(reads: readonly Pick<ReadTiming, 'cache'>[]): TraceAttributes['cache'] {
   if (reads.length === 0) return undefined
   if (reads.every(({ cache }) => cache !== 'miss')) return 'hit'
   if (reads.every(({ cache }) => cache === 'miss')) return 'miss'

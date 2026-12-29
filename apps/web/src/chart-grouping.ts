@@ -11,7 +11,9 @@ import { dayCtrOf, daysCarryHistory, impressionsOf } from './history.ts'
 import type { Option } from './ListSelect.tsx'
 import type { ProductEvent } from './landing.ts'
 import { heldDaysLabelOf } from './processing.ts'
+import { dayTextOf } from './utc-format.ts'
 import {
+  averageViewPercentageOf,
   axisLabelOf,
   type ChartDay,
   dayAfterPublishOf,
@@ -92,25 +94,11 @@ function yearOf(day: string | undefined): string | undefined {
   return day?.slice(0, 4)
 }
 
-function yearNumberOf(day: string): number {
-  return Number(day.slice(0, 4))
-}
-
-/** A day's month, 0 for January. */
-function monthNumberOf(day: string): number {
-  return Number(day.slice(5, 7)) - 1
-}
-
 /** The first day of the month `months` months after the month of `day`. */
 function monthStartOf(day: string, months = 0): string {
   const date = dateOf(day)
   const start = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + months, 1))
   return start.toISOString().slice(0, 10)
-}
-
-/** A date in the reader's locale, its calendar fields the Pacific reporting day's own. */
-function dateTextOf(day: string, options: Intl.DateTimeFormatOptions, locale?: string): string {
-  return dateOf(day).toLocaleDateString(locale, { ...options, timeZone: 'UTC' })
 }
 
 type Grouped = Exclude<ChartGrouping, 'day'>
@@ -142,7 +130,7 @@ const periodRules: Record<
     numberOf: (day) => Math.floor(daysFrom('1970-01-05', day) / 7),
     nameOf: (start, locale, withYear) =>
       chartGroupingText.weekOf(
-        dateTextOf(
+        dayTextOf(
           start,
           { day: 'numeric', month: 'short', ...(withYear ? { year: 'numeric' } : {}) },
           locale,
@@ -152,17 +140,17 @@ const periodRules: Record<
   month: {
     startOf: (day) => monthStartOf(day),
     lengthOf: (start) => daysFrom(start, monthStartOf(start, 1)),
-    numberOf: (day) => yearNumberOf(day) * 12 + monthNumberOf(day),
-    nameOf: (start, locale) => dateTextOf(start, { month: 'short', year: 'numeric' }, locale),
+    numberOf: (day) => dateOf(day).getUTCFullYear() * 12 + dateOf(day).getUTCMonth(),
+    nameOf: (start, locale) => dayTextOf(start, { month: 'short', year: 'numeric' }, locale),
   },
   quarter: {
     startOf: (day) => monthStartOf(day, -(dateOf(day).getUTCMonth() % 3)),
     lengthOf: (start) => daysFrom(start, monthStartOf(start, 3)),
-    numberOf: (day) => yearNumberOf(day) * 4 + Math.floor(monthNumberOf(day) / 3),
+    numberOf: (day) => dateOf(day).getUTCFullYear() * 4 + Math.floor(dateOf(day).getUTCMonth() / 3),
     nameOf: (start, locale) =>
       chartGroupingText.quarterOf(
         Math.floor(dateOf(start).getUTCMonth() / 3) + 1,
-        dateTextOf(start, { year: 'numeric' }, locale),
+        dayTextOf(start, { year: 'numeric' }, locale),
       ),
   },
 }
@@ -194,17 +182,42 @@ export interface Period {
 }
 
 /**
- * A period's average view duration in seconds (stillstats#391): its minutes watched over its views,
- * 0 with no views, as the API fills a day YouTube returns no row for (`noChannelDay`); or none
- * unless every day carries YouTube's own figure, so the chart draws a period exactly when it draws
- * each of its days.
+ * A period's average view duration in seconds (stillstats#391, stillstats#589): its minutes watched
+ * over its engaged views, 0 with no engaged views, as the API fills a day YouTube returns no row for
+ * (`noChannelDay`); or none unless every day carries YouTube's own figure, so the chart draws a
+ * period exactly when it draws each of its days. It is a figure Stillstats works out from the
+ * period's own sums (ADR 0013), not Google's own: YouTube documents no formula for its average view
+ * duration, and a live read on 2026-12-20 found its daily and whole-window figures within a few
+ * seconds of watch time over engaged views, where watch time over views came to a third to a half.
  */
 function averageViewDurationPartOf(
   days: ChartDay[],
-  { estimatedMinutesWatched, views }: Record<'estimatedMinutesWatched' | 'views', number>,
+  {
+    estimatedMinutesWatched,
+    engagedViews,
+  }: Record<'estimatedMinutesWatched' | 'engagedViews', number>,
 ): Pick<ChannelDay, 'averageViewDuration'> {
   if (!daysCarryAverageViewDuration(days)) return {}
-  return { averageViewDuration: views === 0 ? 0 : (estimatedMinutesWatched * 60) / views }
+  return {
+    averageViewDuration: engagedViews === 0 ? 0 : (estimatedMinutesWatched * 60) / engagedViews,
+  }
+}
+
+/**
+ * Stillstats estimates a period's Average viewed from the daily percentages, weighted by
+ * engaged views (ADR 0013, stillstats#635). Older answers have no figure to combine.
+ */
+function averageViewedPartOf(
+  days: ChartDay[],
+  engagedViews: number,
+): Pick<ChannelDay, 'averageViewPercentage'> {
+  let weighted = 0
+  for (const day of days) {
+    const percentage = averageViewPercentageOf(day)
+    if (percentage === null) return {}
+    weighted += percentage * day.engagedViews
+  }
+  return { averageViewPercentage: engagedViews === 0 ? 0 : weighted / engagedViews }
 }
 
 /**
@@ -212,7 +225,8 @@ function averageViewDurationPartOf(
  * watch time, each revenue amount, and subscribers gained and net subscribers (stillstats#294) the
  * sum of its days; impressions the sum of the days the
  * history holds, and CTR their clicks over their impressions, none with no impressions; average
- * view duration its minutes watched over its views (stillstats#391). Nothing is averaged, and
+ * view duration its minutes watched over its engaged views, a figure Stillstats works out
+ * (`averageViewDurationPartOf`, stillstats#589). Average viewed uses the weights above, and
  * nothing is scaled up to a full period.
  */
 function pointOf(days: ChartDay[]): ChartDay {
@@ -227,9 +241,15 @@ function pointOf(days: ChartDay[]): ChartDay {
     impressions: _impressions,
     ctr: _ctr,
     averageViewDuration: _averageViewDuration,
+    averageViewPercentage: _averageViewPercentage,
     ...rest
-  } = days[0] as ChartDay & Pick<ChannelDay, 'impressions' | 'ctr' | 'averageViewDuration'>
-  const first = { ...rest, ...averageViewDurationPartOf(days, sums) }
+  } = days[0] as ChartDay &
+    Pick<ChannelDay, 'impressions' | 'ctr' | 'averageViewDuration' | 'averageViewPercentage'>
+  const first = {
+    ...rest,
+    ...averageViewDurationPartOf(days, sums),
+    ...averageViewedPartOf(days, sums.engagedViews),
+  }
   const held = days.filter((day) => impressionsOf(day) !== null)
   if (held.length === 0) return { ...first, ...sums }
   const impressions = held.reduce((sum, day) => sum + (impressionsOf(day) ?? 0), 0)
@@ -357,7 +377,7 @@ export function axisNameOf(period: Period, before: Period | undefined, locale?: 
     return periodNameOf(period, locale)
   }
   const yearChanged = before !== undefined && yearOf(before.start) !== yearOf(period.start)
-  return dateTextOf(
+  return dayTextOf(
     period.start,
     {
       day: 'numeric',

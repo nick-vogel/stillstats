@@ -26,5 +26,5 @@ export function flagOf<Name extends string = FlagName>(
   settings: ClientSettingsAnswer | null,
   name: NoInfer<Name>,
 ): boolean {
-  return settings?.flags?.[name] === true
+  return settings?.flags[name] === true
 }

@@ -1,4 +1,5 @@
-import type { RevenueCurrency } from '@creator-analytics/api-types'
+import type { RevenueAmounts, RevenueCurrency } from '@creator-analytics/api-types'
+import { numberFormatOf } from './number-format.ts'
 
 // The text is approved word for word in creator-analytics#78. Change it only with Nick.
 export const revenueText = {
@@ -16,8 +17,13 @@ export const revenueText = {
     'YouTube converts revenue at its daily exchange rate. Your final amount is in AdSense.',
 }
 
-function moneyFormatOf(currency: RevenueCurrency, locale?: string): Intl.NumberFormat {
-  return new Intl.NumberFormat(locale, { style: 'currency', currency, signDisplay: 'negative' })
+function moneyFormatOf(
+  currency: RevenueCurrency,
+  locale?: string,
+  options: Intl.NumberFormatOptions = {},
+): Intl.NumberFormat {
+  const style = { style: 'currency', currency, signDisplay: 'negative' } as const
+  return numberFormatOf({ ...style, ...options }, locale)
 }
 
 /**
@@ -41,28 +47,34 @@ export function axisMoneyTextOf(
 ): string {
   const decimals = moneyFormatOf(currency, locale).resolvedOptions().maximumFractionDigits ?? 2
   const rounded = Math.round(amount * 10 ** decimals) / 10 ** decimals
-  return new Intl.NumberFormat(locale, {
-    style: 'currency',
-    currency,
-    notation: 'compact',
-    signDisplay: 'negative',
-  }).format(rounded)
+  return moneyFormatOf(currency, locale, { notation: 'compact' }).format(rounded)
 }
 
 /**
  * An amount as `moneyTextOf` writes it, but with an ordinary space between the currency and the
  * amount, where the locale puts a no-break one, so a card too narrow for "UZS 62,193,167.99" breaks
  * the line after the code. The amount keeps its own no-break separators, so it never breaks inside.
+ * `decimals` says how many it has, where that is not the currency's own number.
  */
 export function wrappableMoneyTextOf(
   amount: number,
   currency: RevenueCurrency,
   locale?: string,
+  decimals?: Intl.NumberFormatOptions,
 ): string {
-  return moneyFormatOf(currency, locale)
+  return moneyFormatOf(currency, locale, decimals)
     .formatToParts(amount)
     .map(({ type, value }) => (type === 'literal' ? value.replace(/\s/g, ' ') : value))
     .join('')
+}
+
+/** The revenue amounts of a day or the total, a missing one as 0. */
+export function amountsOf(numbers: Partial<RevenueAmounts>): RevenueAmounts {
+  return {
+    estimatedRevenue: numbers.estimatedRevenue ?? 0,
+    estimatedAdRevenue: numbers.estimatedAdRevenue ?? 0,
+    estimatedRedPartnerRevenue: numbers.estimatedRedPartnerRevenue ?? 0,
+  }
 }
 
 /**

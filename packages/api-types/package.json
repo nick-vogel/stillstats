@@ -3,6 +3,7 @@
   "private": true,
   "license": "FSL-1.1-ALv2",
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
     "./testing": "./test/testing.ts"

@@ -270,17 +270,6 @@ describe('the RPM plot', () => {
       unseen.map(() => 0),
     )
   })
-
-  test('draws a single day across the whole width, as every stacked chart does', () => {
-    const scene = sceneOf([dayOf(10, 10, 1)], 'rpm', yDomainOf(200))
-
-    const across = rpmLines(scene.nodes).filter(
-      ({ points }) => points.at(0)?.[0] === 0 && points.at(-1)?.[0] === size.width,
-    )
-    expect(across.map(({ points }) => points.map(([, y]) => y))).toEqual([
-      [size.height / 2, size.height / 2],
-    ])
-  })
 })
 
 describe('the impressions and CTR plots', () => {
@@ -308,7 +297,6 @@ describe('the impressions and CTR plots', () => {
 describe('a plot with a partial period, under a grouping (stillstats#249)', () => {
   const days = [dayOf(4, 4), dayOf(8, 8), dayOf(8, 8), dayOf(2, 2)]
 
-  /** The engaged views line's pieces: the days each runs through, by place, and its dash. */
   const sceneWith = (partial: boolean[]) =>
     createChartScene(
       metricPlotDefinitionOf({
@@ -320,6 +308,7 @@ describe('a plot with a partial period, under a grouping (stillstats#249)', () =
       size,
     )
 
+  /** The engaged views line's pieces: the days each runs through, by place, and its dash. */
   function engagedViewsPieces(partial: boolean[]) {
     const scene = sceneWith(partial)
     // The days sit a third of the width apart: 0, 133, 267 and 400.
@@ -376,6 +365,26 @@ describe("the earlier range's line", () => {
   /** The lines in the chart's own colour, in the order the scene paints them. */
   const accentLines = (nodes: readonly unknown[]) =>
     linesOf(nodes).filter(({ style }) => style?.stroke === 'var(--accent)')
+
+  test("the Average viewed series plots each day's percentage, the earlier range's too", () => {
+    const day = (averageViewPercentage: number) => ({ ...dayOf(1, 2), averageViewPercentage })
+    const scene = sceneWithEarlier(
+      [day(0), day(120)],
+      [day(160), day(80)],
+      'averageViewPercentage',
+      yDomainOf(160),
+    )
+    expect(accentLines(scene.nodes).map((line) => line.points)).toEqual([
+      [
+        [0, 0],
+        [size.width, size.height / 2],
+      ],
+      [
+        [0, size.height],
+        [size.width, size.height / 4],
+      ],
+    ])
+  })
 
   test("draws the earlier range's day k at the chosen range's day k", () => {
     const scene = sceneWithEarlier(

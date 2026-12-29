@@ -13,14 +13,18 @@
 // could still raise a content security policy violation; `pnpm test:browser` walks the built app
 // in Chrome and fails on one, on the routes and states it visits (creator-analytics#361).
 // The rule 3 test (ADR 0014) reads the CSS the build serves, so it sees what Tailwind emits and the
-// visual system's tokens as built. Its shadcn values are a fixture read from shadcn's docs for one
-// version (shadcn-default-theme.ts), so a default shadcn adds later is caught only once the
-// fixture has it.
+// visual system's tokens as built. It refuses every colour outside the tokens. shadcn's radius is a
+// fixture read from shadcn's docs for one version (shadcn-default-theme.ts), so a default that is no
+// colour and that shadcn adds later is caught only once the fixture has it.
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
+import { createServer as createHttpServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from '@creator-analytics/database/testing'
+import { readReleaseContent } from '@creator-analytics/releases'
+import { siteShell } from '@creator-analytics/site/shell'
 import {
   colourSchemesIn,
   coloursIn,
@@ -42,7 +46,7 @@ import {
   withoutImports,
 } from '@creator-analytics/visual-system/testing'
 import { Window } from 'happy-dom'
-import { build, createServer } from 'vite'
+import { build, createServer, resolveConfig, type ViteDevServer } from 'vite'
 import {
   afterAll,
   beforeAll,
@@ -55,7 +59,7 @@ import {
 import { markdownParserMarkers } from '../../../packages/releases/test/testing.ts'
 import { startApi } from '../../api/test/start-api.ts'
 import { themeCopyKey } from '../src/theme.ts'
-import { coloursOutsideTokens, preflightRulesIn, shadcnDefaultsIn } from './built-css.ts'
+import { blockAt, coloursOutsideTokens, preflightRulesIn, shadcnDefaultsIn } from './built-css.ts'
 import { shadcnDefaultTheme } from './shadcn-default-theme.ts'
 
 const webDirectory = fileURLToPath(new URL('..', import.meta.url))
@@ -87,16 +91,7 @@ async function builtCss(): Promise<string> {
 function utilityLayersIn(css: string): string {
   const uncommented = css.replace(/\/\*[\s\S]*?\*\//g, '')
   return [...uncommented.matchAll(/@layer\s+utilities\s*\{/g)]
-    .map((opening) => {
-      const open = (opening.index ?? 0) + opening[0].length - 1
-      let depth = 0
-      for (let at = open; at < uncommented.length; at++) {
-        if (uncommented[at] === '{') depth += 1
-        if (uncommented[at] === '}') depth -= 1
-        if (depth === 0) return uncommented.slice(open + 1, at)
-      }
-      return uncommented.slice(open + 1)
-    })
+    .map((opening) => blockAt(uncommented, (opening.index ?? 0) + opening[0].length - 1))
     .join('\n')
 }
 
@@ -203,7 +198,6 @@ describe('the web app in the visual system', () => {
       expect(Object.values(light)).not.toContain(undefined)
       expect(printThemeBlockIn(css)).toEqual({ 'color-scheme': 'light', ...light })
       for (const selector of [
-        '.app-header:not([hidden])',
         '.sidebar',
         '.whats-new-banner',
         '[data-slot=toast-viewport]',
@@ -243,6 +237,101 @@ describe('the web app in the visual system', () => {
         screen: 'flex',
         print: 'none',
       })
+    },
+  )
+
+  testWithoutDatabase(
+    "below 40rem the RPM line draws a tappable card's own sign, its border, plain and with its chart chosen (stillstats#749)",
+    async () => {
+      // happy-dom drops a border whose colour is written as oklch(), so each colour of the built CSS
+      // takes a hex of its own here: the test compares the two elements' colours, never a value.
+      const hexes = new Map<string, string>()
+      const css = (await builtCss()).replace(/oklch\([^()]*\)/g, (colour) => {
+        const hex = hexes.get(colour) ?? `#${(hexes.size + 1).toString(16).padStart(6, '0')}`
+        hexes.set(colour, hex)
+        return hex
+      })
+      // The revenue card's own classes, as Cards.tsx renders it.
+      const readIn = (width: number, chosen: boolean) => {
+        const window = new Window({ width, height: 812 })
+        onTestFinished(() => window.happyDOM.close())
+        const { document } = window
+        const style = document.createElement('style')
+        style.textContent = css
+        document.head.append(style)
+        document.body.innerHTML = `<div class="app"><dl class="cards">
+          <div class="card card-chooser${chosen ? ' card-chosen' : ''}">
+            <dt><button class="card-choose">Estimated revenue</button></dt>
+            <dd class="card-detail">
+              <button class="card-choose-detail" aria-pressed="${chosen}">RPM: $4.37</button>
+            </dd>
+          </div></dl></div>`
+        const signOf = (selector: string) => {
+          const element = document.querySelector(selector)
+          if (!element) throw new Error(`no ${selector}`)
+          const { borderTopWidth, borderTopStyle, borderTopColor, boxShadow } =
+            window.getComputedStyle(element)
+          return { borderTopWidth, borderTopStyle, borderTopColor, boxShadow }
+        }
+        return { card: signOf('.card'), rpm: signOf('.card-choose-detail') }
+      }
+
+      const phone = { plain: readIn(375, false), chosen: readIn(375, true) }
+
+      expect(phone.plain.card.borderTopStyle).toBe('solid')
+      expect(phone.chosen.card).not.toEqual(phone.plain.card)
+      expect(phone.plain.rpm).toEqual(phone.plain.card)
+      expect(phone.chosen.rpm).toEqual(phone.chosen.card)
+      expect(readIn(1280, false).rpm.borderTopWidth).toBe('0px')
+    },
+  )
+
+  testWithoutDatabase(
+    "the Year report's printed page drops its controls and its buttons and adds its own lines, and its bars print with background graphics off (stillstats#680)",
+    async () => {
+      const css = await builtCss()
+      // The page's own classes, as YearReport.tsx renders them: happy-dom lays nothing out, so the
+      // browser walk prints the page itself.
+      const readIn = (mediaType: 'screen' | 'print') => {
+        const window = new Window({ width: 1280, height: 800, settings: { device: { mediaType } } })
+        onTestFinished(() => window.happyDOM.close())
+        const { document } = window
+        const style = document.createElement('style')
+        style.textContent = css
+        document.head.append(style)
+        document.body.innerHTML = `<div class="app"><section class="year-report">
+          <div class="controls-bar"></div>
+          <div class="year-head">
+            <p class="year-print-only"></p>
+            <div class="year-title"><div class="year-actions"><button class="button"></button></div></div>
+          </div>
+          <dl class="year-cards"><div class="card">
+            <dt><button class="card-info"></button></dt>
+            <dd class="year-bars"><div class="year-bar"></div></dd>
+          </div></dl>
+          <div class="year-print-only"><p class="note"></p></div>
+        </section></div>`
+        const displayOf = (selector: string) =>
+          [...document.querySelectorAll(selector)].map(
+            (element) => window.getComputedStyle(element).display,
+          )
+        const bar = document.querySelector('.year-bar')
+        if (!bar) throw new Error('no bar')
+        return {
+          controls: displayOf('.controls-bar, .year-actions, .card-info'),
+          lines: displayOf('.year-print-only'),
+          bar: window.getComputedStyle(bar).getPropertyValue('print-color-adjust'),
+        }
+      }
+
+      const screen = readIn('screen')
+      const print = readIn('print')
+
+      expect(screen.controls).not.toContain('none')
+      expect(screen.lines).toEqual(['none', 'none'])
+      expect(print.controls).toEqual(['none', 'none', 'none'])
+      expect(print.lines).not.toContain('none')
+      expect(print.bar).toBe('exact')
     },
   )
 
@@ -540,26 +629,73 @@ describe('the markdown parser', () => {
 })
 
 describe('the dev server', () => {
-  testWithoutDatabase(
-    "sends the release pages' paths to the API, which serves the site, as it does the legal pages (creator-analytics#577)",
-    async () => {
-      const server = await createServer({ root: webDirectory, logLevel: 'silent' })
-      onTestFinished(() => server.close())
-      const { proxy = {} } = server.config.server
+  let server: ViteDevServer
 
-      expect(proxy['/releases']).toBe('http://localhost:3000')
-      expect(proxy['/releases']).toBe(proxy['/privacy'])
-    },
-  )
-
-  testWithoutDatabase('every font the stylesheet names answers as a font', async () => {
-    const server = await createServer({
+  beforeAll(async () => {
+    server = await createServer({
       root: webDirectory,
       logLevel: 'silent',
       server: { port: 0, host: '127.0.0.1' },
     })
-    onTestFinished(() => server.close())
     await server.listen()
+  })
+
+  afterAll(() => server?.close())
+
+  testWithoutDatabase(
+    "sends every site page the signed-out header and footer link to, the sidebar's tool among them, to the API, which serves the site's pages",
+    async () => {
+      const asked: (string | undefined)[] = []
+      const api = createHttpServer((request, response) => {
+        asked.push(request.url)
+        response.end('API')
+      })
+      await new Promise<void>((listening) => api.listen(0, '127.0.0.1', listening))
+      onTestFinished(() => void api.close())
+      const { port } = api.address() as AddressInfo
+      const { proxy = {} } = (await resolveConfig({ root: webDirectory }, 'serve')).server
+      expect(new Set(Object.values(proxy))).toEqual(new Set(['http://localhost:3000']))
+
+      // The dev server with its own proxied paths, each sent to the stand-in API.
+      const server = await createServer({
+        root: webDirectory,
+        logLevel: 'silent',
+        server: {
+          port: 0,
+          host: '127.0.0.1',
+          proxy: Object.fromEntries(
+            Object.keys(proxy).map((path) => [path, `http://127.0.0.1:${port}`]),
+          ),
+        },
+      })
+      onTestFinished(() => server.close())
+      await server.listen()
+      const [origin = ''] = server.resolvedUrls?.local ?? []
+
+      // The signed-out screen's header and footer, whose tool the sidebar links to too. `/` is the
+      // site's homepage, which Vite answers with the way to the app.
+      const { header, footer } = siteShell(readReleaseContent(webContentRoot).releases)
+      const pages = [
+        ...new Set(
+          [...`${header}${footer}`.matchAll(/ href="(\/[^"]+)"/g)].map(([, path = '']) => path),
+        ),
+      ]
+      expect(pages.toSorted()).toEqual([
+        '/principles',
+        '/privacy',
+        '/releases/',
+        '/terms',
+        '/tools/thumbnail-preview',
+      ])
+      const answers = await Promise.all(
+        pages.map(async (path) => [path, await (await fetch(new URL(path, origin))).text()]),
+      )
+      expect(answers).toEqual(pages.map((path) => [path, 'API']))
+      expect(asked.toSorted()).toEqual(pages.toSorted())
+    },
+  )
+
+  testWithoutDatabase('every font the stylesheet names answers as a font', async () => {
     const [origin = ''] = server.resolvedUrls?.local ?? []
     const fonts = fontUrlsIn(await (await fetch(new URL('/app/src/app.css?direct', origin))).text())
 

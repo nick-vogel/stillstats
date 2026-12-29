@@ -22,6 +22,9 @@ import {
   watchThroughWxt,
 } from './testing.ts'
 
+const dashboard = 'https://studio.youtube.com/channel/UC1/dashboard'
+const contentList = 'https://studio.youtube.com/channel/UC1/videos'
+
 /**
  * Two surfaces on one page, which no Studio page carries, so a test sees whether the watch goes on
  * past the first surface's report.
@@ -42,6 +45,24 @@ const neverAnswered = (): Promise<boolean> =>
   Promise.reject(new Error('Receiving end does not exist.'))
 
 let stop = () => {}
+
+/**
+ * A watch over `surfaces` that starts on `start`. `moveTo` only moves the page's URL, as Studio's
+ * router does: WXT reports the move when the test calls the watcher's `navigated`.
+ */
+function watchFrom(start: string, surfaces: Surface[]) {
+  let studioUrl = start
+  const report = vi.fn()
+  const watcher = watchPage({ document, url: () => studioUrl, surfaces, report })
+  stop = watcher.stop
+  return {
+    report,
+    watcher,
+    moveTo(url: string) {
+      studioUrl = url
+    },
+  }
+}
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -119,84 +140,54 @@ test.each(failures)(
 )
 
 test('a give-up judges the page its navigation was for, not one the URL moved to before WXT reports the move', async () => {
-  const dashboard = 'https://studio.youtube.com/channel/UC1/dashboard'
-  const contentList = 'https://studio.youtube.com/channel/UC1/videos'
-  let studioUrl = dashboard
-  const report = vi.fn()
-  const watcher = watchPage({
-    document,
-    url: () => studioUrl,
-    surfaces: [
-      { name: 'card', isOn: (url) => url === dashboard, place: async () => 'not-found' },
-      { name: 'content_list', isOn: (url) => url === contentList, place: async () => 'not-found' },
-    ],
-    report,
-  })
-  stop = watcher.stop
+  const { report, moveTo } = watchFrom(dashboard, [
+    { name: 'card', isOn: (url) => url === dashboard, place: async () => 'not-found' },
+    { name: 'content_list', isOn: (url) => url === contentList, place: async () => 'not-found' },
+  ])
   await vi.advanceTimersByTimeAsync(giveUpAfterMs - 1)
 
-  studioUrl = contentList
+  moveTo(contentList)
   await vi.advanceTimersByTimeAsync(200)
 
   expect(report.mock.calls).toEqual([[{ name: 'extension_surface_missing', surface: 'card' }]])
 })
 
 test('a surface Studio draws after the URL moves, before WXT reports the move, is reported shown once for that navigation', async () => {
-  const dashboard = 'https://studio.youtube.com/channel/UC1/dashboard'
-  const contentList = 'https://studio.youtube.com/channel/UC1/videos'
-  let studioUrl = dashboard
-  const report = vi.fn()
-  const watcher = watchPage({
-    document,
-    url: () => studioUrl,
-    surfaces: [
-      { name: 'card', isOn: (url) => url === dashboard, place: async () => 'not-found' },
-      {
-        name: 'content_list',
-        isOn: (url) => url === contentList,
-        place: async () => shownFrom(false),
-      },
-    ],
-    report,
-  })
-  stop = watcher.stop
+  const { report, watcher, moveTo } = watchFrom(dashboard, [
+    { name: 'card', isOn: (url) => url === dashboard, place: async () => 'not-found' },
+    {
+      name: 'content_list',
+      isOn: (url) => url === contentList,
+      place: async () => shownFrom(false),
+    },
+  ])
   await vi.advanceTimersByTimeAsync(passEveryMs)
 
   // The URL moves to the Content list and Studio draws it; WXT reports the move up to 1 s later.
-  studioUrl = contentList
+  moveTo(contentList)
   document.body.append(document.createElement('div'))
   await vi.advanceTimersByTimeAsync(passEveryMs)
-  watcher.navigated(studioUrl)
+  watcher.navigated(contentList)
   await vi.advanceTimersByTimeAsync(giveUpAfterMs + passEveryMs)
 
   expect(report.mock.calls).toEqual([[shownOn('content_list', { fromCache: false })]])
 })
 
 test('a navigation WXT reports before the URL commits, as it does under the Navigation API, is reported shown on the page it goes to', async () => {
-  const dashboard = 'https://studio.youtube.com/channel/UC1/dashboard'
-  const contentList = 'https://studio.youtube.com/channel/UC1/videos'
-  let studioUrl = dashboard
-  const report = vi.fn()
-  const watcher = watchPage({
-    document,
-    url: () => studioUrl,
-    surfaces: [
-      { name: 'card', isOn: (url) => url === dashboard, place: async () => shownFrom(false) },
-      {
-        name: 'content_list',
-        isOn: (url) => url === contentList,
-        place: async () => shownFrom(false),
-      },
-    ],
-    report,
-  })
-  stop = watcher.stop
+  const { report, watcher, moveTo } = watchFrom(dashboard, [
+    { name: 'card', isOn: (url) => url === dashboard, place: async () => shownFrom(false) },
+    {
+      name: 'content_list',
+      isOn: (url) => url === contentList,
+      place: async () => shownFrom(false),
+    },
+  ])
   await vi.advanceTimersByTimeAsync(giveUpAfterMs + passEveryMs)
   report.mockClear()
 
   // WXT dispatches from the `navigate` listener, while `location.href` is still the page left.
   watcher.navigated(contentList)
-  studioUrl = contentList
+  moveTo(contentList)
   document.body.append(document.createElement('div'))
   await vi.advanceTimersByTimeAsync(giveUpAfterMs + passEveryMs)
 
@@ -206,28 +197,20 @@ test('a navigation WXT reports before the URL commits, as it does under the Navi
 test("a URL move to another video's analytics before WXT reports it sends one shown event, for the navigation WXT reports next", async () => {
   const videoA = 'https://studio.youtube.com/video/A/analytics/tab-overview/period-default'
   const videoB = 'https://studio.youtube.com/video/B/analytics/tab-overview/period-default'
-  let studioUrl = videoA
-  const report = vi.fn()
-  const watcher = watchPage({
-    document,
-    url: () => studioUrl,
-    surfaces: [
-      {
-        name: 'analytics',
-        isOn: (url) => url === videoA || url === videoB,
-        // Studio has not drawn video A's metrics yet when the creator moves on to video B.
-        place: async ({ url }) => (url === videoB ? shownFrom(false) : 'not-found'),
-      },
-    ],
-    report,
-  })
-  stop = watcher.stop
+  const { report, watcher, moveTo } = watchFrom(videoA, [
+    {
+      name: 'analytics',
+      isOn: (url) => url === videoA || url === videoB,
+      // Studio has not drawn video A's metrics yet when the creator moves on to video B.
+      place: async ({ url }) => (url === videoB ? shownFrom(false) : 'not-found'),
+    },
+  ])
   await vi.advanceTimersByTimeAsync(passEveryMs)
 
-  studioUrl = videoB
+  moveTo(videoB)
   document.body.append(document.createElement('div'))
   await vi.advanceTimersByTimeAsync(passEveryMs)
-  watcher.navigated(studioUrl)
+  watcher.navigated(videoB)
   await vi.advanceTimersByTimeAsync(giveUpAfterMs + passEveryMs)
 
   expect(report.mock.calls).toEqual([[shownOn('analytics', { fromCache: false })]])
@@ -263,8 +246,6 @@ test('a sweep that asks for one more pass while a pass holds a read open is swep
 })
 
 describe("a surface's elements once the URL leaves its page", () => {
-  const dashboard = 'https://studio.youtube.com/channel/UC1/dashboard'
-  const contentList = 'https://studio.youtube.com/channel/UC1/videos'
   const cardHosts = () => [...document.querySelectorAll('[data-stillstats-surface="card"]')]
 
   /**
@@ -273,33 +254,20 @@ describe("a surface's elements once the URL leaves its page", () => {
    * `navigated`.
    */
   function watchCard(read: () => Promise<PlaceAnswer> = async () => shownFrom(false)) {
-    let studioUrl = dashboard
-    const watcher = watchPage({
-      document,
-      url: () => studioUrl,
-      surfaces: [
-        {
-          name: 'card',
-          isOn: (url) => url === dashboard,
-          place: async () => {
-            if (cardHosts().length === 0) {
-              const host = document.createElement('div')
-              host.setAttribute('data-stillstats-surface', 'card')
-              document.body.append(host)
-            }
-            return read()
-          },
+    return watchFrom(dashboard, [
+      {
+        name: 'card',
+        isOn: (url) => url === dashboard,
+        place: async () => {
+          if (cardHosts().length === 0) {
+            const host = document.createElement('div')
+            host.setAttribute('data-stillstats-surface', 'card')
+            document.body.append(host)
+          }
+          return read()
         },
-      ],
-      report: () => {},
-    })
-    stop = watcher.stop
-    return {
-      watcher,
-      moveTo(url: string) {
-        studioUrl = url
       },
-    }
+    ])
   }
 
   test('once WXT reports a move to a page that does not carry the surface, its host comes down', async () => {
@@ -356,9 +324,6 @@ describe("a surface's elements once the URL leaves its page", () => {
 // watch does with a `navigate` that never commits, not that Studio fires one (the Details editor's
 // unsaved-changes prompt, or an `<a download>`): creator-analytics#99 walks real Studio.
 describe('a Navigation API navigate that never commits, through WXT 0.21.4', () => {
-  const dashboard = 'https://studio.youtube.com/channel/UC1/dashboard'
-  const contentList = 'https://studio.youtube.com/channel/UC1/videos'
-
   /** The card on the dashboard once Studio has drawn it, and the Content list on the list. */
   async function watchDashboard(cardDrawn: () => boolean = () => true) {
     history.replaceState(null, '', dashboard)
@@ -493,8 +458,6 @@ describe('a Navigation API navigate that never commits, through WXT 0.21.4', () 
 })
 
 describe('the time from the pass that finds a surface to its figure', () => {
-  const dashboard = 'https://studio.youtube.com/channel/UC1/dashboard'
-
   /** A surface whose place answers `answer` once `ms` of the test's time has passed. */
   const answeringAfter = (name: Surface['name'], ms: number, answer: PlaceAnswer): Surface => ({
     name,
@@ -553,30 +516,21 @@ describe('the time from the pass that finds a surface to its figure', () => {
   })
 
   test('a navigation whose pass waits behind the page it left still awaiting a slow read is timed from when its pass was due, not when the lock freed', async () => {
-    const contentList = 'https://studio.youtube.com/channel/UC1/videos'
-    let studioUrl = dashboard
-    const report = vi.fn()
-    const watcher = watchPage({
-      document,
-      url: () => studioUrl,
-      surfaces: [
-        {
-          name: 'card',
-          isOn: (url) => url === dashboard,
-          place: async () => {
-            await new Promise((resolve) => setTimeout(resolve, 2_000))
-            return shownFrom(false)
-          },
+    const { report, watcher, moveTo } = watchFrom(dashboard, [
+      {
+        name: 'card',
+        isOn: (url) => url === dashboard,
+        place: async () => {
+          await new Promise((resolve) => setTimeout(resolve, 2_000))
+          return shownFrom(false)
         },
-        {
-          name: 'content_list',
-          isOn: (url) => url === contentList,
-          place: async () => shownFrom(false),
-        },
-      ],
-      report,
-    })
-    stop = watcher.stop
+      },
+      {
+        name: 'content_list',
+        isOn: (url) => url === contentList,
+        place: async () => shownFrom(false),
+      },
+    ])
     // The dashboard's pass starts at `passEveryMs` and holds its read open for 2 s. Studio changes
     // the dashboard meanwhile, which asks for a pass the lock holds back.
     await vi.advanceTimersByTimeAsync(passEveryMs + 50)
@@ -584,25 +538,17 @@ describe('the time from the pass that finds a surface to its figure', () => {
     await vi.advanceTimersByTimeAsync(passEveryMs + 150)
 
     // The creator opens the Content list 700 ms in; its pass is due `passEveryMs` later.
-    studioUrl = contentList
+    moveTo(contentList)
     watcher.navigated(contentList)
     await vi.advanceTimersByTimeAsync(giveUpAfterMs + passEveryMs)
 
     // The dashboard's read lands at 2,250 ms, and the Content list shows at once after it.
     expect(report.mock.calls).toEqual([
-      [
-        {
-          name: 'extension_surface_shown',
-          surface: 'content_list',
-          ms: 2_250 - (700 + passEveryMs),
-          fromCache: false,
-        },
-      ],
+      [shownOn('content_list', { ms: 2_250 - (700 + passEveryMs), fromCache: false })],
     ])
   })
 
   describe('a surface that says when its element is on the page', () => {
-    const contentList = 'https://studio.youtube.com/channel/UC1/videos'
     const rowsUp = () => document.querySelector('#rows') !== null
     /** Studio draws the Content list's rows. */
     const drawRows = () => {
@@ -628,22 +574,14 @@ describe('the time from the pass that finds a surface to its figure', () => {
     })
 
     test('a navigation whose element comes while its pass waits behind the page it left still awaiting a slow read is timed from the pass asked for that found it, not from when the held pass was due', async () => {
-      let studioUrl = dashboard
-      const report = vi.fn()
-      const watcher = watchPage({
-        document,
-        url: () => studioUrl,
-        surfaces: [
-          { ...answeringAfter('card', 2_000, shownFrom(false)), isOn: (url) => url === dashboard },
-          listOnce((url) => url === contentList),
-        ],
-        report,
-      })
-      stop = watcher.stop
+      const { report, watcher, moveTo } = watchFrom(dashboard, [
+        { ...answeringAfter('card', 2_000, shownFrom(false)), isOn: (url) => url === dashboard },
+        listOnce((url) => url === contentList),
+      ])
       // The dashboard's pass starts at `passEveryMs` and holds its read open for 2 s. The creator
       // opens the Content list 700 ms in, and Studio draws its rows 1,100 ms after that.
       await vi.advanceTimersByTimeAsync(700)
-      studioUrl = contentList
+      moveTo(contentList)
       watcher.navigated(contentList)
       await vi.advanceTimersByTimeAsync(1_100)
       drawRows()
@@ -654,35 +592,20 @@ describe('the time from the pass that finds a surface to its figure', () => {
       const rowsFoundAt = 1_800 + passEveryMs
       const shownAt = passEveryMs + 2_000 + 300
       expect(report.mock.calls).toEqual([
-        [
-          {
-            name: 'extension_surface_shown',
-            surface: 'content_list',
-            ms: shownAt - rowsFoundAt,
-            fromCache: false,
-          },
-        ],
+        [shownOn('content_list', { ms: shownAt - rowsFoundAt, fromCache: false })],
       ])
     })
 
     test("a navigation whose element an ask saw after the URL moved, before WXT's report, while its pass waits behind the page it left still awaiting a slow read, is timed from that ask", async () => {
-      let studioUrl = dashboard
-      const report = vi.fn()
-      const watcher = watchPage({
-        document,
-        url: () => studioUrl,
-        surfaces: [
-          { ...answeringAfter('card', 2_000, shownFrom(false)), isOn: (url) => url === dashboard },
-          listOnce((url) => url === contentList),
-        ],
-        report,
-      })
-      stop = watcher.stop
+      const { report, watcher, moveTo } = watchFrom(dashboard, [
+        { ...answeringAfter('card', 2_000, shownFrom(false)), isOn: (url) => url === dashboard },
+        listOnce((url) => url === contentList),
+      ])
       // The dashboard's pass starts at `passEveryMs` and holds its read open for 2 s. The URL moves
       // to the Content list at 400 ms, Studio draws its rows 100 ms later, and WXT's poll reports
       // the move at 1,400 ms, before the lock frees.
       await vi.advanceTimersByTimeAsync(400)
-      studioUrl = contentList
+      moveTo(contentList)
       await vi.advanceTimersByTimeAsync(100)
       drawRows()
       await vi.advanceTimersByTimeAsync(900)
@@ -694,14 +617,7 @@ describe('the time from the pass that finds a surface to its figure', () => {
       const rowsFoundAt = 500 + passEveryMs
       const shownAt = passEveryMs + 2_000 + 300
       expect(report.mock.calls).toEqual([
-        [
-          {
-            name: 'extension_surface_shown',
-            surface: 'content_list',
-            ms: shownAt - rowsFoundAt,
-            fromCache: false,
-          },
-        ],
+        [shownOn('content_list', { ms: shownAt - rowsFoundAt, fromCache: false })],
       ])
     })
 
@@ -715,20 +631,19 @@ describe('the time from the pass that finds a surface to its figure', () => {
       const rowsFoundAt = passEveryMs + 500 + passEveryMs
       const shownAt = passEveryMs + 1_500 + 300
       expect(report.mock.calls).toEqual([
-        [
-          {
-            name: 'extension_surface_shown',
-            surface: 'content_list',
-            ms: shownAt - rowsFoundAt,
-            fromCache: false,
-          },
-        ],
+        [shownOn('content_list', { ms: shownAt - rowsFoundAt, fromCache: false })],
       ])
     })
   })
 
   describe("a figure read by a pass ahead of WXT's report, as WXT's 1 s poll lets one run where a content script has no Navigation API", () => {
-    const contentList = 'https://studio.youtube.com/channel/UC1/videos'
+    const isUp = (id: string) => document.querySelector(`#${id}`) !== null
+    /** Studio draws the element `id`. */
+    const draw = (id: string) => {
+      const element = document.createElement('div')
+      element.id = id
+      document.body.append(element)
+    }
 
     afterEach(() => {
       document.querySelector('#card')?.remove()
@@ -740,33 +655,25 @@ describe('the time from the pass that finds a surface to its figure', () => {
      * a kept figure, an answer read ahead or a shared read does.
      */
     function watchContentListReadAhead() {
-      let studioUrl = dashboard
       let places = 0
-      const report = vi.fn()
-      const watcher = watchPage({
-        document,
-        url: () => studioUrl,
-        surfaces: [
-          {
-            name: 'content_list',
-            isOn: (url) => url === contentList,
-            place: async ({ current }) => {
-              places += 1
-              if (places > 1) return shownFrom(false)
-              await new Promise((resolve) => setTimeout(resolve, 500))
-              return current() ? shownFrom(false) : cutFrom(false)
-            },
+      const { report, watcher, moveTo } = watchFrom(dashboard, [
+        {
+          name: 'content_list',
+          isOn: (url) => url === contentList,
+          place: async ({ current }) => {
+            places += 1
+            if (places > 1) return shownFrom(false)
+            await new Promise((resolve) => setTimeout(resolve, 500))
+            return current() ? shownFrom(false) : cutFrom(false)
           },
-        ],
-        report,
-      })
-      stop = watcher.stop
+        },
+      ])
       return {
         report,
         watcher,
         /** The URL moves to the Content list and Studio draws it; WXT has not reported the move. */
         moveToContentList() {
-          studioUrl = contentList
+          moveTo(contentList)
           document.body.append(document.createElement('div'))
         },
       }
@@ -787,34 +694,26 @@ describe('the time from the pass that finds a surface to its figure', () => {
     })
 
     test("a figure the ahead pass drew, which the page redraws on the navigation's own pass and the next pass draws again, reports the ahead pass's time", async () => {
-      let studioUrl = dashboard
       let places = 0
-      const report = vi.fn()
-      const watcher = watchPage({
-        document,
-        url: () => studioUrl,
-        surfaces: [
-          {
-            name: 'content_list',
-            isOn: (url) => url === contentList,
-            place: async () => {
-              places += 1
-              if (places === 1) {
-                await new Promise((resolve) => setTimeout(resolve, 500))
-                return shownFrom(false)
-              }
-              if (places > 2) return shownFrom(true)
-              document.body.append(document.createElement('div'))
-              return redrawnFrom(true, 'not-found')
-            },
+      const { report, watcher, moveTo } = watchFrom(dashboard, [
+        {
+          name: 'content_list',
+          isOn: (url) => url === contentList,
+          place: async () => {
+            places += 1
+            if (places === 1) {
+              await new Promise((resolve) => setTimeout(resolve, 500))
+              return shownFrom(false)
+            }
+            if (places > 2) return shownFrom(true)
+            document.body.append(document.createElement('div'))
+            return redrawnFrom(true, 'not-found')
           },
-        ],
-        report,
-      })
-      stop = watcher.stop
+        },
+      ])
       await vi.advanceTimersByTimeAsync(passEveryMs)
 
-      studioUrl = contentList
+      moveTo(contentList)
       document.body.append(document.createElement('div'))
       await vi.advanceTimersByTimeAsync(passEveryMs + 500)
       watcher.navigated(contentList)
@@ -838,19 +737,11 @@ describe('the time from the pass that finds a surface to its figure', () => {
 
       // The navigation's own pass starts `passEveryMs` after the report and shows at once.
       expect(report.mock.calls).toEqual([
-        [
-          {
-            name: 'extension_surface_shown',
-            surface: 'content_list',
-            ms: 300 + passEveryMs,
-            fromCache: false,
-          },
-        ],
+        [shownOn('content_list', { ms: 300 + passEveryMs, fromCache: false })],
       ])
     })
 
     test("a surface after the one whose read WXT's report cut short, its element on the page all along, is timed from the ahead pass's start", async () => {
-      let studioUrl = dashboard
       let read: Promise<void> | undefined
       /** Both surfaces draw from one read of 500 ms, as a watch page and its sidebar share one. */
       const placeFromSharedRead: Surface['place'] = async ({ current }) => {
@@ -858,22 +749,18 @@ describe('the time from the pass that finds a surface to its figure', () => {
         await read
         return current() ? shownFrom(false) : cutFrom(false)
       }
-      const report = vi.fn()
-      const watcher = watchPage({
-        document,
-        url: () => studioUrl,
-        surfaces: (['content_list', 'card'] as const).map((name) => ({
+      const { report, watcher, moveTo } = watchFrom(
+        dashboard,
+        (['content_list', 'card'] as const).map((name) => ({
           name,
           isOn: (url) => url === contentList,
           found: () => true,
           place: placeFromSharedRead,
         })),
-        report,
-      })
-      stop = watcher.stop
+      )
       await vi.advanceTimersByTimeAsync(passEveryMs)
 
-      studioUrl = contentList
+      moveTo(contentList)
       document.body.append(document.createElement('div'))
       // The ahead pass starts within `passEveryMs` and reads for 500 ms; WXT reports 300 ms in.
       await vi.advanceTimersByTimeAsync(passEveryMs + 300)
@@ -888,14 +775,6 @@ describe('the time from the pass that finds a surface to its figure', () => {
     })
 
     describe("a surface after the one whose read WXT's report cut short", () => {
-      const isUp = (id: string) => document.querySelector(`#${id}`) !== null
-      /** Studio draws the element `id`. */
-      const draw = (id: string) => {
-        const element = document.createElement('div')
-        element.id = id
-        document.body.append(element)
-      }
-
       /**
        * The Content list, then the card, on the Content list's URL, both drawing from one read of
        * 500 ms that the list starts, as a watch page and its sidebar share one. Each is found, and
@@ -903,45 +782,37 @@ describe('the time from the pass that finds a surface to its figure', () => {
        * pass before the list's read began, and its figure answers `cardFromCache`.
        */
       function watchListAndCardOnOneRead(cardFromCache = false) {
-        let studioUrl = dashboard
         let read: Promise<void> | undefined
-        const report = vi.fn()
-        const watcher = watchPage({
-          document,
-          url: () => studioUrl,
-          surfaces: [
-            {
-              name: 'content_list',
-              isOn: (url) => url === contentList,
-              found: () => isUp('rows'),
-              place: async ({ current }) => {
-                if (!isUp('rows')) return 'not-found'
-                read ??= new Promise((resolve) => setTimeout(resolve, 500))
-                await read
-                return current() ? shownFrom(false) : cutFrom(false)
-              },
+        const { report, watcher, moveTo } = watchFrom(dashboard, [
+          {
+            name: 'content_list',
+            isOn: (url) => url === contentList,
+            found: () => isUp('rows'),
+            place: async ({ current }) => {
+              if (!isUp('rows')) return 'not-found'
+              read ??= new Promise((resolve) => setTimeout(resolve, 500))
+              await read
+              return current() ? shownFrom(false) : cutFrom(false)
             },
-            {
-              name: 'card',
-              isOn: (url) => url === contentList,
-              found: () => isUp('card'),
-              place: async ({ current }) => {
-                if (!isUp('card')) return 'not-found'
-                if (!read) return 'placed'
-                await read
-                return current() ? shownFrom(cardFromCache) : cutFrom(cardFromCache)
-              },
+          },
+          {
+            name: 'card',
+            isOn: (url) => url === contentList,
+            found: () => isUp('card'),
+            place: async ({ current }) => {
+              if (!isUp('card')) return 'not-found'
+              if (!read) return 'placed'
+              await read
+              return current() ? shownFrom(cardFromCache) : cutFrom(cardFromCache)
             },
-          ],
-          report,
-        })
-        stop = watcher.stop
+          },
+        ])
         return {
           report,
           watcher,
           /** The URL moves to the Content list; WXT has not reported the move. */
           moveToContentList() {
-            studioUrl = contentList
+            moveTo(contentList)
             studioChanges()
           },
         }
@@ -1034,58 +905,44 @@ describe('the time from the pass that finds a surface to its figure', () => {
     })
 
     test("a surface also on the page the URL left, whose element there was seen, is not timed from that sighting once the URL moves ahead of WXT's report", async () => {
-      let studioUrl = dashboard
       let read: Promise<void> | undefined
-      const cardUp = () => document.querySelector('#card') !== null
-      const drawCard = () => {
-        const card = document.createElement('div')
-        card.id = 'card'
-        document.body.append(card)
-      }
-      const report = vi.fn()
-      const watcher = watchPage({
-        document,
-        url: () => studioUrl,
-        surfaces: [
-          {
-            // The first surface, on the Content list only, holds the read the report cuts short.
-            name: 'content_list',
-            isOn: (url) => url === contentList,
-            found: () => true,
-            place: async ({ current }) => {
-              read ??= new Promise((resolve) => setTimeout(resolve, 500))
-              await read
-              return current() ? shownFrom(false) : cutFrom(false)
-            },
+      const { report, watcher, moveTo } = watchFrom(dashboard, [
+        {
+          // The first surface, on the Content list only, holds the read the report cuts short.
+          name: 'content_list',
+          isOn: (url) => url === contentList,
+          found: () => true,
+          place: async ({ current }) => {
+            read ??= new Promise((resolve) => setTimeout(resolve, 500))
+            await read
+            return current() ? shownFrom(false) : cutFrom(false)
           },
-          {
-            // The card is on both pages: drawn at once on the dashboard, and on the Content list
-            // from the list's read, once Studio draws it there.
-            name: 'card',
-            isOn: () => true,
-            found: cardUp,
-            place: async ({ url, current }) => {
-              if (!cardUp()) return 'not-found'
-              if (url === dashboard) return shownFrom(true)
-              await read
-              return current() ? shownFrom(false) : cutFrom(false)
-            },
+        },
+        {
+          // The card is on both pages: drawn at once on the dashboard, and on the Content list
+          // from the list's read, once Studio draws it there.
+          name: 'card',
+          isOn: () => true,
+          found: () => isUp('card'),
+          place: async ({ url, current }) => {
+            if (!isUp('card')) return 'not-found'
+            if (url === dashboard) return shownFrom(true)
+            await read
+            return current() ? shownFrom(false) : cutFrom(false)
           },
-        ],
-        report,
-      })
-      stop = watcher.stop
-      drawCard()
+        },
+      ])
+      draw('card')
       // The dashboard's pass sees the card at `passEveryMs` and shows it at once.
       await vi.advanceTimersByTimeAsync(passEveryMs)
 
       // The URL moves to the Content list, and Studio takes the dashboard's card down.
-      studioUrl = contentList
+      moveTo(contentList)
       document.querySelector('#card')?.remove()
       // The ahead pass starts `passEveryMs` later and reads for 500 ms. Studio draws the card on
       // the Content list 400 ms in, and WXT reports 450 ms in.
       await vi.advanceTimersByTimeAsync(passEveryMs + 400)
-      drawCard()
+      draw('card')
       await vi.advanceTimersByTimeAsync(50)
       watcher.navigated(contentList)
       await vi.advanceTimersByTimeAsync(giveUpAfterMs + passEveryMs)
@@ -1106,45 +963,37 @@ describe('the time from the pass that finds a surface to its figure', () => {
     ])(
       "a surface drawn from the slow read of the one before it in its navigation's own pass is timed from that pass, though the URL moves during the read, ahead of WXT's report, to a page that %s",
       async (_, cardOnTheNextPage) => {
-        let studioUrl = dashboard
         let read: Promise<void> | undefined
-        const report = vi.fn()
-        const watcher = watchPage({
-          document,
-          url: () => studioUrl,
-          surfaces: [
-            {
-              // The first surface starts the dashboard's read of 500 ms.
-              name: 'content_list',
-              isOn: () => true,
-              found: () => true,
-              place: async ({ url, current }) => {
-                if (url !== dashboard) return 'placed'
-                read ??= new Promise((resolve) => setTimeout(resolve, 500))
-                await read
-                return current() ? shownFrom(false) : cutFrom(false)
-              },
+        const { report, watcher, moveTo } = watchFrom(dashboard, [
+          {
+            // The first surface starts the dashboard's read of 500 ms.
+            name: 'content_list',
+            isOn: () => true,
+            found: () => true,
+            place: async ({ url, current }) => {
+              if (url !== dashboard) return 'placed'
+              read ??= new Promise((resolve) => setTimeout(resolve, 500))
+              await read
+              return current() ? shownFrom(false) : cutFrom(false)
             },
-            {
-              // The card draws from that read, as a watch page's sidebar does from its uploads read.
-              name: 'card',
-              isOn: (url) => cardOnTheNextPage || url === dashboard,
-              found: () => true,
-              place: async ({ url, current }) => {
-                if (url !== dashboard) return 'placed'
-                await read
-                return current() ? shownFrom(false) : cutFrom(false)
-              },
+          },
+          {
+            // The card draws from that read, as a watch page's sidebar does from its uploads read.
+            name: 'card',
+            isOn: (url) => cardOnTheNextPage || url === dashboard,
+            found: () => true,
+            place: async ({ url, current }) => {
+              if (url !== dashboard) return 'placed'
+              await read
+              return current() ? shownFrom(false) : cutFrom(false)
             },
-          ],
-          report,
-        })
-        stop = watcher.stop
+          },
+        ])
         // The dashboard's own pass starts at `passEveryMs` and reads for 500 ms. The URL moves 150 ms
         // in, and Studio's change then asks for a pass that sees the page `passEveryMs` later, before
         // the read lands. WXT reports at 1,000 ms.
         await vi.advanceTimersByTimeAsync(passEveryMs + 150)
-        studioUrl = contentList
+        moveTo(contentList)
         studioChanges()
         await vi.advanceTimersByTimeAsync(1_000 - (passEveryMs + 150))
         watcher.navigated(contentList)
@@ -1165,31 +1014,23 @@ describe('the time from the pass that finds a surface to its figure', () => {
        * list 900 ms in, with Studio changing the page then or not. WXT reports at 1,500 ms.
        */
       async function moveDuringTheDashboardsRead(studioChangesThePage: boolean) {
-        let studioUrl = dashboard
         let places = 0
-        const report = vi.fn()
-        const watcher = watchPage({
-          document,
-          url: () => studioUrl,
-          surfaces: [
-            {
-              name: 'card',
-              isOn: () => true,
-              place: async ({ current }) => {
-                places += 1
-                if (places > 1) return shownFrom(true)
-                await new Promise((resolve) => setTimeout(resolve, 1_000))
-                return current() ? shownFrom(false) : cutFrom(false)
-              },
+        const { report, watcher, moveTo } = watchFrom(dashboard, [
+          {
+            name: 'card',
+            isOn: () => true,
+            place: async ({ current }) => {
+              places += 1
+              if (places > 1) return shownFrom(true)
+              await new Promise((resolve) => setTimeout(resolve, 1_000))
+              return current() ? shownFrom(false) : cutFrom(false)
             },
-          ],
-          report,
-        })
-        stop = watcher.stop
+          },
+        ])
         await vi.advanceTimersByTimeAsync(600)
         studioChanges()
         await vi.advanceTimersByTimeAsync(300)
-        studioUrl = contentList
+        moveTo(contentList)
         if (studioChangesThePage) studioChanges()
         await vi.advanceTimersByTimeAsync(600)
         watcher.navigated(contentList)
@@ -1221,33 +1062,25 @@ describe('the time from the pass that finds a surface to its figure', () => {
     })
 
     test("a redraw during the read ahead of WXT's report is timed from that pass, with that read's cache result", async () => {
-      let studioUrl = dashboard
       let places = 0
-      const report = vi.fn()
-      const watcher = watchPage({
-        document,
-        url: () => studioUrl,
-        surfaces: [
-          {
-            name: 'content_list',
-            isOn: (url) => url === contentList,
-            found: () => true,
-            place: async () => {
-              places += 1
-              if (places === 1) {
-                await new Promise((resolve) => setTimeout(resolve, 1_200))
-                return redrawnFrom(false, 'not-found')
-              }
-              return shownFrom(true)
-            },
+      const { report, watcher, moveTo } = watchFrom(dashboard, [
+        {
+          name: 'content_list',
+          isOn: (url) => url === contentList,
+          found: () => true,
+          place: async () => {
+            places += 1
+            if (places === 1) {
+              await new Promise((resolve) => setTimeout(resolve, 1_200))
+              return redrawnFrom(false, 'not-found')
+            }
+            return shownFrom(true)
           },
-        ],
-        report,
-      })
-      stop = watcher.stop
+        },
+      ])
       await vi.advanceTimersByTimeAsync(passEveryMs)
 
-      studioUrl = contentList
+      moveTo(contentList)
       document.body.append(document.createElement('div'))
       await vi.advanceTimersByTimeAsync(passEveryMs + 1_200)
       watcher.navigated(contentList)
@@ -1255,14 +1088,7 @@ describe('the time from the pass that finds a surface to its figure', () => {
 
       expect(places).toBeGreaterThan(1)
       expect(report.mock.calls).toEqual([
-        [
-          {
-            name: 'extension_surface_shown',
-            surface: 'content_list',
-            ms: 1_200 + passEveryMs,
-            fromCache: false,
-          },
-        ],
+        [shownOn('content_list', { ms: 1_200 + passEveryMs, fromCache: false })],
       ])
     })
 
@@ -1273,29 +1099,21 @@ describe('the time from the pass that finds a surface to its figure', () => {
      * `shownFrom(true)`. Returns the watch's reports.
      */
     async function twoAheadPassesThen(answers: [PlaceAnswer, PlaceAnswer]) {
-      let studioUrl = dashboard
       let places = 0
-      const report = vi.fn()
-      const watcher = watchPage({
-        document,
-        url: () => studioUrl,
-        surfaces: [
-          {
-            name: 'content_list',
-            isOn: (url) => url === contentList,
-            found: () => true,
-            place: async () => {
-              places += 1
-              if (places === 1) await new Promise((resolve) => setTimeout(resolve, 1_200))
-              return answers[places - 1] ?? shownFrom(true)
-            },
+      const { report, watcher, moveTo } = watchFrom(dashboard, [
+        {
+          name: 'content_list',
+          isOn: (url) => url === contentList,
+          found: () => true,
+          place: async () => {
+            places += 1
+            if (places === 1) await new Promise((resolve) => setTimeout(resolve, 1_200))
+            return answers[places - 1] ?? shownFrom(true)
           },
-        ],
-        report,
-      })
-      stop = watcher.stop
+        },
+      ])
       await vi.advanceTimersByTimeAsync(passEveryMs)
-      studioUrl = contentList
+      moveTo(contentList)
       document.body.append(document.createElement('div'))
       await vi.advanceTimersByTimeAsync(passEveryMs + 1_200)
       document.body.append(document.createElement('div'))
@@ -1316,12 +1134,10 @@ describe('the time from the pass that finds a surface to its figure', () => {
     test('a redraw on an ahead pass, then a figure on the next ahead pass, is timed from the first, as a cold read', async () => {
       expect(await twoAheadPassesThen([redrawnFrom(false, 'not-found'), shownFrom(true)])).toEqual([
         [
-          {
-            name: 'extension_surface_shown',
-            surface: 'content_list',
+          shownOn('content_list', {
             ms: expect.toSatisfy((ms: number) => ms >= 1_200),
             fromCache: false,
-          },
+          }),
         ],
       ])
     })
@@ -1331,46 +1147,36 @@ describe('the time from the pass that finds a surface to its figure', () => {
         await twoAheadPassesThen([redrawnFrom(true, 'not-found'), redrawnFrom(false, 'not-found')]),
       ).toEqual([
         [
-          {
-            name: 'extension_surface_shown',
-            surface: 'content_list',
+          shownOn('content_list', {
             ms: expect.toSatisfy((ms: number) => ms >= 1_200),
             fromCache: false,
-          },
+          }),
         ],
       ])
     })
 
     test("a redraw ahead of WXT's report that a later ahead pass does not find is not the start of the navigation's figure", async () => {
-      let studioUrl = dashboard
       let places = 0
-      const report = vi.fn()
-      const watcher = watchPage({
-        document,
-        url: () => studioUrl,
-        surfaces: [
-          {
-            name: 'content_list',
-            isOn: (url) => url === contentList,
-            found: () => true,
-            place: async () => {
-              places += 1
-              if (places === 1) {
-                await new Promise((resolve) => setTimeout(resolve, 1_200))
-                return redrawnFrom(false, 'not-found')
-              }
-              if (places === 2) return 'not-found'
-              await new Promise((resolve) => setTimeout(resolve, 300))
-              return shownFrom(false)
-            },
+      const { report, watcher, moveTo } = watchFrom(dashboard, [
+        {
+          name: 'content_list',
+          isOn: (url) => url === contentList,
+          found: () => true,
+          place: async () => {
+            places += 1
+            if (places === 1) {
+              await new Promise((resolve) => setTimeout(resolve, 1_200))
+              return redrawnFrom(false, 'not-found')
+            }
+            if (places === 2) return 'not-found'
+            await new Promise((resolve) => setTimeout(resolve, 300))
+            return shownFrom(false)
           },
-        ],
-        report,
-      })
-      stop = watcher.stop
+        },
+      ])
       await vi.advanceTimersByTimeAsync(passEveryMs)
 
-      studioUrl = contentList
+      moveTo(contentList)
       document.body.append(document.createElement('div'))
       await vi.advanceTimersByTimeAsync(passEveryMs + 1_200)
       document.body.append(document.createElement('div'))
@@ -1389,43 +1195,35 @@ describe('the time from the pass that finds a surface to its figure', () => {
       const playlists = 'https://studio.youtube.com/channel/UC1/content/playlists'
       /** A pass ahead of WXT's report answers `first` 1,200 ms in, the URL leaves to `detour` for a minute, then WXT reports a navigation to the page. */
       async function leftAheadFor(detour: string, first: PlaceAnswer, later: number) {
-        let studioUrl = dashboard
         let places = 0
-        const report = vi.fn()
-        const watcher = watchPage({
-          document,
-          url: () => studioUrl,
-          surfaces: [
-            {
-              name: 'content_list',
-              isOn: (url) => url === contentList,
-              found: () => true,
-              place: async () => {
-                places += 1
-                if (places === 1) {
-                  await new Promise((resolve) => setTimeout(resolve, 1_200))
-                  return first
-                }
-                if (later > 0) await new Promise((resolve) => setTimeout(resolve, later))
-                return shownFrom(true)
-              },
+        const { report, watcher, moveTo } = watchFrom(dashboard, [
+          {
+            name: 'content_list',
+            isOn: (url) => url === contentList,
+            found: () => true,
+            place: async () => {
+              places += 1
+              if (places === 1) {
+                await new Promise((resolve) => setTimeout(resolve, 1_200))
+                return first
+              }
+              if (later > 0) await new Promise((resolve) => setTimeout(resolve, later))
+              return shownFrom(true)
             },
-          ],
-          report,
-        })
-        stop = watcher.stop
+          },
+        ])
         await vi.advanceTimersByTimeAsync(passEveryMs)
 
-        studioUrl = contentList
+        moveTo(contentList)
         document.body.append(document.createElement('div'))
         await vi.advanceTimersByTimeAsync(passEveryMs + 1_200)
         expect(places).toBe(1)
 
-        studioUrl = detour
+        moveTo(detour)
         document.body.append(document.createElement('div'))
         await vi.advanceTimersByTimeAsync(60_000)
 
-        studioUrl = contentList
+        moveTo(contentList)
         watcher.navigated(contentList)
         await vi.advanceTimersByTimeAsync(passEveryMs + later + 50)
         return report.mock.calls
@@ -1540,7 +1338,6 @@ describe('the time from the pass that finds a surface to its figure', () => {
     })
 
     test('on a navigation the give-up hands back after a dropped one, is timed from its own pass, not from a redraw before the drop', async () => {
-      const contentList = 'https://studio.youtube.com/channel/UC1/videos'
       let calls = 0
       const report = vi.fn()
       const watcher = watchPage({
@@ -1586,36 +1383,27 @@ describe('the time from the pass that finds a surface to its figure', () => {
     )
 
     test('after a move away and back that WXT never reports, is timed from the pass back on its page', async () => {
-      const contentList = 'https://studio.youtube.com/channel/UC1/videos'
-      let studioUrl = dashboard
       let calls = 0
-      const report = vi.fn()
-      const watcher = watchPage({
-        document,
-        url: () => studioUrl,
-        surfaces: [
-          {
-            name: 'card',
-            isOn: (url) => url === dashboard,
-            found: () => true,
-            place: async () => {
-              calls += 1
-              if (calls > 1) return shownFrom(true)
-              await new Promise((resolve) => setTimeout(resolve, 1_200))
-              return redrawnFrom(false, 'not-found')
-            },
+      const { report, moveTo } = watchFrom(dashboard, [
+        {
+          name: 'card',
+          isOn: (url) => url === dashboard,
+          found: () => true,
+          place: async () => {
+            calls += 1
+            if (calls > 1) return shownFrom(true)
+            await new Promise((resolve) => setTimeout(resolve, 1_200))
+            return redrawnFrom(false, 'not-found')
           },
-        ],
-        report,
-      })
-      stop = watcher.stop
+        },
+      ])
       await vi.advanceTimersByTimeAsync(passEveryMs + 1_200)
 
       // Within one of WXT's 1 s polls: off to the Content list, a pass there, and back.
-      studioUrl = contentList
+      moveTo(contentList)
       document.body.append(document.createElement('div'))
       await vi.advanceTimersByTimeAsync(passEveryMs)
-      studioUrl = dashboard
+      moveTo(dashboard)
       document.body.append(document.createElement('div'))
       await vi.advanceTimersByTimeAsync(passEveryMs)
 
@@ -1623,4 +1411,31 @@ describe('the time from the pass that finds a surface to its figure', () => {
       expect(report.mock.calls).toEqual([[shownOn('card', { ms: 0, fromCache: true })]])
     })
   })
+})
+
+test('a text rewritten in place runs a pass only for a watch with a surface that watches text', async () => {
+  const passesAfterRewrite = async (watchesText: Pick<Surface, 'watchesText'>) => {
+    const text = document.createTextNode('0:01')
+    document.body.append(text)
+    let passes = 0
+    const surface: Surface = {
+      name: 'analytics',
+      ...watchesText,
+      isOn: () => true,
+      place: async () => {
+        passes += 1
+        return 'placed'
+      },
+    }
+    watchFrom(contentList, [surface])
+    await vi.advanceTimersByTimeAsync(giveUpAfterMs)
+    const before = passes
+    text.data = '0:02'
+    await vi.advanceTimersByTimeAsync(passEveryMs)
+    stop()
+    return passes - before
+  }
+
+  expect(await passesAfterRewrite({ watchesText: true })).toBe(1)
+  expect(await passesAfterRewrite({})).toBe(0)
 })

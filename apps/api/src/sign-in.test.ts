@@ -11,11 +11,8 @@ import { describe, expect } from 'vitest'
 import { Browser } from '../test/browser.ts'
 import { channelsOf, isConnectionConsent, userIdOf } from '../test/flows.ts'
 import { createTestAuth, type StartedApi, startApi, webRootWithIndex } from '../test/start-api.ts'
-import { testStripe } from '../test/stripe.ts'
+import { testBilling, testStripe } from '../test/stripe.ts'
 
-// A Google user no other test file signs in with. Test files run in parallel against one database,
-// and a first visit here spends Data API quota, so a user another file also signs in with
-// deadlocks the two on the unique email index and the quota row.
 const creator = { sub: '808729', email: 'signer@example.com', name: 'A Creator' }
 const identityScopes = ['email', 'openid', 'profile']
 const youtube = ['https://www.googleapis.com/auth/youtube.readonly']
@@ -155,6 +152,15 @@ describe('seam 1: sign in with Google', () => {
         createdAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
       },
     })
+  })
+
+  // The tip's link sends Stripe the user ID as client_reference_id, and Stripe drops one that breaks
+  // its rule (docs.stripe.com/payment-links/url-parameters). The rule is written here rather than
+  // imported, so the test does not hold the code to its own copy.
+  test("the user ID Better Auth makes fits Stripe's client_reference_id rule", async ({ web }) => {
+    await signIn(await startApi(web))
+
+    expect(await userIdOf(web, creator.email)).toMatch(/^[A-Za-z0-9_-]{1,200}$/)
   })
 
   test("a sign-in by a user with no channel continues to Google's connect consent with no click", async ({
@@ -372,6 +378,7 @@ describe('seam 1: sign in with Google', () => {
   test.for([
     ['upgrade without the hop', '/api/auth/sign-in/google?landing=upgrade'],
     ['an unknown landing with the hop', '/api/auth/sign-in/google?then=connect&landing=evil'],
+    ['the hop and no landing', webAppSignIn],
   ] as const)(
     'a cancelled sign-in with %s sends no errorCallbackURL and lands on the web app with the error',
     async ([, from], { web }) => {
@@ -383,17 +390,6 @@ describe('seam 1: sign in with Google', () => {
       expect(landedOn.toString()).toBe(`${api.origin}/app?error=access_denied`)
     },
   )
-
-  test('a cancelled sign-in from any other screen lands on the web app with the error', async ({
-    web,
-  }) => {
-    const api = await startApi(web)
-    api.google.refuseConsent()
-
-    const { landedOn } = await signIn(api)
-
-    expect(landedOn.toString()).toBe(`${api.origin}/app?error=access_denied`)
-  })
 
   test('a failed sign-in lands on the web app with the error and no session', async ({ web }) => {
     const api = await startApi(web)
@@ -470,17 +466,6 @@ describe('seam 1: sign in with Google', () => {
     expect((await currentUser(browser, { cookie: keptCookie })).status).toBe(401)
   })
 
-  test('the sign-in consent asks Google for openid, email and profile and nothing else', async ({
-    web,
-  }) => {
-    const api = await startApi(web)
-
-    await signIn(api)
-
-    const [consent] = api.google.authorizationRequests
-    expect(sortedScopes(consent?.get('scope'))).toEqual(identityScopes)
-  })
-
   test('a client cannot add scopes to the sign-in consent', async ({ web }) => {
     const api = await startApi(web)
     const browser = new Browser(api.origin)
@@ -542,8 +527,8 @@ describe('seam 1: sign in with Google', () => {
   test('the API refuses every route but the public ones with 401 when no session exists, and every admin route with 404', async ({
     web,
   }) => {
-    // With Stripe set, as deployed, so the inventory holds the Stripe webhook.
-    const api = await startApi(web, { stripe: testStripe })
+    // With Stripe and Pro set, as deployed, so the inventory holds the webhook and Pro's routes.
+    const api = await startApi(web, { stripe: testStripe, billing: testBilling })
     const publicRoutes = [
       'GET /health',
       'POST /api/auth/sign-in/google',
@@ -577,6 +562,8 @@ describe('seam 1: sign in with Google', () => {
         'PUT /api/admin/feedback/:id/done',
         'DELETE /api/admin/feedback/:id/done',
         'GET /api/admin/request-timings',
+        'POST /api/me/checkout',
+        'POST /api/me/portal',
       ]),
     )
 

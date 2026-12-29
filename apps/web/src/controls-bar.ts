@@ -1,7 +1,8 @@
 import {
+  addDays,
   type CustomRange,
   daysProcessedSince,
-  isCalendarMonthWindow,
+  pacificDayOf,
   type RangeBounds,
   type VideoFormatFilter,
   type VideoWindow,
@@ -26,6 +27,17 @@ import { windowOptions } from './windows.ts'
 export const dateRangeLabel = 'Date range'
 export const formatLabel = 'Format'
 
+/**
+ * The class the controls bar carries below 40rem (stillstats#570), where the bar scrolls away with
+ * the page instead of sticking.
+ */
+export const phoneControlsBarClass = 'controls-bar-phone'
+
+/** Whether `bar` is the phone controls bar that scrolls away with the page instead of sticking. */
+export function barScrollsAway(bar: Pick<Element, 'classList'>): boolean {
+  return bar.classList.contains(phoneControlsBarClass)
+}
+
 // The format text is approved word for word in creator-analytics#53. Change it only with Nick.
 export const formatFilterOptions: Option<VideoFormatFilter>[] = [
   { value: 'all', label: 'All' },
@@ -36,32 +48,22 @@ export const formatFilterOptions: Option<VideoFormatFilter>[] = [
 
 export type BarControl = WindowChoice | Pick<Route, 'format'>
 
-function isOfferedByPickerFlag(
-  value: VideoWindow,
-  active: VideoWindow,
-  dateRangePicker: boolean,
-): boolean {
-  if (dateRangePicker) return value !== 'last365' || active === 'last365'
-  return !isCalendarMonthWindow(value)
-}
-
 /**
- * The windows the date range offers: every one, but on the Audience screen the calendar windows
- * only, a custom range included, so neither lifetime nor a window after publish. On the channel
- * screen without engaged views in the metric set (`metrics`, stillstats#125; Revenue only,
- * stillstats#102), no window after publish, since the summary's place for one is the launch chart,
- * which shows engaged views, except the window on view, so an address that carries one still names
- * it. A video's detail screen offers every window whatever the set. With `dateRangePicker`
- * (`release_date_range_picker`, stillstats#496), Last 12 months and Last 24 months replace Last
- * 365 days, which stays only while it is the active window.
+ * The windows the date range offers: every one, with Last 12 months and Last 24 months in place of
+ * Last 365 days, which stays only while it is the active window (stillstats#496). On the Audience
+ * screen, the calendar windows only, a custom range included, so neither lifetime nor a window
+ * after publish. On the channel screen without engaged views in the metric set (`metrics`,
+ * stillstats#125; Revenue only, stillstats#102), no window after publish, since the summary's
+ * place for one is the launch chart, which shows engaged views, except the window on view, so an
+ * address that carries one still names it. A video's detail screen offers every window whatever
+ * the set.
  */
 export function barWindowOptionsOf(
   route: Route,
   metrics: MetricSet = everyMetric,
-  dateRangePicker = false,
 ): Option<VideoWindow>[] {
-  const options = windowOptions.filter(({ value }) =>
-    isOfferedByPickerFlag(value, route.window, dateRangePicker),
+  const options = windowOptions.filter(
+    ({ value }) => value !== 'last365' || route.window === 'last365',
   )
   if (route.audience) return options.filter(({ value }) => isCalendarWindow(value))
   if (route.video || metrics.has('engagedViews')) return options
@@ -93,6 +95,17 @@ export function rangeReachesLastProcessedDay(
   if (window === 'custom') return range.to >= lastProcessedDay
   if (window === 'lifetime' || isCalendarWindow(window) || publishDay === undefined) return true
   return daysProcessedSince(publishDay, lastProcessedDay) <= videoWindowDays[window]
+}
+
+/**
+ * Whether the bar expects the line on how current the numbers are before it has the bounds
+ * (stillstats#687): whether the range reaches the day three back, as Google's numbers take two to
+ * three days. On a video's screen a window after publish waits for the publish day, since an older
+ * video lands without the line.
+ */
+export function processedLineExpectedOf(route: Route, publishDay?: string | null): boolean {
+  if (route.video && isWindowAfterPublish(route.window) && publishDay === undefined) return false
+  return rangeReachesLastProcessedDay(route, addDays(pacificDayOf(new Date()), -3), publishDay)
 }
 
 /**
@@ -217,15 +230,6 @@ export function rangeFieldsOf(
   }
   const fields = fieldDaysOf(onView, route, bounds)
   return { window: 'custom', open: true, fields, applied, error }
-}
-
-/**
- * The draft after the Popover closes without Apply, on Escape or a press outside it: the days typed
- * and the error Apply answered both go, so the select shows the window the route holds and a reopen
- * starts on the days on screen, the applied range on a custom route.
- */
-export function dismissedOf(_draft: RangeDraft, _route: Route): RangeDraft {
-  return untouchedRangeDraft
 }
 
 /**

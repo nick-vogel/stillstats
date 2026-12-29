@@ -141,6 +141,11 @@ function connect(web: WebDatabase, vault: TokenVault, userId: string, grant: Unc
   })
 }
 
+/** Signs in a user and connects their channel with the grant of a consent. */
+async function connectedChannel(web: WebDatabase, vault: TokenVault, userId: string) {
+  return connect(web, vault, userId, await consent(web, vault, userId))
+}
+
 async function seedUser(web: WebDatabase, userId: string): Promise<void> {
   await web.asAnonymous((tx) =>
     tx.sql.execute(
@@ -167,7 +172,7 @@ function readConnection(web: WebDatabase, userId: string) {
 
 /** Connects the user's channel and expires its access token, so the next read refreshes it. */
 async function expiredConnection(web: WebDatabase, vault: TokenVault, userId: string) {
-  const channelId = await connect(web, vault, userId, await consent(web, vault, userId))
+  const channelId = await connectedChannel(web, vault, userId)
   await web.asUser(userId, (tx) => tx.sql.update(connections).set({ accessTokenExpiresAt: tx.now }))
   return channelId
 }
@@ -252,12 +257,7 @@ describe('the token vault', () => {
     vault,
     google,
   }) => {
-    const channelId = await connect(
-      web,
-      vault,
-      'vault-user-a',
-      await consent(web, vault, 'vault-user-a'),
-    )
+    const channelId = await connectedChannel(web, vault, 'vault-user-a')
 
     const stored = await readConnection(web, 'vault-user-a')
 
@@ -289,12 +289,7 @@ describe('the token vault', () => {
     vault,
     google,
   }) => {
-    const channelId = await connect(
-      web,
-      vault,
-      'vault-user-a',
-      await consent(web, vault, 'vault-user-a'),
-    )
+    const channelId = await connectedChannel(web, vault, 'vault-user-a')
 
     const stored = await web.asUser('vault-user-a', (tx) =>
       tx.sql
@@ -338,12 +333,7 @@ describe('the token vault', () => {
   })
 
   test('the authority gives its access token only inside the call', async ({ web, vault }) => {
-    const channelId = await connect(
-      web,
-      vault,
-      'vault-user-a',
-      await consent(web, vault, 'vault-user-a'),
-    )
+    const channelId = await connectedChannel(web, vault, 'vault-user-a')
 
     const result = await web.asUser('vault-user-a', (tx) =>
       vault.withAuthority(tx, channelId, ['youtube.readonly'], async (authority) => authority),
@@ -359,12 +349,7 @@ describe('the token vault', () => {
     keyOne,
     vault,
   }) => {
-    const channelId = await connect(
-      web,
-      vault,
-      'vault-user-a',
-      await consent(web, vault, 'vault-user-a'),
-    )
+    const channelId = await connectedChannel(web, vault, 'vault-user-a')
     const sealedUnderOne = await readConnection(web, 'vault-user-a')
     const rotated = vaultFor(google, parseTokenKeys(`1:${keyOne},2:${keyText()}`))
 
@@ -407,12 +392,7 @@ describe('the token vault', () => {
     web,
     vault,
   }) => {
-    const channelId = await connect(
-      web,
-      vault,
-      'vault-user-a',
-      await consent(web, vault, 'vault-user-a'),
-    )
+    const channelId = await connectedChannel(web, vault, 'vault-user-a')
 
     const result = await web.asUser('vault-user-a', (tx) =>
       vault.withAuthority(tx, channelId, ['yt-analytics-monetary.readonly'], async () => 'called'),
@@ -422,12 +402,7 @@ describe('the token vault', () => {
   })
 
   test('a revoked connection is refused with connection_revoked', async ({ web, vault }) => {
-    const channelId = await connect(
-      web,
-      vault,
-      'vault-user-a',
-      await consent(web, vault, 'vault-user-a'),
-    )
+    const channelId = await connectedChannel(web, vault, 'vault-user-a')
     await web.asUser('vault-user-a', (tx) => tx.sql.update(connections).set({ status: 'revoked' }))
 
     const result = await web.asUser('vault-user-a', (tx) =>
@@ -571,12 +546,7 @@ describe('the token vault', () => {
     web,
     vault,
   }) => {
-    const channelId = await connect(
-      web,
-      vault,
-      'vault-user-a',
-      await consent(web, vault, 'vault-user-a'),
-    )
+    const channelId = await connectedChannel(web, vault, 'vault-user-a')
 
     const { completed } = await completedConsent(web, vault, 'vault-user-a', {
       purpose: 'revenue',
@@ -594,12 +564,7 @@ describe('the token vault', () => {
     vault,
     google,
   }) => {
-    const channelId = await connect(
-      web,
-      vault,
-      'vault-user-a',
-      await consent(web, vault, 'vault-user-a'),
-    )
+    const channelId = await connectedChannel(web, vault, 'vault-user-a')
     google.uncheckScopes([scopeUrls['yt-analytics-monetary.readonly']])
 
     const { completed } = await completedConsent(web, vault, 'vault-user-a', {
@@ -631,22 +596,26 @@ describe('the token vault', () => {
     })
   })
 
-  test('a consent whose code exchange Google answers with no refresh token is refused with google_failed and its intent', async ({
-    web,
-    vault,
-    google,
-  }) => {
-    google.withholdRefreshToken()
+  test.for<[string, (google: FakeGoogle) => void]>([
+    ['no refresh token', (google) => google.withholdRefreshToken()],
+    ['an ID token with no subject', (google) => google.withholdIdTokenSubject()],
+    ['an ID token whose payload is not JSON', (google) => google.malformIdToken('not_json')],
+    ['an ID token whose payload is null', (google) => google.malformIdToken('null')],
+  ])(
+    'a consent whose code exchange Google answers with %s is refused with google_failed and its intent',
+    async ([, spoil], { web, vault, google }) => {
+      spoil(google)
 
-    const { completed } = await completedConsent(web, vault, 'vault-user-a')
+      const { completed } = await completedConsent(web, vault, 'vault-user-a')
 
-    expect(completed).toEqual({
-      ok: false,
-      refusal: 'google_failed',
-      intent: { purpose: 'connect' },
-      answer: 'unusable',
-    })
-  })
+      expect(completed).toEqual({
+        ok: false,
+        refusal: 'google_failed',
+        intent: { purpose: 'connect' },
+        answer: 'unusable',
+      })
+    },
+  )
 
   // Fails today, the proof creator-analytics#248 asked for: completeConsent drops an unusable
   // answer without revoking it, so its grant stays live at Google. The last line's assertion is the
@@ -673,75 +642,7 @@ describe('the token vault', () => {
     expect(google.revokedTokens).toEqual(google.issuedAccessTokens)
   })
 
-  test('a consent whose code exchange Google answers with an ID token with no subject is refused with google_failed and its intent', async ({
-    web,
-    vault,
-    google,
-  }) => {
-    google.withholdIdTokenSubject()
-
-    const { completed } = await completedConsent(web, vault, 'vault-user-a')
-
-    expect(completed).toEqual({
-      ok: false,
-      refusal: 'google_failed',
-      intent: { purpose: 'connect' },
-      answer: 'unusable',
-    })
-  })
-
-  test('a consent whose code exchange Google answers with an ID token whose payload is not JSON is refused with google_failed and its intent', async ({
-    web,
-    vault,
-    google,
-  }) => {
-    google.malformIdToken('not_json')
-
-    const { completed } = await completedConsent(web, vault, 'vault-user-a')
-
-    expect(completed).toEqual({
-      ok: false,
-      refusal: 'google_failed',
-      intent: { purpose: 'connect' },
-      answer: 'unusable',
-    })
-  })
-
-  test('a consent whose code exchange Google answers with an ID token whose payload is null is refused with google_failed and its intent', async ({
-    web,
-    vault,
-    google,
-  }) => {
-    google.malformIdToken('null')
-
-    const { completed } = await completedConsent(web, vault, 'vault-user-a')
-
-    expect(completed).toEqual({
-      ok: false,
-      refusal: 'google_failed',
-      intent: { purpose: 'connect' },
-      answer: 'unusable',
-    })
-  })
-
-  test('a consent whose code exchange Google answers 200 with a null body is refused with google_failed and its intent', async ({
-    web,
-    vault,
-    google,
-  }) => {
-    answerTokenEndpoint(google, 200, 'null')
-
-    const { completed } = await completedConsent(web, vault, 'vault-user-a')
-
-    expect(completed).toEqual({
-      ok: false,
-      refusal: 'google_failed',
-      intent: { purpose: 'connect' },
-      answer: 'none',
-    })
-  })
-
-  test.for(['42', '"x"', 'true'])(
+  test.for(['null', '42', '"x"', 'true'])(
     'a consent whose code exchange Google answers 200 with the JSON primitive %s is refused with google_failed and its intent',
     async (body, { web, vault, google }) => {
       answerTokenEndpoint(google, 200, body)
@@ -757,47 +658,11 @@ describe('the token vault', () => {
     },
   )
 
-  test('a consent whose code exchange Google answers 503 with a null body is refused with google_failed and its intent', async ({
-    web,
-    vault,
-    google,
-  }) => {
-    answerTokenEndpoint(google, 503, 'null')
-
-    const { completed } = await completedConsent(web, vault, 'vault-user-a')
-
-    expect(completed).toEqual({
-      ok: false,
-      refusal: 'google_failed',
-      intent: { purpose: 'connect' },
-      answer: 'none',
-    })
-  })
-
-  test('a consent whose code exchange Google answers 429 is refused with google_failed and its intent', async ({
-    web,
-    vault,
-    google,
-  }) => {
-    answerTokenEndpoint(google, 429, '{"error":"rate_limit_exceeded"}')
-
-    const { completed } = await completedConsent(web, vault, 'vault-user-a')
-
-    expect(completed).toEqual({
-      ok: false,
-      refusal: 'google_failed',
-      intent: { purpose: 'connect' },
-      answer: 'none',
-    })
-  })
-
-  test('a consent whose code exchange Google answers 200 with every field but an access token is refused with google_failed and its intent', async ({
-    web,
-    vault,
-    google,
-  }) => {
-    answerTokenEndpoint(
-      google,
+  test.for<[string, number, string]>([
+    ['503 with a null body', 503, 'null'],
+    ['429', 429, '{"error":"rate_limit_exceeded"}'],
+    [
+      '200 with every field but an access token',
       200,
       JSON.stringify({
         expires_in: 3599,
@@ -811,17 +676,22 @@ describe('the token vault', () => {
         token_type: 'Bearer',
         id_token: 'a.b.c',
       }),
-    )
+    ],
+  ])(
+    'a consent whose code exchange Google answers %s is refused with google_failed and its intent',
+    async ([, status, body], { web, vault, google }) => {
+      answerTokenEndpoint(google, status, body)
 
-    const { completed } = await completedConsent(web, vault, 'vault-user-a')
+      const { completed } = await completedConsent(web, vault, 'vault-user-a')
 
-    expect(completed).toEqual({
-      ok: false,
-      refusal: 'google_failed',
-      intent: { purpose: 'connect' },
-      answer: 'none',
-    })
-  })
+      expect(completed).toEqual({
+        ok: false,
+        refusal: 'google_failed',
+        intent: { purpose: 'connect' },
+        answer: 'none',
+      })
+    },
+  )
 
   test('a consent whose code exchange Google answers 200 with a JSON array is refused with google_failed and its intent', async ({
     web,
@@ -845,12 +715,7 @@ describe('the token vault', () => {
     vault,
     google,
   }) => {
-    const channelId = await connect(
-      web,
-      vault,
-      'vault-user-a',
-      await consent(web, vault, 'vault-user-a'),
-    )
+    const channelId = await connectedChannel(web, vault, 'vault-user-a')
     google.withholdRefreshToken()
 
     const { completed } = await completedConsent(web, vault, 'vault-user-a', {
@@ -870,12 +735,7 @@ describe('the token vault', () => {
     web,
     vault,
   }) => {
-    const channelId = await connect(
-      web,
-      vault,
-      'vault-user-a',
-      await consent(web, vault, 'vault-user-a'),
-    )
+    const channelId = await connectedChannel(web, vault, 'vault-user-a')
     const before = await readConnection(web, 'vault-user-a')
     const grant = await consent(web, vault, 'vault-user-a', { purpose: 'revenue', channelId })
 
@@ -898,12 +758,7 @@ describe('the token vault', () => {
     vault,
     google,
   }) => {
-    const channelId = await connect(
-      web,
-      vault,
-      'vault-user-a',
-      await consent(web, vault, 'vault-user-a'),
-    )
+    const channelId = await connectedChannel(web, vault, 'vault-user-a')
     const grant = await consent(web, vault, 'vault-user-a', { purpose: 'revenue', channelId })
 
     await web.asUser('vault-user-a', (tx) =>
@@ -915,12 +770,7 @@ describe('the token vault', () => {
   })
 
   test('scopes are never added to a revoked connection', async ({ web, vault }) => {
-    const channelId = await connect(
-      web,
-      vault,
-      'vault-user-a',
-      await consent(web, vault, 'vault-user-a'),
-    )
+    const channelId = await connectedChannel(web, vault, 'vault-user-a')
     const grant = await consent(web, vault, 'vault-user-a', { purpose: 'revenue', channelId })
     await web.asUser('vault-user-a', (tx) => tx.sql.update(connections).set({ status: 'revoked' }))
     const revoked = await readConnection(web, 'vault-user-a')
@@ -965,30 +815,21 @@ describe('the token vault', () => {
   })
 
   test('a new grant does not make a revoked connection active again', async ({ web, vault }) => {
-    const channelId = await connect(
-      web,
-      vault,
-      'vault-user-a',
-      await consent(web, vault, 'vault-user-a'),
-    )
+    const channelId = await connectedChannel(web, vault, 'vault-user-a')
     await web.asUser('vault-user-a', (tx) => tx.sql.update(connections).set({ status: 'revoked' }))
     const revoked = await readConnection(web, 'vault-user-a')
     const grant = await consent(web, vault, 'vault-user-a')
 
-    await web.asUser('vault-user-a', (tx) =>
+    const attached = await web.asUser('vault-user-a', (tx) =>
       vault.attach(tx, channelId, { grant, youtubeChannelId: 'UC-creator' }),
     )
 
+    expect(attached).toEqual({ ok: false, refusal: 'connection_revoked' })
     expect(await readConnection(web, 'vault-user-a')).toEqual(revoked)
   })
 
   test('a disconnect revokes the refresh token at Google', async ({ web, google, vault }) => {
-    const channelId = await connect(
-      web,
-      vault,
-      'vault-user-a',
-      await consent(web, vault, 'vault-user-a'),
-    )
+    const channelId = await connectedChannel(web, vault, 'vault-user-a')
 
     const disconnected = await web.asUser('vault-user-a', (tx) =>
       vault.disconnect(tx, channelId, 'in_app_revocation'),
@@ -1006,12 +847,7 @@ describe('the token vault', () => {
     vault,
     findJobs,
   }) => {
-    const channelId = await connect(
-      web,
-      vault,
-      'vault-user-a',
-      await consent(web, vault, 'vault-user-a'),
-    )
+    const channelId = await connectedChannel(web, vault, 'vault-user-a')
 
     await web.asUser('vault-user-a', (tx) => vault.disconnect(tx, channelId, 'in_app_revocation'))
 
@@ -1035,12 +871,7 @@ describe('the token vault', () => {
     reporter,
     findJobs,
   }) => {
-    const channelId = await connect(
-      web,
-      vault,
-      'vault-user-a',
-      await consent(web, vault, 'vault-user-a'),
-    )
+    const channelId = await connectedChannel(web, vault, 'vault-user-a')
     google.failRevocation(503)
 
     const disconnected = await web.asUser('vault-user-a', (tx) =>
@@ -1064,18 +895,14 @@ describe('the token vault', () => {
   // the vault's bound on a Google call can end the disconnect in time.
   test('a revoke Google holds open past the bound is reported unanswered, and the connection is still revoked', {
     timeout: googleCallTimeoutMs / 2,
-  }, async ({ web, worker, google, keyOne, reporter, findJobs }) => {
-    const vault = vaultFor(google, parseTokenKeys(`1:${keyOne}`), reporter, 500)
-    const channelId = await connect(
-      web,
-      vault,
-      'vault-user-a',
-      await consent(web, vault, 'vault-user-a'),
-    )
+  }, async ({ web, worker, google, keyOne, reporter, findJobs, vault }) => {
+    // The short bound is for the held revocation alone: the consent's token call keeps the default.
+    const bounded = vaultFor(google, parseTokenKeys(`1:${keyOne}`), reporter, 50)
+    const channelId = await connectedChannel(web, vault, 'vault-user-a')
     google.holdRevocation()
 
     const disconnected = await web.asUser('vault-user-a', (tx) =>
-      vault.disconnect(tx, channelId, 'in_app_revocation'),
+      bounded.disconnect(tx, channelId, 'in_app_revocation'),
     )
 
     expect(disconnected).toEqual({ revokedAtGoogle: false })
@@ -1096,12 +923,7 @@ describe('the token vault', () => {
     vault,
     findJobs,
   }) => {
-    const channelId = await connect(
-      web,
-      vault,
-      'vault-user-a',
-      await consent(web, vault, 'vault-user-a'),
-    )
+    const channelId = await connectedChannel(web, vault, 'vault-user-a')
 
     await web
       .asUser('vault-user-a', async (tx) => {
@@ -1125,12 +947,7 @@ describe('the token vault', () => {
     vault,
     findJobs,
   }) => {
-    const channelId = await connect(
-      web,
-      vault,
-      'vault-user-a',
-      await consent(web, vault, 'vault-user-a'),
-    )
+    const channelId = await connectedChannel(web, vault, 'vault-user-a')
 
     await receive(web, vault, [{ by: 'subject', sub: creator.sub }])
     await runSecurityEventJobs(worker, findJobs)
@@ -1149,12 +966,7 @@ describe('the token vault', () => {
     vault,
     findJobs,
   }) => {
-    const channelId = await connect(
-      web,
-      vault,
-      'vault-user-a',
-      await consent(web, vault, 'vault-user-a'),
-    )
+    const channelId = await connectedChannel(web, vault, 'vault-user-a')
 
     await receive(web, vault, [{ by: 'subject', sub: 'another-subject' }])
     await runSecurityEventJobs(worker, findJobs)
@@ -1172,12 +984,7 @@ describe('the token vault', () => {
     vault,
     findJobs,
   }) => {
-    const channelId = await connect(
-      web,
-      vault,
-      'vault-user-a',
-      await consent(web, vault, 'vault-user-a'),
-    )
+    const channelId = await connectedChannel(web, vault, 'vault-user-a')
 
     await receive(web, vault, [{ by: 'subject', sub: creator.sub }])
     await receive(web, vault, [{ by: 'subject', sub: creator.sub }])
@@ -1244,12 +1051,7 @@ describe('the revocation backstop', () => {
     vault,
     findJobs,
   }) => {
-    const channelId = await connect(
-      web,
-      vault,
-      'vault-user-a',
-      await consent(web, vault, 'vault-user-a'),
-    )
+    const channelId = await connectedChannel(web, vault, 'vault-user-a')
 
     await runRosterJobs(worker, proberFor(google, keyOne), findJobs)
 
@@ -1274,12 +1076,7 @@ describe('the revocation backstop', () => {
     vault,
     findJobs,
   }) => {
-    const channelId = await connect(
-      web,
-      vault,
-      'vault-user-a',
-      await consent(web, vault, 'vault-user-a'),
-    )
+    const channelId = await connectedChannel(web, vault, 'vault-user-a')
     await revokeInGoogleSettings(google)
 
     await runRosterJobs(worker, proberFor(google, keyOne), findJobs)
@@ -1298,12 +1095,7 @@ describe('the revocation backstop', () => {
     keyOne,
     vault,
   }) => {
-    const channelId = await connect(
-      web,
-      vault,
-      'vault-user-a',
-      await consent(web, vault, 'vault-user-a'),
-    )
+    const channelId = await connectedChannel(web, vault, 'vault-user-a')
     await web.asUser('vault-user-a', (tx) => vault.disconnect(tx, channelId, 'in_app_revocation'))
 
     const prober = proberFor(google, keyOne)
@@ -1337,15 +1129,7 @@ describe('withScopedAuthority: short DB scopes and coalesced refresh', () => {
     google,
     vault,
   }) => {
-    const channelId = await connect(
-      web,
-      vault,
-      'vault-user-a',
-      await consent(web, vault, 'vault-user-a'),
-    )
-    await web.asUser('vault-user-a', (tx) =>
-      tx.sql.update(connections).set({ accessTokenExpiresAt: tx.now }),
-    )
+    const channelId = await expiredConnection(web, vault, 'vault-user-a')
 
     let releaseRefresh!: () => void
     let refreshStarted!: () => void
@@ -1421,15 +1205,7 @@ describe('withScopedAuthority: short DB scopes and coalesced refresh', () => {
     google,
     vault,
   }) => {
-    const channelId = await connect(
-      web,
-      vault,
-      'vault-user-a',
-      await consent(web, vault, 'vault-user-a'),
-    )
-    await web.asUser('vault-user-a', (tx) =>
-      tx.sql.update(connections).set({ accessTokenExpiresAt: tx.now }),
-    )
+    const channelId = await expiredConnection(web, vault, 'vault-user-a')
     const before = google.issuedAccessTokens.length
 
     const results = await Promise.all(
@@ -1507,14 +1283,22 @@ describe('withScopedAuthority: short DB scopes and coalesced refresh', () => {
         async (auth) => auth.bearer(),
       )
       await refreshInFlight
+      let followerRead!: () => void
+      const followerHasRead = new Promise<void>((resolve) => {
+        followerRead = resolve
+      })
       const followerPromise = vault.withScopedAuthority(
-        (work) => web.asUser('vault-user-b', work),
+        async (work) => {
+          const result = await web.asUser('vault-user-b', work)
+          followerRead()
+          return result
+        },
         channelId,
         ['youtube.readonly'],
         async (auth) => auth.bearer(),
       )
-      // Give follower a turn to read its own Transaction 1 and join refreshInFlight.
-      await new Promise((resolve) => setTimeout(resolve, 25))
+      // The follower joins the refresh in flight as soon as its first scope answers.
+      await followerHasRead
       // Remove leader's membership before the invalid_grant response resolves.
       await worker.forChannel(channelId, (tx) =>
         tx.sql
@@ -1542,12 +1326,7 @@ describe('withScopedAuthority: short DB scopes and coalesced refresh', () => {
     keyOne,
     vault,
   }) => {
-    const channelId = await connect(
-      web,
-      vault,
-      'vault-user-a',
-      await consent(web, vault, 'vault-user-a'),
-    )
+    const channelId = await connectedChannel(web, vault, 'vault-user-a')
     const rotated = vaultFor(google, parseTokenKeys(`1:${keyOne},2:${keyText()}`))
 
     const result = await rotated.withScopedAuthority(

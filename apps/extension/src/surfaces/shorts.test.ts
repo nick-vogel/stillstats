@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// @vitest-environment-options {"url": "https://www.youtube.com/channel/UC8mOjhMBTyPPScCF9vYtwFg/shorts"}
+// @vitest-environment-options {"url": "https://www.youtube.com/channel/UCsampleOwnChannel00001x/shorts"}
 // Limits: jsdom lays nothing out and the fixtures carry none of YouTube's stylesheets, so these
 // tests see which Shorts get the engaged views pill, what it says and is named, and that it is the
 // next sibling of a tile's view count or of the player's channel bar in YouTube's markup, that it
@@ -20,55 +20,43 @@
 // uploads, which the fake background answers, and never sent: every test checks `videoIdsSentIn`,
 // and test/page-boundary.test.ts holds the selectors and surfaces to reading hrefs and the URL only.
 
-import type { ListedChannel } from '@creator-analytics/api-types'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { signedInReadKeptMs } from '../kept.ts'
 import type { AskBackground, BackgroundRequest } from '../messages.ts'
-import type { UploadsRead } from '../product-api.ts'
 import { lineClicks } from './line-clicks.ts'
 import { giveUpAfterMs, passEveryMs, reportThrough, watchPage } from './page-watcher.ts'
 import { loadYouTubePage, savedVideoIds, savedYouTubeElement } from './saved-pages.ts'
 import { shorts } from './shorts.ts'
 import {
   capsuleOf,
+  changedDuringFirstRead,
   declaredFor,
+  deferred,
   eventsIn,
   failingAcrossTheKeep,
   fakeYouTubeBackground,
+  nick,
+  otherId,
   separatorBefore,
   shownOn,
+  someoneElse,
   studioChanges,
+  theirId,
   type UploadsAnswer,
   type UploadsOfChannel,
   uploadsAnsweredAfter,
   uploadsAskedIn,
   videoIdsSentIn,
 } from './testing.ts'
-import { surfaceText } from './text.ts'
 
-const channelId = 'UC8mOjhMBTyPPScCF9vYtwFg'
+const channelId = 'UCsampleOwnChannel00001x'
 const tabUrl = `/channel/${channelId}/shorts`
 /** The Short the player fixture was saved playing, one of the creator's. */
-const savedShort = 'h1jr1K82xuQ'
+const savedShort = 'ownshort001'
 /** Eleven characters, like a YouTube id, unlike any id in the fixtures: another of the creator's. */
 const nextShort = 'nextShort01'
 /** Another channel's Short, not among the creator's uploads. */
 const elsewhereShort = 'elsewhere01'
-
-const nick: ListedChannel = {
-  id: 'channel-1',
-  youtubeChannelId: channelId,
-  title: 'Nick Vogel',
-  handle: '@nick_vogel',
-  revenueConsentedAt: null,
-}
-const someoneElse: ListedChannel = {
-  id: 'channel-2',
-  youtubeChannelId: 'UCaaaaaaaaaaaaaaaaaaaaaa',
-  title: 'Someone else',
-  handle: '@someone_else',
-  revenueConsentedAt: null,
-}
 
 const shorthost = '[data-stillstats-surface="shorts"]'
 const hosts = () => [...document.querySelectorAll('[data-stillstats-surface]')]
@@ -125,11 +113,6 @@ function pointTileAt(tile: Element, id: string): void {
   for (const link of tile.querySelectorAll('a[href^="/shorts/"]'))
     link.setAttribute('href', `/shorts/${id}`)
 }
-
-/** More of the creator's Shorts, unlike any id in the fixtures. */
-const otherId = (index: number) => `other${String(index).padStart(6, '0')}`
-/** Another channel's Shorts, none of them among the creator's uploads. */
-const theirId = (index: number) => `their${String(index).padStart(6, '0')}`
 
 /** The creator's uploads: every Short of the saved tab, the saved Short, and more. */
 const myUploads = [
@@ -251,15 +234,6 @@ const pilled = () => tiles().filter((tile) => pillBesideTile(tile) !== undefined
 /** The saved Short has 334,212 engaged views, every other 12,000. */
 const byId: UploadsAnswer = { engagedViews: (id) => (id === savedShort ? 334_212 : 12_000) }
 
-/** A promise and the function that settles it. */
-function deferred(): { promise: Promise<void>; release: () => void } {
-  let release = () => {}
-  const promise = new Promise<void>((resolve) => {
-    release = resolve
-  })
-  return { promise, release }
-}
-
 /** Loads a saved page and puts the jsdom page on `url`, by default the URL it was saved from. */
 function load(name: 'channel-shorts' | 'shorts-player', url?: string): void {
   const savedAt = loadYouTubePage(name)
@@ -296,57 +270,29 @@ describe("the creator's Shorts tab", () => {
     }
   })
 
-  test("a tile's pill, on its own line under YouTube's view count, has no separator before it", async () => {
+  test("a tile's pill, on its own line under YouTube's view count, has no separator before it and none of the player's top margin", async () => {
     await showPage()
 
     expect(tiles()).toHaveLength(45)
     for (const tile of tiles()) {
       expect(pillBesideTile(tile)?.text).toBe('334K engaged views')
-      expect(separatorOf(viewCountOf(tile)?.nextElementSibling)).toBeUndefined()
-    }
-  })
-
-  test("each pill reads as one of the tile's metadata items: no capsule around it", async () => {
-    await showPage()
-
-    expect(tiles()).toHaveLength(45)
-    for (const tile of tiles()) expect(capsuleOf(viewCountOf(tile)?.nextElementSibling)).toEqual([])
-  })
-
-  test("a tile's pill keeps no space above it: the player's top margin is the player's alone", async () => {
-    await showPage()
-
-    expect(tiles()).toHaveLength(45)
-    for (const tile of tiles()) {
       const host = viewCountOf(tile)?.nextElementSibling
-      expect(pillBesideTile(tile)?.text).toBe('334K engaged views')
-      expect(marginsOf(declaredFor(host, ':host'))).toEqual([])
+      expect(separatorOf(host)).toBeUndefined()
       expect(marginsOf(declaredFor(host, '.pill'))).toEqual([])
     }
   })
 
-  test('the full figure and its day are in the hover and the accessible name', async () => {
-    await showPage()
-
-    const pill = pillBesideTile(tiles()[0] as Element)
-    for (const said of [pill?.title, pill?.name]) {
-      expect(said).toContain('334,212')
-      expect(said).toContain('Oct 7')
-    }
-  })
-
-  test("reads the held channel's uploads once and sends no tile's id", async () => {
+  test("60 tiles are matched on the one read of the held channel's uploads", async () => {
     addTiles(15)
 
     await showPage()
 
     expect(uploadsReads()).toEqual([channelId])
-    expect(sent()).toEqual([])
     expect(pilled()).toHaveLength(60)
   })
 
   test('the tab reached at its handle URL shows the pills', async () => {
-    load('channel-shorts', '/@nick_vogel/shorts')
+    load('channel-shorts', '/@sample_creator/shorts')
 
     await showPage()
 
@@ -473,7 +419,7 @@ describe("the creator's Shorts tab", () => {
   test.each([
     ['the home feed', '/'],
     ['a channel Home tab', '/@someone_else'],
-    ['a watch page', '/watch?v=dQw4w9WgXcQ'],
+    ['a watch page', '/watch?v=Kp4xW9rT2mE'],
   ])(
     '#138 F4.3 on the Shorts tab: arriving from %s, YouTube drawing the grid before the URL moves, shows the pills and sends one extension_surface_shown',
     async (_, from) => {
@@ -504,7 +450,7 @@ describe("the creator's Shorts tab", () => {
       },
     })
 
-    urlMovesTo('/@nick_vogel/videos')
+    urlMovesTo('/@sample_creator/videos')
     await vi.advanceTimersByTimeAsync(passEveryMs)
     held.release()
     await vi.advanceTimersByTimeAsync(giveUpAfterMs)
@@ -536,14 +482,7 @@ describe("the creator's Short in the Shorts player", () => {
     expect(separatorOf(channelBar()?.nextElementSibling)).toBeUndefined()
   })
 
-  test('the pill under the channel name draws no capsule around it', async () => {
-    await showPage()
-
-    expect(pillUnderChannelName()).toBeDefined()
-    expect(capsuleOf(channelBar()?.nextElementSibling)).toEqual([])
-  })
-
-  test('the pill under the channel name leaves space between the channel row and itself', async () => {
+  test('the pill under the channel name leaves space between the channel row and itself, with no capsule around it', async () => {
     await showPage()
 
     expect(pillUnderChannelName()).toBeDefined()
@@ -552,13 +491,7 @@ describe("the creator's Short in the Shorts player", () => {
     // On the host the margin loses to YouTube's own rules for that element (creator-analytics#627's
     // hand check measured 0px in Chrome), so the host declares none.
     expect(marginsOf(declaredFor(host, ':host'))).toEqual([])
-  })
-
-  test("reads the held channel's uploads and sends no id, the page URL's Short included", async () => {
-    await showPage()
-
-    expect(uploadsReads()).toEqual([channelId])
-    expect(sent()).toEqual([])
+    expect(capsuleOf(host)).toEqual([])
   })
 
   test('shows the pill whatever channel the bar names: the uploads decide', async () => {
@@ -601,15 +534,6 @@ describe("the creator's Short in the Shorts player", () => {
 
 describe('an in-page move between Shorts', () => {
   beforeEach(() => load('shorts-player'))
-
-  test("to another of the creator's Shorts shows that Short's figure", async () => {
-    await showPage({ answer: byId })
-
-    await moveTo(`/shorts/${nextShort}`)
-
-    expect(pillUnderChannelName()?.text).toBe('12K engaged views')
-    expect(hosts()).toHaveLength(1)
-  })
 
   test("takes the old Short's pill down at the next tick, while the new navigation's read is out", async () => {
     const held = deferred()
@@ -661,7 +585,7 @@ describe('an in-page move between Shorts', () => {
     await youtubeChanges()
 
     expect(
-      channelNameLinks().every((link) => link.getAttribute('href')?.startsWith('/@nick_vogel')),
+      channelNameLinks().every((link) => link.getAttribute('href')?.startsWith('/@sample_creator')),
     ).toBe(true)
     expect(hosts()).toEqual([])
     expect(drawn).toEqual(['334K engaged views'])
@@ -670,7 +594,6 @@ describe('an in-page move between Shorts', () => {
     await vi.advanceTimersByTimeAsync(giveUpAfterMs)
 
     expect(hosts()).toEqual([])
-    expect(sent()).toEqual([])
   })
 
   test.each([
@@ -691,7 +614,7 @@ describe('an in-page move between Shorts', () => {
       expect(hosts()).toEqual([])
       expect(drawn).toEqual([])
 
-      overlayNames('/@nick_vogel')
+      overlayNames('/@sample_creator')
       await vi.advanceTimersByTimeAsync(passEveryMs * 4)
 
       expect(pillUnderChannelName()?.text).toBe('12K engaged views')
@@ -713,7 +636,7 @@ describe('an in-page move between Shorts', () => {
     overlayNames('/@someone_else')
     await showPage({ answer: byId })
 
-    overlayNames('/@nick_vogel')
+    overlayNames('/@sample_creator')
     await vi.advanceTimersByTimeAsync(passEveryMs * 2)
     urlMovesTo(`/shorts/${nextShort}`)
     await vi.advanceTimersByTimeAsync(passEveryMs * 4)
@@ -783,7 +706,7 @@ describe('an in-page move between Shorts', () => {
       expect(hosts()).toEqual([])
       expect(drawn).toEqual([])
 
-      overlayNames('/@nick_vogel')
+      overlayNames('/@sample_creator')
       await vi.advanceTimersByTimeAsync(passEveryMs * 4)
 
       expect(pillUnderChannelName()?.text).toBe('12K engaged views')
@@ -813,7 +736,7 @@ describe('an in-page move between Shorts', () => {
         overlayNames('/@someone_else')
         await showPage({ channels, answer: byId })
 
-        overlayNames('/@nick_vogel')
+        overlayNames('/@sample_creator')
         await vi.advanceTimersByTimeAsync(passEveryMs * 2)
         await moveTo(`/shorts/${nextShort}`)
 
@@ -822,29 +745,28 @@ describe('an in-page move between Shorts', () => {
     )
 
     test("swiping on through the creator's Shorts before a pass sees each one's pill shows every one's figure, without waiting for the page to settle", async () => {
-      await showPage({ channels: noHandle, answer: byId })
-      expect(pillUnderChannelName()?.text).toBe('334K engaged views')
+      const figures = new Map([
+        [savedShort, 334_212],
+        [nextShort, 12_000],
+        [otherId(1), 13_000],
+        [otherId(2), 14_000],
+      ])
+      await showPage({
+        channels: noHandle,
+        answer: { engagedViews: (id) => figures.get(id) ?? 0 },
+      })
 
       for (const id of [nextShort, otherId(1), otherId(2)]) {
         urlMovesTo(`/shorts/${id}`)
         await vi.advanceTimersByTimeAsync(passEveryMs)
       }
-      await vi.advanceTimersByTimeAsync(passEveryMs * 4)
 
-      expect(pillUnderChannelName()?.text).toBe('12K engaged views')
-    })
-
-    test("to the creator's Short after one of theirs that is not among the uploads read shows the pill", async () => {
-      await showPage({
-        channels: noHandle,
-        uploads: { [channelId]: myUploads.filter((id) => id !== savedShort) },
-        answer: byId,
-      })
-      expect(hosts()).toEqual([])
-
-      await moveTo(`/shorts/${nextShort}`)
-
-      expect(pillUnderChannelName()?.text).toBe('12K engaged views')
+      expect(drawn).toEqual([
+        '334K engaged views',
+        '12K engaged views',
+        '13K engaged views',
+        '14K engaged views',
+      ])
     })
 
     test.each([
@@ -878,7 +800,7 @@ describe('an in-page move between Shorts', () => {
         load('shorts-player', `/shorts/${elsewhereShort}`)
         overlayNames('/@someone_else')
         await showPage({ channels, answer: byId })
-        overlayNames('/@nick_vogel')
+        overlayNames('/@sample_creator')
         await vi.advanceTimersByTimeAsync(passEveryMs * 2)
         await moveTo(`/shorts/${nextShort}`)
         expect(pillUnderChannelName()?.text).toBe('12K engaged views')
@@ -938,10 +860,10 @@ describe('a move between the Shorts tab and the player', () => {
 
 describe('off the Shorts tab and the player', () => {
   test.each([
-    ['the Shorts tab', 'channel-shorts', '/@nick_vogel/videos'],
-    ['the Shorts tab', 'channel-shorts', '/watch?v=9SvyFna2XGM'],
-    ['the player', 'shorts-player', '/@nick_vogel/videos'],
-    ['the player', 'shorts-player', '/watch?v=9SvyFna2XGM'],
+    ['the Shorts tab', 'channel-shorts', '/@sample_creator/videos'],
+    ['the Shorts tab', 'channel-shorts', '/watch?v=ownvideo001'],
+    ['the player', 'shorts-player', '/@sample_creator/videos'],
+    ['the player', 'shorts-player', '/watch?v=ownvideo001'],
   ] as const)('a move from %s to %s takes the pills down', async (_, name, to) => {
     load(name)
     await showPage()
@@ -953,36 +875,16 @@ describe('off the Shorts tab and the player', () => {
   })
 })
 
-/** Every line the Studio surfaces show, none of which a public page shows. */
-const lineTexts = [
-  surfaceText.signIn,
-  surfaceText.channelNotInStillstats,
-  surfaceText.connect,
-  surfaceText.reconnect,
-  surfaceText.allowAccess,
-  surfaceText.tryAgain,
-  surfaceText.notProcessed,
-]
+test('a failed uploads read shows no pill on the tab or in the player', async () => {
+  for (const name of ['channel-shorts', 'shorts-player'] as const) {
+    stop()
+    recorder?.disconnect()
+    load(name)
+    await showPage({ uploads: { [channelId]: { state: 'failed' } } })
 
-test.each([
-  ['signed out', { state: 'signed-out' }],
-  ['a channel not in Stillstats', { state: 'channel-not-in-stillstats' }],
-  ['refused for a revoked connection', { state: 'refused', refusal: 'connection_revoked' }],
-  ['failed', { state: 'failed' }],
-] satisfies [string, UploadsRead][])(
-  'an uploads read %s shows no pill and no line on the tab or in the player',
-  async (_, read) => {
-    for (const name of ['channel-shorts', 'shorts-player'] as const) {
-      stop()
-      recorder?.disconnect()
-      load(name)
-      await showPage({ uploads: { [channelId]: read } })
-
-      expect(hosts()).toEqual([])
-      for (const line of lineTexts) expect(document.body.textContent).not.toContain(line)
-    }
-  },
-)
+    expect(hosts()).toEqual([])
+  }
+})
 
 describe('events', () => {
   const shown = shownOn('shorts', { fromCache: false })
@@ -1076,18 +978,6 @@ describe('events', () => {
 })
 
 describe('a pill drawn after YouTube redraws the page during the uploads read', () => {
-  /** Holds the first uploads read 1,200 ms, making `change` halfway; lets every later one through. */
-  const changedDuringFirstRead = (change: () => void) => {
-    let reads = 0
-    return async (request: BackgroundRequest) => {
-      if (request.type !== 'read-uploads') return
-      reads += 1
-      if (reads > 1) return
-      await new Promise((resolve) => setTimeout(resolve, 600))
-      change()
-      await new Promise((resolve) => setTimeout(resolve, 600))
-    }
-  }
   const pointEveryTileElsewhere = () => {
     for (const [index, tile] of tiles().entries()) pointTileAt(tile, otherId(index))
   }

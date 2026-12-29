@@ -30,6 +30,16 @@ describe('the landing of the web app', () => {
     })
   })
 
+  test.each(['__proto__', 'constructor', 'toString'])(
+    'a refusal code named %s, as a member every object has, reads as any unknown code',
+    (code) => {
+      expect(readLanding(`?connect_error=${code}`)).toEqual({
+        message: `Connecting failed: ${code}`,
+        event: { name: 'channel_connect_refused', refusal: 'unknown' },
+      })
+    },
+  )
+
   test('a landing after a revenue consent records revenue_consent_given and shows no message', () => {
     expect(readLanding('?revenue_consented=1')).toEqual({
       message: null,
@@ -55,6 +65,14 @@ describe('the landing of the web app', () => {
   test('a sign-in cancelled on Google says the creator is not signed in, and records nothing', () => {
     expect(readLanding('?error=access_denied')).toEqual({
       message: 'You cancelled the Google sign-in, so you are not signed in.',
+      event: null,
+    })
+  })
+
+  test('a second Google account with an address a Stillstats account already holds is told why it is not signed in', () => {
+    expect(readLanding('?error=account_not_linked')).toEqual({
+      message:
+        'This email address belongs to a Stillstats account that signs in with a different Google account, so you are not signed in. Sign in with that Google account.',
       event: null,
     })
   })

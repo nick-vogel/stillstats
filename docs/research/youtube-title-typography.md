@@ -81,7 +81,7 @@ Eight of nine box groups reproduce exactly: 347x195, 500x281, 160x90, 375x210, 2
 measures 248x139, not 208x117. This is not a fluke of the run:
 
 - Stable across window heights 720, 900 and 1080, so it is not the player sizing the sidebar.
-- Stable across three different videos (`dQw4w9WgXcQ`, `jNQXAC9IVRw`, `9bZkp7q19f0`).
+- Stable across three different public videos, whose ids this public page leaves out.
 
 Both sweeps are re-runnable from the committed harness, which is the point of committing it.
 `DESKTOP_HEIGHT` and `VIDEO_ID` are the two inputs they vary, and both default to the values this
@@ -89,7 +89,7 @@ table was measured at:
 
 ```
 DESKTOP_HEIGHT=720 ONLY_PROFILE=1440 node scripts/measure/youtube-title-typography.mjs
-VIDEO_ID=jNQXAC9IVRw ONLY_PROFILE=1440 node scripts/measure/youtube-title-typography.mjs
+VIDEO_ID=<a public video id> ONLY_PROFILE=1440 node scripts/measure/youtube-title-typography.mjs
 ```
 
 They were literals in the script until 2026-08-12, so neither sweep could be reproduced from it.
@@ -120,6 +120,29 @@ surfaced it.
 | Watch page, suggested @1440                                     | 248 x 139 | 14px / 500     | 20px        | 3 lines     | beside     | 8px  | 126px (0.51x)          |
 | Grid card @375, mobile UA                                       | 160 x 90  | **14px / 400** | 17.5px      | **3 lines** | **beside** | 8px  | 119px (0.744x)         |
 | Search results @375, mobile UA                                  | 375 x 210 | 14px / 400     | 17.5px      | 2 lines     | below      | 12px | 215px (0.57x)          |
+
+> **AMENDED 2026-12-17 (stillstats#559): three surfaces re-measured, signed in, in a real Chrome.**
+> Method: on each card, the title's text was replaced in the page with a sentence long enough to
+> reach the clamp, and the clamped element's box read back. That gives the full column, where a
+> real title shorter than the column gives only a lower bound.
+>
+> | Surface                         | Thumb box | Title      | Line height | Clamp   | Placement | Gap  | Title column                      | Cards (1280, 1440) |
+> | ------------------------------- | --------- | ---------- | ----------- | ------- | --------- | ---- | --------------------------------- | ------------------ |
+> | Home feed, signed in @1280      | 376 x 211 | 16px / 500 | 22px        | 2 lines | below     | 12px | 331.99px, indented 44px           | 3                  |
+> | Home feed, signed in @1440      | 373 x 210 | 16px / 500 | 22px        | 2 lines | below     | 12px | 329.33px, indented 44px           | 4                  |
+> | Channel Videos tab @1280, @1440 | 347 x 195 | 16px / 500 | 22px        | 2 lines | below     | 12px | 347.33px, no indent               | 4, 3               |
+> | Channel Shorts tab @1280, @1440 | 208 x 311 | 16px / 500 | 22px        | 2 lines | below     | 8px  | 171.59px, 36px short of the cover | 4, 4               |
+>
+> - **The 44px indent is the avatar (36px) and its 8px margin.** The home feed draws one and the
+>   channel Videos tab does not, which is why the Videos tab's column is the cover's full width
+>   (the cover is 347.33px wide; the tool rounds it to 347). The "proxy for home feed" row above is
+>   superseded on both counts: a 12px gap rather than 13, and 347 or 332 rather than 306.
+> - **The Shorts tab row in the Shorts table below is superseded**: 208 x 311, an 8px gap and a 171.59px column, not 214,
+>   9 and 153. The 36px the column falls short of the cover is the menu button.
+> - The tool ships each column as the tile's own width less the measured indent, so a column never
+>   outgrows its rounded tile: 376 - 44 = 332, 347 - 0 = 347, and 208 - 36 = 172.
+> - Limits: one day, one account. The fourth 1440 home feed card read 333.33px at a 40px indent;
+>   the other three agree on 329.33px at 44px.
 
 **The watch-suggested column is the one unstable number in this file**, reading 121px on two runs and
 126px on two others at the same viewport. Everything else reproduced to the pixel across five runs.
@@ -190,6 +213,12 @@ every published value taken as the group median.
 | Size from tile width by formula    | **Wrong on five of the nine measured surfaces, not two.** Applying the design's own `w>=400?18:w>=300?16:w>=180?14:w>=140?12:9` to every row of both tables above: 160 is **14px, not 12px**; 375 is **14px, not 16px**; 214 is **16px, not 14px**; 115 is **16px, not 9px**; and 148 is **14px, not 12px**. It is right on the other four (347, 500, watch-suggested at both 220 and 248, and 186). The earlier "wrong on two" named only the two checked by hand, and **148 is a shipped tile**. |
 | Title column equals the tile width | Never true. It runs 0.51x to 0.96x of the thumbnail width, because an avatar indents it on the grid card and a menu button truncates it on the Shorts card. Both are chrome this tool does not ship.                                                                                                                                                                                                                                                                                               |
 | One title colour                   | Two: `#0F0F0F` where the title sits outside the image, white where it is drawn on it.                                                                                                                                                                                                                                                                                                                                                                                                              |
+
+**Amended 2026-12-17 (stillstats#559):** "Never true" no longer holds. A channel's Videos tab draws
+no avatar, so its title runs the cover's full width, 1.0x, measured signed in. The home feed's
+column is 0.88x (331.99px on 376px) and the Shorts tab's 0.83x (171.59px on 207.59px). The counts
+and the 214 above are the 2026-08-11 set's: the Shorts tab is now 208px, which the formula also
+sets at 14px rather than the measured 16px.
 
 ## Limits, stated so nobody over-trusts this
 

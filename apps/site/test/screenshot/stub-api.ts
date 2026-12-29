@@ -51,6 +51,7 @@ import {
   type SincePublish,
   type SincePublishRow,
   type SummaryUpload,
+  type SummaryUploadsAnswer,
   type SummaryWindow,
   type UpgradeAnswer,
   type UpgradeComparison,
@@ -66,6 +67,16 @@ import {
   videoWindowDays,
   type WindowAfterPublish,
   windowsAfterPublish,
+  type YearDays,
+  type YearReportAnswer,
+  type YearReportMetric,
+  type YearReportMetricsAnswer,
+  type YearReportMetricsSavedAnswer,
+  type YearTotals,
+  yearDaysOf,
+  yearReportChoiceOf,
+  yearsOf,
+  yearsOnViewOf,
 } from '@creator-analytics/api-types'
 import {
   cents,
@@ -177,6 +188,19 @@ function ctrOf({ impressions, clicks }: { impressions: number; clicks: number })
   return impressions === 0 ? null : clicks / impressions
 }
 
+/** The impressions and clicks of `videos` over `days`, added up. */
+function reachSum(videos: SampleVideo[], days: string[]): { impressions: number; clicks: number } {
+  const sum = { impressions: 0, clicks: 0 }
+  for (const video of videos) {
+    for (const day of days) {
+      const reach = videoReachOf(video, day)
+      sum.impressions += reach?.impressions ?? 0
+      sum.clicks += reach?.clicks ?? 0
+    }
+  }
+  return sum
+}
+
 /**
  * The days with the impressions and CTR of `videos` laid on each day the sample history holds,
  * from its start on, and their total reach.
@@ -185,12 +209,7 @@ function daysWithReach(days: ChannelDay[], videos: SampleVideo[]) {
   const total = { impressions: 0, clicks: 0 }
   const daily = days.map((channelDay) => {
     if (channelDay.day < historyStartDay) return channelDay
-    const reach = { impressions: 0, clicks: 0 }
-    for (const video of videos) {
-      const videoReach = videoReachOf(video, channelDay.day)
-      reach.impressions += videoReach?.impressions ?? 0
-      reach.clicks += videoReach?.clicks ?? 0
-    }
+    const reach = reachSum(videos, [channelDay.day])
     total.impressions += reach.impressions
     total.clicks += reach.clicks
     return { ...channelDay, impressions: reach.impressions, ctr: ctrOf(reach) }
@@ -229,12 +248,7 @@ function countedReachOf(
   { from, to }: CustomRange,
 ): { impressions: number; clicks: number; ctr: number | null; historyPartial?: PartialWindow } {
   const days = from <= to ? daysOf({ from, to }) : []
-  const reach = { impressions: 0, clicks: 0 }
-  for (const day of days) {
-    const videoReach = videoReachOf(video, day)
-    reach.impressions += videoReach?.impressions ?? 0
-    reach.clicks += videoReach?.clicks ?? 0
-  }
+  const reach = reachSum([video], days)
   const held = days.filter((day) => day >= historyStartDay && day <= lastProcessedDay).length
   return {
     ...reach,
@@ -252,6 +266,14 @@ function withRowReach(row: VideoRow, video: SampleVideo, counted: CustomRange): 
 }
 
 /**
+ * A sample average view percentage from an average view duration in seconds, as a share of an
+ * 8-minute video, in percent with one decimal place. The API answers Google's own, never this.
+ */
+function samplePercentOf(seconds: number): number {
+  return Math.round((seconds / 480) * 1000) / 10
+}
+
+/**
  * The sample channel's figures over `range` in `format`: its days, its totals and its revenue, as the
  * summary answers them for the range, or its earlier range's (`earlierOf`).
  */
@@ -263,6 +285,7 @@ function figuresOver(range: CustomRange, format: VideoFormatFilter) {
     const noFormat = format === 'all' ? noFormatRevenueOn(day) : 0
     const views = sum('views')
     const minutes = sum('estimatedMinutesWatched')
+    const averageViewDuration = views === 0 ? 0 : Math.round((minutes * 60) / views)
     return {
       day,
       engagedViews: sum('engagedViews'),
@@ -272,7 +295,8 @@ function figuresOver(range: CustomRange, format: VideoFormatFilter) {
       // The sample ties no unsubscribes to a format, so one format's days lose none.
       subscribersLost: format === 'all' ? subscribersLostOn(day) : 0,
       // A sample figure from the day's minutes and views. The API answers Google's own, never this.
-      averageViewDuration: views === 0 ? 0 : Math.round((minutes * 60) / views),
+      averageViewDuration,
+      averageViewPercentage: samplePercentOf(averageViewDuration),
       estimatedRevenue: cents(sum('estimatedRevenue') + noFormat),
       estimatedAdRevenue: cents(sum('estimatedAdRevenue')),
       estimatedRedPartnerRevenue: cents(sum('estimatedRedPartnerRevenue')),
@@ -293,6 +317,9 @@ function figuresOver(range: CustomRange, format: VideoFormatFilter) {
     averageViewDuration: Math.round(
       (total('estimatedMinutesWatched') * 60) / (total('views') || 1),
     ),
+    averageViewPercentage: samplePercentOf(
+      Math.round((total('estimatedMinutesWatched') * 60) / (total('views') || 1)),
+    ),
     estimatedRevenue: revenue('estimatedRevenue'),
     estimatedAdRevenue: revenue('estimatedAdRevenue'),
     estimatedRedPartnerRevenue: revenue('estimatedRedPartnerRevenue'),
@@ -310,33 +337,26 @@ function earlierHistoryOf(
   videos: SampleVideo[],
 ): EarlierHistory | EarlierHistoryRefusal {
   if (range.from < historyStartDay) return { refusal: 'history_not_held' }
-  const reach = { impressions: 0, clicks: 0 }
-  for (const day of daysOf(range)) {
-    for (const video of videos) {
-      const videoReach = videoReachOf(video, day)
-      reach.impressions += videoReach?.impressions ?? 0
-      reach.clicks += videoReach?.clicks ?? 0
-    }
-  }
+  const reach = reachSum(videos, daysOf(range))
   return { impressions: reach.impressions, ctr: ctrOf(reach) }
 }
 
 /**
  * The earlier range of `range` (stillstats#248), as the API answers it, by the one rule
- * (`comparisonOf`): the same number of days ending the day before its start, or with `matching`,
- * the API's `release_date_range_picker` on, the earlier period that matches it (stillstats#533).
- * None for a channel awaiting its first processed day with `matching`, `too_new` when it starts
- * before the channel's creation day, else its totals in the same format and currency, with its
- * stored history's when `history`, and with `charts`, the API's chart flags on (stillstats#281),
- * its every day, the history's reach on the days it holds when `history`.
+ * (`comparisonOf`): the earlier period that matches it (stillstats#533), or the same number of
+ * days ending the day before its start for other spans. None for a channel awaiting its first
+ * processed day, `too_new` when it starts before the channel's creation day, else its totals in
+ * the same format and currency, with its stored history's when `history`, and its every day for
+ * the charts' earlier line (stillstats#281), the history's reach on the days it holds when
+ * `history`.
  */
 function earlierOf(
   window: Exclude<SummaryWindow, 'lifetime'>,
   range: CustomRange,
   format: VideoFormatFilter,
-  { history, charts, matching }: { history: boolean; charts: boolean; matching: boolean },
+  { history }: { history: boolean },
 ): ChannelSummaryEarlier | undefined {
-  const comparison = comparisonOf(window, range, { lastProcessedDay, creationDay }, matching)
+  const comparison = comparisonOf(window, range, { lastProcessedDay, creationDay })
   if (!comparison) return undefined
   const { earlier } = comparison
   const { from, to } = earlier
@@ -350,12 +370,11 @@ function earlierOf(
       estimatedMinutesWatched: figures.estimatedMinutesWatched,
       subscribersGained: figures.subscribersGained,
       averageViewDuration: figures.averageViewDuration,
+      averageViewPercentage: figures.averageViewPercentage,
       revenue: { estimatedRevenue: figures.estimatedRevenue, currency: 'USD' },
       ...(history && { history: earlierHistoryOf({ from, to }, figures.videos) }),
     },
-    ...(charts && {
-      daily: history ? daysWithReach(figures.daily, figures.videos).daily : figures.daily,
-    }),
+    daily: history ? daysWithReach(figures.daily, figures.videos).daily : figures.daily,
   }
 }
 
@@ -412,17 +431,24 @@ function withoutRevenueConsent(answer: ChannelSummaryAnswer): ChannelSummaryAnsw
   }
 }
 
+/** The summary as YouTube answers it for a channel that earns nothing: zeros, on every day too. */
+function withNoRevenue(answer: ChannelSummaryAnswer): ChannelSummaryAnswer {
+  const none = { estimatedRevenue: 0, estimatedAdRevenue: 0, estimatedRedPartnerRevenue: 0 }
+  return {
+    ...answer,
+    revenue: { ...none, noFormatRevenue: 0, everyFormatRevenue: 0, currency: 'USD' },
+    daily: answer.daily.map((day) => ({ ...day, ...none })),
+  }
+}
+
 /**
- * The summary's answer, with its earlier range (`earlierOf`) when `compare`, the API's card flags
- * on with the stored `compareToEarlierRange` on, on any window but lifetime, and its every day
- * with `compareCharts`, the API's chart flags on too (stillstats#281).
+ * The summary's answer, with its earlier range (`earlierOf`) and its every day (stillstats#281)
+ * when `compare`, the stored `compareToEarlierRange` on, on any window but lifetime.
  */
 function summaryOf(
   query: URLSearchParams,
   history: boolean,
   compare: boolean,
-  compareCharts: boolean,
-  matching: boolean,
 ): ChannelSummaryAnswer | null {
   const chosen = windowOf(query)
   const format = formatOf(query)
@@ -451,6 +477,7 @@ function summaryOf(
     estimatedMinutesWatched: figures.estimatedMinutesWatched,
     subscribersGained: figures.subscribersGained,
     averageViewDuration: figures.averageViewDuration,
+    averageViewPercentage: figures.averageViewPercentage,
     revenue: {
       currency: 'USD',
       estimatedRevenue: figures.estimatedRevenue,
@@ -480,14 +507,100 @@ function summaryOf(
   }
   const earlier =
     compare && chosen.window !== 'lifetime'
-      ? earlierOf(chosen.window, chosen.range, format, {
-          history,
-          charts: compareCharts,
-          matching,
-        })
+      ? earlierOf(chosen.window, chosen.range, format, { history })
       : undefined
   if (earlier) answer.earlier = earlier
   return history ? withHistory(answer, videos) : answer
+}
+
+/**
+ * The sample channel's name as it takes the most room on a printed Year report (stillstats#680): a
+ * title of 100 characters and a handle of 30.
+ */
+const longName = {
+  title: 'Fennmoor Kitchen and Its Many Friends: '.repeat(3).slice(0, 100),
+  handle: `@${'fennmoorkitchen'.repeat(2).slice(0, 29)}`,
+}
+
+/**
+ * A year of a report that fills a sheet, `back` years before the selected one: a share of the selected
+ * year's own totals, revenue in a currency with long amounts, which falls faster so that no two years
+ * share an RPM, and more subscribers lost than gained three years back.
+ */
+function fullSheetYearOf(selected: YearTotals, back: number): YearTotals {
+  const share = 1 - back * 0.2
+  const of = (count: number) => Math.round(count * share)
+  const estimatedRevenue = of(128_500_320 - back * 11_000_000)
+  return {
+    views: of(selected.views),
+    engagedViews: of(selected.engagedViews),
+    estimatedMinutesWatched: of(selected.estimatedMinutesWatched),
+    averageViewDuration: of(selected.averageViewDuration),
+    averageViewPercentage: selected.averageViewPercentage * share,
+    likes: of(selected.likes),
+    comments: of(selected.comments),
+    shares: of(selected.shares),
+    subscribersGained: of(selected.subscribersGained),
+    subscribersLost: back === 3 ? selected.subscribersGained : of(selected.subscribersLost),
+    revenue: {
+      estimatedRevenue,
+      estimatedAdRevenue: Math.round(estimatedRevenue * 0.7),
+      estimatedRedPartnerRevenue: Math.round(estimatedRevenue * 0.1),
+      currency: 'IDR',
+    },
+  }
+}
+
+/**
+ * The sample channel's Year report (stillstats#677), by the API's own rules for its years and days.
+ * Its likes, comments and shares are sample shares of its engaged views, as no sample day counts any.
+ * With `full`, the report fills a sheet: five years of a channel that started partway through the
+ * first.
+ */
+function yearReportOf(
+  query: URLSearchParams,
+  revenueConsented: boolean,
+  full: boolean,
+): YearReportAnswer {
+  const bounds = { ...rangeBounds, creationDay: full ? '2022-05-12' : creationDay }
+  const years = yearsOf(bounds)
+  const asked = Number(query.get('year'))
+  const selected = years.find((year) => year === asked) ?? years[0] ?? asked
+  const daysIn = (year: number) => yearDaysOf(year, selected, bounds)
+  const totalsOver = (days: YearDays): YearTotals => {
+    const figures = figuresOver(days, 'all')
+    return {
+      views: figures.views,
+      engagedViews: figures.engagedViews,
+      estimatedMinutesWatched: figures.estimatedMinutesWatched,
+      averageViewDuration: figures.averageViewDuration,
+      averageViewPercentage: figures.averageViewPercentage,
+      likes: Math.round(figures.engagedViews * 0.04),
+      comments: Math.round(figures.engagedViews * 0.003),
+      shares: Math.round(figures.engagedViews * 0.006),
+      subscribersGained: figures.subscribersGained,
+      subscribersLost: daysOf(days).reduce((all, day) => all + subscribersLostOn(day), 0),
+      revenue: revenueConsented
+        ? {
+            estimatedRevenue: figures.estimatedRevenue,
+            estimatedAdRevenue: figures.estimatedAdRevenue,
+            estimatedRedPartnerRevenue: figures.estimatedRedPartnerRevenue,
+            currency: 'USD',
+          }
+        : { refusal: 'consent_missing' },
+    }
+  }
+  const totalsOf = (year: number) =>
+    full ? fullSheetYearOf(totalsOver(daysIn(selected)), selected - year) : totalsOver(daysIn(year))
+  return {
+    ...bounds,
+    ...freshness,
+    years,
+    selected: { ...daysIn(selected), totals: totalsOf(selected) },
+    earlier: yearsOnViewOf(selected, bounds)
+      .filter((year) => year !== selected)
+      .map((year) => ({ ...daysIn(year), totals: totalsOf(year) })),
+  }
 }
 
 function thumbnailPathOf(video: SampleVideo): string {
@@ -880,7 +993,10 @@ function retentionOf(video: SampleVideo): AudienceRetentionPoint[] {
  * shows (creator-analytics#1044). An id of no sample video answers null, as the API refuses a video
  * the channel does not hold.
  */
-function retentionCurvesOf(query: URLSearchParams): RetentionCurvesAnswer | null {
+function retentionCurvesOf(
+  query: URLSearchParams,
+  title: string | null,
+): RetentionCurvesAnswer | null {
   const ids = query.get('ids')?.split(',') ?? []
   const videos = ids.map((id) => sampleVideos.find((video) => video.id === id))
   if (videos.some((video) => video === undefined)) return null
@@ -891,7 +1007,7 @@ function retentionCurvesOf(query: URLSearchParams): RetentionCurvesAnswer | null
             {
               video: {
                 id: video.id,
-                title: video.title,
+                title: title ?? video.title,
                 durationSeconds: video.durationSeconds,
                 publishedAt: video.publishedAt,
               },
@@ -933,10 +1049,6 @@ function sincePublishOf(video: SampleVideo): SincePublish {
 }
 
 /**
- * One video's detail over a calendar window or lifetime, counted from the later of the window's
- * first day and the publish day, with its revenue in USD, as the video list answers it.
- */
-/**
  * The detail's traffic sources, and with the history each one's impressions and CTR, the video's
  * own split over its sources by the same shares as its engaged views, and the history of the
  * video's range.
@@ -969,6 +1081,10 @@ function trafficOf(
   }
 }
 
+/**
+ * One video's detail over a calendar window or lifetime, counted from the later of the window's
+ * first day and the publish day, with its revenue in USD, as the video list answers it.
+ */
 function videoDetailOf(
   video: SampleVideo,
   query: URLSearchParams,
@@ -1075,8 +1191,6 @@ function sampleFeedbackMessages(): AdminFeedbackMessage[] {
   ]
 }
 
-const doneRoutePattern = /^\/api\/admin\/feedback\/([^/]+)\/done$/
-
 /**
  * The one saved layout the sample user holds (stillstats#131), a fictional "Weekly check" of a few
  * metric cards, so the walk draws the layout dialog's saved rows.
@@ -1096,8 +1210,6 @@ const sampleSavedLayout: SavedLayout = {
     retention: true,
   },
 }
-
-const savedLayoutRoutePattern = /^\/api\/me\/layouts\/([^/]+)$/
 
 /**
  * The upgrade screen's prices, and its comparisons for the sample's uploads, if it subscribed with the history from
@@ -1154,6 +1266,11 @@ export interface StubApi {
    */
   setFlags(flags: Record<string, boolean>): void
   /**
+   * Titles every curve of the retention comparison's read `title` from now on, or with null each
+   * with its own video's title, as it starts (stillstats#716).
+   */
+  setCurveTitle(title: string | null): void
+  /**
    * Keeps the sample user signed in from now on, as it starts, or signs it out: while off,
    * GET /api/me answers 401, as the API does for a request with no session.
    */
@@ -1166,6 +1283,28 @@ export interface StubApi {
    * and a video's detail refuse its revenue with `consent_missing`, as the API does (stillstats#333).
    */
   setRevenueConsented(consented: boolean): void
+  /**
+   * Answers the summary with the sample channel's revenue from now on, as it starts, or with none:
+   * while off, zeros, as YouTube answers a channel that earns nothing (stillstats#309).
+   */
+  setRevenueReported(reported: boolean): void
+  /**
+   * Holds the sample channel's uploads list in the API's cache from now on, as it starts, or takes
+   * it out: while out, a summary asked for its uploads only when cached answers `uploadsPending` in
+   * their place, and any other still carries them, one for them alone too (stillstats#883).
+   */
+  setUploadsListCached(cached: boolean): void
+  /**
+   * Stores these Year report metrics for the sample channel, as a save of the choice does, or with
+   * null none, as it starts, when the page shows its defaults (stillstats#679).
+   */
+  setYearReportChoice(metrics: YearReportMetric[] | null): void
+  /**
+   * With `full`, answers the sample channel from now on as one that takes the most room on a printed
+   * Year report (stillstats#680): five years, long amounts and a long name. Only its name and its
+   * report change. Without, it answers as it starts.
+   */
+  setFullYearReport(full: boolean): void
   close(): Promise<void>
 }
 
@@ -1235,21 +1374,39 @@ async function serveSite(path: string, response: ServerResponse, missing: () => 
  */
 export async function startStubApi(
   port = 0,
-  { history: paidAtStart = false }: { history?: boolean } = {},
+  {
+    history: paidAtStart = false,
+    whatsNewMarker,
+    flags: initialFlags = {},
+    layout: initialLayout,
+  }: {
+    history?: boolean
+    whatsNewMarker?: string
+    flags?: Record<string, boolean>
+    layout?: Preferences['layout']
+  } = {},
 ): Promise<StubApi> {
   let history = paidAtStart
-  let flags: Record<string, boolean> = {}
+  let flags: Record<string, boolean> = { ...initialFlags }
+  let curveTitle: string | null = null
   // Pro offered: set only by `setTier('free')`, so the homepage screenshot shows no "Upgrade" item.
   let paidTierOffered = false
   // A creator who used Stillstats before layouts, as the reset answers, so no walk state lands on the
   // first-run choice (stillstats#132), which shows only for a user whose preferences hold no layout.
-  let preferences: Preferences = { layout: appliedCopyOf('everything') }
-  let savedLayouts: SavedLayout[] = [sampleSavedLayout]
-  let feedbackMessages = sampleFeedbackMessages()
+  let preferences: Preferences = {
+    layout: initialLayout ? structuredClone(initialLayout) : appliedCopyOf('everything'),
+    ...(whatsNewMarker === undefined ? {} : { whatsNewMarker }),
+  }
+  const savedLayouts: SavedLayout[] = [sampleSavedLayout]
+  const feedbackMessages = sampleFeedbackMessages()
   let secondChannelListed = false
   let sessionOn = true
   let sessionReads = 0
   let revenueConsented = true
+  let revenueReported = true
+  let uploadsListCached = true
+  let yearReportChoice: YearReportMetric[] | null = null
+  let fullYearReport = false
   const unanswered: string[] = []
   const channelPath = `/api/channels/${sampleChannel.id}`
 
@@ -1283,9 +1440,11 @@ export async function startStubApi(
         : sendJson(response, 401, { error: 'unauthenticated' })
     }
     if (route === 'GET /api/channels') {
-      const first = revenueConsented
-        ? sampleChannel
-        : { ...sampleChannel, revenueConsentedAt: null }
+      const first = {
+        ...sampleChannel,
+        ...(revenueConsented ? {} : { revenueConsentedAt: null }),
+        ...(fullYearReport ? longName : {}),
+      }
       const channels = secondChannelListed ? [first, sampleSecondChannel] : [first]
       return sendJson(response, 200, { channels } satisfies ChannelsAnswer)
     }
@@ -1293,7 +1452,9 @@ export async function startStubApi(
       return sendJson(response, 200, preferencesAnswerOf(preferences))
     }
     if (route === 'GET /api/me/support') return sendJson(response, 200, sampleSupport)
-    // Every channel the sample user's own and free, with no block and no grant. Unless Pro is offered
+    // Every channel the sample user's own, with no block and no grant, the sample channel paid while
+    // it answers its history, as the API carries a history only for a channel whose entitlement lets
+    // it be read, and the rest free. Unless Pro is offered
     // (`setTier('free')`), none to subscribe, as with Pro not configured, so Settings draws as it
     // did before Pro, with no Pro section.
     if (route === 'GET /api/me/entitlements') {
@@ -1305,14 +1466,15 @@ export async function startStubApi(
         canAddBlock: false,
         canRemoveBlock: false,
         removal: null,
+        cancelsAt: null,
         blocks: 0,
         grants: [],
         slotsInUse: 0,
         channels: listed.map(({ id }) => ({
           channelId: id,
-          tier: 'free',
+          tier: history && id === sampleChannel.id ? 'paid' : 'free',
           owner: true,
-          picked: false,
+          picked: history && id === sampleChannel.id,
           purgeDate: null,
           canSubscribe: paidTierOffered,
           canManage: false,
@@ -1329,64 +1491,32 @@ export async function startStubApi(
       preferences = { layout: appliedCopyOf('everything') }
       return sendJson(response, 200, preferencesAnswerOf(preferences))
     }
-    // The saved layouts' routes (stillstats#131), as the API answers them for the one user, with no
-    // check of the name: the walk saves none.
+    // The saved layouts (stillstats#131). The walk saves, renames and deletes none.
     if (route === 'GET /api/me/layouts') {
       return sendJson(response, 200, { layouts: savedLayouts } satisfies SavedLayoutsAnswer)
-    }
-    if (route === 'POST /api/me/layouts') {
-      const created: SavedLayout = {
-        ...((await bodyOf(request)) as Omit<SavedLayout, 'id'>),
-        id: `5a1e0000-0000-4000-8000-${String(savedLayouts.length + 1).padStart(12, '0')}`,
-      }
-      savedLayouts = [...savedLayouts, created]
-      return sendJson(response, 201, created)
-    }
-    const savedLayoutId = savedLayoutRoutePattern.exec(url.pathname)?.[1]
-    const savedLayout = savedLayouts.find((each) => each.id === savedLayoutId)
-    if (request.method === 'PUT' && savedLayout) {
-      const updated = { ...savedLayout, ...((await bodyOf(request)) as Partial<SavedLayout>) }
-      savedLayouts = savedLayouts.map((each) => (each.id === savedLayout.id ? updated : each))
-      return sendJson(response, 200, updated)
-    }
-    if (request.method === 'DELETE' && savedLayout) {
-      savedLayouts = savedLayouts.filter((each) => each.id !== savedLayout.id)
-      return sendJson(response, 200, { layouts: savedLayouts } satisfies SavedLayoutsAnswer)
-    }
-    if (route === 'POST /api/feedback') {
-      response.writeHead(201)
-      return response.end()
     }
     if (route === 'GET /api/admin/feedback') {
       const open = url.searchParams.get('open') === 'true'
       const messages = feedbackMessages.filter((message) => !open || message.doneAt === null)
       return sendJson(response, 200, { messages, pageCount: 1 } satisfies AdminFeedbackAnswer)
     }
-    const doneId = doneRoutePattern.exec(url.pathname)?.[1]
-    const doneMessage = feedbackMessages.find((message) => message.id === doneId)
-    if ((request.method === 'PUT' || request.method === 'DELETE') && doneMessage) {
-      const doneAt =
-        request.method === 'PUT' ? (doneMessage.doneAt ?? new Date().toISOString()) : null
-      const changed = { ...doneMessage, doneAt }
-      feedbackMessages = feedbackMessages.map((each) => (each === doneMessage ? changed : each))
-      return sendJson(response, 200, changed)
-    }
     if (route === `GET ${channelPath}/summary`) {
-      // As the API reads the earlier range (stillstats#248): the card flag on, and the stored
-      // preference on.
-      const compare =
-        flags.release_card_comparison === true && preferences.compareToEarlierRange !== false
-      const compareCharts =
-        compare && flags.release_chart_grouping === true && flags.release_chart_toggles === true
-      const answer = summaryOf(
-        url.searchParams,
-        history,
-        compare,
-        compareCharts,
-        flags.release_date_range_picker === true,
-      )
+      // As the API reads the earlier range (stillstats#248): with the stored preference on.
+      const compare = preferences.compareToEarlierRange !== false
+      const answer = summaryOf(url.searchParams, history, compare)
       if (!answer) return missing()
-      return sendJson(response, 200, revenueConsented ? answer : withoutRevenueConsent(answer))
+      const uploadsChoice = url.searchParams.get('uploads')
+      if (uploadsChoice === 'only') {
+        return sendJson(response, 200, {
+          uploads: answer.uploads ?? null,
+        } satisfies SummaryUploadsAnswer)
+      }
+      if (uploadsChoice === 'when-cached' && !uploadsListCached && answer.format === 'all') {
+        delete answer.uploads
+        answer.uploadsPending = true
+      }
+      if (!revenueConsented) return sendJson(response, 200, withoutRevenueConsent(answer))
+      return sendJson(response, 200, revenueReported ? answer : withNoRevenue(answer))
     }
     if (route === `GET ${channelPath}/videos`) {
       // A sort that needs revenue consent is refused without it, as the API refuses it.
@@ -1414,8 +1544,26 @@ export async function startStubApi(
     // The free tier is refused, as the API refuses a channel whose history is not readable.
     if (route === `GET ${channelPath}/retention-curves`) {
       if (!history) return sendJson(response, 403, { error: 'sort_without_history' })
-      const answer = retentionCurvesOf(url.searchParams)
+      const answer = retentionCurvesOf(url.searchParams, curveTitle)
       return answer ? sendJson(response, 200, answer) : missing()
+    }
+    if (route === `GET ${channelPath}/year-report`) {
+      return sendJson(
+        response,
+        200,
+        yearReportOf(url.searchParams, revenueConsented, fullYearReport),
+      )
+    }
+    if (route === `GET ${channelPath}/year-report-metrics`) {
+      return sendJson(response, 200, {
+        metrics: yearReportChoice,
+      } satisfies YearReportMetricsAnswer)
+    }
+    if (route === `PUT ${channelPath}/year-report-metrics`) {
+      const metrics = yearReportChoiceOf(await bodyOf(request))
+      if (!metrics) return sendJson(response, 400, { error: 'invalid_metric' })
+      yearReportChoice = metrics
+      return sendJson(response, 200, { metrics } satisfies YearReportMetricsSavedAnswer)
     }
     if (route === `GET ${channelPath}/audience`) {
       const answer = audienceOf(url.searchParams)
@@ -1461,12 +1609,27 @@ export async function startStubApi(
     setFlags: (next) => {
       flags = next
     },
+    setCurveTitle: (title) => {
+      curveTitle = title
+    },
     signedIn: (on) => {
       sessionOn = on
     },
     sessionReads: () => sessionReads,
     setRevenueConsented: (consented) => {
       revenueConsented = consented
+    },
+    setRevenueReported: (reported) => {
+      revenueReported = reported
+    },
+    setUploadsListCached: (cached) => {
+      uploadsListCached = cached
+    },
+    setYearReportChoice: (metrics) => {
+      yearReportChoice = metrics
+    },
+    setFullYearReport: (full) => {
+      fullYearReport = full
     },
     close: () => new Promise((resolve) => server.close(() => resolve())),
   }

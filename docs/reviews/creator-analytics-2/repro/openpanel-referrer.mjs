@@ -4,7 +4,7 @@
 // document.referrer is a same-origin detail-screen address (what a new tab opened from the detail
 // screen's "Back to videos" link gets), then sends video_list_viewed and prints what leaves.
 const referrer =
-  'https://stillstats.com/app/videos/dQw4w9WgXcQ?channel=0b6f3c1e-2f1a-4c6e-9d0e-1a2b3c4d5e6f&window=first7'
+  'https://stillstats.com/app/videos/Kp4xW9rT2mE?channel=0b6f3c1e-2f1a-4c6e-9d0e-1a2b3c4d5e6f&window=first7'
 const sent = []
 globalThis.window = { location: { href: 'https://stillstats.com/app/' }, addEventListener() {} }
 globalThis.document = {
@@ -24,6 +24,6 @@ await panel.track('video_list_viewed', {})
 await new Promise((resolve) => setTimeout(resolve, 50))
 const properties = sent.find((body) => body.type === 'track')?.payload?.properties ?? {}
 console.log(JSON.stringify(properties, null, 2))
-const leaked = JSON.stringify(properties).includes('dQw4w9WgXcQ')
+const leaked = JSON.stringify(properties).includes('Kp4xW9rT2mE')
 console.log(leaked ? 'LEAK: the event carries the video id and the channel id' : 'no leak')
 process.exit(leaked ? 1 : 0)

@@ -52,6 +52,7 @@ import {
   videoRevenue,
 } from './reads/video-revenue.ts'
 import { type VideoSponsorFigures, videoSponsorFigures } from './reads/video-sponsor-figures.ts'
+import { endedYearTotals, type YearFigures, yearTotals } from './reads/year-totals.ts'
 import { type VideoDetailReads, videoDetailCatalogue } from './video-detail-catalogue.ts'
 
 export interface Reads extends VideoDetailReads {
@@ -69,14 +70,14 @@ export interface Reads extends VideoDetailReads {
   videoContentTypes: { request: VideoRangeRequest; value: ContentTypeByVideo }
   lastProcessedDay: { request: DateRange; value: string | null }
   channelTotals: { request: ChannelRangeRequest; value: ChannelTotals }
-  /** `channelTotals` over a summary's earlier range, cached for 24 hours. */
+  /** `channelTotals` over a summary's earlier range, cached for 23 hours. */
   earlierChannelTotals: { request: ChannelRangeRequest; value: ChannelTotals }
-  /** `channelRevenue` over a summary's earlier range, cached for 24 hours. */
+  /** `channelRevenue` over a summary's earlier range, cached for 23 hours. */
   earlierChannelRevenue: { request: ChannelRevenueRequest; value: Revenue }
   channelDailySeries: { request: ChannelRangeRequest; value: ChannelDayTotals[] }
-  /** `channelDailySeries` over a summary's earlier range, cached for 24 hours. */
+  /** `channelDailySeries` over a summary's earlier range, cached for 23 hours. */
   earlierChannelDailySeries: { request: ChannelRangeRequest; value: ChannelDayTotals[] }
-  /** `channelDailyRevenue` over a summary's earlier range, cached for 24 hours. */
+  /** `channelDailyRevenue` over a summary's earlier range, cached for 23 hours. */
   earlierChannelDailyRevenue: { request: ChannelRevenueRequest; value: ChannelDayRevenue[] }
   channelCountries: { request: ChannelRangeRequest; value: CountryNumbers }
   /** Every format: Google answers wrong numbers to a format filter on this read. */
@@ -101,6 +102,10 @@ export interface Reads extends VideoDetailReads {
   videoDailyRevenueRows: { request: VideoRevenueRequest; value: DailyRevenueRowsByVideo }
   /** A sponsor report's nine figures of one video, null when Google has no row for it. */
   videoSponsorFigures: { request: OneVideoRequest; value: VideoSponsorFigures | null }
+  /** A year report's ten figures of the whole channel, for a year still running. */
+  yearTotals: { request: DateRange; value: YearFigures }
+  /** `yearTotals` for a year that has ended, cached for 23 hours. */
+  endedYearTotals: { request: DateRange; value: YearFigures }
 }
 
 export const catalogue: {
@@ -133,4 +138,6 @@ export const catalogue: {
   videoRevenue,
   videoDailyRevenueRows,
   videoSponsorFigures,
+  yearTotals,
+  endedYearTotals,
 }

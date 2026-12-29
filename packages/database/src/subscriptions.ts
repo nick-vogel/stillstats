@@ -18,9 +18,10 @@ import {
   inScope,
   isScopeChannel,
   isScopeUser,
+  oneOf,
   proGrantPolicy,
   proPickRole,
-  proStateRole,
+  proStatePolicy,
   userChannelIds,
   userOwnedChannelIds,
   webPolicy,
@@ -33,10 +34,7 @@ import { channelIdColumn } from './channels.ts'
 export const subscriptionPlans = ['monthly', 'annual'] as const
 
 function planCheck(name: string, plan: SQLWrapper) {
-  return check(
-    name,
-    sql`${plan} in (${sql.raw(subscriptionPlans.map((each) => `'${each}'`).join(', '))})`,
-  )
+  return check(name, sql`${plan} in (${oneOf(subscriptionPlans)})`)
 }
 
 /** Admits every row to `app_billing` in the anonymous scope, where only its functions run. */
@@ -48,18 +46,10 @@ function billingPolicy(table: string) {
   })
 }
 
-/** Admits every row to `app_pro_state`, to read only, in the two scopes pro_state answers in. */
-function proStatePolicy(table: string) {
-  return pgPolicy(`${table}_pro_state`, {
-    for: 'select',
-    to: proStateRole,
-    using: sql`(${inScope('user')} or ${inScope('channel')})`,
-  })
-}
-
 /**
  * Admits to `app_pro_pick` in a user scope the rows the condition names, for the command given.
- * Only pick_pro_channel and unpick_pro_channel run as `app_pro_pick` (migration 0042).
+ * pick_pro_channel and unpick_pro_channel (migration 0042), schedule_block_removal and
+ * cancel_block_removal (migrations 0045 and 0065) run as `app_pro_pick`, and nothing else does.
  */
 function proPickPolicy(table: string, command: 'select' | 'update' | 'all', condition: SQL) {
   const admitted = inScope('user', condition)
@@ -85,8 +75,11 @@ function proPickPolicy(table: string, command: 'select' | 'update' | 'all', cond
  * A block removal pending at the period end (stillstats#23) is the Stripe subscription schedule
  * that cuts the quantity then, and the quantity after the cut. Stripe keeps `quantity` until the
  * schedule's next phase, so the blocks stay usable until then; the owner sets and clears it
- * through schedule_block_removal and cancel_block_removal (migration 0045), as `app_pro_pick` in
- * the user scope, and record_user_subscription clears it on any change of quantity or an end.
+ * through schedule_block_removal and cancel_block_removal (migrations 0045 and 0065), as `app_pro_pick` in
+ * the user scope, and record_user_subscription clears it on any change of quantity or an end. The
+ * webhook clears one whose schedule was released outside Stillstats through
+ * clear_released_removal (migration 0065), as `app_billing` in the anonymous scope, and keeps the
+ * schedule in `releasedScheduleId` when the release comes before the removal's own record.
  */
 export const userSubscriptions = pgTable(
   'user_subscriptions',
@@ -104,13 +97,24 @@ export const userSubscriptions = pgTable(
     currentPeriodEnd: timestamp('current_period_end', { withTimezone: true }),
     /**
      * When Stripe created the newest event the row holds, which orders the events it delivers
-     * unordered: an older one of the same subscription only fills a null plan or period end.
+     * unordered: an older one of the same subscription only fills a null plan or period end, and
+     * an older one of another subscription never replaces the row.
      */
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
     /** The Stripe schedule of a pending block removal; null with none pending. */
     removalScheduleId: text('removal_schedule_id'),
     /** The number of blocks after a pending removal takes effect; null with none pending. */
     removalQuantity: integer('removal_quantity'),
+    /**
+     * When Stripe will end the subscription, while it is set to cancel; null while it renews, once
+     * it has ended, and until an event says so (stillstats#57).
+     */
+    cancelsAt: timestamp('cancels_at', { withTimezone: true }),
+    /**
+     * The last schedule Stripe said was released while no removal of it was stored, so a removal
+     * still on its way to being recorded is not; null for none (stillstats#57).
+     */
+    releasedScheduleId: text('released_schedule_id'),
   },
   (t) => [
     planCheck('user_subscriptions_plan', t.plan),
@@ -176,11 +180,11 @@ export const proGrants = pgTable(
  * and ranks inside its user's capacity, 4 slots for each live paid block, by `pickedAt` and then
  * the order the channels were connected (pro_state, migration 0041). A disconnect ends the
  * membership at once, so the slot frees before the deletion cascades the pick away. Three paths
- * write it: the webhook's fill, through record_user_subscription, the owner's own pick and
- * unpick, through pick_pro_channel and unpick_pro_channel (migration 0042), which run as
- * `app_pro_pick` in the user scope, and a Pro grant's fill, through create_pro_grant (migration
- * 0044), which runs as `app_pro_grant` in the admin scope. The channel's members and the picking user read it, and the
- * channel scope reads its own channel's.
+ * write it: the webhook, through record_user_subscription; the owner's own pick, unpick and block
+ * removal, through the four functions that run as `app_pro_pick` in the user scope; and a Pro
+ * grant's creation and end, through create_pro_grant and end_pro_grant, which run as
+ * `app_pro_grant`. The channel's members and the picking user read it, and the channel scope reads
+ * its own channel's.
  */
 export const proPicks = pgTable(
   'pro_picks',
@@ -216,6 +220,16 @@ export const proPicks = pgTable(
       'all',
       sql`(${isScopeUser(t.userId)} or ${t.channelId} in ${userOwnedChannelIds})`,
     ),
+    // A new pick is of a channel the user owns (stillstats#55). An update keeps the wider rule: a
+    // block removal's schedule and cancel mark every pick of the user, and a disconnected channel's
+    // pick, owned by no one, stays until the worker deletes the channel. Migration 0064 grants the
+    // role no update of `channel_id`, so none moves a pick to another channel.
+    pgPolicy('pro_picks_pro_pick_insert_owned', {
+      as: 'restrictive',
+      for: 'insert',
+      to: proPickRole,
+      withCheck: sql`${t.channelId} in ${userOwnedChannelIds}`,
+    }),
     // A grant's creation fills the user's free slots, as a turn to paid does.
     proGrantPolicy('pro_picks', 'all'),
   ],
@@ -279,18 +293,10 @@ export const subscriptions = channelOwned(
 
 /**
  * When a channel stopped being Pro and when its stored history is deleted, at most one row per
- * channel (#787, stillstats#19). The channel owns it, not its subscription, so each channel a
- * subscription covers can end Pro at its own time. Stripe's webhook writes it through the
- * record_user_subscription function (migration 0041), as `app_billing` in the anonymous scope: an
- * end event sets the purge date 30 days after the end on every pick inside the user's capacity,
- * and a turn to paid deletes the row of every pick inside it, so a return before the date keeps
- * the history. The owner's unpick of a Pro channel, through unpick_pro_channel (migration 0042),
- * sets its purge date 30 days on, and a pick that turns it Pro again deletes the row. A Pro
- * grant's end or removal, through end_pro_grant (migration 0044), sets the purge date of each pick
- * that falls out of the capacity, and a grant's fill deletes the row of each it turns Pro. The history
- * purge's channel scope clears the purge date once it has deleted the channel's history (#789),
- * and keeps the end. Each insert, new end and delete also writes the channel's `freePeriods`,
- * through the record_free_period trigger (migration 0049).
+ * channel (#787, stillstats#19), owned by the channel, not by its subscription. Only the billing,
+ * pick and grant functions write it, and the history purge clears the purge date once it has
+ * deleted the history. Each insert, new end and delete also writes `freePeriods`, through the
+ * record_free_period trigger (migration 0049).
  */
 export const proEnds = channelOwned(
   'pro_ends',
@@ -313,20 +319,11 @@ export const proEnds = channelOwned(
 
 /**
  * Each time a channel was Free after being Pro (stillstats#17): when it left Pro, and when it
- * returned, null while it is still Free. A return to Pro stores no reach report of a Pacific day
- * any part of which falls inside one (`downloadReachHistory`), so a channel taken out of its Block
- * and picked again gains no history of the days between, and a channel with none, never Pro or
- * Pro since its connection, stores every report Google still holds.
- *
- * Only the record_free_period trigger on pro_ends writes it (migration 0049), as
- * `app_free_period`, since every leave of Pro writes the channel's pro_ends row and every return
- * deletes it, in whichever scope the change runs. A leave opens a period at the row's `ended_at`,
- * unless one is open; a return closes it at the scope's clock, the time of the turn, which a pick
- * kept through an end and turned Pro again by a payment or a grant never carries. The history
- * purge's clearing of the purge date touches neither. Each write deletes the channel's periods
- * that closed more than 60 days before, since Google holds a report 60 days. The channel scope
- * reads its own channel's periods, as the members' user scopes may; no code of either writes one.
- * They cascade from the channel, so a channel connected again after its deletion has none.
+ * returned, null while it is still Free. `downloadReachHistory` stores no reach report of a Pacific
+ * day any part of which falls inside one, and stores every report for a channel with none. Only the
+ * record_free_period trigger on pro_ends writes it (migration 0049), and each write deletes the
+ * channel's periods that closed more than 60 days before, as long as Google holds a report. They
+ * cascade from the channel, so a channel connected again after its deletion has none.
  */
 export const freePeriods = channelOwned(
   'free_periods',

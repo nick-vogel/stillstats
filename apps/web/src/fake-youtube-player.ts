@@ -26,6 +26,8 @@ export interface FakePlayer {
   changeState(state: PlayerState): void
   setCurrentTime(seconds: number): void
   fail(code: number): void
+  /** YouTube's player script did not load. */
+  failToLoad(): void
 }
 
 /** Every player created since the last `resetFakePlayers`, oldest first. */
@@ -48,7 +50,6 @@ export function createVideoPlayer(
   frame.title = frameTitle
   element.append(frame)
   const on: VideoPlayerEvents = events
-  let state: PlayerState = -1
   let time = startSeconds
   const fake: FakePlayer = {
     element,
@@ -60,14 +61,12 @@ export function createVideoPlayer(
     destroyed: false,
     timeReads: 0,
     ready: () => on.onReady?.(),
-    changeState(next) {
-      state = next
-      on.onStateChange?.(next)
-    },
+    changeState: (next) => on.onStateChange?.(next),
     setCurrentTime(seconds) {
       time = seconds
     },
     fail: (code) => on.onError?.(code),
+    failToLoad: () => on.onLoadError?.(),
   }
   fakePlayers.push(fake)
   return {
@@ -76,15 +75,16 @@ export function createVideoPlayer(
       frame.title = nextFrameTitle
       time = nextStartSeconds
     },
+    // The time stays as it was: YouTube's `getCurrentTime` answers the time the player's frame last
+    // posted, so a read right after a seek answers the old one (www-widgetapi.js, read 2026-12-26).
+    // A test moves it with `setCurrentTime`.
     seekTo(seconds) {
       fake.seeks.push(seconds)
-      time = seconds
     },
     currentTime() {
       fake.timeReads += 1
       return time
     },
-    state: () => state,
     destroy() {
       fake.destroyed = true
       frame.remove()

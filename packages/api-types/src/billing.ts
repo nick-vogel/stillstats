@@ -8,20 +8,12 @@ export type BillingPlan = (typeof billingPlans)[number]
 /** What a channel may use under its current plan. */
 export type Tier = 'free' | 'paid'
 
-/** POST /api/me/checkout, and its alias POST /api/channels/:channelId/checkout. */
-export interface CheckoutRequest {
-  plan: BillingPlan
-}
-
 /** The Stripe Checkout page the web app goes to. */
 export interface CheckoutStartAnswer {
   url: string
 }
 
-/**
- * POST /api/me/portal, and its alias POST /api/channels/:channelId/portal: the Stripe Customer
- * Portal page the web app goes to.
- */
+/** POST /api/me/portal: the Stripe Customer Portal page the web app goes to. */
 export interface PortalStartAnswer {
   url: string
 }
@@ -100,6 +92,11 @@ export interface EntitlementsAnswer {
    * second removal is offered, and the Customer Portal cannot cancel or switch plans.
    */
   removal: PendingRemoval | null
+  /**
+   * When the user's paid subscription ends, ISO 8601, while it is set to cancel, as the Customer
+   * Portal sets it (stillstats#57); null while it renews, and for a user without one.
+   */
+  cancelsAt: string | null
   /** The blocks of the user's live paid subscription, each 4 channel slots; 0 without one. */
   blocks: number
   /**
@@ -173,13 +170,4 @@ export interface BlockRemovalPreviewAnswer {
   leave: number
   /** The user's Pro channels, the newest picks first: the first `leave` are the default choice. */
   channels: string[]
-}
-
-/**
- * POST /api/me/block-removal: the block count the preview answered, and the `leave` Pro channels
- * the user chose to lose Pro at the period end. It answers the entitlements answer.
- */
-export interface BlockRemovalRequest {
-  blocks: number
-  leaving: string[]
 }

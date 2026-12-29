@@ -1,6 +1,6 @@
 import type { AudienceAnswer, RangeBounds } from '@creator-analytics/api-types'
 import { Fragment, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { latestOnly, readAnswer } from './api.ts'
+import { latestOnly, readAnswer, useRequestState } from './api.ts'
 import {
   type AudienceView,
   audienceHeading,
@@ -229,22 +229,18 @@ export function Audience({
   navigate,
   bounds,
   onBounds,
-  dateRangePicker = false,
 }: {
   channelId: string | null
   route: Route
   navigate: Navigate
   bounds: RangeBounds | null
   onBounds: (bounds: RangeBounds) => void
-  /** Whether `release_date_range_picker` is on (stillstats#496), which App reads: off when absent. */
-  dateRangePicker?: boolean
 }) {
-  const [view, setView] = useState<TimedAudienceView | null>(null)
   const query = audienceQueryOf(audienceRequestOf(route)).toString()
+  const [view, setView] = useRequestState<TimedAudienceView>(`${channelId}?${query}`)
 
   useEffect(() => {
     if (channelId === null) return
-    setView(null)
     return latestOnly(
       readAudience(channelId, query),
       (next) => {
@@ -257,7 +253,7 @@ export function Audience({
       },
       (message) => setView({ kind: 'refused', message }),
     )
-  }, [channelId, query, onBounds])
+  }, [channelId, query, onBounds, setView])
 
   // Timed once the render of each landed answer commits; a refusal has no freshness to send.
   useEffect(() => screenShown('/app/audience'), [])
@@ -271,12 +267,7 @@ export function Audience({
   return (
     <>
       <h1 className="visually-hidden">{audienceHeading}</h1>
-      <ControlsBar
-        route={route}
-        navigate={navigate}
-        bounds={bounds}
-        dateRangePicker={dateRangePicker}
-      />
+      <ControlsBar route={route} navigate={navigate} bounds={bounds} />
       <LoadingStatus text={landed ? null : loadingText.channel} />
       {!landed ? (
         <AudiencePlaceholder rows={audienceRowsExpectedFor(channelId, query)} />

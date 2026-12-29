@@ -147,7 +147,7 @@ describe('the year buttons keep the latest three years (stillstats#529)', () => 
   test('a selected older year reopens on its year with its own button the only one checked', () => {
     const bounds = through12December('2022-05-03')
     const checkedOn = (search: string) => {
-      const route = routeOf('', search, true)
+      const route = routeOf('', search)
       const year = pickerYearOf(route, bounds)
       const shown = year === null ? null : yearOfMonthsOf(year, bounds, 'en-GB')
       if (!shown) throw new Error('No year of months')
