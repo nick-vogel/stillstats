@@ -107,6 +107,8 @@ export type VideoListRequest = WindowChoice & {
   minImpressions: number | null
   /** Lists only the videos with a stored retention curve that has points, before the sort and paging. */
   withRetentionCurve: boolean
+  /** Reads no revenue unless the sort needs it. */
+  withoutRevenue: boolean
 }
 
 // A scheduled video is private to Google, but `includeScheduled` alone decides whether it lists.
@@ -504,6 +506,7 @@ export async function listVideos(
     trafficSource,
     minImpressions,
     withRetentionCurve,
+    withoutRevenue,
   } = listRequest
   const { read, readMany, freshness } = scopedFreshnessTracker(gateway, runScope, channelId)
   const historySort = isOneOf(historySortKeys, sort.key)
@@ -534,9 +537,10 @@ export async function listVideos(
   const { now, saved } = preflight
   const today = reportingDayOf(now)
   const isAfterPublish = isOneOf(windowsAfterPublish, window)
-  // Only the extension names its videos, and it shows no revenue, the slowest read of a lifetime
-  // list. A revenue sort still reads it, since it would order rows by zeros (stillstats#872).
-  const readsRevenue = ids === null || isRevenueSortKey(sort.key)
+  // The extension shows no revenue, the slowest read of a lifetime list. Only it names its videos,
+  // and from stillstats#873 on it asks for no revenue on every list. A revenue sort still reads it,
+  // since it would order rows by zeros (stillstats#872).
+  const readsRevenue = (ids === null && !withoutRevenue) || isRevenueSortKey(sort.key)
 
   // Wave 1: read uploads, then lastProcessedDay, so a refused uploads read stops before the Analytics
   // query. Both are singleflight-shared with /summary.

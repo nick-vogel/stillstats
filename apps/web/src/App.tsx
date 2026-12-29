@@ -116,6 +116,7 @@ import {
   saveAsNewLayoutText,
   withScreen,
 } from './layout-edit.ts'
+import { lazyScreen } from './lazy-screen.tsx'
 import {
   type FailedSave,
   failedSaveAfterFailureOf,
@@ -209,7 +210,7 @@ const AdminFeedback = lazy(() =>
 const AdminGrants = lazy(() =>
   import('./AdminGrants.tsx').then((m) => ({ default: m.AdminGrants })),
 )
-const Audience = lazy(() => import('./Audience.tsx').then((m) => ({ default: m.Audience })))
+const Audience = lazyScreen(() => import('./Audience.tsx').then((m) => m.Audience))
 const Feedback = lazy(() => import('./Feedback.tsx').then((m) => ({ default: m.Feedback })))
 const RetentionComparison = lazy(() =>
   import('./RetentionComparison.tsx').then((m) => ({ default: m.RetentionComparison })),
@@ -219,11 +220,12 @@ const SponsorReport = lazy(() =>
   import('./SponsorReport.tsx').then((m) => ({ default: m.SponsorReport })),
 )
 const Upgrade = lazy(() => import('./Upgrade.tsx').then((m) => ({ default: m.Upgrade })))
-const VideoDetail = lazy(() =>
-  import('./VideoDetail.tsx').then((m) => ({ default: m.VideoDetail })),
-)
+const VideoDetail = lazyScreen(() => import('./VideoDetail.tsx').then((m) => m.VideoDetail))
 const WhatsNew = lazy(() => import('./WhatsNew.tsx').then((m) => ({ default: m.WhatsNew })))
 const YearReport = lazy(() => import('./YearReport.tsx').then((m) => ({ default: m.YearReport })))
+
+/** How long after the sign-in is known the screens load ahead, behind the first screen's own files. */
+const loadAheadAfterMs = 1_000
 
 type Session =
   | { state: 'loading' }
@@ -884,6 +886,18 @@ export function App({
       },
     )
   }, [session.state, alertOnFailure, refreshEntitlements, signedInBootstrap])
+
+  // The two screens opened most from the first one, so the click that opens either draws it at once
+  // (stillstats#875).
+  const signedIn = session.state === 'signed-in'
+  useEffect(() => {
+    if (!signedIn) return
+    const timer = setTimeout(() => {
+      VideoDetail.loadAhead()
+      Audience.loadAhead()
+    }, loadAheadAfterMs)
+    return () => clearTimeout(timer)
+  }, [signedIn])
 
   // The change shows at once; the save goes on behind it. A failed save puts the values it changed
   // back, in the saved preferences and the address, so the screen never shows a choice the server

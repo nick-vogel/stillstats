@@ -47,6 +47,7 @@ import { type PopupLink, type PopupRead, popupViewOf } from '../../extension/src
 import { settingsName } from '../../web/src/settings-name.ts'
 import { themeCopyKey } from '../../web/src/theme.ts'
 import { siteShell } from '../shell.ts'
+import { webpSizeOf } from './webp-size.ts'
 
 const notFoundPath = '/no-such-page'
 
@@ -856,6 +857,40 @@ describe('seam 1: what a page tells a search engine and a link preview', () => {
       previewKeys: [],
     })
   })
+})
+
+describe("seam 1: the homepage's picture of the app (stillstats#879)", () => {
+  testWithoutDatabase(
+    'every file its srcset names is in the build, as wide as the srcset says and of one shape with the src',
+    async () => {
+      const picture = /<img\b[^>]*\bclass="app-screenshot"[^>]*>/.exec(homepageOf())?.[0] ?? ''
+      const attribute = (name: string) =>
+        new RegExp(`\\s${name}="([^"]*)"`).exec(picture)?.[1] ?? ''
+      const sizeOf = async (path: string) => webpSizeOf(await readFile(join(siteRoot, path)))
+      const offered = attribute('srcset')
+        .split(',')
+        .map((candidate) => candidate.trim().split(/\s+/))
+      const src = await sizeOf(attribute('src'))
+
+      expect(src).toEqual({
+        width: Number(attribute('width')),
+        height: Number(attribute('height')),
+      })
+      expect(offered.map(([path]) => path)).toContain(attribute('src'))
+      expect(offered.length).toBeGreaterThan(1)
+      for (const [path = '', descriptor] of offered) {
+        const { width, height } = await sizeOf(path)
+
+        expect({ path, descriptor }).toEqual({ path, descriptor: `${width}w` })
+        expect({ path, ratio: width / height }).toEqual({
+          path,
+          ratio: expect.closeTo(src.width / src.height, 3),
+        })
+      }
+      // Without `sizes` a browser takes the picture to be as wide as the window.
+      expect(attribute('sizes')).not.toBe('')
+    },
+  )
 })
 
 describe('seam 1: the homepage structured data', () => {

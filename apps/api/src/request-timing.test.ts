@@ -6,10 +6,19 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
 import type { AdminRequestTimingsAnswer } from '@creator-analytics/api-types'
-import { requestTimings, type WebDatabase } from '@creator-analytics/database'
+import {
+  reachHistory,
+  reachHistoryDays,
+  requestTimings,
+  type WebDatabase,
+} from '@creator-analytics/database'
 import { subscribeOwner, test } from '@creator-analytics/database/testing'
 import type { FakeUpload } from '@creator-analytics/fake-google'
-import { type RequestRead, recordingReporter } from '@creator-analytics/reporter'
+import {
+  type RequestRead,
+  type RequestTimingEntry,
+  recordingReporter,
+} from '@creator-analytics/reporter'
 import { asc } from 'drizzle-orm'
 import { describe, expect, vi } from 'vitest'
 import { Browser } from '../test/browser.ts'
@@ -91,6 +100,8 @@ interface LoggedRequest {
   totalMs: number
   channelId?: string
   reads: RequestRead[]
+  /** The line's stored history entries, which the gateway's reads leave out. */
+  history: unknown[]
 }
 
 /** Every request line the API logged, in order. */
@@ -98,7 +109,16 @@ function requestLinesOf(api: StartedApi): LoggedRequest[] {
   return api.logs
     .map((line) => JSON.parse(line) as { message: string; request?: LoggedRequest })
     .filter(({ message }) => message === 'API request')
-    .map(({ request }) => request as LoggedRequest)
+    .map(({ request }) => {
+      const { reads, ...line } = request as Omit<LoggedRequest, 'reads'> & {
+        reads: RequestTimingEntry[]
+      }
+      return {
+        ...line,
+        reads: reads.filter((read) => read.name !== 'storedHistory') as RequestRead[],
+        history: reads.filter((read) => read.name === 'storedHistory'),
+      }
+    })
 }
 
 const isDuration = (value: unknown) =>
@@ -1204,6 +1224,67 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
     } finally {
       releaseFirstFlush()
       await writer.close()
+    }
+  })
+})
+
+describe("seam 7: a paid channel's stored history read is timed under its own name (stillstats#886)", () => {
+  test("the list, a video's detail and the summary carry it in the header, the line and the stored row on a paid channel, and none on a free one", async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web, { clock: clock.now })
+    const { browser, channelId } = await connectedCreator(api, creator, youtubeChannelId, uploads)
+    const paths = [
+      `/api/channels/${channelId}/videos?window=lifetime`,
+      `/api/channels/${channelId}/videos/${videoId}?window=lifetime`,
+      `/api/channels/${channelId}/summary?window=lifetime`,
+    ]
+    // Each screen's stored history entries: the header's, the line's, and the stored row's.
+    const historyOf = async () => {
+      const carried = []
+      for (const path of paths) {
+        const read = await timed(api, browser, path)
+        expect(read.status).toBe(200)
+        expectOneBreakdown(read)
+        await api.timingsSettled()
+        const stored: RequestTimingEntry[] = (await storedTimingsOf(web)).at(-1)?.reads ?? []
+        carried.push({
+          header: (read.header ?? '').split(', ').filter((entry) => /storedHistory/.test(entry)),
+          line: read.line.history,
+          stored: stored.filter(({ name }) => name === 'storedHistory'),
+        })
+        clock.advance(1_000)
+      }
+      return carried
+    }
+
+    const none = { header: [], line: [], stored: [] }
+    expect(await historyOf()).toEqual([none, none, none])
+
+    await subscribeOwner(web, worker, channelId)
+    await worker.forChannel(channelId, async (tx) => {
+      const day = '2026-10-02'
+      await tx.sql
+        .insert(reachHistory)
+        .values({ channelId, videoId, day, trafficSourceType: 5, impressions: 100, ctr: 0.1 })
+      await tx.sql.insert(reachHistoryDays).values({ channelId, day, reportCreatedAt: tx.now })
+    })
+
+    // The whole entry, so nothing else about the channel, such as a row count, can join it.
+    const entry = { name: 'storedHistory', elapsedMs: expect.any(Number) }
+    const one = {
+      header: [expect.stringMatching(/^history1-db;desc="storedHistory database";dur=\d+\.\d$/)],
+      line: [entry],
+      stored: [entry],
+    }
+    const paid = await historyOf()
+    expect(paid).toEqual([one, one, one])
+    for (const { line, stored } of paid) {
+      expect(stored).toEqual(line)
+      expect((line as { elapsedMs: number }[]).every(({ elapsedMs }) => elapsedMs > 0)).toBe(true)
     }
   })
 })
