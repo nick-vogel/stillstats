@@ -80,8 +80,19 @@ export function isMissingChunk(error: unknown): boolean {
 /** The background loads on their way that nobody has asked for yet. */
 const loadsAhead = new Set<object>()
 
-/** The errors those loads failed with, which reload nothing. */
-const failedAhead = new Set<unknown>()
+/**
+ * How many of those loads failed with each error and reload nothing. A browser fails every import
+ * of a file that does not parse with one error, a later click's too, so each failure excuses one
+ * event (stillstats#875).
+ */
+const failedAhead = new Map<unknown, number>()
+
+function takeFailedAhead(error: unknown): boolean {
+  const failures = failedAhead.get(error) ?? 0
+  if (failures > 1) failedAhead.set(error, failures - 1)
+  else failedAhead.delete(error)
+  return failures > 0
+}
 
 /**
  * Loads a chunk nobody has asked for yet, so its failure reloads nothing and shows nothing: the
@@ -95,7 +106,7 @@ export function loadAhead<Loaded>(load: () => Promise<Loaded>): () => Promise<Lo
   loading.then(
     () => loadsAhead.delete(ahead),
     (error: unknown) => {
-      if (loadsAhead.delete(ahead)) failedAhead.add(error)
+      if (loadsAhead.delete(ahead)) failedAhead.set(error, (failedAhead.get(error) ?? 0) + 1)
     },
   )
   return () => {
@@ -143,7 +154,7 @@ export function installPreloadErrorHandler({
       const timer = setTimeout(() => {
         pendingTimers.delete(timer)
         try {
-          if (!failedAhead.has(event.payload)) reloadOnce()
+          if (!takeFailedAhead(event.payload)) reloadOnce()
         } finally {
           if (pendingTimers.size === 0) {
             for (const report of deferredReports.splice(0)) {

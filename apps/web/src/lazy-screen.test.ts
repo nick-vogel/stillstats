@@ -27,12 +27,13 @@ const settled = () =>
 
 /** A screen's file as Vite imports it: each load waits until the test lands it or loses it. */
 function fileOf(name: string) {
-  const loads: { land: () => void; lose: () => void }[] = []
+  const loads: { land: () => void; lose: (error?: Error) => void }[] = []
   const load = () => {
     const file = new Promise<ComponentType>((resolve, reject) => {
       loads.push({
         land: () => resolve(() => createElement('p', { className: name })),
-        lose: () => reject(new TypeError(`Failed to fetch dynamically imported module: ${name}`)),
+        lose: (error = new TypeError(`Failed to fetch dynamically imported module: ${name}`)) =>
+          reject(error),
       })
     })
     // Vite's own handling of a failed import: the event, then the same error unless prevented.
@@ -111,6 +112,40 @@ test('a click after a failed background load reloads the page when the file is s
   await settled()
 
   expect(reload).toHaveBeenCalledTimes(1)
+})
+
+// A browser keeps a file that does not parse, and fails each later import of it with one error.
+test('a click on a file that failed to parse in the background reloads the page while another background load is out', async () => {
+  const reload = pageReloads()
+  loadingAhead()
+  const cutShort = new SyntaxError('Unexpected end of input')
+  const video = fileOf('video')
+  const Video = lazyScreen(video.load)
+  Video.loadAhead()
+  video.loads[0]?.lose(cutShort)
+  await settled()
+  expect(reload).not.toHaveBeenCalled()
+
+  open(Video)
+  video.loads[1]?.lose(cutShort)
+  await settled()
+
+  expect(reload).toHaveBeenCalledTimes(1)
+})
+
+test('two background loads that fail with the error of one file they share reload nothing', async () => {
+  const reload = pageReloads()
+  const cutShort = new SyntaxError('Unexpected end of input')
+  const video = fileOf('video')
+  const audience = fileOf('audience')
+  lazyScreen(video.load).loadAhead()
+  lazyScreen(audience.load).loadAhead()
+
+  video.loads[0]?.lose(cutShort)
+  audience.loads[0]?.lose(cutShort)
+  await settled()
+
+  expect(reload).not.toHaveBeenCalled()
 })
 
 test('a click during the background load waits for that load, and opens the screen', async () => {
