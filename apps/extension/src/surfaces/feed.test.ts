@@ -9,8 +9,10 @@
 // in the sidebar a block host and a pill that does not wrap. They do not see where it lands in the
 // tile, how the dot or the space reads beside YouTube's, that the sidebar's row fits a narrow tile,
 // that it takes YouTube's type and colour, or that it reads in YouTube's light and dark themes: creator-analytics#627's hand check, and creator-analytics#143's walk of the public page
-// surfaces in Chrome and Firefox. The fixtures are one save of each page (2026-11-06, and the playlist and hashtag pages 2026-12-26, signed out), so a YouTube redesign after that day
-// is not seen here. A feed YouTube grows as the creator scrolls is modelled by cloning its tiles with
+// surfaces in Chrome and Firefox. The fixtures are one save of each page (2026-11-06; the playlist and hashtag
+// pages 2026-12-26, signed out; the subscriptions feed, the history page and a home feed with a Shorts
+// shelf 2026-12-29), so a YouTube redesign after that day is not seen here. Those last three hold only
+// the few tiles these tests use, with none of the headings, chips and day titles around them. A feed YouTube grows as the creator scrolls is modelled by cloning its tiles with
 // other ids, and a page YouTube keeps drawn beside another by importing it from that page's save.
 // Which tiles are the creator's is modelled by the uploads the fake background answers: the home
 // feed save holds none of Nick's videos, so a test answers some of its ids as the creator's. The
@@ -121,10 +123,21 @@ const viewCountOf = (tile: Element) =>
       )
     : tile.querySelector('[id="metadata-line"] > span')
 
+/** The Shorts tiles of the shelves under `root`, YouTube's inner element, not the one that wraps it. */
+const shelfTilesIn = (root: Element | null) => [
+  ...(root?.querySelectorAll('ytm-shorts-lockup-view-model') ?? []),
+]
+const shortsCountOf = (tile: Element) =>
+  tile.querySelector('.shortsLockupViewModelHostOutsideMetadataSubhead')
+
 const hosts = () => [...document.querySelectorAll('[data-stillstats-surface]')]
 const pillHostsIn = (tile: Element) => [
   ...tile.querySelectorAll('[data-stillstats-surface="feed"]'),
 ]
+
+/** The Shorts of those of `tiles` that hold a feed pill. */
+const pilledShortsOf = (tiles: Element[]) =>
+  tiles.filter((tile) => pillHostsIn(tile).length > 0).map(shortId)
 
 /** The metadata row of a lockup that holds YouTube's view count. */
 const viewCountRowOf = (tile: Element) =>
@@ -257,6 +270,7 @@ async function youtubeChanges(): Promise<void> {
 
 const sent = () => videoIdsSentIn(asked ?? [])
 const uploadsReads = () => uploadsAskedIn(asked ?? [])
+const flagAsks = () => (asked ?? []).filter(({ type }) => type === 'more-page-pills')
 const events = () => eventsIn(asked ?? [])
 const pilledIds = (tiles: Element[]) =>
   tiles.filter((tile) => pillBeside(tile) !== undefined).map(tileId)
@@ -452,19 +466,9 @@ describe('search results', () => {
 describe('the Shorts shelves of search results', () => {
   beforeEach(() => load('search'))
 
-  const flagAsks = () => (asked ?? []).filter(({ type }) => type === 'more-page-pills')
-  /** The shelves' Shorts tiles, YouTube's inner element and not the one that wraps it. */
-  const shelfTiles = () => [
-    ...(searchList()?.querySelectorAll('ytm-shorts-lockup-view-model') ?? []),
-  ]
+  const shelfTiles = () => shelfTilesIn(searchList())
   const shelfTile = (id: string) => shelfTiles().find((tile) => shortId(tile) === id) as Element
-  const shortsCountOf = (tile: Element) =>
-    tile.querySelector('.shortsLockupViewModelHostOutsideMetadataSubhead')
-  /** The Shorts of the tiles that hold a feed pill. */
-  const pilledShorts = () =>
-    shelfTiles()
-      .filter((tile) => pillHostsIn(tile).length > 0)
-      .map(shortId)
+  const pilledShorts = () => pilledShortsOf(shelfTiles())
 
   test("released, each of the creator's Shorts shows one pill directly after YouTube's view count, with no separator, and no other channel's Short shows one", async () => {
     await showPage({ uploads: mine([...searchMine, ...shelfMine]), morePagePills: true })
@@ -795,12 +799,80 @@ describe('the Shorts shelves of search results', () => {
   })
 })
 
+describe('the Shorts shelf of the home feed', () => {
+  /** Two of the save's three Shorts and one of its videos, answered as the creator's. */
+  const shelfMine = ['homeshrt002', 'homeshrt004']
+  const videoMine = 'homeshrt005'
+
+  beforeEach(() => load('home-feed-shorts'))
+
+  const shelfTiles = () => shelfTilesIn(homeGrid())
+  const pilledShorts = () => pilledShortsOf(shelfTiles())
+
+  test("released, each of the creator's Shorts shows one pill directly after YouTube's view count, with no separator, and no other channel's Short shows one", async () => {
+    await showPage({ uploads: mine([...shelfMine, videoMine]), morePagePills: true })
+
+    expect(shelfTiles()).toHaveLength(3)
+    expect(pilledShorts()).toEqual(shelfMine)
+    for (const tile of shelfTiles().filter((one) => pillHostsIn(one).length > 0)) {
+      const host = shortsCountOf(tile)?.nextElementSibling
+      expect(pillHostsIn(tile)).toEqual([host])
+      expect(host?.shadowRoot?.querySelector('.pill')?.getAttribute('aria-label')).toBe(
+        thePill.name,
+      )
+      expect(separatorBefore(host)).toBeUndefined()
+    }
+    // The feed's videos keep theirs, and the whole page is matched on the one read.
+    expect(pilledIds(homeTiles())).toEqual([videoMine])
+    expect(hosts()).toHaveLength(3)
+    expect(uploadsReads()).toEqual([channelId])
+    expect(events()).toEqual([shownOn('feed', { fromCache: false })])
+  })
+
+  test.each([
+    ['is off', () => false],
+    ['is not read', () => Promise.reject(new Error('Extension context invalidated.'))],
+    ['is never answered', () => new Promise<boolean>(() => {})],
+  ])(
+    "when the flag %s, the feed's videos keep their pills and the page is the one it is with none of the creator's Shorts among the uploads",
+    async (_, morePagePills) => {
+      await showPage({ uploads: mine([videoMine]), morePagePills: true })
+      const [page, sentEvents] = [document.documentElement.outerHTML, events()]
+      stop()
+
+      load('home-feed-shorts')
+      await showPage({ uploads: mine([...shelfMine, videoMine]), morePagePills })
+
+      expect(flagAsks()).toHaveLength(1)
+      expect(pilledIds(homeTiles())).toEqual([videoMine])
+      expect(document.documentElement.outerHTML).toBe(page)
+      expect(events()).toEqual(sentEvents)
+      expect(uploadsReads()).toEqual([channelId])
+    },
+  )
+
+  test("a flag turned off takes the Shorts' pills down at the next change of the page once the last answer is too old, and leaves the videos'", async () => {
+    let on = true
+    await showPage({ uploads: mine([...shelfMine, videoMine]), morePagePills: () => on })
+    expect(pilledShorts()).toEqual(shelfMine)
+
+    on = false
+    await vi.advanceTimersByTimeAsync(signedInReadKeptMs)
+    await youtubeChanges()
+
+    expect(flagAsks()).toHaveLength(2)
+    expect(pilledShorts()).toEqual([])
+    expect(pilledIds(homeTiles())).toEqual([videoMine])
+  })
+})
+
 describe.each([
   {
     page: 'a playlist page',
     name: 'playlist',
     grid: 'ytd-browse[page-subtype="playlist"] yt-section-list-renderer',
     tag: 'yt-lockup-view-model',
+    count: 29,
     ids: ['playlist001', 'playlist010', 'playlist029'],
     separator: '\u00a0',
   },
@@ -809,20 +881,38 @@ describe.each([
     name: 'hashtag',
     grid: 'ytd-browse[page-subtype="hashtag-landing-page"] ytd-rich-grid-renderer',
     tag: 'ytd-rich-grid-media',
+    count: 29,
     ids: ['hashtagv002', 'hashtagv011', 'hashtagv029'],
     separator: '•',
   },
-] as const)('$page', ({ name, grid, tag, ids, separator }) => {
+  {
+    page: 'the subscriptions feed',
+    name: 'subscriptions',
+    grid: 'ytd-browse[page-subtype="subscriptions"] ytd-rich-grid-renderer',
+    tag: 'yt-lockup-view-model',
+    count: 5,
+    ids: ['subsfeed001', 'subsfeed003', 'subsfeed006'],
+    separator: '\u00a0',
+  },
+  {
+    page: 'the history page',
+    name: 'history',
+    grid: 'ytd-browse[page-subtype="history"] ytd-section-list-renderer',
+    tag: 'yt-lockup-view-model',
+    count: 4,
+    ids: ['historyv001', 'historyv003', 'historyv006'],
+    separator: '\u00a0',
+  },
+] as const)('$page', ({ name, grid, tag, count, ids, separator }) => {
   beforeEach(() => load(name))
 
   const tiles = () => [...(document.querySelector(grid)?.querySelectorAll(tag) ?? [])]
   const pilled = () => tiles().filter((tile) => pillHostsIn(tile).length > 0)
-  const flagAsks = () => (asked ?? []).filter(({ type }) => type === 'more-page-pills')
 
   test("released, each of the creator's tiles shows one pill directly after YouTube's view count, and no other tile shows one", async () => {
     await showPage({ uploads: mine(ids), morePagePills: true })
 
-    expect(tiles()).toHaveLength(29)
+    expect(tiles()).toHaveLength(count)
     expect(pilled().map(tileId)).toEqual(ids)
     for (const tile of pilled()) {
       expect(pillBeside(tile)).toEqual(thePill)
@@ -930,14 +1020,14 @@ describe.each([
       await vi.advanceTimersByTimeAsync(signedInReadKeptMs)
 
       // Back before a pass ran on the page between, so the pills are still in the document.
-      urlMovesTo('/feed/subscriptions')
+      urlMovesTo('/feed/you')
       urlMovesTo(from)
       expect(pilled()).toHaveLength(ids.length)
       await vi.advanceTimersByTimeAsync(passEveryMs)
       expect(flagAsks()).toHaveLength(2)
       expect(hosts()).toEqual([])
 
-      await moveTo('/feed/subscriptions')
+      await moveTo('/feed/you')
       document.querySelector(grid)?.remove()
       await moveTo(from)
       await flag.answered(false)
@@ -1072,21 +1162,38 @@ describe.each([
   })
 })
 
-test("the flag is not asked for on the home feed, the watch page or a hashtag's Shorts tab, and is once the creator moves to the hashtag's videos", async () => {
+test("the flag is not asked for on a home feed with no Shorts shelf, the watch page, the subscriptions feed's Shorts page or a hashtag's Shorts tab, and is once the creator moves to the hashtag's videos", async () => {
   for (const [name, url] of [
     ['home-feed', '/'],
     ['watch', undefined],
+    ['subscriptions', '/feed/subscriptions/shorts'],
     ['hashtag', '/hashtag/sample/shorts'],
   ] as const) {
     load(name, url)
     await showPage({ uploads: mine([...homeMine, ...sidebarMine]), morePagePills: true })
-    expect((asked ?? []).filter(({ type }) => type === 'more-page-pills')).toEqual([])
+    expect(flagAsks()).toEqual([])
     if (name !== 'hashtag') stop()
   }
   // The hashtag's tab of videos, a move away from its Shorts tab, is one that asks.
   await moveTo('/hashtag/sample')
-  expect((asked ?? []).filter(({ type }) => type === 'more-page-pills')).toHaveLength(1)
+  expect(flagAsks()).toHaveLength(1)
 })
+
+test.each([
+  ['the subscriptions feed', 'subscriptions', 5],
+  ['the history page', 'history', 4],
+] as const)(
+  "a Short of the creator's on %s shows no pill, and their videos do",
+  async (_, name, videos) => {
+    load(name)
+    await showPage({ uploads: mine(savedVideoIds(name)), morePagePills: true })
+
+    const shorts = [...document.querySelectorAll('a[href^="/shorts/"]')]
+    expect(shorts.length).toBeGreaterThan(0)
+    expect(hosts()).toHaveLength(videos)
+    expect(lockupsIn(document.body).filter((tile) => pillBeside(tile))).toHaveLength(videos)
+  },
+)
 
 test("a playlist among a hashtag page's tiles shows no pill, though its first video is the creator's", async () => {
   load('hashtag')
@@ -1381,7 +1488,7 @@ describe('no pill', () => {
 })
 
 describe('leaving and moving', () => {
-  test.each([`/channel/${channelId}/videos`, '/shorts/ownshort001', '/feed/subscriptions'])(
+  test.each([`/channel/${channelId}/videos`, '/shorts/ownshort001', '/feed/you'])(
     'a move from the home feed to %s takes the pills down, the feed being off there',
     async (path) => {
       await showPage({ uploads: mine(homeMine) })

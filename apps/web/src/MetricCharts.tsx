@@ -74,6 +74,7 @@ import type { Navigate, Route } from './route.ts'
 import { SectionHeading } from './SectionHeading.tsx'
 import {
   HistoryStartLine,
+  type MarkerRowPlace,
   UploadCards,
   UploadDayLines,
   UploadMarkers,
@@ -415,6 +416,9 @@ function MetricPlot({
   )
 }
 
+/** No uploads, one list for every render, so a row's markers are worked out once. */
+const noUploads: SummaryUpload[] = []
+
 /**
  * The window's charts under one mode toggle, and their numbers table. The toggle changes the charts
  * only: the table keeps each point's own numbers in both modes, a day's or a period's (`periodsOf`,
@@ -437,6 +441,7 @@ export function MetricCharts({
   navigate,
   shown,
   uploads,
+  markersPlace,
   part,
   summaryCharts = false,
   subscribersCard = false,
@@ -457,7 +462,12 @@ export function MetricCharts({
    */
   shown: readonly ChartCard[]
   /** The window's uploads, which the upload markers show under the axis and the plots' lines mark. */
-  uploads?: SummaryUpload[]
+  uploads?: SummaryUpload[] | undefined
+  /**
+   * The place each upload marker row holds with no marker to show (stillstats#883), when the uploads
+   * land after the days: absent, a row with no marker takes no place.
+   */
+  markersPlace?: MarkerRowPlace | undefined
   /** The one part to show, the charts or the numbers table, or both without one. */
   part?: 'charts' | 'table'
   /**
@@ -627,6 +637,7 @@ export function MetricCharts({
   // on every chart shown (stillstats#334).
   const shownUploads = drawnAndShown.length > 0 ? uploads : undefined
   const dayPlaces = useUploadDayPlaces(shownUploads, markerPoints)
+  const markerRows = shownUploads !== undefined || markersPlace !== undefined
   const first = days[0]
   const chartsShown = drawn.length > 0 || metrics.has('engagedViews') || metrics.has('watchTime')
   const tableShown =
@@ -747,9 +758,10 @@ export function MetricCharts({
             }
           />
           <ChartAxis ticks={ticks} measure={index === 0 ? measure : null} />
-          {shownUploads && index === 0 && plots.length > 1 && (
+          {markerRows && index === 0 && plots.length > 1 && (
             <UploadMarkers
-              uploads={shownUploads}
+              uploads={shownUploads ?? noUploads}
+              place={markersPlace}
               points={markerPoints}
               route={route}
               navigate={navigate}
@@ -759,9 +771,10 @@ export function MetricCharts({
           {plot.card === lastTotalled && index < plots.length - 1 && totalNote}
         </Fragment>
       ))}
-      {shownUploads && (
+      {markerRows && plots.length > 0 && (
         <UploadMarkers
-          uploads={shownUploads}
+          uploads={shownUploads ?? noUploads}
+          place={markersPlace}
           points={markerPoints}
           route={route}
           navigate={navigate}

@@ -30,6 +30,7 @@ const filterNames: ReadonlySet<string> = new Set(
     sort: true,
     format: true,
     visibility: true,
+    uploads: true,
     ids: true,
     trafficSource: true,
     minImpressions: true,
