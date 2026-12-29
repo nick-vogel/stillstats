@@ -1,7 +1,7 @@
 import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
 import type { JobWithMetadata, PgBoss } from 'pg-boss'
-import { test as base, inject } from 'vitest'
+import { test as base, expect, inject } from 'vitest'
 import {
   type JobName,
   type JobQueue,
@@ -41,9 +41,16 @@ export {
 export { seedChannel, seedUser } from './seed.ts'
 
 import { turnQueueOf } from './turn-queue.ts'
+import { repositoryPathOf, runUsesPostgres } from './uses-postgres.ts'
 
 /** The connections to the database of the Vitest worker with this VITEST_POOL_ID. */
 export function databaseUrlsOf(poolId: number): DatabaseUrls {
+  // Checked for each file, as another file of the run may have started Postgres.
+  const { testPath } = expect.getState()
+  const file = testPath && repositoryPathOf(testPath)
+  if (file && !runUsesPostgres([file])) {
+    throw new Error(`${file} uses Postgres. Add it to packages/database/test/uses-postgres.ts`)
+  }
   // Undefined in a run that started no Postgres (uses-postgres.ts).
   const workers: DatabaseUrls[] | undefined = inject('workerDatabaseUrls')
   if (!workers) {

@@ -1,9 +1,5 @@
-import { relative, sep } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import type { TestProject } from 'vitest/node'
-import { runUsesPostgres } from './uses-postgres.ts'
-
-const repositoryRoot = fileURLToPath(new URL('../../../', import.meta.url))
+import { repositoryPathOf, runUsesPostgres } from './uses-postgres.ts'
 
 /**
  * The suite's global setup (vitest.config.ts): Postgres and what comes with it (global-setup.ts), for
@@ -12,9 +8,7 @@ const repositoryRoot = fileURLToPath(new URL('../../../', import.meta.url))
  */
 export default async function setup(project: TestProject) {
   // Vitest records the run's files, after its filters and `--shard`, before it calls this.
-  const files = project.vitest.state
-    .getPaths()
-    .map((path) => relative(repositoryRoot, path).split(sep).join('/'))
+  const files = project.vitest.state.getPaths().map(repositoryPathOf)
   if (!project.vitest.config.watch && !runUsesPostgres(files)) return
   const { default: startPostgres } = await import('./global-setup.ts')
   return startPostgres(project)
