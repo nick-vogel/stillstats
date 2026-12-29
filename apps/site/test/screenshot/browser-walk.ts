@@ -12919,11 +12919,10 @@ try {
      * again.
      */
     async function withNoChartChoice(act: () => Promise<void>): Promise<void> {
-      const {
-        chartChoice: _choice,
-        chartCard: _card,
-        ...kept
-      } = (await preferencesCall('GET')) as Record<string, unknown>
+      const { chartChoice: _choice, ...kept } = (await preferencesCall('GET')) as Record<
+        string,
+        unknown
+      >
       const clearChoice = async () => {
         await preferencesBackTo(kept)
       }

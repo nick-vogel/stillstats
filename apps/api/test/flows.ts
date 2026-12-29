@@ -221,8 +221,7 @@ export async function giveRevenueConsent(browser: Browser, channelId: string): P
 }
 
 /**
- * Saves the preferences given, with the PUT a web app sends: this release's, or an earlier one's,
- * which may still send the old `chartCard` (stillstats#298).
+ * Saves the preferences given, with the PUT the web app sends.
  */
 export function savePreferences(browser: Browser, preferences: Preferences): Promise<Response> {
   return browser.fetch('/api/me/preferences', {
