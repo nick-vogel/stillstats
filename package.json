@@ -24,6 +24,7 @@
     "check:private": "node scripts/check-private-terms.mjs",
     "flow": "node scripts/flow.mjs",
     "evals:check": "node evals/check-graders.mjs",
+    "evals:history": "node evals/history/run.mjs",
     "flags": "pnpm --silent --filter @creator-analytics/api flags",
     "fonts": "pnpm --filter @creator-analytics/visual-system fonts"
   },

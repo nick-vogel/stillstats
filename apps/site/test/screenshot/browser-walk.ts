@@ -1970,7 +1970,8 @@ try {
           for (const { width } of LANDSCAPE_TILES) {
             await tileOnceDecoded(await controlOnceShown('image', `Thumbnail B at ${width}px`))
           }
-          await typeVideoLength('1:02:25')
+          // Digits only: the field puts the colons in.
+          await typeVideoLength('10225')
           for (const slot of ['A', 'B']) {
             await durationBadgesOnTheTiles(where, `slot ${slot} with an hour typed`, {
               slot,
@@ -1978,45 +1979,27 @@ try {
               widthPx: hoursChipPx,
             })
           }
-          await typeVideoLength('soon')
-          for (const slot of ['A', 'B']) {
-            await durationBadgesOnTheTiles(where, `slot ${slot} with no time typed`, { slot })
-          }
+          // The browser's own Backspace and caret, in the middle of the time and over its colon.
           const field = await control('textbox', 'Video length')
-          const described = async () =>
-            (await on(
-              field,
-              `function () {
-                const hint = document.getElementById(this.getAttribute('aria-describedby') ?? '')
-                return { invalid: this.getAttribute('aria-invalid'), hint: hint?.textContent ?? null }
-              }`,
-            )) as { invalid: string | null; hint: string | null }
-          // Well down the rails, where only the stuck toolbar is on screen.
-          await evaluate(`window.scrollTo({ top: 1200, behavior: 'instant' })`)
-          const typing = await described()
+          await on(field, 'function () { this.setSelectionRange(5, 5) }')
+          await pressKey('Backspace', 8)
+          await pressKey('Backspace', 8)
+          await send('Input.insertText', { text: '4' })
+          const edited = await on(field, 'function () { return this.value }')
+          if (edited !== '1:04:25') {
+            throw new Error(`In ${where}, an edit inside "Video length" left it at ${edited}`)
+          }
+          await typeVideoLength('90')
           await on(field, 'function () { this.blur() }')
-          await evaluate('new Promise((resolve) => requestAnimationFrame(() => resolve(true)))')
-          const refused = await described()
-          if (typing.invalid || typing.hint || refused.invalid !== 'true' || !refused.hint) {
-            throw new Error(
-              `In ${where}, "Video length" is described so while typed in and once left: ${JSON.stringify([typing, refused])}`,
-            )
-          }
-          const hintBox = (await on(
-            field,
-            `function () {
-              const box = document
-                .getElementById(this.getAttribute('aria-describedby'))
-                .getBoundingClientRect()
-              return { scrolled: window.scrollY, top: box.top, bottom: box.bottom, window: innerHeight }
-            }`,
-          )) as { scrolled: number; top: number; bottom: number; window: number }
-          if (hintBox.scrolled < 1000 || hintBox.top < 0 || hintBox.bottom > hintBox.window) {
-            throw new Error(
-              `In ${where}, down the rails the "Video length" hint sits so: ${JSON.stringify(hintBox)}`,
-            )
-          }
+          await waitFor(
+            `[...document.querySelectorAll('.t-seg__input')].some(({ value }) => value === '1:30')`,
+            `In ${where}, "Video length" did not carry ninety seconds to 1:30 once left`,
+            50,
+          )
           await typeVideoLength('')
+          for (const slot of ['A', 'B']) {
+            await durationBadgesOnTheTiles(where, `slot ${slot} with the length emptied`, { slot })
+          }
           await evaluate(`document.querySelector('.t-chip[data-slot="B"] .t-chip__remove').click()`)
           await waitFor(
             `document.querySelector('img[alt^="Thumbnail B at"]') === null`,

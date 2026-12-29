@@ -1,7 +1,7 @@
 // Ported from nick-vogel/nlvogel-site's `src/components/tools/Toolbar.tsx` at `6d5d921`.
 import { Maximize2, Minimize2 } from 'lucide-react'
 import { useId, useState } from 'react'
-import { videoLengthText } from './duration-badge-text.ts'
+import { pastedMinutes, typedVideoLength, videoLengthText } from './duration-badge-text.ts'
 import { SegmentedControl } from './segmented-control.tsx'
 import type { Conversion, Mode, NewBadgeVisibility, Preview, Surface } from './slot-state.ts'
 import { DURATION_BADGE_TEXT } from './thumbnail-sizes.ts'
@@ -67,15 +67,20 @@ const CONVERSION_HINT =
  */
 const DETECTED_SHORTS_HINT = 'Shorts was set from your first image. Switch back any time.'
 
-/**
- * Shown once the creator leaves the Video length field with text that is not a time in it, never
- * while they type: every time passes through text that is not one yet.
- */
-const VIDEO_LENGTH_HINT = `That video length is not a time, so the badge shows ${DURATION_BADGE_TEXT}. Type it like 8:30 or 1:02:25.`
+const countDigits = (text: string) => text.replace(/\D/g, '').length
+
+/** Where the caret goes to keep `digitsAfter` digits on its right, before a colon or past it. */
+function caretWithDigitsAfter(text: string, digitsAfter: number, pastColon: boolean): number {
+  let caret = text.length
+  while (caret > 0 && countDigits(text.slice(caret)) < digitsAfter) caret--
+  if (!pastColon && text[caret - 1] === ':') caret--
+  return caret
+}
 
 /**
- * The field and its hint. Whether the creator is typing lives here, so it goes when Shorts takes
- * the field away: an unmount fires no blur, and in the toolbar it would stay true.
+ * The creator types digits and the field puts the colons in. Seconds or minutes past 59 carry over
+ * once they leave the field, not while they type: `8:30` passes through `0:83`. Whether they are
+ * typing lives here, so it goes when Shorts takes the field away: an unmount fires no blur.
  */
 function VideoLengthField({
   value,
@@ -85,38 +90,48 @@ function VideoLengthField({
   onChange: (value: string) => void
 }) {
   const fieldId = useId()
-  const hintId = useId()
   const [typing, setTyping] = useState(false)
-  const refused = !typing && value.trim() !== '' && videoLengthText(value) === null
+  const shown = typing ? value : videoLengthText(value)
 
   return (
-    <>
-      <div className="t-seg">
-        <label className="t-seg__label" htmlFor={fieldId}>
-          Video length
-        </label>
-        <input
-          aria-describedby={refused ? hintId : undefined}
-          aria-invalid={refused || undefined}
-          autoComplete="off"
-          className="t-seg__input"
-          id={fieldId}
-          onBlur={() => setTyping(false)}
-          onChange={(event) => {
-            setTyping(true)
-            onChange(event.target.value)
-          }}
-          placeholder={DURATION_BADGE_TEXT}
-          type="text"
-          value={value}
-        />
-      </div>
-      {refused ? (
-        <p className="t-hint t-hint--in-bar" id={hintId}>
-          {VIDEO_LENGTH_HINT}
-        </p>
-      ) : null}
-    </>
+    <div className="t-seg">
+      <label className="t-seg__label" htmlFor={fieldId}>
+        Video length
+      </label>
+      <input
+        autoComplete="off"
+        className="t-seg__input"
+        id={fieldId}
+        inputMode="numeric"
+        onBlur={() => setTyping(false)}
+        onChange={(event) => {
+          const field = event.target
+          const caretNow = field.selectionEnd ?? field.value.length
+          const afterCaret = field.value.slice(caretNow)
+          const { data, inputType } = event.nativeEvent as InputEvent
+          // One key can leave `125:34` too, around a colon the field put in. A browser may give no
+          // `data` for a paste.
+          const insertedWhole =
+            inputType?.startsWith('insert') && (data || field.value).trim() === field.value.trim()
+          const next =
+            (insertedWhole ? pastedMinutes(field.value) : null) ??
+            typedVideoLength(field.value.slice(0, caretNow), afterCaret) ??
+            shown
+          // The digits fill from the right, so the ones after the caret hold their place. Written
+          // here and not after a render: a deleted colon comes back as the same value, which
+          // renders nothing. The Delete key goes past that colon, or it would stick on it.
+          const forward = inputType === 'deleteContentForward'
+          const caret = caretWithDigitsAfter(next, countDigits(afterCaret), forward)
+          field.value = next
+          field.setSelectionRange(caret, caret)
+          setTyping(true)
+          onChange(next)
+        }}
+        placeholder={DURATION_BADGE_TEXT}
+        type="text"
+        value={shown}
+      />
+    </div>
   )
 }
 

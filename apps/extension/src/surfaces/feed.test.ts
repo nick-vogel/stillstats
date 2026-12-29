@@ -8,17 +8,19 @@
 // sidebar, and that its shadow stylesheet declares no capsule (background, border or padding), and
 // in the sidebar a block host and a pill that does not wrap. They do not see where it lands in the
 // tile, how the dot or the space reads beside YouTube's, that the sidebar's row fits a narrow tile,
-// that it takes YouTube's type and colour, or that it reads in YouTube's light and dark themes: creator-analytics#627's hand check, and creator-analytics#143's walk of the public page
-// surfaces in Chrome and Firefox. The fixtures are one save of each page (2026-11-06; the playlist and hashtag
-// pages 2026-12-26, signed out; the subscriptions feed, the history page and a home feed with a Shorts
-// shelf 2026-12-29), so a YouTube redesign after that day is not seen here. Those last three hold only
-// the few tiles these tests use, with none of the headings, chips and day titles around them. A feed YouTube grows as the creator scrolls is modelled by cloning its tiles with
-// other ids, and a page YouTube keeps drawn beside another by importing it from that page's save.
-// Which tiles are the creator's is modelled by the uploads the fake background answers: the home
-// feed save holds none of Nick's videos, so a test answers some of its ids as the creator's. The
-// tiles' ids are matched in the browser against those uploads and never sent: every test checks
-// `videoIdsSentIn`, and test/page-boundary.test.ts holds the selectors and surfaces to reading hrefs
-// and the URL only.
+// that it takes YouTube's type and colour, or that it reads in YouTube's light and dark themes:
+// creator-analytics#627's hand check, and creator-analytics#143's walk of the public page surfaces
+// in Chrome and Firefox. The fixtures are one save of each page (2026-11-06; the playlist and
+// hashtag pages 2026-12-26, signed out; the subscriptions feed, the history page, a home feed with
+// a Shorts shelf and a playlist in a signed-in browser 2026-12-29), so a YouTube redesign after
+// that day is not seen here. Those last four hold only the few tiles these tests use, with none of
+// the headings, chips and day titles around them. A feed YouTube grows as the creator scrolls is
+// modelled by cloning its tiles with other ids, and a page YouTube keeps drawn beside another by
+// importing it from that page's save. Which tiles are the creator's is modelled by the uploads the
+// fake background answers: the home feed save holds none of Nick's videos, so a test answers some
+// of its ids as the creator's. The tiles' ids are matched in the browser against those uploads and
+// never sent: every test checks `videoIdsSentIn`, and test/page-boundary.test.ts holds the
+// selectors and surfaces to reading hrefs and the URL only.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { signedInReadKeptMs } from '../kept.ts'
 import type { AskBackground, BackgroundRequest } from '../messages.ts'
@@ -114,14 +116,19 @@ const shortId = (tile: Element) =>
 
 /**
  * YouTube's view count in a tile: in a lockup, the metadata text after the row's play icon; in a
- * search result, the first item of its metadata line.
+ * row of a signed-in playlist, the first item of its info line; in a search result, the first item
+ * of its metadata line.
  */
 const viewCountOf = (tile: Element) =>
   tile.localName === 'yt-lockup-view-model'
     ? tile.querySelector(
         '.ytContentMetadataViewModelLeadingIcon + .ytContentMetadataViewModelMetadataText',
       )
-    : tile.querySelector('[id="metadata-line"] > span')
+    : tile.querySelector(
+        tile.localName === 'ytd-playlist-video-renderer'
+          ? '[id="video-info"] > span'
+          : '[id="metadata-line"] > span',
+      )
 
 /** The Shorts tiles of the shelves under `root`, YouTube's inner element, not the one that wraps it. */
 const shelfTilesIn = (root: Element | null) => [
@@ -877,6 +884,15 @@ describe.each([
     separator: '\u00a0',
   },
   {
+    page: "a playlist page in a signed-in browser's layout",
+    name: 'playlist-signed-in',
+    grid: 'ytd-browse[page-subtype="playlist"] ytd-playlist-video-list-renderer',
+    tag: 'ytd-playlist-video-renderer',
+    count: 5,
+    ids: ['ownplayl001', 'ownplayl003', 'ownplayl005'],
+    separator: '•',
+  },
+  {
     page: 'a hashtag page',
     name: 'hashtag',
     grid: 'ytd-browse[page-subtype="hashtag-landing-page"] ytd-rich-grid-renderer',
@@ -969,7 +985,7 @@ describe.each([
   })
 
   describe('once the last answer is too old to draw on', () => {
-    /** The page as YouTube draws it for another playlist or hashtag, at another URL. */
+    /** The page as YouTube draws it at another URL of the same kind. */
     async function moveToAnother(redraw = () => {}) {
       load(name, `${location.pathname}?list=PLsample00000000000000000000000002`)
       redraw()
@@ -1159,6 +1175,85 @@ describe.each([
 
     expect(pilled()).toEqual([])
     expect(pilledIds(homeTiles())).toHaveLength(2)
+  })
+})
+
+describe("a playlist page in a signed-in browser's layout, as YouTube changes it", () => {
+  const ids = ['ownplayl001', 'ownplayl003', 'ownplayl005']
+
+  beforeEach(() => load('playlist-signed-in'))
+
+  const rows = () => [...document.querySelectorAll('ytd-playlist-video-renderer')]
+  const rowOf = (id: string) => rows().find((row) => tileId(row) === id) as Element
+  const pilled = () => rows().filter((row) => pillHostsIn(row).length > 0)
+  const infoOf = (row: Element) => row.querySelector('[id="video-info"]') as Element
+
+  test("a pill stands between YouTube's view count and its dot, before the date", async () => {
+    await showPage({ uploads: mine(ids), morePagePills: true })
+
+    for (const id of ids)
+      expect([...infoOf(rowOf(id)).children].map(({ localName }) => localName)).toEqual([
+        'span',
+        'div',
+        'span',
+        'span',
+      ])
+  })
+
+  test("another channel's video in the creator's own playlist shows no pill, though its row stands among theirs", async () => {
+    const theirs = rowOf('ownplayl002')
+    pointTileAt(theirs, theirId(1))
+    theirs.querySelector('a[href^="/@"]')?.setAttribute('href', '/@sample_channel_2')
+
+    await showPage({ uploads: mine(ids), morePagePills: true })
+
+    expect(pillHostsIn(theirs)).toEqual([])
+    expect(pilled().map(tileId)).toEqual(ids)
+  })
+
+  test("the creator moving a row leaves one pill on each of their videos, in the list's new order", async () => {
+    await showPage({ uploads: mine(ids), morePagePills: true })
+
+    const first = rows()[0] as Element
+    first.parentElement?.append(first)
+    await youtubeChanges()
+
+    expect(rows().map(tileId).at(-1)).toBe('ownplayl001')
+    expect(pilled().map(tileId)).toEqual(['ownplayl003', 'ownplayl005', 'ownplayl001'])
+    expect(hosts()).toHaveLength(ids.length)
+    for (const row of pilled()) expect(pillBeside(row)).toEqual(thePill)
+  })
+
+  // YouTube may keep the rows and draw other videos in them, with the info line drawn anew or kept.
+  test.each([
+    ['with their info lines drawn anew', true],
+    ['with their info lines kept', false],
+  ])(
+    'rows YouTube reuses for a new order, %s, each show the pill of the video they now show',
+    async (_, anew) => {
+      await showPage({ uploads: mine(ids), morePagePills: true })
+      const order = ['ownplayl004', 'ownplayl005', 'ownplayl002', 'ownplayl003', 'ownplayl001']
+
+      rows().forEach((row, place) => {
+        pointTileAt(row, order[place] as string)
+        const line = infoOf(row)
+        if (anew) line.replaceChildren(...line.querySelectorAll('span'))
+      })
+      await youtubeChanges()
+
+      expect(pilled().map(tileId)).toEqual(['ownplayl005', 'ownplayl003', 'ownplayl001'])
+      for (const row of pilled()) expect(pillBeside(row)).toEqual(thePill)
+      expect(hosts()).toHaveLength(ids.length)
+    },
+  )
+
+  test('a row whose info line is not a view count, a dot and a date shows no pill', async () => {
+    for (const span of [...infoOf(rowOf('ownplayl003')).children].slice(1)) span.remove()
+    infoOf(rowOf('ownplayl005')).lastElementChild?.remove()
+
+    await showPage({ uploads: mine(ids), morePagePills: true })
+
+    expect(pilled().map(tileId)).toEqual(['ownplayl001'])
   })
 })
 
