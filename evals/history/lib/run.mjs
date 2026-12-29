@@ -5,7 +5,16 @@
 // in its place. Neither holds evals/, any git history or a remote, so a session cannot read the
 // graders, find an answer in the log, or push.
 import { spawn, spawnSync } from 'node:child_process'
-import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readlinkSync,
+  realpathSync,
+  rmSync,
+} from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -201,26 +210,51 @@ export function sessionArgs({ model, effort, turns, user, systemPromptFile, clos
 
 const running = new Map()
 
+/** The folder each of these processes works in, for those the system tells it of. */
+function foldersOf(pids) {
+  if (process.platform === 'linux') {
+    return new Map(
+      pids.map((pid) => {
+        try {
+          return [pid, readlinkSync(`/proc/${pid}/cwd`)]
+        } catch {
+          // It has ended, or is another user's.
+          return [pid, '']
+        }
+      }),
+    )
+  }
+  const { stdout } = spawnSync('lsof', ['-a', '-d', 'cwd', '-Fpn'], { encoding: 'utf8' })
+  const found = (stdout ?? '').matchAll(/^p(\d+)\nfcwd\nn(.*)$/gm)
+  return new Map([...found].map(([, pid, folder]) => [Number(pid), folder]))
+}
+
 /**
- * The process groups of a session. It leads its own, and a command it runs can lead another, which
- * only its parent tells, so this has to run while the session does.
+ * The process groups of a session as they stand. It leads its own, and a command it runs can lead
+ * another. What it started goes by its parent, or by the folder it works in once that parent has
+ * ended: `server &` outlives its shell, and macOS does not show the environment of its own programs.
  */
-function groupsOf(child) {
-  const processes = sh('ps', ['-axo', 'pid=,ppid=,pgid='])
+function groupsOf(child, tree) {
+  const { stdout } = spawnSync('ps', ['-axo', 'pid=,ppid=,pgid='], { encoding: 'utf8' })
+  const processes = (stdout ?? '')
+    .trim()
     .split('\n')
     .map((line) => line.trim().split(/\s+/).map(Number))
+  const folders = foldersOf(processes.map(([pid]) => pid))
+  const isInTree = (pid) => `${folders.get(pid) ?? ''}/`.startsWith(`${tree}/`)
   const family = new Set([child.pid])
   const groups = new Set([child.pid])
   // Until a pass finds no one new: `ps` does not list a parent before its children.
   for (let size = 0; size < family.size; ) {
     size = family.size
     for (const [pid, parent, group] of processes) {
-      if (!family.has(parent)) continue
+      if (!family.has(parent) && !isInTree(pid)) continue
       family.add(pid)
       groups.add(group)
     }
   }
-  return [...groups]
+  groups.delete(processes.find(([pid]) => pid === process.pid)?.[2])
+  return groups
 }
 
 /** Signals a process group, and answers whether any of it was still there. */
@@ -235,14 +269,14 @@ function signal(group, name) {
 const ending = new Map()
 
 /** Ends a session and all it started: asks first, and stops asking after five seconds. */
-function end(child) {
-  if (!ending.has(child)) ending.set(child, endGroups(child, groupsOf(child)))
+function end(child, tree) {
+  if (!ending.has(child)) ending.set(child, endGroups(child, tree))
   return ending.get(child)
 }
 
-async function endGroups(child, groups) {
+async function endGroups(child, tree) {
   const began = Date.now()
-  let left = groups.filter((group) => signal(group, 'SIGTERM'))
+  let left = [...groupsOf(child, tree)].filter((group) => signal(group, 'SIGTERM'))
   // Ten seconds in all: nothing ends a process that is stuck in the kernel.
   while (left.length > 0 && Date.now() - began < 10_000) {
     await sleep(50)
@@ -263,8 +297,8 @@ export const isStopping = () => stopping
 /** Ends every session still running, and answers once they are gone. No other can start after it. */
 export async function stopSessions() {
   stopping = true
-  await Promise.all([...running.keys()].map(end))
-  await Promise.all(running.values())
+  await Promise.all([...running].map(([child, { tree }]) => end(child, tree)))
+  await Promise.all([...running.values()].map(({ ended }) => ended))
 }
 
 /** Who pays for the session, from the first event of its stream, or undefined before that event. */
@@ -280,13 +314,14 @@ function paidByOf(stream) {
 }
 
 /**
- * Runs one session in `cwd` and answers its stream, stopping it after `minutes`. Answers undefined
- * when `stopSessions` ended it. Throws as soon as the stream says that anything but the signed-in
- * plan pays for it.
+ * Runs one session in `cwd`, a folder of its own, since what works in there ends with the session.
+ * Answers its stream, stopping it after `minutes`, or undefined when `stopSessions` ended it. Throws
+ * as soon as the stream says that anything but the signed-in plan pays for it.
  */
 export async function runSession({ command = 'claude', args, cwd, prompt, minutes }) {
   if (stopping) return undefined
   const began = Date.now()
+  const tree = realpathSync.native(cwd)
   const child = spawn(command, args, {
     cwd,
     env: sessionEnv(),
@@ -296,18 +331,18 @@ export async function runSession({ command = 'claude', args, cwd, prompt, minute
   const failure = new Promise((resolve) => child.on('error', resolve))
   const closed = new Promise((resolve) => child.on('close', () => resolve()))
   // A session that ends by itself can leave a server behind too.
-  child.on('exit', () => void end(child))
-  const ended = Promise.race([failure, closed.then(() => end(child))]).finally(() =>
+  child.on('exit', () => void end(child, tree))
+  const ended = Promise.race([failure, closed.then(() => end(child, tree))]).finally(() =>
     running.delete(child),
   )
-  running.set(child, ended)
+  running.set(child, { tree, ended })
   let stream = ''
   let stderr = ''
   let paidBy
   let timedOut = false
   const timer = setTimeout(() => {
     timedOut = true
-    void end(child)
+    void end(child, tree)
   }, minutes * 60_000)
   child.stdout.setEncoding('utf8').on('data', (chunk) => {
     stream += chunk

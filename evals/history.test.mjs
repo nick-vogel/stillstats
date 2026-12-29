@@ -512,27 +512,36 @@ setTimeout(() => event({ type: 'result', subtype: 'success', usage: {} }), first
   // The time limit ends a session the same way (`end`), and so does the end of a session itself.
   // Together, since each waits for the five seconds a process gets.
   it.concurrent.for([
-    ['that shares its output', { stdio: 'inherit' }, 'SIGTERM'],
-    ['with an output of its own', { stdio: 'ignore' }, 'SIGHUP'],
-    ['that leads a group of its own', { stdio: 'ignore', detached: true }, 'SIGINT'],
-    ['left behind by a session that ended', { stdio: 'inherit' }, null],
+    ['that shares its output', "start({ stdio: 'inherit' })", 'SIGTERM'],
+    ['with an output of its own', "start({ stdio: 'ignore' })", 'SIGHUP'],
+    ['that leads a group of its own', "start({ stdio: 'ignore', detached: true })", 'SIGINT'],
+    ['whose shell has ended, in a group of its own', 'startFromShell()', 'SIGTERM'],
+    ['left behind by a session that ended', "start({ stdio: 'inherit' }); leaveAt(1)", null],
   ])(
     'ends a stubborn process %s',
-    async ([, options, stop], { onTestFinished: whenDone }) => {
+    async ([, act, stop], { onTestFinished: whenDone }) => {
       const pids = scratch(whenDone)
-      const stubborn = `process.on('SIGTERM', () => {})
-require('node:fs').writeFileSync('${join(pids, 'pid')}-' + process.pid, '')
-setInterval(() => {}, 1000)`
+      const record = `require('node:fs').writeFileSync('${join(pids, 'pid')}-' + process.pid, '')`
+      const stubborn = `process.on('SIGTERM', () => {}); ${record}; setInterval(() => {}, 1000)`
       const { dir, repo, args } = start({
         whenDone,
         body: `#!/usr/bin/env node
 import { spawn } from 'node:child_process'
 import { readdirSync } from 'node:fs'
-const child = spawn(process.execPath, ['-e', ${JSON.stringify(stubborn)}], ${JSON.stringify(options)})
-child.unref()
-setInterval(() => {
-  if (${stop === null} && readdirSync('${pids}').length > 0) process.exit()
-}, 50)
+import { createRequire } from 'node:module'
+const require = createRequire(import.meta.url)
+const program = ${JSON.stringify(stubborn)}
+const record = () => ${record}
+const start = (options) => spawn(process.execPath, ['-e', program], options).unref()
+const startFromShell = () =>
+  spawn('sh', ['-c', '"$0" -e "$1" &', process.execPath, program], {
+    stdio: 'ignore',
+    detached: true,
+  }).unref()
+const leaveAt = (count) =>
+  setInterval(() => readdirSync('${pids}').length >= count && process.exit(), 50)
+setInterval(() => {}, 1000)
+${act}
 `,
       })
       const env = { ...process.env, TMPDIR: dir }
