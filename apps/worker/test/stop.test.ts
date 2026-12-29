@@ -6,7 +6,7 @@ import { databaseUrls } from '@creator-analytics/database/testing'
 import { createLogger } from '@creator-analytics/reporter'
 import pg from 'pg'
 import { describe, expect, onTestFinished, test, vi } from 'vitest'
-import { stopWaitMs, stopWorker } from '../src/stop.ts'
+import { allPools, stopWaitMs, stopWorker } from '../src/stop.ts'
 
 const queue = 'feedbackRetention'
 const dockerStopMs = 10_000
@@ -106,6 +106,20 @@ describe('a stop of the worker', () => {
     expect(await job.state()).toBe('retry')
     expect(exits).toEqual([1])
     expect(lines).toHaveLength(1)
+  })
+
+  test('closes every other pool when one fails to close, then rejects with its error', async () => {
+    const broken = { end: () => Promise.reject(new Error('no close')) }
+    let closed = false
+    const slow = {
+      end: async () => {
+        await sleep(50)
+        closed = true
+      },
+    }
+
+    await expect(allPools(broken, slow).end()).rejects.toThrow('no close')
+    expect(closed).toBe(true)
   })
 
   test("ends its wait before Docker's default limit", () => {

@@ -16,7 +16,7 @@ import {
 import { createYouTubeGateway, youtubeRootUrls } from '@creator-analytics/youtube-gateway'
 import pg from 'pg'
 import { jobHandlers, work } from './jobs.ts'
-import { stopWorker } from './stop.ts'
+import { allPools, stopWorker } from './stop.ts'
 import { readWorkerBootConfig, readWorkerRuntimeConfig, requiredEnv } from './worker-config.ts'
 
 const required = (name: string) => requiredEnv(process.env, name)
@@ -40,10 +40,14 @@ const { stripeSecretKey } = readWorkerRuntimeConfig(process.env)
 const logger = createLogger()
 const reporter = errorTrackingReporter(logger)
 
-const pool = new pg.Pool({ connectionString: required('DATABASE_URL'), ...workerSession(version) })
+const connection = { connectionString: required('DATABASE_URL'), ...workerSession(version) }
+// Apart, so jobs that hold every connection of theirs cannot keep pg-boss from putting them back in
+// their queues at a stop.
+const bossPool = new pg.Pool(connection)
+const jobPool = new pg.Pool({ ...connection, min: 0 })
 // pg-boss's maintenance and its cron pass run here and in no other process.
-const boss = await startJobRunner(pool, { supervise: true, schedule: true, reporter })
-const worker = await openWorkerDatabase(pool, { jobs: jobQueue(boss) })
+const boss = await startJobRunner(bossPool, { supervise: true, schedule: true, reporter })
+const worker = await openWorkerDatabase(jobPool, { jobs: jobQueue(boss) })
 const retention = createRetention({
   deletionLogKey: required('DELETION_LOG_KEY'),
   reporter,
@@ -81,7 +85,7 @@ logger.info('Job worker started')
 const stopSignals = ['SIGTERM', 'SIGINT'] as const
 let stopping: Promise<void> | undefined
 const onStopSignal = () => {
-  stopping ??= stopWorker(boss, pool, logger).finally(() => {
+  stopping ??= stopWorker(boss, allPools(bossPool, jobPool), logger).finally(() => {
     for (const signal of stopSignals) process.off(signal, onStopSignal)
   })
   return stopping

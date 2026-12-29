@@ -1,7 +1,8 @@
 // Limits: startup config validation runs in-process through `readWorkerBootConfig` and
 // `readWorkerRuntimeConfig`, plus thin child-process smoke tests of `worker.ts` verifying entry
-// wiring and GlitchTip reporting before `DATABASE_URL`, and one of a running worker that takes stop
-// signals. The image's smoke run in CI covers the container against Postgres.
+// wiring and GlitchTip reporting before `DATABASE_URL`, and two of a running worker: one takes stop
+// signals, and one holds ten jobs open. No test here waits out the real 8 second stop. The image's
+// smoke run in CI covers the container against Postgres.
 import { execFile, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
@@ -12,8 +13,23 @@ import { startJobRunner } from '@creator-analytics/database'
 import { migrationDatabase } from '@creator-analytics/database/testing'
 import { fixtureContentRoot } from '@creator-analytics/releases/testing'
 import { startFakeGlitchTip } from '@creator-analytics/reporter/testing'
+import type pg from 'pg'
 import { describe, expect, onTestFinished, test } from 'vitest'
 import { readWorkerBootConfig, readWorkerRuntimeConfig, requiredEnv } from '../src/worker-config.ts'
+
+/** As many queues as a pg pool has connections, each with a job that takes no data. */
+const tenQueues = [
+  'feedbackRetention',
+  'deletionLogRetention',
+  'deletionRequestRetention',
+  'requestTimingRetention',
+  'cacheSweep',
+  'probeRoster',
+  'reportingJobRoster',
+  'deletedVideoCheckRoster',
+  'historyPurgeRoster',
+  'retentionCurveRoster',
+] as const
 
 const entry = fileURLToPath(new URL('../src/worker.ts', import.meta.url))
 
@@ -29,6 +45,29 @@ async function startWith(env: Record<string, string>): Promise<{ code: number; s
     const { code, stderr } = error as { code: number; stderr: string }
     return { code, stderr }
   }
+}
+
+function spawnWorker(app: pg.Pool) {
+  const child = spawn(process.execPath, [entry], {
+    env: {
+      PATH: process.env.PATH ?? '',
+      STILLSTATS_ENVIRONMENT: 'production',
+      RELEASE_CONTENT_ROOT: fixtureContentRoot,
+      DATABASE_URL: app.options.connectionString,
+      DELETION_LOG_KEY: randomBytes(32).toString('base64'),
+      GOOGLE_CLIENT_ID: 'test',
+      GOOGLE_CLIENT_SECRET: 'test',
+      TOKEN_ENCRYPTION_KEYS: `1:${randomBytes(32).toString('base64')}`,
+    },
+  })
+  const output = { stdout: '', stderr: '' }
+  child.stdout.on('data', (chunk) => {
+    output.stdout += chunk
+  })
+  child.stderr.on('data', (chunk) => {
+    output.stderr += chunk
+  })
+  return { child, output }
 }
 
 function startConfigWith(env: Record<string, string>) {
@@ -117,29 +156,12 @@ describe('the worker at a stop', () => {
         const lock = await admin.connect()
         await lock.query('begin; lock table feedback_messages in access exclusive mode')
 
-        const child = spawn(process.execPath, [entry], {
-          env: {
-            PATH: process.env.PATH ?? '',
-            STILLSTATS_ENVIRONMENT: 'production',
-            RELEASE_CONTENT_ROOT: fixtureContentRoot,
-            DATABASE_URL: app.options.connectionString,
-            DELETION_LOG_KEY: randomBytes(32).toString('base64'),
-            GOOGLE_CLIENT_ID: 'test',
-            GOOGLE_CLIENT_SECRET: 'test',
-            TOKEN_ENCRYPTION_KEYS: `1:${randomBytes(32).toString('base64')}`,
-          },
-        })
+        const { child, output } = spawnWorker(app)
         const exited = once(child, 'exit')
-        let stdout = ''
-        let stderr = ''
-        child.stdout.on('data', (chunk) => {
-          stdout += chunk
-        })
-        child.stderr.on('data', (chunk) => {
-          stderr += chunk
-        })
         try {
-          await expect.poll(() => stdout, { timeout: 15_000 }).toContain('Job worker started')
+          await expect
+            .poll(() => output.stdout, { timeout: 15_000 })
+            .toContain('Job worker started')
           await expect.poll(state, { timeout: 5_000 }).toBe('active')
 
           for (const signal of ['SIGTERM', 'SIGTERM', 'SIGINT'] as const) {
@@ -149,11 +171,60 @@ describe('the worker at a stop', () => {
           await lock.query('rollback')
 
           const [code, signal] = await exited
-          expect({ code, signal, stderr }).toEqual({ code: 0, signal: null, stderr: '' })
+          expect({ code, signal, stderr: output.stderr }).toEqual({
+            code: 0,
+            signal: null,
+            stderr: '',
+          })
           expect(await state()).toBe('completed')
         } finally {
           lock.release(true)
           child.kill('SIGKILL')
+        }
+      }),
+    )
+  }, 30_000)
+})
+
+describe('the worker with every job connection in use', () => {
+  test('still lets pg-boss reach Postgres, which a stop needs to put the jobs back', async () => {
+    const database = await migrationDatabase('worker_busy_connections')
+    onTestFinished(() => database.drop())
+    await database.migrateOn()
+
+    await database.asAdmin((admin) =>
+      database.asApp(async (app) => {
+        const sender = await startJobRunner(app)
+        for (const queue of tenQueues) await sender.send(queue, {})
+
+        // Each job reads or writes one of these tables, so it holds its connection.
+        const lock = await admin.connect()
+        await lock.query('begin')
+        const { rows } = await lock.query<{ tables: string }>(
+          `select string_agg(format('%I.%I', schemaname, tablename), ', ') as tables
+           from pg_tables where schemaname = 'public'`,
+        )
+        await lock.query(`lock table ${rows[0]?.tables} in access exclusive mode`)
+        const waiting = async () =>
+          (
+            await admin.query(
+              `select 1 from pg_stat_activity
+               where datname = current_database() and wait_event_type = 'Lock'`,
+            )
+          ).rowCount
+
+        const { child } = spawnWorker(app)
+        try {
+          await expect.poll(waiting, { timeout: 15_000 }).toBe(tenQueues.length)
+
+          const id = await sender.send('proGrantEnd', {})
+          const state = async () =>
+            (await app.query('select state from pgboss.job where id = $1', [id])).rows[0]?.state
+          await expect.poll(state, { timeout: 5_000 }).not.toBe('created')
+        } finally {
+          lock.release(true)
+          child.kill('SIGKILL')
+          await sender.stop({ graceful: false })
         }
       }),
     )

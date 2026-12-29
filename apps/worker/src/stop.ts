@@ -12,6 +12,16 @@ import type { PgBoss } from 'pg-boss'
  */
 export const stopWaitMs = 8_000
 
+export function allPools(...pools: Pick<pg.Pool, 'end'>[]): Pick<pg.Pool, 'end'> {
+  return {
+    async end() {
+      const results = await Promise.allSettled(pools.map((pool) => pool.end()))
+      const failed = results.find((result) => result.status === 'rejected')
+      if (failed) throw failed.reason
+    },
+  }
+}
+
 /**
  * Stops the worker: no new job starts, the running ones get `waitMs` to finish, and the pool closes,
  * after which nothing keeps the process alive. When the wait runs out, the process exits at once
