@@ -3,11 +3,11 @@
 // `vite:preloadError` event as Vite's preload helper does (vite.dev, "Load Error Handling"), rather
 // than a browser that asks a server for a file a deploy removed. docs/reviews/stillstats-875/repro
 // does that in Chrome.
-import { act, type ComponentType, createElement, Suspense } from 'react'
+import { act, type ComponentType, createElement, lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
-import { installPreloadErrorHandler } from './chunk-error.ts'
+import { installPreloadErrorHandler, unlessReloading } from './chunk-error.ts'
 import { lazyScreen } from './lazy-screen.tsx'
 
 beforeEach(() => {
@@ -47,23 +47,27 @@ function fileOf(name: string) {
 }
 
 /** The page's handler, its storage empty as on a page that has not reloaded, and its reloads. */
-function pageReloads() {
+function pageHandler(lastReload: number | null = null) {
   const reload = vi.fn()
-  onTestFinished(
-    installPreloadErrorHandler({
-      storage: () => ({ getItem: () => null, setItem: () => {} }),
-      reload,
-      loadedByReload: () => false,
+  const dispose = installPreloadErrorHandler({
+    storage: () => ({
+      getItem: () => (lastReload === null ? null : String(lastReload)),
+      setItem: () => {},
     }),
-  )
-  return reload
+    reload,
+    loadedByReload: () => false,
+  })
+  onTestFinished(dispose)
+  return { reload, dispose }
 }
 
+const pageReloads = () => pageHandler().reload
+
 /** The screen behind the boundaries App gives it. */
-function open(Screen: ComponentType) {
+function open(Screen: ComponentType, onCaughtError: (error: unknown) => void = () => {}) {
   const container = document.createElement('div')
   document.body.append(container)
-  const root = createRoot(container, { onCaughtError: () => {} })
+  const root = createRoot(container, { onCaughtError })
   const draw = () =>
     root.render(
       createElement(
@@ -191,4 +195,123 @@ test('a screen on the page stays the one mounted once its file has loaded, and t
   expect(mounted).not.toBeNull()
   expect(container.querySelector('.video')).toBe(mounted)
   expect(open(Video).container.querySelector('.video')).not.toBeNull()
+})
+
+function loadingAhead() {
+  const audience = fileOf('audience')
+  lazyScreen(audience.load).loadAhead()
+  onTestFinished(() => audience.loads[0]?.land())
+}
+
+/**
+ * Holds the handler's timer until the test runs it, so React always catches an error first, as it
+ * can in a browser. React's own clock reads past the 300 ms it holds a fallback for.
+ */
+function holdTimers() {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const now = performance.now.bind(performance)
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => now() + 300)
+  onTestFinished(() => {
+    clock.mockRestore()
+    vi.useRealTimers()
+  })
+}
+
+/** Lets React draw the alert outside `act`, which would keep the draw until its callback ends. */
+async function alertShown(container: HTMLElement) {
+  const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+  environment.IS_REACT_ACT_ENVIRONMENT = false
+  try {
+    while (!container.querySelector('[role="alert"]')) {
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+  } finally {
+    environment.IS_REACT_ACT_ENVIRONMENT = true
+  }
+}
+
+const plainLazy = (load: () => Promise<ComponentType>) =>
+  lazy(() => load().then((Screen) => ({ default: Screen })))
+
+const askedAhead = (load: () => Promise<ComponentType>) => {
+  const Screen = lazyScreen(load)
+  Screen.loadAhead()
+  return Screen
+}
+
+// The rule of stillstats#155: a page that reloads for a missing file reports no error of a screen.
+test.each([
+  { kind: 'a screen loading ahead', screenOf: askedAhead },
+  { kind: 'a screen that loads on a click alone', screenOf: plainLazy },
+])(
+  'a missing file of $kind is not reported when the page reloads for it beside background loads, one of them failed',
+  async ({ screenOf }) => {
+    const reload = pageReloads()
+    const report = vi.fn()
+    loadingAhead()
+    const video = fileOf('video')
+    lazyScreen(video.load).loadAhead()
+    const clicked = fileOf('clicked')
+    const { container } = open(screenOf(clicked.load), unlessReloading(report))
+    holdTimers()
+
+    video.loads[0]?.lose()
+    clicked.loads[0]?.lose()
+    await alertShown(container)
+    vi.runAllTimers()
+
+    expect(reload).toHaveBeenCalledTimes(1)
+    expect(report).not.toHaveBeenCalled()
+  },
+)
+
+test('a missing file beside a background load is reported when the page reloaded a moment ago', async () => {
+  const { reload } = pageHandler(Date.now())
+  const report = vi.fn()
+  loadingAhead()
+  const clicked = fileOf('clicked')
+  const { container } = open(plainLazy(clicked.load), unlessReloading(report))
+  holdTimers()
+
+  clicked.loads[0]?.lose()
+  await alertShown(container)
+  vi.runAllTimers()
+
+  expect(reload).not.toHaveBeenCalled()
+  expect(report.mock.calls.map(([error]) => String(error))).toEqual([
+    'TypeError: Failed to fetch dynamically imported module: clicked',
+  ])
+})
+
+test('a render error caught as a background load fails is reported, once, and the next one at once', async () => {
+  const reload = pageReloads()
+  const reported: unknown[] = []
+  const report = unlessReloading((error: unknown) => reported.push(error))
+  const video = fileOf('video')
+  lazyScreen(video.load).loadAhead()
+  holdTimers()
+
+  video.loads[0]?.lose()
+  await new Promise((resolve) => setImmediate(resolve))
+  report('a render error')
+  vi.runAllTimers()
+  report('a later one')
+
+  expect(reload).not.toHaveBeenCalled()
+  expect(reported).toEqual(['a render error', 'a later one'])
+})
+
+test('a page whose handler is removed before its timer runs does not reload', async () => {
+  const { reload, dispose } = pageHandler()
+  loadingAhead()
+  const clicked = fileOf('clicked')
+  const { container } = open(plainLazy(clicked.load))
+  holdTimers()
+
+  clicked.loads[0]?.lose()
+  await alertShown(container)
+  dispose()
+  vi.runAllTimers()
+
+  expect(reload).not.toHaveBeenCalled()
 })

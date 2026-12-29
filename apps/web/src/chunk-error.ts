@@ -47,16 +47,25 @@ function pageLoadedByReload(): boolean {
 /** Whether the page is on its way out, reloading for a missing chunk. */
 let reloading = false
 
+const pendingTimers = new Set<ReturnType<typeof setTimeout>>()
+const deferredReports: Array<() => void> = []
+
 /**
  * An error callback that says nothing while the page reloads for a missing chunk. Vite answers an
  * import whose error the handler below prevented with no module, so the screen's `lazy` throws a
- * TypeError before the reload lands, which names no fault of the screen.
+ * TypeError before the reload lands, which names no fault of the screen. React can also catch an
+ * error before the handler's timer has decided on a reload, so the report waits for that timer.
  */
 export function unlessReloading<Args extends unknown[]>(
   report: (...args: Args) => void,
 ): (...args: Args) => void {
   return (...args) => {
-    if (!reloading) report(...args)
+    if (reloading) return
+    if (pendingTimers.size > 0) {
+      deferredReports.push(() => report(...args))
+      return
+    }
+    report(...args)
   }
 }
 
@@ -131,9 +140,19 @@ export function installPreloadErrorHandler({
     if (loadsAhead.size > 0) {
       // The event does not say whose import failed, and a click's can fail beside a background
       // load. Left to Vite, the error reaches its own load before the next timer runs.
-      setTimeout(() => {
-        if (!failedAhead.has(event.payload)) reloadOnce()
+      const timer = setTimeout(() => {
+        pendingTimers.delete(timer)
+        try {
+          if (!failedAhead.has(event.payload)) reloadOnce()
+        } finally {
+          if (pendingTimers.size === 0) {
+            for (const report of deferredReports.splice(0)) {
+              if (!reloading) report()
+            }
+          }
+        }
       })
+      pendingTimers.add(timer)
       return
     }
     if (reloadOnce()) event.preventDefault()
@@ -141,6 +160,9 @@ export function installPreloadErrorHandler({
   target.addEventListener('vite:preloadError', listener)
   return () => {
     target.removeEventListener('vite:preloadError', listener)
+    for (const timer of pendingTimers) clearTimeout(timer)
+    pendingTimers.clear()
+    deferredReports.length = 0
     reloading = false
   }
 }
