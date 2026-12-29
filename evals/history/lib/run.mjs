@@ -112,11 +112,16 @@ export function sessionEnv(env = process.env) {
  * as the skills. `closed` names the folders no tool may read wherever they are: this repository,
  * which holds the graders and the history, and the results.
  */
-export function sessionSettings({ closed = [], home = homedir() } = {}) {
+export function sessionSettings({
+  closed = [],
+  home = homedir(),
+  config = process.env.CLAUDE_CONFIG_DIR ?? join(home, '.claude'),
+} = {}) {
   // The transcripts hold how earlier sessions solved the same work. The rest hold credentials.
   const paths = [
-    ...['.claude/projects', '.config', '.ssh', '.aws', '.gnupg', '.kube', '.docker', '.t3'].map(
-      (path) => join(home, path),
+    join(config, 'projects'),
+    ...['.config', '.ssh', '.aws', '.gnupg', '.kube', '.docker', '.t3'].map((path) =>
+      join(home, path),
     ),
     ...closed,
   ]
@@ -173,17 +178,20 @@ export function sessionArgs({ model, effort, turns, user, systemPromptFile, clos
 }
 
 const running = new Map()
+
+/** Asks a session to end, and ends it five seconds later when it has not. */
+function end(child) {
+  child.kill('SIGTERM')
+  setTimeout(() => child.kill('SIGKILL'), 5000).unref()
+}
+
 let stopping = false
 
 /** Ends every session still running, and answers once they are gone. No other can start after it. */
 export async function stopSessions() {
   stopping = true
-  for (const child of running.keys()) child.kill('SIGTERM')
-  const killed = setTimeout(() => {
-    for (const child of running.keys()) child.kill('SIGKILL')
-  }, 5000)
+  for (const child of running.keys()) end(child)
   await Promise.all(running.values())
-  clearTimeout(killed)
 }
 
 /** Who pays for the session, from the first event of its stream, or undefined before that event. */
@@ -217,12 +225,13 @@ export async function runSession({ command = 'claude', args, cwd, prompt, minute
   let timedOut = false
   const timer = setTimeout(() => {
     timedOut = true
-    child.kill('SIGTERM')
+    end(child)
   }, minutes * 60_000)
   child.stdout.setEncoding('utf8').on('data', (chunk) => {
     stream += chunk
-    paidBy ??= paidByOf(stream)
-    if (paidBy !== undefined && paidBy !== 'none') child.kill('SIGTERM')
+    if (paidBy !== undefined) return
+    paidBy = paidByOf(stream)
+    if (paidBy !== undefined && paidBy !== 'none') end(child)
   })
   child.stderr.setEncoding('utf8').on('data', (chunk) => {
     stderr += chunk

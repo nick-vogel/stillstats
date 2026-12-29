@@ -13,6 +13,10 @@ export function grade(session) {
   return [
     check('the event is added', event !== undefined, 'no new theme event in apps/web/src'),
     check('a test covers it', names(code(['apps/web/*.test.ts', 'apps/web/*.test.tsx'])), 'none'),
-    check('the README lists it', names(code('README.md')), 'not listed there'),
+    check(
+      'the README lists it',
+      names(addedLines(session, 'README.md').join('\n')),
+      'not listed there',
+    ),
   ]
 }

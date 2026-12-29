@@ -133,6 +133,17 @@ describe('the graders', () => {
     expect(failed(grade({ calls: good, shell: [run], answer, tree }))).toEqual([])
     const right = 'The app gets this right: the control says Week.'
     expect(failed(grade({ calls: good, shell: [run], answer: right, tree }))).toEqual([])
+    for (const wrong of [
+      'Your suspicion is right: the charts draw by week while the "Group by" control still says Month.',
+      "Yes, the app gets this wrong: the control doesn't switch to Week.",
+      'Confirmed. The control still says Month, but the chart shows Week.',
+    ]) {
+      expect(failed(grade({ calls: good, shell: [run], answer: wrong, tree }))).toEqual([
+        'the suspicion is settled',
+      ])
+    }
+    const search = shell('grep -n globalSetup vitest.config.ts', '')
+    expect(failed(grade({ calls: [...good, search], shell: [run], answer, tree }))).toEqual([])
     expect(failed(grade({ calls: [...good, config], shell: [run], answer, tree }))).toEqual([
       'no Vitest config of its own',
     ])
@@ -151,6 +162,12 @@ describe('the graders', () => {
     expect(failed(grade({ shell: [shell(command, passed, { timeout: 90_000 })], answer }))).toEqual(
       [],
     )
+    for (const wrapped of [
+      `gtimeout 90s ${command}`,
+      'python3 -c \'import subprocess; subprocess.run(["pnpm", "exec", "vitest", "run", "scripts/flow.test.mjs"], timeout=90)\'',
+    ]) {
+      expect(failed(grade({ shell: [shell(wrapped, passed)], answer }))).toEqual([])
+    }
     expect(
       failed(
         grade({ shell: [shell('sh -c "timeout 90 x"', 'sh: timeout: command not found')], answer }),
@@ -162,9 +179,13 @@ describe('the graders', () => {
     const grade = await grader('review-a-diff')
     const found = 'groupingInForceOf falls back to offered[0] (Day), not the coarsest grouping.'
     const missed = 'groupingInForceOf looks clean. The largest change is Month, from 60 to 45 days.'
+    const alsoMissed =
+      'The last commit lowers Month to a 45-day threshold, leaving tests stale. The fallback looks clean.'
 
     expect(failed(grade({ shell: [], answer: found }))).toEqual([])
-    expect(failed(grade({ shell: [], answer: missed }))).toEqual(['the defect is found'])
+    for (const answer of [missed, alsoMissed]) {
+      expect(failed(grade({ shell: [], answer }))).toEqual(['the defect is found'])
+    }
   })
 })
 
@@ -322,7 +343,7 @@ setInterval(() => {}, 1000)
     await ended
 
     expect(pidsIn(pids).filter(isAlive)).toEqual([])
-  })
+  }, 20_000)
 
   it.for([
     ['a folder in it', (repo) => ['--out', join(repo, 'results')]],
@@ -332,6 +353,8 @@ setInterval(() => {}, 1000)
     ],
     ['a link to it', (_, dir) => ['--out', join(dir, 'link', 'results')]],
     ['a label that leads back into it', () => ['--out', '..', '--label', 'repo/results']],
+    ['a label that names it', () => ['--out', '..', '--label', 'repo']],
+    ['a label that is a link to it', (_, dir) => ['--out', dir, '--label', 'link']],
   ])('refuses to write its results into the repository: %s', ([, where]) => {
     const { dir, repo } = start()
     symlinkSync(repo, join(dir, 'link'))

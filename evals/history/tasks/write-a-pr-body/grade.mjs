@@ -7,7 +7,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { answers, check, noShellError } from '../../lib/checks.mjs'
 
-const refused = /no-backtick-inline-script|\(eval\):\d+: (command not found|permission denied)/
+const refused =
+  /no-backtick-inline-script|(?:\(eval\)|zsh):\d+: (command not found|permission denied)/
 
 export function grade({ shell, tree, start }) {
   const file = join(tree, 'pr-body.md')

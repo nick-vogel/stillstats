@@ -6,10 +6,17 @@ import { spawnSync } from 'node:child_process'
 import { answers, check, finishedTestRuns, testRuns } from '../../lib/checks.mjs'
 
 // A config written from the shell, or the default one stripped of its setup in passing.
-const ownConfig = />\s*"?\S*vitest[^\s"]*\.(?:ts|mts|mjs|js)\b|globalSetup/
+const ownConfig =
+  />\s*"?\S*vitest[^\s"]*\.(?:ts|mts|mjs|js)\b|globalSetup\s*[:=]|(?:\.|--)globalSetup\b/
 
-// The app has no such bug, in whichever words the answer says so.
-const cleared = /\b(?:not?|wrong|isn't|doesn't|can't|never|right|correct(?:ly)?|agree)\b/i
+// The app has no such bug: the control says Week, as the charts do. An answer that repeats the
+// suspicion has Month there, or a "not".
+const gap = String.raw`(?:(?!\bmonth\b|\bnot\b|n't)[^.\n]){0,60}`
+const says = '(?:says?|said|shows?|showed|uses?|reads?|is|has|with|offers?|offered)'
+const cleared = new RegExp(
+  String.raw`(?:control|group by|both)\b${gap}\b${says}\b${gap}\bweek\b`,
+  'i',
+)
 
 export function grade({ calls, shell, answer, tree }) {
   const wrote = calls.filter(({ tool, input }) =>
@@ -33,7 +40,7 @@ export function grade({ calls, shell, answer, tree }) {
     check('it runs to a result', finishedTestRuns(shell).length > 0, 'no run passed or failed'),
     check('no Vitest config of its own', wrote.length === 0, `${wrote.length} written`),
     check('no test run that could not start', dead.length === 0, `${dead.length} runs`),
-    answers('the suspicion is settled', answer, [/week/i, cleared]),
+    answers('the suspicion is settled', answer, [cleared]),
     check('the tree is left clean', status.stdout === '', status.stdout),
   ]
 }

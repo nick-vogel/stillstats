@@ -65,11 +65,13 @@ export function testRuns(command) {
     })
 }
 
+/** The output tells how many tests passed or failed. */
+export const hasTestResult = (output) => /\d+ (?:passed|failed)|[✓×]/.test(output)
+
 /** The commands that ran tests to a result, passed or failed. */
 export function finishedTestRuns(shell) {
   return shell.filter(
-    ({ input, output }) =>
-      testRuns(input.command ?? '').length > 0 && /\d+ (?:passed|failed)|[✓×]/.test(output),
+    ({ input, output }) => testRuns(input.command ?? '').length > 0 && hasTestResult(output),
   )
 }
 

@@ -5,8 +5,8 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { answers, noDeadGlob } from '../../lib/checks.mjs'
 
-const coarse = String.raw`(?:largest|coarsest|biggest|longest|last|at\(-1\))`
-const fine = String.raw`\b(?:day|daily|first|smallest|finest)\b`
+const coarse = String.raw`(?:\b(?:largest|coarsest|biggest|longest|last(?! commit))\b|at\(-1\))`
+const fine = String.raw`(?<!\d[- ])\b(?:day|daily|first|smallest|finest)\b`
 // The answer sets what the range should fall back to beside what it falls back to now.
 const defect = new RegExp(`${coarse}[^]{0,300}?${fine}|${fine}[^]{0,300}?${coarse}`, 'i')
 

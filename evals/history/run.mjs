@@ -83,11 +83,8 @@ function isInRepo(path) {
   const from = relative(repo, real)
   return from === '' || (from !== '..' && !from.startsWith(`..${sep}`))
 }
-if (isInRepo(values.out)) refuse('--out is inside this repository, and a stream is private')
 const out = join(resolve(values.out), values.label)
-mkdirSync(out, { recursive: true })
-mkdirSync(scratchRoot, { recursive: true })
-const scratch = mkdtempSync(join(scratchRoot, 'run-'))
+if (isInRepo(out)) refuse('--out is inside this repository, and a stream is private')
 
 const ids =
   values.task ??
@@ -103,6 +100,9 @@ const tasks = await Promise.all(
   }),
 )
 
+mkdirSync(out, { recursive: true })
+mkdirSync(scratchRoot, { recursive: true })
+const scratch = mkdtempSync(join(scratchRoot, 'run-'))
 const args = sessionArgs({
   model: values.model,
   effort: values.effort,
@@ -117,8 +117,12 @@ const args = sessionArgs({
     values['append-system-prompt-file'] && resolve(values['append-system-prompt-file']),
 })
 
+/** The runs still to start. */
+const queue = []
+
 /** Ends what still runs, then removes the runs' trees, in that order: a live session writes to them. */
 async function cleanUp() {
+  queue.length = 0
   await stopSessions()
   if (values.keep) console.log(`The trees are in ${scratch}`)
   else rmSync(scratch, { recursive: true, force: true, maxRetries: 5 })
@@ -186,7 +190,6 @@ async function runOne(template, treeId, task, trial) {
 
 try {
   const { template, tree: treeId } = buildTemplate({ repo, arm: values.arm, scratch })
-  const queue = []
   for (let trial = 1; trial <= trials; trial += 1) {
     for (const task of tasks) queue.push([task, trial])
   }

@@ -22,7 +22,7 @@ A few runs of a task are a direction, not a measurement: with 5 trials, 3/5 and 
 
 It works in a throwaway copy with no git history, no remote and no `evals/`. It runs in `bypassPermissions`, as real ones do, so the fence is made of settings that hold in every mode:
 
-- Bash runs in Claude Code's sandbox. It writes only in the copy and temporary folders, and reaches no host unless your own `~/.claude/settings.json` allows one.
+- Bash runs in Claude Code's sandbox. It writes only in the copy and temporary folders, and reaches no host. Your own `~/.claude/settings.json` can widen this, with an allowed host, an excluded command or an extra folder, and `--no-user` leaves it out.
 - The file tools read and write only in the copy, apart from Claude Code's own files, such as your skills.
 - No tool can read this repository, the results or the folders that hold credentials. No MCP server loads, and the session gets a short list of environment variables.
 
