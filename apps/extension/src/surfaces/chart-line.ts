@@ -154,11 +154,14 @@ export function viewsChartLine({ ask }: Pick<SurfaceOptions, 'ask'>) {
       const answer = daysOf({ ...video, window }, passAgain)
       const points =
         answer && pointsOf(chart, answer, { window, language: document.documentElement.lang })
-      const box = boxOf(chart)
-      if (!points || !(box.width > 0 && box.height > 0)) {
+      const { width, height } = boxOf(chart)
+      if (!points || !(width > 0 && height > 0)) {
         takeDown()
         return
       }
+      // The key can wrap the words it sits beside and move the chart, so it is up before a measure.
+      keyChartLine(figure, true)
+      const box = boxOf(chart)
       const drawnFrom = (host: HTMLElement) => {
         const origin = host.getBoundingClientRect()
         const place = [box.left - origin.left, box.top - origin.top, box.width, box.height]
@@ -166,6 +169,7 @@ export function viewsChartLine({ ask }: Pick<SurfaceOptions, 'ask'>) {
       }
       if (up?.host.isConnected && up.figure === figure && up.drawnFor === drawnFrom(up.host)) return
       takeDown()
+      keyChartLine(figure, true)
       const host = renderChartLine({
         document,
         surface: 'analytics',
@@ -173,7 +177,6 @@ export function viewsChartLine({ ask }: Pick<SurfaceOptions, 'ask'>) {
         box,
         points,
       })
-      keyChartLine(figure, true)
       up = { host, figure, section, words, drawnFor: drawnFrom(host) }
       if (typeof ResizeObserver !== 'undefined') {
         // Studio may move its chart with no change to the page's elements, as a window resize does.

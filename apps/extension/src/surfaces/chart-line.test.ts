@@ -43,9 +43,13 @@ function drawChart({ scale, dates }: { scale: string[]; dates: string[] }): void
 let holderAt: { left: number; top: number }
 /** Where the line's own element lands: the holder's place, or that of an element around it. */
 let hostAt: { left: number; top: number } | undefined
+/** How far the key pushes the chart down, where the words it sits beside have no room for it. */
+let keyPushes: number
 
 function placeOf(element: Element): DOMRect {
-  const { left, top } = (element.matches('[data-stillstats-surface]') && hostAt) || holderAt
+  const at = (element.matches('[data-stillstats-surface]') && hostAt) || holderAt
+  const { left } = at
+  const top = at.top + (keyed() ? keyPushes : 0)
   const [, index, steps] = /at-(\d)-of-(\d)/.exec(element.getAttribute('class') ?? '') ?? []
   if (index) return new DOMRect(left + 20, top + 10 + (150 * Number(index)) / Number(steps), 600, 0)
   if (element.matches('.mouseCapturePane')) return new DOMRect(left + 20, top + 10, 600, 150)
@@ -125,6 +129,7 @@ beforeEach(() => {
   vi.setSystemTime(now)
   holderAt = { left: 100, top: 400 }
   hostAt = undefined
+  keyPushes = 0
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     return placeOf(this)
   })
@@ -318,6 +323,17 @@ describe('once the line is up', () => {
     await vi.advanceTimersByTimeAsync(1_000)
     expect(lines()).toHaveLength(1)
     expect(top()).toBe('450px')
+  })
+
+  test('a key that pushes the chart down leaves the line on the chart', async () => {
+    keyPushes = 20
+    await showWithLine()
+    const [line] = lines()
+    document.body.append(document.createElement('div'))
+    await vi.advanceTimersByTimeAsync(1_000)
+
+    expect(line?.shadowRoot?.querySelector('svg')?.style.top).toBe('10px')
+    expect(lines()).toEqual([line])
   })
 
   test('the flag turned off takes it down at the next look', async () => {
