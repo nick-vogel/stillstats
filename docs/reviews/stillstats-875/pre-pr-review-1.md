@@ -316,11 +316,11 @@ Tests added: 11 (8 in `apps/web/src/lazy-screen.test.ts`, 3 in `apps/web/src/app
 
 ## Remediation — 2026-12-28
 
-| Finding | Commit | Proof | Comments added | Verify verdict |
-| --- | --- | --- | --- | --- |
+| Finding    | Commit                                                                           | Proof                                                                                                                                                                                         | Comments added                                                                               | Verify verdict      |
+| ---------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------- |
 | 1 (MEDIUM) | `12555b13` a missing file is reported as an error while a background load is out | red→green: `pnpm exec vitest run --config docs/reviews/stillstats-875/repro/vitest.repro.config.ts` (2 failed, then 2 passed), and 3 of the 5 new tests in `apps/web/src/lazy-screen.test.ts` | 2 lines in `chunk-error.ts` (React can catch the error before the timer), 6 in the test file | proved by execution |
-| 2 (LOW) | — deferred | — | — | outside this pass |
-| 3 (LOW) | — deferred | — | — | outside this pass |
+| 2 (LOW)    | — deferred                                                                       | —                                                                                                                                                                                             | —                                                                                            | outside this pass   |
+| 3 (LOW)    | — deferred                                                                       | —                                                                                                                                                                                             | —                                                                                            | outside this pass   |
 
 The other 2 new tests (the reload guard holds the page, a render error beside a failed background load) pass on the old code too: they pin that a held report is still sent, and fail when the flush is taken out. Full suite on Node 24 before the commit: 365 files, 8,355 tests passed, 2 expected failures. Two comments in the test file were removed after that run, and the web tests around the change were run again.
 
