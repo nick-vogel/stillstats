@@ -140,6 +140,6 @@ describe('the browser walk report', () => {
     })
     expect(passed).toBe(false)
     expect(text).toContain('"acount menu"')
-    expect(text).not.toContain('"account menu",')
+    expect(text).not.toContain('"account menu"')
   })
 })
