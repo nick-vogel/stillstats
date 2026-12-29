@@ -26,6 +26,7 @@ import type { FakeUpload, VideoNumbers } from '@creator-analytics/fake-google'
 import { googleCallTimeoutMs } from '@creator-analytics/token-vault'
 import { quotaDayOf } from '@creator-analytics/youtube-gateway'
 import { describe, expect } from 'vitest'
+import { laterAnalyticsQueriesOverlap } from '../test/analytics-overlap.ts'
 import type { Browser } from '../test/browser.ts'
 import { badRangeQueries, metricQueriesOf } from '../test/custom-range.ts'
 import { channelsOf, connect, seedChannel, signIn, userIdOf } from '../test/flows.ts'
@@ -349,7 +350,7 @@ describe('seam 1: list every upload with its lifetime numbers', () => {
     })
   })
 
-  test('a page or page size that is not a whole number in range is refused before any read', async ({
+  test('a page or page size that is not a whole number in range, or a withoutRevenue that is neither true nor false, is refused before any read', async ({
     web,
   }) => {
     const api = await startApi(web)
@@ -367,11 +368,12 @@ describe('seam 1: list every upload with its lifetime numbers', () => {
         // One past the largest whole number a double holds exactly, and one past the largest double.
         { page: '9007199254740992' },
         { page: '9'.repeat(309) },
+        { withoutRevenue: 'yes' },
       ].map((query) => listVideos(browser, channelId, query)),
     )
 
     expect(refused).toEqual(
-      Array.from({ length: 8 }, () => ({ status: 400, body: { error: 'invalid_query' } })),
+      Array.from({ length: 9 }, () => ({ status: 400, body: { error: 'invalid_query' } })),
     )
     expect(api.google.dataApiRequests).toHaveLength(before)
     expect(api.google.analyticsRequests).toHaveLength(0)
@@ -1858,6 +1860,7 @@ describe('seam 1: the video list refuses a repeated query parameter', () => {
     ['page', ['1', '2'], 'invalid_query'],
     ['pageSize', ['10', '25'], 'invalid_query'],
     ['includeScheduled', ['true', 'false'], 'invalid_query'],
+    ['withoutRevenue', ['true', 'false'], 'invalid_query'],
     ['window', ['lifetime', 'last28'], 'invalid_window'],
     ['sort', ['views', '-publishedAt'], 'invalid_sort'],
     ['format', ['short', 'video'], 'invalid_format'],
@@ -2384,6 +2387,8 @@ describe('seam 1: the video list keeps the existing refusals', () => {
     const read = await listVideos(browser, channelId)
 
     expect(read).toEqual({ status: 502, body: { refusal: 'google_failed' } })
+    // The last processed day alone: its failure ends the list before any other query.
+    expect(api.google.analyticsRequests).toHaveLength(1)
   })
 
   test('a list whose uploads read Google stops answering partway gets google_failed, and keeps the units spent before', async ({
@@ -2542,6 +2547,27 @@ describe('seam 1: the video list keeps the existing refusals', () => {
   })
 })
 
+describe('seam 1: the Analytics gate of a calendar video list', () => {
+  test('once Google has answered the last processed day in the same list, its other Analytics queries overlap', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api, [upload(1), upload(2)])
+
+    let listed: Awaited<ReturnType<typeof listVideos>> | undefined
+    const overlapped = await laterAnalyticsQueriesOverlap(api, async () => {
+      listed = await listVideos(browser, channelId, { window: 'last7' })
+    })
+
+    expect(listed?.status).toBe(200)
+    expect(overlapped).toBe(true)
+    // The last processed day, the metrics and the content types.
+    expect(api.google.analyticsRequests).toHaveLength(3)
+  })
+})
+
 describe('seam 1: a failed read in a video list', () => {
   test('an Analytics outage on a calendar video list stops after one Analytics call', async ({
     web,
@@ -2607,6 +2633,7 @@ describe('seam 1: a failed read in a video list', () => {
           trafficSource: null,
           minImpressions: null,
           withRetentionCurve: false,
+          withoutRevenue: false,
         }),
       ).rejects.toThrow('history read db failure')
       await new Promise((resolve) => setTimeout(resolve, 20))

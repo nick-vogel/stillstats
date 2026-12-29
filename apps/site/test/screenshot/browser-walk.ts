@@ -5546,8 +5546,8 @@ try {
     }
   })
 
-  // The bar has to hide what passes under its corners, but its square fill should be
-  // indistinguishable from the page just outside the rounded line (stillstats#722).
+  // The bar has to hide what passes under its corners, but its square cover should be
+  // indistinguishable from the page outside the rounded line (stillstats#722).
   await walk('state: date range bar corners', async () => {
     try {
       // On taller screens the Year report can fit without scrolling.
@@ -5559,52 +5559,86 @@ try {
       })
       for (const mode of ['light', 'dark'] as const) {
         await systemIs(mode)
-        for (const path of ['/app/', '/app/audience', '/app/year-report']) {
+        for (const [path, loading] of [
+          ['/app/', false],
+          ['/app/audience', false],
+          ['/app/year-report', false],
+          ['/app/year-report', true],
+        ] as const) {
+          if (loading) {
+            // Hold the report's read, so the bar shows its placeholders.
+            await send('Fetch.enable', {
+              patterns: [{ urlPattern: '*/api/channels/*/year-report*' }],
+            })
+          }
           await send('Page.navigate', { url: stub.origin + path })
-          await ready()
+          await (loading
+            ? waitFor(
+                `!!document.querySelector('.controls-bar > .placeholder-year-field')`,
+                'The Year report held no place for its bar',
+              )
+            : ready())
           for (const stuck of [false, true]) {
             const clip = (await evaluate(`(async () => {
               const bar = document.querySelector('.controls-bar')
               if (${stuck}) {
                 scrollTo(0, bar.getBoundingClientRect().top + 180)
                 await new Promise(requestAnimationFrame)
-                // Put a dark or light strip right under the stuck bar, behind both corners.
-                const strip = document.createElement('div')
-                const box = bar.getBoundingClientRect()
-                Object.assign(strip.style, {
-                  position: 'fixed', top: '0', left: box.left + 'px',
-                  width: box.width + 'px', height: '4px', background: 'var(--ink)',
-                })
-                bar.before(strip)
               }
               const box = bar.getBoundingClientRect()
               if (${stuck} && box.top !== 0) throw new Error('The bar did not stick')
-              return { x: box.left - 4, y: box.top + scrollY, width: 8, height: 16, scale: 1 }
+              document.querySelector('.app').style.visibility = 'hidden'
+              return { x: box.left, y: box.top + scrollY, width: box.width, height: box.height, scale: 1 }
             })()`)) as { x: number; y: number; width: number; height: number; scale: number }
-            const { data } = (await send('Page.captureScreenshot', { format: 'png', clip })) as {
-              data: string
-            }
+            const shot = async () =>
+              ((await send('Page.captureScreenshot', { format: 'png', clip })) as { data: string })
+                .data
+            // The bare page's own pixels, its grain included, where the bar's corners go.
+            const page = await shot()
+            await evaluate(`(() => {
+              const bar = document.querySelector('.controls-bar')
+              document.querySelector('.app').style.visibility = ''
+              if (!${stuck}) return
+              // Put a dark or light strip right under the stuck bar, behind all four corners.
+              const strip = document.createElement('div')
+              const box = bar.getBoundingClientRect()
+              Object.assign(strip.style, {
+                position: 'fixed', top: '0', left: box.left + 'px',
+                width: box.width + 'px', height: box.height + 'px', background: 'var(--ink)',
+              })
+              bar.before(strip)
+            })()`)
+            const withBar = await shot()
             const difference = (await evaluate(`(async () => {
-              const image = new Image()
-              image.src = 'data:image/png;base64,${data}'
-              await image.decode()
-              const paint = document.createElement('canvas').getContext('2d')
-              paint.drawImage(image, 0, 0)
-              const pixel = (x, y = 1) => paint.getImageData(Math.floor(x * image.width), y, 1, 1).data
-              // The Year report has its own bar. Its solid square cover matches the panel inside.
-              const reference = ${path === '/app/year-report'} ? pixel(0.75, image.height - 1) : pixel(0.25)
-              return Math.max(...Array.from(pixel(0.75), (channel, i) => Math.abs(channel - reference[i])))
+              const cornersOf = async (data) => {
+                const image = new Image()
+                image.src = 'data:image/png;base64,' + data
+                await image.decode()
+                const canvas = document.createElement('canvas')
+                canvas.width = image.width
+                canvas.height = image.height
+                const paint = canvas.getContext('2d')
+                paint.drawImage(image, 0, 0)
+                // Two pixels square, outside the rounded line and clear of the box's own edge.
+                return [1, image.width - 3].flatMap((x) =>
+                  [1, image.height - 4].flatMap((y) => [...paint.getImageData(x, y, 2, 2).data]))
+              }
+              const page = await cornersOf('${page}')
+              const withBar = await cornersOf('${withBar}')
+              return Math.max(...withBar.map((channel, i) => Math.abs(channel - page[i])))
             })()`)) as number
-            // Allow for the page's grain on the two sides of the corner.
-            if (difference > 8) {
+            // The browser may round a layer's color by one.
+            if (difference > 1) {
               throw new Error(
-                `Bar corner differs by ${difference} on ${path} in ${mode}, stuck=${stuck}`,
+                `Bar corner differs by ${difference} on ${path} in ${mode}, stuck=${stuck}, loading=${loading}`,
               )
             }
           }
+          if (loading) await send('Fetch.disable')
         }
       }
     } finally {
+      await send('Fetch.disable')
       await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
       await systemIs('light')
       await send('Page.navigate', { url: stub.origin + '/app/' })
@@ -12919,11 +12953,10 @@ try {
      * again.
      */
     async function withNoChartChoice(act: () => Promise<void>): Promise<void> {
-      const {
-        chartChoice: _choice,
-        chartCard: _card,
-        ...kept
-      } = (await preferencesCall('GET')) as Record<string, unknown>
+      const { chartChoice: _choice, ...kept } = (await preferencesCall('GET')) as Record<
+        string,
+        unknown
+      >
       const clearChoice = async () => {
         await preferencesBackTo(kept)
       }

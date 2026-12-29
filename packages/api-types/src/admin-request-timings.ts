@@ -13,9 +13,18 @@ export interface RequestTimingRead {
 }
 
 /**
+ * One read of a paid channel's stored history in an API request, and how long it took. It
+ * can run beside the gateway's reads, so leave it out, by its name, of any sum of theirs.
+ */
+export interface RequestTimingHistoryRead {
+  name: 'storedHistory'
+  elapsedMs: number
+}
+
+/**
  * One API request's timing row as the admin route answers it: when it finished (ISO string),
- * method, matched route pattern (never its path), status, total ms, and each gateway read in the
- * order it finished. Holds no channel, video or user ID.
+ * method, matched route pattern (never its path), status, total ms, and each gateway read and
+ * stored history read in the order it finished. Holds no channel, video or user ID.
  */
 export interface AdminRequestTiming {
   finishedAt: string
@@ -23,7 +32,7 @@ export interface AdminRequestTiming {
   route: string
   status: number
   totalMs: number
-  reads: RequestTimingRead[]
+  reads: (RequestTimingRead | RequestTimingHistoryRead)[]
 }
 
 /**

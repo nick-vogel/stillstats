@@ -8,7 +8,7 @@
 # workspace package is a symlink to its source, and never uses `pnpm deploy`.
 
 FROM node:24.22.1-alpine AS base
-# tini forwards a stop signal to the whole process group, so `pnpm start` passes it to Node.
+# tini runs as the container's first process and forwards a stop signal to Node, which ends at once.
 RUN apk add --no-cache tini
 # A shared corepack home, so the non-root user runs the pnpm that root prepared, offline.
 ENV COREPACK_HOME=/opt/corepack
@@ -52,4 +52,6 @@ EXPOSE 3000
 # The release step runs the migrations from this image with MIGRATION_DATABASE_URL:
 #   pnpm --filter @creator-analytics/database migrate
 ENTRYPOINT ["/sbin/tini", "-g", "--"]
-CMD ["pnpm", "--filter", "@creator-analytics/api", "start"]
+# The package's own `start` command, run without pnpm, as the worker's image does (stillstats#882).
+WORKDIR /repo/apps/api
+CMD ["node", "src/server.ts"]

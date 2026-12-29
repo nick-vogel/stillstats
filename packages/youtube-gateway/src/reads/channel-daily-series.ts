@@ -43,13 +43,13 @@ export const channelDailySeries: ReadDefinition<ChannelRangeRequest, ChannelDayT
 
 /**
  * `channelDailySeries` over the earlier range a channel summary's charts draw (stillstats#281),
- * cached for 24 hours as `earlierChannelTotals` is, the most ADR 0006 allows: an earlier range
+ * cached for 23 hours as `earlierChannelTotals` is, for the reason given there: an earlier range
  * lies wholly before the range on view. Its own key, so an entry of the 6-hour read is never
- * answered for 24 hours, versioned since its days gained average view percentage (stillstats#634),
+ * answered for 23 hours, versioned since its days gained average view percentage (stillstats#634),
  * so a value cached without it is never read as the new shape.
  */
 export const earlierChannelDailySeries: ReadDefinition<ChannelRangeRequest, ChannelDayTotals[]> = {
   ...channelDailySeries,
   cacheKey: (request) => channelRangeKeyOf('earlierChannelDailySeries:v2', request),
-  cacheWindowMs: 24 * hourMs,
+  cacheWindowMs: 23 * hourMs,
 }

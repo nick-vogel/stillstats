@@ -39,6 +39,9 @@ export default defineConfig({
             {
               name: 'react-vendor',
               test: /\/node_modules\/(react|react-dom|scheduler)\//,
+              // Only the entry imports react-dom's client, so the count of 2 above would leave it in
+              // the entry, which changes in every release (stillstats#861).
+              minShareCount: 1,
               priority: 20,
             },
             {

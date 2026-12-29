@@ -22,7 +22,7 @@ export const channelDailyRevenue: ReadDefinition<ChannelRevenueRequest, ChannelD
 
 /**
  * `channelDailyRevenue` over the earlier range a channel summary's charts draw (stillstats#281),
- * cached for 24 hours as `earlierChannelRevenue` is, under its own key. Its `not_monetized` keeps
+ * cached for 23 hours as `earlierChannelRevenue` is, under its own key. Its `not_monetized` keeps
  * `channelDailyRevenue`'s window, as `earlierChannelRevenue`'s does, since in the summary's probe
  * group a cached refusal answers the range's own revenue reads too.
  */
@@ -32,6 +32,6 @@ export const earlierChannelDailyRevenue: ReadDefinition<
 > = {
   ...channelDailyRevenue,
   cacheKey: (request) => revenueKeyOf('earlierChannelDailyRevenue', request),
-  cacheWindowMs: 24 * hourMs,
+  cacheWindowMs: 23 * hourMs,
   refusalWindowMs: channelDailyRevenue.cacheWindowMs,
 }

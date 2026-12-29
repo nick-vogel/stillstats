@@ -10,6 +10,8 @@ export {
   type ReadCacheResult,
   type RequestLogLine,
   type RequestRead,
+  type RequestTimingEntry,
+  type StoredHistoryRead,
 } from './logger.ts'
 export {
   type RequestTrace,

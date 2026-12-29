@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
+import { baseline } from './lib/tasks.mjs'
 
 // check-graders.mjs against a scratch git repository holding two tasks: a replay whose merge makes a
 // value two and adds the test that checks it, and a probe whose solution adds a greeting module and
@@ -113,7 +114,8 @@ async function scratch() {
   commitAll('The eval tasks')
 }
 
-function check(args = [], env = process.env) {
+/** Runs the check at the scratch repository's own HEAD, which has no baseline commit. */
+function check(args = ['--at', 'HEAD'], env = process.env) {
   const result = spawnSync('node', [SCRIPT, ...args], { cwd: dir, encoding: 'utf8', env })
   return { ...result, output: `${result.stdout}${result.stderr}` }
 }
@@ -122,7 +124,7 @@ function check(args = [], env = process.env) {
 async function checkLeavingClones() {
   const tmp = join(dir, 'tmp')
   await mkdir(tmp)
-  const result = check([], { ...process.env, TMPDIR: tmp })
+  const result = check(['--at', 'HEAD'], { ...process.env, TMPDIR: tmp })
   const left = readdirSync(tmp).filter((name) => name.startsWith('evals-check-'))
   return { ...result, left }
 }
@@ -139,6 +141,16 @@ describe('pnpm evals:check', () => {
     expect(lines).toHaveLength(2)
     expect(lines.find((line) => line.includes('replay-value'))).toMatch(/^ok\b/)
     expect(lines.find((line) => line.includes('probe-greeting'))).toMatch(/^ok\b/)
+  })
+
+  it("checks the experiment's baseline commit unless it is given another", async () => {
+    await scratch()
+
+    const result = check([])
+
+    expect(result.status).not.toBe(0)
+    expect(result.stdout).toBe('')
+    expect(result.stderr).toContain(baseline)
   })
 
   it('fails when a grader passes its start, and names the task', async () => {
