@@ -3,6 +3,7 @@ import { reportOf, type WalkRun } from './walk-report.ts'
 
 const clean: WalkRun = {
   sizes: { js: 412_000, jsGzip: 121_345, css: 64_000, cssGzip: 14_210 },
+  only: [],
   steps: ['route: /app/', 'state: account menu open'],
   violations: [],
   failedSteps: [],
@@ -97,5 +98,36 @@ describe('the browser walk report', () => {
     })
     expect(passed).toBe(true)
     expect(text).toContain('route: /app/: Failed to load resource')
+  })
+
+  test('a walk of picked steps never reads as the full walk', () => {
+    const full = reportOf(clean)
+    const part = reportOf({ ...clean, only: ['account menu'], steps: ['state: account menu open'] })
+    expect(full.text).toContain('The browser walk passed.')
+    expect(part.passed).toBe(true)
+    expect(part.text).not.toContain('The browser walk passed.')
+    expect(part.text).toContain('--only')
+  })
+
+  test('a walk of picked steps fails on a violation as the full walk does', () => {
+    const { passed, text } = reportOf({
+      ...clean,
+      only: ['account menu'],
+      steps: ['state: account menu open'],
+      failedSteps: [{ step: 'state: account menu open', error: 'No menu opened' }],
+    })
+    expect(passed).toBe(false)
+    expect(text).toContain('state: account menu open did not complete: No menu opened')
+  })
+
+  test('a picked text that no step holds fails the walk and is named, so a typo never passes', () => {
+    const { passed, text } = reportOf({
+      ...clean,
+      only: ['account menu', 'acount menu'],
+      steps: ['state: account menu open'],
+    })
+    expect(passed).toBe(false)
+    expect(text).toContain('"acount menu"')
+    expect(text).not.toContain('"account menu",')
   })
 })
