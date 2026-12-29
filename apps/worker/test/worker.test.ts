@@ -1,9 +1,15 @@
 // Limits: startup config validation runs in-process through `readWorkerBootConfig` and
 // `readWorkerRuntimeConfig`, plus thin child-process smoke tests of `worker.ts` verifying entry
-// wiring and GlitchTip reporting before `DATABASE_URL`. The image's smoke run in CI covers a running worker against Postgres.
-import { execFile } from 'node:child_process'
+// wiring and GlitchTip reporting before `DATABASE_URL`, and one of a running worker that takes stop
+// signals. The image's smoke run in CI covers the container against Postgres.
+import { execFile, spawn } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { once } from 'node:events'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
+import { startJobRunner } from '@creator-analytics/database'
+import { migrationDatabase } from '@creator-analytics/database/testing'
 import { fixtureContentRoot } from '@creator-analytics/releases/testing'
 import { startFakeGlitchTip } from '@creator-analytics/reporter/testing'
 import { describe, expect, onTestFinished, test } from 'vitest'
@@ -91,4 +97,65 @@ describe('the worker at start', () => {
       release: '2026.11.9.1',
     })
   })
+})
+
+describe('the worker at a stop', () => {
+  test('finishes its running job and exits with code 0, however many stop signals arrive', async () => {
+    const database = await migrationDatabase('worker_stop_signals')
+    onTestFinished(() => database.drop())
+    await database.migrateOn()
+
+    await database.asAdmin((admin) =>
+      database.asApp(async (app) => {
+        const sender = await startJobRunner(app)
+        const id = await sender.send('feedbackRetention', {})
+        await sender.stop({ graceful: false })
+        const state = async () =>
+          (await app.query('select state from pgboss.job where id = $1', [id])).rows[0]?.state
+
+        // The job deletes from this table, so it runs until the lock is released.
+        const lock = await admin.connect()
+        await lock.query('begin; lock table feedback_messages in access exclusive mode')
+
+        const child = spawn(process.execPath, [entry], {
+          env: {
+            PATH: process.env.PATH ?? '',
+            STILLSTATS_ENVIRONMENT: 'production',
+            RELEASE_CONTENT_ROOT: fixtureContentRoot,
+            DATABASE_URL: app.options.connectionString,
+            DELETION_LOG_KEY: randomBytes(32).toString('base64'),
+            GOOGLE_CLIENT_ID: 'test',
+            GOOGLE_CLIENT_SECRET: 'test',
+            TOKEN_ENCRYPTION_KEYS: `1:${randomBytes(32).toString('base64')}`,
+          },
+        })
+        const exited = once(child, 'exit')
+        let stdout = ''
+        let stderr = ''
+        child.stdout.on('data', (chunk) => {
+          stdout += chunk
+        })
+        child.stderr.on('data', (chunk) => {
+          stderr += chunk
+        })
+        try {
+          await expect.poll(() => stdout, { timeout: 15_000 }).toContain('Job worker started')
+          await expect.poll(state, { timeout: 5_000 }).toBe('active')
+
+          for (const signal of ['SIGTERM', 'SIGTERM', 'SIGINT'] as const) {
+            child.kill(signal)
+            await sleep(100)
+          }
+          await lock.query('rollback')
+
+          const [code, signal] = await exited
+          expect({ code, signal, stderr }).toEqual({ code: 0, signal: null, stderr: '' })
+          expect(await state()).toBe('completed')
+        } finally {
+          lock.release(true)
+          child.kill('SIGKILL')
+        }
+      }),
+    )
+  }, 30_000)
 })

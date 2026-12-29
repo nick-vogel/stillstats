@@ -78,6 +78,14 @@ await work(
 )
 logger.info('Job worker started')
 
-for (const signal of ['SIGTERM', 'SIGINT'] as const) {
-  process.once(signal, () => stopWorker(boss, pool, logger))
+const stopSignals = ['SIGTERM', 'SIGINT'] as const
+let stopping: Promise<void> | undefined
+const onStopSignal = () => {
+  stopping ??= stopWorker(boss, pool, logger).finally(() => {
+    for (const signal of stopSignals) process.off(signal, onStopSignal)
+  })
+  return stopping
+}
+for (const signal of stopSignals) {
+  process.on(signal, onStopSignal)
 }
