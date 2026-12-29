@@ -328,34 +328,40 @@ main.tool-page {
    never matching in focus mode. Breakpoints follow the tool's 780px column wrap and where its
    drop-zone actions and toolbar fold onto fewer rows. */
 #thumbnail-tool:empty {
-  min-height: 1452px;
+  min-height: 1502px;
 }
 
 @media (width >= 383px) {
   #thumbnail-tool:empty {
-    min-height: 1431px;
+    min-height: 1481px;
   }
 }
 
 @media (width >= 387px) {
   #thumbnail-tool:empty {
-    min-height: 1410px;
+    min-height: 1461px;
   }
 }
 
 @media (width >= 396px) {
   #thumbnail-tool:empty {
+    min-height: 1418px;
+  }
+}
+
+@media (width >= 406px) {
+  #thumbnail-tool:empty {
     min-height: 1367px;
   }
 }
 
-@media (width >= 427px) {
+@media (width >= 508px) {
   #thumbnail-tool:empty {
-    min-height: 1317px;
+    min-height: 1316px;
   }
 }
 
-@media (width >= 520px) {
+@media (width >= 650px) {
   #thumbnail-tool:empty {
     min-height: 1265px;
   }
@@ -385,7 +391,7 @@ main.tool-page {
   }
 }
 
-@media (width >= 963px) {
+@media (width >= 1186px) {
   #thumbnail-tool:empty {
     min-height: 503px;
   }

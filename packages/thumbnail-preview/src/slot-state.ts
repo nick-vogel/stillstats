@@ -48,7 +48,8 @@ export type Conversion = 'luminance' | 'red' | 'blue'
 
 /**
  * Whether the rails draw YouTube's New badge. One value for every slot, since candidates shown
- * under different chrome cannot be compared. The duration badge has no control.
+ * under different chrome cannot be compared. The duration badge follows the same rule through
+ * `ToolState`'s `videoLength`.
  */
 export type NewBadgeVisibility = 'show' | 'hide'
 
@@ -87,10 +88,15 @@ export type ToolState = {
    * hint needs `detected` apart from `selected`.
    */
   modeSource: ModeSource
-  /** Not persisted, like the two below: each answers one question about one design. */
+  /** Not persisted, like the three below: each answers one question about one design. */
   preview: Preview
   conversion: Conversion
   newBadge: NewBadgeVisibility
+  /**
+   * The video length as typed, for every slot. It may not be a time: `durationBadgeText` decides
+   * what the badge reads.
+   */
+  videoLength: string
   /** Every image that has LANDED in a slot this page load, in the order it landed. */
   loads: LoadReport[]
 }
@@ -118,6 +124,8 @@ export type ToolAction =
   | { type: 'conversion-selected'; conversion: Conversion }
   /** The segmented New badge control. Show is the default on every load. */
   | { type: 'new-badge-selected'; newBadge: NewBadgeVisibility }
+  /** The Video length field, as typed. Empty is the default on every load. */
+  | { type: 'video-length-changed'; videoLength: string }
 
 const emptySlot = (): Slot => ({ image: null, title: '', pendingGeneration: null })
 
@@ -129,6 +137,7 @@ export const initialToolState = (): ToolState => ({
   preview: 'color',
   conversion: 'luminance',
   newBadge: 'show',
+  videoLength: '',
   loads: [],
 })
 
@@ -286,6 +295,10 @@ export const toolReducer = (state: ToolState, action: ToolAction): ToolState => 
 
     case 'new-badge-selected': {
       return { ...state, newBadge: action.newBadge }
+    }
+
+    case 'video-length-changed': {
+      return { ...state, videoLength: action.videoLength }
     }
   }
 }

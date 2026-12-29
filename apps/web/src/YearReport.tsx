@@ -148,6 +148,7 @@ export function YearReport({
     <section className="year-report" aria-label={name}>
       {known && year !== null ? (
         <div className={cn('controls-bar', phoneBar && phoneControlsBarClass)}>
+          <span className="controls-bar-cover" />
           <ListSelect
             label={yearReportText.year}
             className="year-field"
@@ -169,6 +170,7 @@ export function YearReport({
       ) : (
         loading && (
           <div className={cn('controls-bar', phoneBar && phoneControlsBarClass)}>
+            <span className="controls-bar-cover" />
             <Placeholder shape="year-field" />
             <Placeholder shape="year-field" />
             {phoneBar && <Placeholder shape="year-processed" />}
