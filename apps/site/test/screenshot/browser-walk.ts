@@ -1,6 +1,7 @@
 // The browser walk (creator-analytics#361):
 //
 //   pnpm test:browser
+//   pnpm test:browser --only "account menu"    only the steps whose name holds the text (walk-only.ts)
 //
 // It builds the web app and the site with no OpenPanel or GlitchTip host, serves the builds from the
 // stub API with the sample channel on a free port the system picks, so two runs never collide, and
@@ -86,6 +87,7 @@ import {
 import { screenLanded } from './screen-ready.ts'
 import { imagePayload, scriptPayload, startStubApi } from './stub-api.ts'
 import { routeStep, type WalkMode, walkModes } from './walk-modes.ts'
+import { onlyOf, picksStep } from './walk-only.ts'
 import { type BundleSizes, reportOf, type Violation, type WalkRun } from './walk-report.ts'
 
 const viewport = { width: 1280, height: 800, deviceScaleFactor: 1.5 }
@@ -200,6 +202,7 @@ const notEmbeddableVideo = sampleVideos.find((video) => video.embeddable === fal
 if (!notEmbeddableVideo) throw new Error('The sample channel has no video that is not embeddable')
 
 const result: WalkRun = {
+  only: onlyOf(process.argv.slice(2)),
   sizes: { js: 0, jsGzip: 0, css: 0, cssGzip: 0 },
   steps: [],
   violations: [],
@@ -424,9 +427,11 @@ try {
   /**
    * Runs one step and records its failure, so the walk goes on to the next. A step that
    * ends in dark mode must say so in its name, or a violation in it is reported without its mode. When
-   * Chrome is gone no later step can run, so the walk ends there.
+   * Chrome is gone no later step can run, so the walk ends there. A step `--only` did not pick does
+   * not run.
    */
   async function walk(name: string, act: () => Promise<void>): Promise<void> {
+    if (!picksStep(result.only, name)) return
     step = name
     result.steps.push(name)
     try {
@@ -437,6 +442,21 @@ try {
       }
     } catch (error) {
       if (!browser.isOpen()) throw new Error(`Chrome stopped in the step "${name}"`)
+      result.failedSteps.push({ step: name, error: (error as Error).message })
+    }
+  }
+
+  /**
+   * Leaves what the step of this name leaves for the steps after it, such as its screen, when
+   * `--only` did not pick it, so a step picked after it starts as it does in the full walk.
+   */
+  async function inPlaceOf(name: string, act: () => Promise<void>): Promise<void> {
+    if (picksStep(result.only, name)) return
+    step = name
+    try {
+      await act()
+    } catch (error) {
+      if (!browser.isOpen()) throw new Error(`Chrome stopped before a step after "${name}"`)
       result.failedSteps.push({ step: name, error: (error as Error).message })
     }
   }
@@ -557,15 +577,16 @@ try {
     })()`) as Promise<[label: string, figure: string][][]>
   }
 
-  async function visit(path: string): Promise<void> {
-    routesWalked.push({ path, page: false })
-    await walk(routeStep(path, walkModes[0]), () => goTo({ path, page: false }))
+  // The steps after a visit start on its screen, and the visit to "What's new" saves the marker that
+  // takes the banner off every later screen, so with `--only` each visit is still made.
+  async function firstVisit(route: { path: string; page: boolean }): Promise<void> {
+    routesWalked.push(route)
+    const name = routeStep(route.path, walkModes[0])
+    await inPlaceOf(name, () => goTo(route))
+    await walk(name, () => goTo(route))
   }
-
-  async function visitPage(path: string): Promise<void> {
-    routesWalked.push({ path, page: true })
-    await walk(routeStep(path, walkModes[0]), () => goTo({ path, page: true }))
-  }
+  const visit = (path: string) => firstVisit({ path, page: false })
+  const visitPage = (path: string) => firstVisit({ path, page: true })
 
   async function pageHeading(name: string): Promise<void> {
     const heading = await control('heading', name)
@@ -934,7 +955,9 @@ try {
     return read.headingTop
   }
 
-  await walk('state: the tool page signed in', async () => {
+  const signedInStep = 'state: the tool page signed in'
+  const signedOutStep = 'state: the tool page signed out'
+  const signedInOnToolPage = async () => {
     try {
       for (const mode of walkModes) {
         const where = await toolPageIn(mode)
@@ -955,7 +978,10 @@ try {
     } finally {
       await lightAtDesktop()
     }
-  })
+  }
+  // The signed-out step compares its headings' places with the ones this step reads.
+  if (picksStep(result.only, signedOutStep)) await inPlaceOf(signedInStep, signedInOnToolPage)
+  await walk(signedInStep, signedInOnToolPage)
   // Signed out, the stub answers GET /api/me with a 401. In each mode the walk waits for the page
   // to ask, then for the fonts and two frames, as the page's session check does before it shows the
   // answer, so an empty place is the answer's, not a page that has not asked yet.
@@ -964,7 +990,7 @@ try {
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     return true
   })()`
-  await walk('state: the tool page signed out', async () => {
+  await walk(signedOutStep, async () => {
     stub.signedIn(false)
     try {
       for (const mode of walkModes) {
@@ -3534,6 +3560,9 @@ try {
     }
   }
 
+  await inPlaceOf('state: stacked charts keys', () =>
+    goTo({ path: stackedVideoAddress, page: false }),
+  )
   await walk('state: stacked charts keys', async () => {
     await send('Page.navigate', {
       url: `${stub.origin}${stackedVideoAddress}`,
@@ -4042,6 +4071,7 @@ try {
       }`,
     )) as { x: number; y: number }
 
+  await inPlaceOf('state: launch chart pointer', () => goTo({ path: launchAddress, page: false }))
   await walk('state: launch chart pointer', async () => {
     await send('Page.navigate', { url: `${stub.origin}${launchAddress}` })
     await ready()
@@ -11917,7 +11947,7 @@ try {
     const weeks = [...new Set(days.map(mondayOf))]
     const held = [
       ...new Set(
-        summary.uploads
+        (summary.uploads ?? [])
           .filter(({ publishDay }) => days.includes(publishDay))
           .map(({ publishDay }) => weeks.indexOf(mondayOf(publishDay))),
       ),
@@ -13906,6 +13936,59 @@ try {
               if (problems.length > 0) throw new Error(problems.join('; '))
             }),
           ),
+      )
+    }
+
+    // stillstats#883: with the uploads list out of the API's cache, the summary lands its numbers
+    // first and the upload markers once the list is read. The request for the markers, the one for
+    // the uploads alone, is held through the Fetch domain while the landed page is measured, and
+    // again once the markers draw: the charts card and what sits under it have not moved.
+    for (const [width, metrics] of widths) {
+      await walk(`state: late upload markers move nothing on the page at ${width}`, () =>
+        withFlags({}, async () => {
+          const where = `On the channel screen at ${width},`
+          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+          const boxesOf = () =>
+            evaluate(`(() => {
+              const boxOf = (element) => {
+                const box = element?.getBoundingClientRect()
+                return box ? { top: Math.round(box.top + scrollY), height: Math.round(box.height) } : null
+              }
+              const grid = ${landedGrid}
+              return JSON.stringify({
+                charts: boxOf(grid?.querySelector(':scope > [data-card-type="charts"]')),
+                numbersTable: boxOf(grid?.querySelector(':scope > [data-card-type="numbersTable"]')),
+                list: boxOf(document.querySelector('.video-list')),
+              })
+            })()`) as Promise<string>
+          const markers = `document.querySelectorAll('section.metric-charts .upload-marker').length`
+          stub.setUploadsListCached(false)
+          try {
+            await whileReadHeld(
+              where,
+              {
+                start: () => openPath('/app/'),
+                place: `document.querySelector('section.metric-charts .placeholder-upload-markers') !== null && document.querySelector('.placeholders, .video-list-rows .placeholder') === null`,
+                missing: 'the numbers never landed with a place for the markers',
+                pattern: '*/api/channels/*/summary?*uploads=only',
+              },
+              async () => {
+                await delay(settleMs)
+                const held = await boxesOf()
+                if ((await evaluate(markers)) !== 0) throw new Error(`${where} a marker drew early`)
+                await send('Fetch.disable')
+                await waitFor(`${markers} > 0`, `${where} the markers never landed`)
+                await delay(settleMs)
+                const landed = await boxesOf()
+                if (held !== landed) {
+                  throw new Error(`${where} the page moved: ${held} held and ${landed} landed`)
+                }
+              },
+            )
+          } finally {
+            stub.setUploadsListCached(true)
+          }
+        }),
       )
     }
 
@@ -16891,6 +16974,13 @@ try {
   await withFlags({}, async () => {
     const saved = (await preferencesCall('GET')) as object
     try {
+      await inPlaceOf('state: Revenue only applied in the layout dialog', async () => {
+        await preferencesCall('PUT', {
+          layout: appliedCopyOf('revenue_only'),
+          view: 'revenue',
+          revenueSources: false,
+        })
+      })
       await walk('state: Revenue only applied in the layout dialog', async () => {
         await preferencesCall('PUT', { revenueSources: false })
         await send('Page.navigate', { url: `${stub.origin}/app/` })
