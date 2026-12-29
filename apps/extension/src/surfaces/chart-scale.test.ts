@@ -16,6 +16,14 @@ describe('the top of the scale', () => {
     ['plain numbers', ['540', '360', '180', '0'], 'en', 540],
     ['a top shortened to thousands, over a plain step', ['2.1K', '1.4K', '700', '0'], 'en', 2100],
     ['every step shortened', ['6K', '4K', '2K', '0'], 'en', 6000],
+    ['whole thousands with a zero decimal', ['6.0K', '4.0K', '2.0K', '0'], 'en', 6000],
+    [
+      'whole thousands with a zero after a comma',
+      ['6,0 mil', '4,0 mil', '2,0 mil', '0'],
+      'es',
+      6000,
+    ],
+    ['a top that rounding shortened, over an exact step', ['1.4K', '900', '450', '0'], 'en', 1350],
     ['millions', ['1.5M', '1M', '500K', '0'], 'en', 1_500_000],
     ['a decimal comma', ['2,1\u00a0mil', '1,4\u00a0mil', '700', '0'], 'es', 2100],
     ['ten thousands', ['6万', '4万', '2万', '0'], 'ja', 60_000],
@@ -26,6 +34,7 @@ describe('the top of the scale', () => {
 
   test.each([
     ['steps that rounding made unequal', ['3.8K', '2.5K', '1.3K', '0'], 'en'],
+    ['a top that is not its steps', ['1.5K', '900', '450', '0'], 'en'],
     ['a word it does not know', ['6 lots', '4 lots', '2 lots', '0'], 'en'],
     ['a scale that does not end at 0', ['540', '360', '180'], 'en'],
     ['a scale of percentages', ['60%', '40%', '20%', '0%'], 'en'],

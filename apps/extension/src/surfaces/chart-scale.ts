@@ -42,39 +42,42 @@ function known<Answer>(format: () => Answer): Answer | undefined {
 }
 
 /**
- * The number a scale label names, "540", "2.1K" or "2,1 mil": the one number that the browser
- * writes the same way in the page's language, so no shortening is guessed at.
+ * The browser's ways to write a number in `language`: in full, and shortened with only the decimals
+ * it has or, as Studio does, with one decimal always: "6.0K".
  */
-function numberOn(label: string, language: string): number | undefined {
-  const written = withAsciiDigits(label).replace(/\s/g, '')
-  const digits = Number(written.replace(/\D/g, ''))
-  if (!/\d/.test(written)) return undefined
-  if (digits === 0) return written === '0' ? 0 : undefined
-  const styles = [{}, { notation: 'compact', maximumFractionDigits: 2 }] as const
-  return known(() => {
-    const writers = styles.map((style) => new Intl.NumberFormat(language, style))
-    for (let power = 0; power <= 12; power += 1) {
-      const number = digits * 10 ** power
-      for (const writer of writers)
-        if (withAsciiDigits(writer.format(number)).replace(/\s/g, '') === written) return number
-    }
-    return undefined
-  })
-}
+const numberWritersOf = (language: string): Intl.NumberFormat[] =>
+  [
+    {},
+    { notation: 'compact', maximumFractionDigits: 2 } as const,
+    { notation: 'compact', minimumFractionDigits: 1, maximumFractionDigits: 1 } as const,
+  ].map((style) => new Intl.NumberFormat(language, style))
+
+const unspaced = (text: string): string => withAsciiDigits(text).replace(/\s/g, '')
+
+const isNumber = (label: string, number: number, writers: Intl.NumberFormat[]): boolean =>
+  writers.some((writer) => unspaced(writer.format(number)) === unspaced(label))
 
 /**
- * The number at the top of the chart's scale, from its labels, top first. Every label must be read,
- * the last must be 0 and the steps between them equal, so a label rounded as it was shortened
- * ("1.3K" for 1,250) gives none.
+ * The number at the top of the chart's scale, from its labels, top first. The lowest step is the
+ * number the browser writes just so in the page's language. Every other label must be how it writes
+ * that many steps, down to 0, so a top rounded as it was shortened ("1.4K" over "900" and "450") is
+ * known from its exact step, and labels that agree on no step give none.
  */
 export function scaleTopOf(labels: string[], language: string): number | undefined {
-  const numbers = labels.map((label) => numberOn(label, language))
   const steps = labels.length - 1
-  const [top] = numbers
-  if (!top || steps < 1) return undefined
-  return numbers.every((number, index) => number === (top * (steps - index)) / steps)
-    ? top
-    : undefined
+  const lowest = labels.at(-2)
+  const digits = Number(unspaced(lowest ?? '').replace(/\D/g, ''))
+  if (lowest === undefined || !digits) return undefined
+  return known(() => {
+    const writers = numberWritersOf(language)
+    const step = Array.from({ length: 13 }, (_, power) => digits * 10 ** power).find((number) =>
+      isNumber(lowest, number, writers),
+    )
+    if (step === undefined) return undefined
+    return labels.every((label, index) => isNumber(label, step * (steps - index), writers))
+      ? step * steps
+      : undefined
+  })
 }
 
 /**
