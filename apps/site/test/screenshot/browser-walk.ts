@@ -1965,6 +1965,8 @@ try {
                 return { invalid: this.getAttribute('aria-invalid'), hint: hint?.textContent ?? null }
               }`,
             )) as { invalid: string | null; hint: string | null }
+          // Well down the rails, where only the stuck toolbar is on screen.
+          await evaluate(`window.scrollTo({ top: 1200, behavior: 'instant' })`)
           const typing = await described()
           await on(field, 'function () { this.blur() }')
           await evaluate('new Promise((resolve) => requestAnimationFrame(() => resolve(true)))')
@@ -1972,6 +1974,20 @@ try {
           if (typing.invalid || typing.hint || refused.invalid !== 'true' || !refused.hint) {
             throw new Error(
               `In ${where}, "Video length" is described so while typed in and once left: ${JSON.stringify([typing, refused])}`,
+            )
+          }
+          const hintBox = (await on(
+            field,
+            `function () {
+              const box = document
+                .getElementById(this.getAttribute('aria-describedby'))
+                .getBoundingClientRect()
+              return { scrolled: window.scrollY, top: box.top, bottom: box.bottom, window: innerHeight }
+            }`,
+          )) as { scrolled: number; top: number; bottom: number; window: number }
+          if (hintBox.scrolled < 1000 || hintBox.top < 0 || hintBox.bottom > hintBox.window) {
+            throw new Error(
+              `In ${where}, down the rails the "Video length" hint sits so: ${JSON.stringify(hintBox)}`,
             )
           }
           await typeVideoLength('')

@@ -112,7 +112,7 @@ function VideoLengthField({
         />
       </div>
       {refused ? (
-        <p className="t-hint" id={hintId}>
+        <p className="t-hint t-hint--in-bar" id={hintId}>
           {VIDEO_LENGTH_HINT}
         </p>
       ) : null}
