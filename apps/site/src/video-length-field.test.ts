@@ -41,38 +41,123 @@ const fieldShown = () => {
   return field
 }
 
-const type = (text: string) =>
+/** One edit at the caret, as the browser makes it: the field's text and caret, then the event. */
+const edit = (inputType: string, start: number, end: number, text = '', data = text || null) =>
   act(() => {
     const field = fieldShown()
     field.focus()
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, text)
-    field.dispatchEvent(new Event('input', { bubbles: true }))
+    const next = field.value.slice(0, start) + text + field.value.slice(end)
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, next)
+    field.setSelectionRange(start + text.length, start + text.length)
+    field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType, data }))
   })
 
-/** Whether the field is marked invalid and described by a hint that is on the page. */
-const refused = () => {
-  const field = fieldShown()
-  const hint = document.getElementById(field.getAttribute('aria-describedby') ?? '')
-  return field.getAttribute('aria-invalid') === 'true' && Boolean(hint?.textContent)
+const caret = () => fieldShown().selectionStart ?? 0
+const typeKeys = (keys: string) => {
+  for (const key of keys) edit('insertText', caret(), caret(), key)
 }
+const backspace = () => edit('deleteContentBackward', caret() - 1, caret())
+const forwardDelete = () => edit('deleteContentForward', caret(), caret() + 1)
+const caretAt = (position: number) => fieldShown().setSelectionRange(position, position)
 
-test('a refused length stays refused when the creator comes back to it, until they type', () => {
-  type('soon')
-  expect(refused()).toBe(false)
+test('digits alone make the time, and leaving the field carries seconds past 59', () => {
+  typeKeys('1234')
+  expect(fieldShown().value).toBe('12:34')
+  for (let i = 0; i < 4; i++) backspace()
+  expect(fieldShown().value).toBe('')
+
+  typeKeys('90')
+  expect(fieldShown().value).toBe('0:90')
   act(() => fieldShown().blur())
-  expect(refused()).toBe(true)
-
-  act(() => fieldShown().focus())
-  expect(refused()).toBe(true)
-
-  type('8:3')
-  expect(refused()).toBe(false)
-  type('8:30')
-  act(() => fieldShown().blur())
-  expect(refused()).toBe(false)
+  expect(fieldShown().value).toBe('1:30')
 })
 
-test('a length left half typed when a portrait image switches to Shorts is refused back in Landscape', () => {
+test('an edit in the middle of the time keeps the caret where the creator is working', () => {
+  typeKeys('10225')
+  caretAt('1:02'.length)
+  backspace()
+  backspace()
+  typeKeys('15')
+  expect(fieldShown().value).toBe('1:15:25')
+})
+
+test('the hour can be replaced without moving the minutes and seconds after it', () => {
+  typeKeys('10225')
+  caretAt('1'.length)
+  backspace()
+  typeKeys('2')
+  expect(fieldShown().value).toBe('2:02:25')
+
+  caretAt('2'.length)
+  backspace()
+  act(() => fieldShown().blur())
+  expect(fieldShown().value).toBe('2:25')
+})
+
+test('the minutes can be replaced when the seconds are zero, and no time at all empties the field', () => {
+  typeKeys('100')
+  caretAt('1'.length)
+  backspace()
+  typeKeys('2')
+  expect(fieldShown().value).toBe('2:00')
+
+  caretAt('2'.length)
+  backspace()
+  act(() => fieldShown().blur())
+  expect(fieldShown().value).toBe('')
+})
+
+const paste = (text: string, start = 0, end = fieldShown().value.length) =>
+  edit('insertFromPaste', start, end, text)
+
+test('a pasted time in minutes alone is that many minutes', () => {
+  paste('120:00')
+  expect(fieldShown().value).toBe('2:00:00')
+  paste(' 090:30\n')
+  expect(fieldShown().value).toBe('1:30:30')
+  edit('insertFromPaste', 0, fieldShown().value.length, '100:00', null)
+  expect(fieldShown().value).toBe('1:40:00')
+})
+
+test('three digits before a colon that the field put in are not minutes alone', () => {
+  typeKeys('1234')
+  caretAt('12'.length)
+  typeKeys('5')
+  expect(fieldShown().value).toBe('1:25:34')
+
+  caretAt('1:'.length)
+  backspace()
+  expect(fieldShown().value).toBe('1:25:34')
+
+  paste('12000')
+  expect(fieldShown().value).toBe('1:20:00')
+  paste('3', 0, 0)
+  expect(fieldShown().value).toBe('31:20:00')
+})
+
+test('Backspace and Delete step over a colon rather than stick on it', () => {
+  typeKeys('1234')
+  caretAt('12:'.length)
+  backspace()
+  backspace()
+  expect(fieldShown().value).toBe('1:34')
+
+  typeKeys('2')
+  caretAt('12'.length)
+  forwardDelete()
+  forwardDelete()
+  expect(fieldShown().value).toBe('1:24')
+})
+
+test('a digit past hh:mm:ss changes nothing', () => {
+  typeKeys('100225')
+  caretAt('10'.length)
+  typeKeys('5')
+  expect(fieldShown().value).toBe('10:02:25')
+  expect(caret()).toBe('10'.length)
+})
+
+test('a length left half typed when a portrait image switches to Shorts is carried over back in Landscape', () => {
   const probes: { onload?: () => void }[] = []
   vi.stubGlobal(
     'Image',
@@ -96,11 +181,10 @@ test('a length left half typed when a portrait image switches to Shorts is refus
   act(() => {
     picker.dispatchEvent(new Event('change', { bubbles: true }))
   })
-  type('soon')
+  typeKeys('90')
   act(() => probes[0]?.onload?.())
   expect(lengthField()).toBeNull()
 
   act(() => button('Landscape').click())
-  expect(fieldShown().value).toBe('soon')
-  expect(refused()).toBe(true)
+  expect(fieldShown().value).toBe('1:30')
 })
