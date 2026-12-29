@@ -33,7 +33,7 @@
 
 ## Confirmed Issues
 
-### 1. A rolling window loses a visible day's upload at Pacific midnight (MEDIUM)
+### 1. A rolling window loses a visible day's upload at Pacific midnight — MEDIUM
 
 - **Location:** `apps/web/src/ChannelSummaryFigures.tsx:160-164,630-638`, `apps/api/src/channel-summary.ts:333,396`.
 - **Attribution:** Introduced. At the merge base, `git show` puts the single summary request at `apps/web/src/ChannelSummaryFigures.tsx:141-143` and its own uploads at line 221. The API used the same daily days at `apps/api/src/channel-summary.ts:440-445`. `git log -S'readLateUploads'` on the component first finds `ded8f3ad` (stillstats#883 Show the channel summary's numbers before the upload markers are read).
@@ -64,7 +64,7 @@ Pass the first answer's actual day bounds to the marker request. For rolling win
 - **Do not touch:** The processing bound, marker grouping or row geometry. The successful control and Chrome checks below isolate the missing input.
 - **Proof:** `docs/reviews/stillstats-883/repro/markers.test.ts`, case `rollover`. Run `pnpm exec vitest run --config docs/reviews/stillstats-883/repro/markers.config.ts --root .`. Line 109 got zero markers instead of one. The control passed.
 
-### 2. A failed video details read makes the page read the playlist twice (MEDIUM)
+### 2. A failed video details read makes the page read the playlist twice — MEDIUM
 
 - **Location:** `apps/web/src/ChannelSummaryFigures.tsx:160-164`, `packages/youtube-gateway/src/youtube-gateway.ts:1228-1234,1379-1391,1612-1615,1646-1649,1786-1805`.
 - **Attribution:** Introduced. `git show` at the merge base shows the gateway already retired completed reads at line 1574, but the summary waited at `apps/api/src/channel-summary.ts:440` and the page issued one request. `git log -S'summaryDeferredReads'` on that API module and `git log -S'readLateUploads'` on the page both lead to `ded8f3ad` (stillstats#883 Show the channel summary's numbers before the upload markers are read).
