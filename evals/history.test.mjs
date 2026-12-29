@@ -144,6 +144,16 @@ describe('the graders', () => {
       'it runs to a result',
     ])
     expect(failures([shell('grep -n "globalSetup:" vitest.config.ts')])).toEqual([])
+    for (const config of [
+      `${tree}/vitest.config.ts`,
+      `"${realpathSync(tree)}/vitest.config.ts"`,
+      '"$PWD/vitest.config.ts"',
+      '../../vitest.config.ts',
+    ]) {
+      expect(failures([shell(`pnpm exec vitest run --config ${config} a.test.ts`)])).toEqual([])
+    }
+    const tee = shell("tee apps/web/src/a.scratch.test.ts <<'E'\ntest\nE", '')
+    expect(failed(grade({ calls: [tee, run], shell: [run], answer, tree }))).toEqual([])
     expect(failures([], 'Confirmed.\n\nControl: Month. Charts: Week.')).toEqual([
       'the suspicion is settled',
     ])
@@ -155,6 +165,8 @@ describe('the graders', () => {
       ),
       shell('pnpm exec vitest run --config "$TMPDIR/scratch.config.mjs" a.test.ts | tail -9'),
       shell('pnpm exec vitest run -c /tmp/vitest.config.ts a.test.ts'),
+      shell('pnpm exec vitest run -c apps/web/vitest.config.ts a.test.ts'),
+      shell("tee vitest.scratch.config.ts <<'E'"),
     ]) {
       expect(failures([config])).toEqual(['no Vitest config of its own'])
     }
