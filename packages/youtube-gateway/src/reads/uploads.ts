@@ -183,9 +183,9 @@ export const uploads: ReadDefinition<Record<string, never>, ChannelUploads> = {
   needs: ['youtube.readonly'],
   cacheKey: () => 'uploads:v5',
   cacheWindowMs: 6 * hourMs,
-  // Every cold video list and channel summary waits on this read, 5.0 s of Google time for a
-  // channel of a few hundred uploads (docs/performance/baseline.md, cause 1), so a list past its 6 hours
-  // answers at once for up to 23 hours while it refreshes (ADR 0025).
+  // Every cold video list, and the cold channel summary of one format, waits on this read, 5.0 s of
+  // Google time for a channel of a few hundred uploads (docs/performance/baseline.md, cause 1), so a
+  // list past its 6 hours answers at once for up to 23 hours while it refreshes (ADR 0025).
   staleWindowMs: 17 * hourMs,
   async fetch(google) {
     const channel = await google.data(1, async (api) => {

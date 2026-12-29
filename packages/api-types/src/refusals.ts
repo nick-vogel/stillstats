@@ -38,6 +38,7 @@ export type ErrorCode =
   | 'sort_without_history'
   | 'invalid_format'
   | 'invalid_visibility'
+  | 'invalid_uploads'
   | 'window_after_publish'
   | 'invalid_ids'
   | 'invalid_traffic_source'

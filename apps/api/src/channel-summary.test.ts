@@ -967,6 +967,7 @@ function publishedUpload(
 }
 
 function uploadIdsOf(answer: ChannelSummaryAnswer): string[] {
+  if (!answer.uploads) throw new Error('expected the summary to carry its uploads')
   return answer.uploads.map(({ id }) => id)
 }
 
@@ -1088,7 +1089,7 @@ describe("seam 1: the channel summary's uploads", () => {
       ['a-short'],
       ['a-live'],
     ])
-    expect(summaries[0]?.body.uploads[0]).toMatchObject({ id: 'a-story', format: null })
+    expect(summaries[0]?.body.uploads?.[0]).toMatchObject({ id: 'a-story', format: null })
   })
 
   test('without a visibility, or with public, the summary carries public uploads only; with all, unlisted and private ones too', async ({

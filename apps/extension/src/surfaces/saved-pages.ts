@@ -16,9 +16,20 @@ export type YouTubePage =
   | 'shorts-player'
   | 'playlist'
   | 'hashtag'
+  | 'subscriptions'
+  | 'history'
+  | 'home-feed-shorts'
 
 /** The saved Studio pages in `test/fixtures/studio`, by file name without `.html`. */
-export type StudioPage = 'content-list' | 'dashboard' | 'video-analytics'
+export type StudioPage =
+  | 'content-list'
+  | 'dashboard'
+  | 'video-analytics'
+  | 'video-analytics-hub-7-days'
+  | 'video-analytics-hub-28-days'
+  | 'video-analytics-hub-90-days'
+  | 'video-analytics-hub-first-24-hours'
+  | 'video-analytics-hub-since-published'
 
 interface ParsedFixture {
   readonly html: string
@@ -64,12 +75,19 @@ export const loadStudioPage = (name: StudioPage): string => load(studioFixture(n
 /** The URL a saved Studio page was saved from. */
 export const studioPageUrl = (name: StudioPage): string => studioFixture(name).url
 
-/** Returns a fresh clone of the first element matching `selector` in a saved youtube.com page. */
-export function savedYouTubeElement(name: YouTubePage, selector: string): Element {
-  const element = youTubeFixture(name).root.querySelector(selector)
-  if (!element) throw new Error(`No ${selector} in saved youtube.com page ${name}`)
+function savedElement({ url, root }: ParsedFixture, selector: string): Element {
+  const element = root.querySelector(selector)
+  if (!element) throw new Error(`No ${selector} in the page saved from ${url}`)
   return document.importNode(element, true)
 }
+
+/** Returns a fresh clone of the first element matching `selector` in a saved youtube.com page. */
+export const savedYouTubeElement = (name: YouTubePage, selector: string): Element =>
+  savedElement(youTubeFixture(name), selector)
+
+/** `savedYouTubeElement` for a saved Studio page. */
+export const savedStudioElement = (name: StudioPage, selector: string): Element =>
+  savedElement(studioFixture(name), selector)
 
 /** The ids of every video and Short a saved youtube.com page links, each once, in page order. */
 export function savedVideoIds(name: YouTubePage): string[] {

@@ -60,7 +60,10 @@ export {
   rpmRevenueOf,
   type SummaryRequest,
   type SummaryUpload,
+  type SummaryUploadsAnswer,
+  type SummaryUploadsChoice,
   type SummaryWindow,
+  summaryUploadsChoices,
   type WindowAfterPublish,
   windowsAfterPublish,
 } from './channel-summary.ts'
