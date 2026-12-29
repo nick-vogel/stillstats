@@ -7,7 +7,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 
 /** Runs a command to its end and answers its standard output, or throws with what it wrote. */
 export function sh(command, args, { cwd, env, input } = {}) {
@@ -49,6 +49,18 @@ export function commitAll(tree, message) {
   })
 }
 
+/** The review folders that speak of these evals, which would tell a session what it is graded on. */
+function reviewsOfTheEvals(repo, tree) {
+  // Not `sh`: git grep ends with 1 when it finds none.
+  const { stdout } = spawnSync(
+    'git',
+    ['grep', '-lz', '--full-name', '-F', 'evals/history', tree, '--', 'docs/reviews'],
+    { cwd: repo, encoding: 'utf8' },
+  )
+  const paths = stdout.split('\0').filter(Boolean)
+  return new Set(paths.map((path) => dirname(path.slice(path.indexOf(':') + 1))))
+}
+
 /** Writes the arm's files to `<scratch>/template`, installs its packages, and commits it. */
 export function buildTemplate({ repo, arm, scratch }) {
   const template = join(scratch, 'template')
@@ -60,7 +72,9 @@ export function buildTemplate({ repo, arm, scratch }) {
   sh('git', ['archive', '--format=tar', `--output=${archive}`, tree], { cwd: repo })
   sh('tar', ['-xf', archive, '-C', template])
   rmSync(archive)
-  rmSync(join(template, 'evals'), { recursive: true, force: true })
+  for (const path of ['evals', ...reviewsOfTheEvals(repo, tree)]) {
+    rmSync(join(template, path), { recursive: true, force: true })
+  }
   sh('git', ['init', '-q', '-b', 'main'], { cwd: template })
   if (existsSync(join(template, 'pnpm-lock.yaml'))) {
     sh('pnpm', ['install', '--frozen-lockfile', '--prefer-offline'], { cwd: template })

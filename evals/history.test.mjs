@@ -254,13 +254,14 @@ describe('a session', () => {
 describe('the runner', () => {
   // The stand-in for `claude`: it writes the tree it was given, then a stream.
   const agent = `#!/usr/bin/env node
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim()
 const seen = {
   prompt: readFileSync(0, 'utf8'),
   rules: readFileSync('AGENTS.md', 'utf8'),
   evals: existsSync('evals'),
+  reviews: readdirSync('docs/reviews'),
   commits: git('log', '--format=%s').split('\\n'),
   remotes: git('remote'),
 }
@@ -279,6 +280,13 @@ console.log(JSON.stringify({ type: 'result', subtype: 'success', result: JSON.st
     git('init', '-q')
     writeFileSync(join(repo, 'AGENTS.md'), 'committed')
     writeFileSync(join(repo, 'evals/answer.md'), 'the answer')
+    for (const [name, text] of [
+      ['other', 'a review of a screen'],
+      ['this', 'evals/history/tasks/one/grade.mjs wants done.txt'],
+    ]) {
+      mkdirSync(join(repo, 'docs/reviews', name), { recursive: true })
+      writeFileSync(join(repo, 'docs/reviews', name, 'brief.md'), text)
+    }
     git('add', '.')
     git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'the secret history')
     writeFileSync(join(repo, 'AGENTS.md'), 'edited, not committed')
@@ -331,6 +339,7 @@ setInterval(() => {}, 1000)
       prompt: 'do it',
       rules: 'edited, not committed',
       evals: false,
+      reviews: ['other'],
       commits: ['The tree the session starts from'],
       remotes: '',
     })
