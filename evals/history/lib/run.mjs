@@ -276,11 +276,18 @@ function end(child, tree) {
 
 async function endGroups(child, tree) {
   const began = Date.now()
-  let left = [...groupsOf(child, tree)].filter((group) => signal(group, 'SIGTERM'))
-  // Ten seconds in all: nothing ends a process that is stuck in the kernel.
-  while (left.length > 0 && Date.now() - began < 10_000) {
-    await sleep(50)
-    left = left.filter((group) => signal(group, Date.now() - began < 5000 ? 0 : 'SIGKILL'))
+  const asked = new Set()
+  // Looks again each time, since a session can start a command while it ends. Ten seconds in all:
+  // nothing ends a process that is stuck in the kernel.
+  for (let waited = 0; waited < 10_000; waited = Date.now() - began) {
+    // Before the look: whatever these started last is there to find once they are gone.
+    const left = [...asked].filter((group) => signal(group, waited < 5000 ? 0 : 'SIGKILL'))
+    const found = [...groupsOf(child, tree)].filter(
+      (group) => !asked.has(group) && signal(group, 'SIGTERM'),
+    )
+    for (const group of found) asked.add(group)
+    if (left.length + found.length === 0) break
+    await sleep(100)
   }
   // What the session wrote last can still be on its way. A process that got away can hold these open
   // for good, and `close` waits for them.

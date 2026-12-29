@@ -516,6 +516,11 @@ setTimeout(() => event({ type: 'result', subtype: 'success', usage: {} }), first
     ['with an output of its own', "start({ stdio: 'ignore' })", 'SIGHUP'],
     ['that leads a group of its own', "start({ stdio: 'ignore', detached: true })", 'SIGINT'],
     ['whose shell has ended, in a group of its own', 'startFromShell()', 'SIGTERM'],
+    [
+      'started while the session ends',
+      "record(); process.on('SIGTERM', () => { startFromShell(); leaveAt(2) })",
+      'SIGTERM',
+    ],
     ['left behind by a session that ended', "start({ stdio: 'inherit' }); leaveAt(1)", null],
   ])(
     'ends a stubborn process %s',
