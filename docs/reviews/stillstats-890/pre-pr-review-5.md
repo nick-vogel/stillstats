@@ -32,13 +32,15 @@ Only the image load can interrupt the edit through an asynchronous state change.
 
 **Overall:** All ordinary positive canonical times tested made it through. Two edits changed the meaning of the duration on every visible badge. Four other edits lost a keyboard operation or moved the caret. Fix the two incorrect durations before merge.
 
-## Confirmed Issues
+## How the findings were attributed and replayed
 
 All six changes originate in `a2a4df33` (stillstats#890 The Video length field puts the colons in itself). The attribution below compares the base source from `git show` with the introducing commit found by `git log -S` on the product files.
 
 **Replay setup for every proof.** From the repository root, build the current site with `pnpm --filter @creator-analytics/site build` before rerunning the commands below after a change. The repro uses that build, the repository's fixture, stub and headless Chrome helpers. It records the native input type, raw value and selection before React handles each event. Each command checks one result. Run `node docs/reviews/stillstats-890/repro/length-edits.mjs` for all six together. The full-string inserts use Chrome's Input.insertText, as the walk does. They exercise the edit delivered to the field without reading the system clipboard.
 
-### 1. Three-digit minutes turn into hours and minutes (MEDIUM)
+## Confirmed Issues
+
+### 1. Three-digit minutes turn into hours and minutes — MEDIUM
 
 - **Location:** `packages/thumbnail-preview/src/duration-badge-text.ts:14-18`, `packages/thumbnail-preview/src/toolbar.tsx:107-110`
 - **Attribution:** Introduced. The base parsed the two colon-separated units as minutes and seconds and tested `120:00` at `packages/thumbnail-preview/test/duration-badge-text.test.ts:26`. The commit adding `typedVideoLength` removed that case.
@@ -62,7 +64,7 @@ const digits = text.replace(/\D/g, '').replace(/^0+/, '')
 - **Do not touch:** The shared reducer or badge geometry, covered by checks 10 and 12.
 - **Proof:** `node docs/reviews/stillstats-890/repro/length-edits.mjs minutes`
 
-### 2. Replacing the hour can drop an entire unit (MEDIUM)
+### 2. Replacing the hour can drop an entire unit — MEDIUM
 
 - **Location:** `packages/thumbnail-preview/src/toolbar.tsx:109-119`, `packages/thumbnail-preview/src/duration-badge-text.ts:15-18`
 - **Attribution:** Introduced. The base forwarded `event.target.value` at `toolbar.tsx:107`, preserving the remaining separators. The commit introducing `caretWithDigitsAfter` rebuilds the text on every edit.
@@ -86,7 +88,7 @@ const next = typedVideoLength(field.value) ?? shown
 - **Do not touch:** Carry arithmetic and portrait detection, checks 8 and 11.
 - **Proof:** `node docs/reviews/stillstats-890/repro/length-edits.mjs hours`
 
-### 3. Undo leaves the replacement time in place (LOW)
+### 3. Undo leaves the replacement time in place — LOW
 
 - **Location:** `packages/thumbnail-preview/src/toolbar.tsx:116-119`
 - **Attribution:** Introduced. The base field reflected the raw edit at lines 105-111. The commit adding `field.value = next` introduced a second write during the input event.
@@ -111,7 +113,7 @@ field.setSelectionRange(caret, caret)
 - **Do not touch:** Shared state and persistence, checks 11 and 12.
 - **Proof:** `node docs/reviews/stillstats-890/repro/length-edits.mjs undo`
 
-### 4. Backspace sticks on a padding zero (LOW)
+### 4. Backspace sticks on a padding zero — LOW
 
 - **Location:** `packages/thumbnail-preview/src/toolbar.tsx:73-78,109-117`
 - **Attribution:** Introduced. The base left the browser's selection intact. The commit adding `caretWithDigitsAfter` restores the previous position when padding is regenerated.
@@ -135,7 +137,7 @@ while (caret > 0 && countDigits(text.slice(caret)) < digitsAfter) caret--
 - **Do not touch:** The badge's leading-zero behavior, check 7.
 - **Proof:** `node docs/reviews/stillstats-890/repro/length-edits.mjs padding`
 
-### 5. Forward word deletion sticks before a colon (LOW)
+### 5. Forward word deletion sticks before a colon — LOW
 
 - **Location:** `packages/thumbnail-preview/src/toolbar.tsx:114-115`
 - **Attribution:** Introduced. The base forwarded raw deletes. The commit adding `deleteContentForward` selected just one forward deletion type.
@@ -159,7 +161,7 @@ const forward = (event.nativeEvent as InputEvent).inputType === 'deleteContentFo
 - **Do not touch:** Time parsing or the length limit, checks 7 and 8.
 - **Proof:** `node docs/reviews/stillstats-890/repro/length-edits.mjs forward`
 
-### 6. A refused digit moves the caret across a colon (LOW)
+### 6. A refused digit moves the caret across a colon — LOW
 
 - **Location:** `packages/thumbnail-preview/src/toolbar.tsx:109-119`
 - **Attribution:** Introduced. The base accepted the raw edit. The new `typedVideoLength` refusal path promises no change and the new site test checks the position on only one side of the colon.
