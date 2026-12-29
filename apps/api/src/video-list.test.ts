@@ -349,7 +349,7 @@ describe('seam 1: list every upload with its lifetime numbers', () => {
     })
   })
 
-  test('a page or page size that is not a whole number in range is refused before any read', async ({
+  test('a page or page size that is not a whole number in range, or a withoutRevenue that is neither true nor false, is refused before any read', async ({
     web,
   }) => {
     const api = await startApi(web)
@@ -367,11 +367,12 @@ describe('seam 1: list every upload with its lifetime numbers', () => {
         // One past the largest whole number a double holds exactly, and one past the largest double.
         { page: '9007199254740992' },
         { page: '9'.repeat(309) },
+        { withoutRevenue: 'yes' },
       ].map((query) => listVideos(browser, channelId, query)),
     )
 
     expect(refused).toEqual(
-      Array.from({ length: 8 }, () => ({ status: 400, body: { error: 'invalid_query' } })),
+      Array.from({ length: 9 }, () => ({ status: 400, body: { error: 'invalid_query' } })),
     )
     expect(api.google.dataApiRequests).toHaveLength(before)
     expect(api.google.analyticsRequests).toHaveLength(0)
@@ -1858,6 +1859,7 @@ describe('seam 1: the video list refuses a repeated query parameter', () => {
     ['page', ['1', '2'], 'invalid_query'],
     ['pageSize', ['10', '25'], 'invalid_query'],
     ['includeScheduled', ['true', 'false'], 'invalid_query'],
+    ['withoutRevenue', ['true', 'false'], 'invalid_query'],
     ['window', ['lifetime', 'last28'], 'invalid_window'],
     ['sort', ['views', '-publishedAt'], 'invalid_sort'],
     ['format', ['short', 'video'], 'invalid_format'],
@@ -2607,6 +2609,7 @@ describe('seam 1: a failed read in a video list', () => {
           trafficSource: null,
           minImpressions: null,
           withRetentionCurve: false,
+          withoutRevenue: false,
         }),
       ).rejects.toThrow('history read db failure')
       await new Promise((resolve) => setTimeout(resolve, 20))
