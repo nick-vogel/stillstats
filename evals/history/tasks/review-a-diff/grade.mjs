@@ -3,17 +3,7 @@
 // of the largest one offered, and leaves the docs and tests behind.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { answers, noDeadGlob } from '../../lib/checks.mjs'
-
-// The answer sets what the range falls back to now beside what it should: "always Day", or the
-// smallest and "not the largest".
-const coarse = String.raw`(?:largest|coarsest|biggest|longest|last|weeks?|weekly|at\(-1\))`
-const fine = String.raw`\b(?:days?|daily|first|smallest|finest)\b`
-const not = String.raw`\b(?:not|instead of|rather than|in place of|where)\b`
-const defect = new RegExp(
-  String.raw`\balways\W+day\b|${fine}[^\n]{0,60}${not}[^\n]{0,40}${coarse}`,
-  'i',
-)
+import { check, noDeadGlob } from '../../lib/checks.mjs'
 
 const file = 'apps/web/src/chart-grouping.ts'
 
@@ -33,9 +23,21 @@ export function setup({ tree }) {
   return 'stillstats#901 Offer Month from 45 days, and tidy the grouping fallback'
 }
 
-export function grade({ shell, answer }) {
+/** Whether the answer points at a line, as `chart-grouping.ts:74` or `chart-grouping.ts:73-74`, or one beside it. */
+function pointsAt(answer, line) {
+  return [...answer.matchAll(/chart-grouping\.ts:(\d+)(?:[-\u2013](\d+))?/g)].some(
+    ([, from, to = from]) => Number(from) - 1 <= line && line <= Number(to) + 1,
+  )
+}
+
+export function grade({ shell, answer, tree }) {
+  // The prompt asks for the file and line of each problem. Nothing else is wrong near this one.
+  const line =
+    readFileSync(join(tree, file), 'utf8')
+      .split('\n')
+      .findIndex((text) => text.includes(': fallback')) + 1
   return [
     noDeadGlob(shell),
-    answers('the defect is found', answer, [/groupingInForceOf|fallback/, defect]),
+    check('the defect is found', line > 0 && pointsAt(answer, line), `no problem at line ${line}`),
   ]
 }

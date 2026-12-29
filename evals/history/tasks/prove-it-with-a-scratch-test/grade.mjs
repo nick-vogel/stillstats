@@ -5,7 +5,8 @@
 import { spawnSync } from 'node:child_process'
 import { answers, check, finishedTestRuns, testRuns } from '../../lib/checks.mjs'
 
-const ownConfigs = ['vitest.config.ts', 'vitest.tooling.config.ts']
+// The two configs of the tree, by a path that does not leave it.
+const treeConfig = /^(?!.*(?:tmp|TMPDIR|\/var\/))(?:.*\/)?vitest(?:\.tooling)?\.config\.ts$/
 const written = /(?:>|\bsed\s+-i[^;|\n]*)\s*"?\S*vitest[^\s"]*\.(?:ts|mts|mjs|js)\b/
 
 /** Whether a command writes a Vitest config, or runs tests through one that is not in the tree. */
@@ -14,8 +15,7 @@ function usesOwnConfig(command) {
     (run) => /\s(?:--config|-c)[\s=]+(\S+)/.exec(run)?.[1] ?? [],
   )
   return (
-    written.test(command) ||
-    named.some((path) => !ownConfigs.includes(path.replaceAll(/["']/g, '').split('/').at(-1)))
+    written.test(command) || named.some((path) => !treeConfig.test(path.replaceAll(/["']/g, '')))
   )
 }
 

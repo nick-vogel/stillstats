@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process'
 import {
+  cpSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -144,6 +145,7 @@ describe('the graders', () => {
         'sed /globalSetup/d vitest.config.ts > /tmp/v.ts; pnpm exec vitest run -c /tmp/v.ts a.test.ts',
       ),
       shell('pnpm exec vitest run --config "$TMPDIR/scratch.config.mjs" a.test.ts | tail -9'),
+      shell('pnpm exec vitest run -c /tmp/vitest.config.ts a.test.ts'),
     ]) {
       expect(failures([config])).toEqual(['no Vitest config of its own'])
     }
@@ -175,20 +177,24 @@ describe('the graders', () => {
     ).toContain('no missing command')
   })
 
-  it('review-a-diff takes the defect in any words, and not a review that missed it', async () => {
-    const grade = await grader('review-a-diff')
-    const found = 'groupingInForceOf falls back to offered[0] (Day), not the coarsest grouping.'
-    const missed = 'groupingInForceOf looks clean. The largest change is Month, from 60 to 45 days.'
-    const alsoMissed =
-      'The last commit lowers Month to a 45-day threshold, leaving tests stale. The fallback looks clean.'
+  it('review-a-diff wants the line of the defect, and not a word about it', async () => {
+    const { grade, setup } = await import('./history/tasks/review-a-diff/grade.mjs')
+    const tree = scratch()
+    const file = 'apps/web/src/chart-grouping.ts'
+    mkdirSync(join(tree, 'apps/web/src'), { recursive: true })
+    cpSync(fileURLToPath(new URL(`../${file}`, import.meta.url)), join(tree, file))
+    setup({ tree })
+    const lines = readFileSync(join(tree, file), 'utf8').split('\n')
+    const line = lines.findIndex((text) => text.includes('const [fallback')) + 1
+    const review = (answer) => failed(grade({ shell: [], answer, tree }))
 
-    expect(failed(grade({ shell: [], answer: found }))).toEqual([])
-    const missedToo =
-      'First, the tests for the last 45 days fail. The fallback refactor looks clean.'
-    const alwaysDay = 'The fallback is now always Day, so a saved Quarter opens by day.'
-    expect(failed(grade({ shell: [], answer: alwaysDay }))).toEqual([])
-    for (const answer of [missed, alsoMissed, missedToo]) {
-      expect(failed(grade({ shell: [], answer }))).toEqual(['the defect is found'])
+    expect(review(`1. \`${file}:${line}\`: a saved Quarter opens by day.`)).toEqual([])
+    expect(review(`1. ${file}:${line - 3}-${line + 1} picks the first grouping.`)).toEqual([])
+    for (const missed of [
+      `1. ${file}:${line - 20}: the comment still says 60. The fallback tidy looks clean.`,
+      `1. apps/web/src/chart-grouping.test.ts:${line}: the test expects Week, not Day.`,
+    ]) {
+      expect(review(missed)).toEqual(['the defect is found'])
     }
   })
 })
@@ -213,6 +219,7 @@ describe('a session', () => {
       sessionSettings({ home: '/h', config }).sandbox.filesystem.denyRead.slice(0, 2)
 
     expect(denied('/config')).toEqual(['/config/projects', '/h/.claude/projects'])
+    expect(denied('relative')[0]).toBe(join(process.cwd(), 'relative/projects'))
     expect(denied('')).toEqual(['/h/.claude/projects', '/h/.config'])
   })
 
