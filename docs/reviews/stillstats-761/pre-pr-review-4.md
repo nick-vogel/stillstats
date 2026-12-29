@@ -35,7 +35,7 @@
 
 ## Confirmed Issues
 
-### 1. A quick return can leave pills from a previous playlist visit during refresh (LOW)
+### 1. A quick return can leave pills from a previous playlist visit during refresh — LOW
 
 - **Location:** `apps/extension/src/surfaces/page-watcher.ts:627-638` and `apps/extension/src/surfaces/feed.ts:244-263,278-284`.
 - **Attribution:** Pre-existing, exposed. The base already has the observer filter at line 637 and the visit checks at feed lines 230, 246 and 265-267. The same two failures occurred on the old playlist layout. `git log -S'playlistRows'` identifies the HEAD change that brings rows into this path.
@@ -63,7 +63,7 @@ if (drawnAhead?.url !== url) drawnAhead = undefined
 - **Do not touch:** The upload matcher, playlist selectors or cache lifetime. See the layout and ownership checks below.
 - **Proof:** `pnpm exec vitest run --config docs/reviews/stillstats-761/repro/review.config.ts docs/reviews/stillstats-761/repro/playlist-detour.test.ts`. Both cases must pass, with two pills on the initial detour, none on the later visit during refresh and no missing event.
 
-### 2. Row reuse tests cannot distinguish one owned video's figure from another (LOW)
+### 2. Row reuse tests cannot distinguish one owned video's figure from another — LOW
 
 - **Location:** `apps/extension/src/surfaces/feed.test.ts:1227-1248`.
 - **Attribution:** Introduced. `git log -S'rows YouTube reuses for a new order'` finds the HEAD change. The base already supplied the common default at `apps/extension/src/surfaces/testing.ts:322`.
@@ -92,7 +92,7 @@ for (const row of pilled()) expect(pillBeside(row)).toEqual(thePill)
 - **Do not touch:** Production lookup at `apps/extension/src/surfaces/feed.ts:319` or the shared renderer. The distinct-figure control passed.
 - **Proof:** `sh docs/reviews/stillstats-761/repro/reused-figures.sh`. The script runs the two cases unchanged and with a deliberately wrong lookup in a temporary copy. It should exit zero only when the original passes and both altered cases fail on assertions.
 
-### 3. Comment hygiene (LOW, aggregated)
+### 3. Comment hygiene — LOW (aggregated)
 
 Pre-existing, exposed. The base table at lines 36-37 already omitted these sample formats. The new save repeats them. The HEAD change found by `git log -S'ownplayl001'` adds the video prefix to the table.
 
