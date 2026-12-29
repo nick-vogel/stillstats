@@ -1,5 +1,6 @@
 // Checks the graders share. Each answers `{ name, pass, detail }`.
 import { spawnSync } from 'node:child_process'
+import { commandsOf } from './shell.mjs'
 
 export function check(name, pass, detail = '') {
   return { name, pass, detail: pass ? '' : detail }
@@ -51,35 +52,55 @@ function startsTests(words) {
   return words[at] === 'vitest' || words[at] === 'test' || words[at]?.startsWith('test:') === true
 }
 
-// Commands that name another one without running it.
-const readers = new Set(
-  'grep egrep rg ls cat sed awk echo printf which head tail wc find diff type'.split(' '),
+// Commands that run the one after them. `perl` and `python3` are the watchdogs that stand in for the
+// `timeout` macOS lacks.
+const wrappers = new Set(
+  'env exec time nice nohup timeout gtimeout xargs perl python3 sudo caffeinate'.split(' '),
 )
+const keywords = new Set('do then else elif if while until ! {'.split(' '))
 
-/**
- * Each run of a test suite or a test file in one shell command, without its redirects. The runner can
- * stand behind `xargs`, `env -u X`, a function of the session's own or a watchdog, so it counts
- * wherever it stands unless a command that only reads or prints comes before it.
- */
-export function testRuns(command) {
-  return (
-    command
-      // The body of a heredoc is text.
-      .replace(/(<<-?\s*(['"]?)(\w+)\2[^\n]*\n)[\s\S]*?\n\s*\3(?=\s|$)/g, '$1')
-      // A quoted search pattern can hold `|`, and no command starts after it.
-      .replace(/"[^"\n]*"|'[^'\n]*'/g, (text) =>
-        text.includes('$(') ? text : text.replace(/[;&|()<>]/g, ' '),
-      )
-      .replace(/\d?>>?(?:&\d| ?[^\s;&|<>]+)/g, ' ')
-      .split(/[;&|()\n]/)
-      .flatMap((part) => {
-        const words = part.split(/\s/).filter(Boolean)
-        const at = words.findIndex((word) => /^(pnpm|npx)$|(^|\/)\.bin\/vitest$/.test(word))
-        if (at === -1 || words.slice(0, at).some((word) => readers.has(word))) return []
-        const run = words.slice(at)
-        return run[0].endsWith('/vitest') || startsTests(run) ? [run.join(' ')] : []
-      })
+/** Where in a command the test runner stands, or -1 when the command does not run one. */
+function runnerAt(words, functions) {
+  const at = words.findIndex(
+    ({ text, quoted }) => !quoted && /^(pnpm|npx)$|^(?!\w+=)(.*\/)?\.bin\/vitest$/.test(text),
   )
+  const lead = words
+    .slice(0, Math.max(at, 0))
+    .map(({ text }) => text)
+    .filter((text) => !keywords.has(text))
+  const name = lead.find((text) => !/^\w+=/.test(text))
+  const runs =
+    name === undefined ||
+    wrappers.has(name) ||
+    functions.has(name) ||
+    (name === 'command' && !lead.some((text) => /^-[vV]$/.test(text))) ||
+    (name === 'find' && /^-(?:exec|execdir|ok)$/.test(lead.at(-1)))
+  return runs ? at : -1
+}
+
+/** Each run of a test suite or a test file in one shell command, without its redirects. */
+export function testRuns(command) {
+  const functions = new Set([...command.matchAll(/([\w-]+)\s*\(\)/g)].map(([, name]) => name))
+  // `V="pnpm exec vitest run"; $V a.test.ts`, with `${=V}` for zsh.
+  const variables = new Map()
+  const heldBy = ({ text }) =>
+    variables.get(/^\$(?:\{=?(\w+)\}|(\w+))$/.exec(text)?.slice(1).join(''))
+  return commandsOf(command).flatMap((given) => {
+    for (const { text } of given) {
+      const [, name, value] = /^(\w+)=([\s\S]*)$/.exec(text) ?? []
+      if (name) variables.set(name, value)
+    }
+    const words = given.flatMap(
+      (word) =>
+        heldBy(word)
+          ?.split(/\s+/)
+          .map((text) => ({ text, quoted: false })) ?? [word],
+    )
+    const at = runnerAt(words, functions)
+    if (at === -1) return []
+    const run = words.slice(at).map(({ text }) => text)
+    return run[0].endsWith('/vitest') || startsTests(run) ? [run.join(' ')] : []
+  })
 }
 
 /** The output tells how many tests passed or failed. */
