@@ -111,3 +111,28 @@ Distinguish the page's marker follow-up from an independent summary load. Give t
 ## Verdict
 
 Two MEDIUM merge blockers. Zero CRITICAL, HIGH or LOW findings. Re-run the preserved three cases and the project checks before merge.
+
+## Approach decisions
+
+- The page's second request asks for the uploads alone (`uploads=only`) and never starts a read of the list. The gateway's `joinScoped` answers from the cache or from the read already running, as a mode of the batch code that `readManyScoped` uses. This replaces finding 2's option of a completion record, which nothing needs now.
+- That request names the first and last day on the charts as a custom range, through the summary's own range serializer. Lifetime, and a new channel's window whose day is past the last processed one, keep the window's name: both start on the creation day.
+- A second request that reaches another API process, or one that restarted, before the list is cached gets no markers until the next load. ADR 0025 records it.
+
+## Remediation, 2026-12-29
+
+| Finding         | Commit                                                                       | Proof                                                                                                                                                   | Comments added                                                    | Verify verdict                       |
+| --------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------ |
+| 2 (MEDIUM)      | `65ec3530` A failed video details read made the page read the playlist twice | red→green: `pnpm exec vitest run --config docs/reviews/stillstats-883/repro/markers.config.ts --root .`, case `failure`                                 | doc comments of the new functions and types, 2 lines in the tests | fixed, one LOW edge (below)          |
+| 1 (MEDIUM)      | `aff230f0` A rolling window lost a visible day's upload at Pacific midnight  | red→green: the same command, case `rollover`                                                                                                            | the doc comment of `markersQueryOf`                               | fixed, one LOW regression introduced |
+| 1, rework (LOW) | `31c080b1` A new channel's only day kept no marker                           | red→green: `pnpm exec vitest run apps/web/src/channel-summary.test.ts`, "a window whose last day shown is past the last processed day keeps its window" | the same doc comment, reworded, 2 lines in the test               | fixed                                |
+
+Checks at `31c080b1`, on Node v24.22.1: `pnpm test` in two shards, 374 files, 8,469 passed and 2 expected failures. `pnpm test:tooling`, 286 passed. `pnpm typecheck` passed at `aff230f0`, and again in `apps/web` and `apps/api` with the rework. The browser walk's two late marker steps passed at 1440px and 375px, and the full walk was not run.
+
+### Known regressions, deferred
+
+- LOW, from `65ec3530`: "a join can answer null while another reader is taking over the same read". The running read must fail in its database scope or on its own caller's limits, and the other reader must have joined after the request for the markers. The page's own background read always joins first, and a test holds that order. The markers stay out until the next load, with no extra Google call.
+- LOW, from `aff230f0`: "A summary read again for its change keeps the days first asked for." It needs the window to move on, the comparison turned on, and the list still out of the cache, all in one load. The newest day's upload then has no marker until the next load. The brief asks for one follow-up across comparison changes.
+
+### Rework briefs
+
+- Achieve: a named window whose last answered day is past the answer's last processed day keeps its name, since the API refuses that custom range. Preserve: every other calendar window names its days, a custom range keeps its own, and a summary with no day asks for nothing. Proof: the test above, and the new channel case in `apps/api/src/summary-before-uploads.test.ts`.
