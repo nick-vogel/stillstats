@@ -3,6 +3,8 @@ import {
   hashtagTilesIn,
   historyListIn,
   homeFeedIn,
+  playlistRowsIn,
+  playlistRowViewCountIn,
   playlistVideosIn,
   searchResultsIn,
   searchTilesIn,
@@ -101,6 +103,17 @@ const searchResults: FeedTiles = {
   layout: 'inline',
 }
 
+/** A row of a playlist page, in the layout YouTube drew in a signed-in browser. */
+const playlistRows: FeedTiles = {
+  tilesIn: playlistRowsIn,
+  hrefIn: searchVideoHrefIn,
+  viewCountIn: playlistRowViewCountIn,
+  pillAfter: (viewCount) => viewCount,
+  separator: 'dot',
+  layout: 'inline',
+  unreleased: true,
+}
+
 /**
  * The Shorts of a Shorts shelf, drawn as a channel's Shorts tab draws them, with the view count on a
  * line of its own. They name no channel.
@@ -128,7 +141,10 @@ const tilesOf: Record<FeedPage, FeedPageTiles> = {
     container: searchResultsIn,
     kinds: [searchResults, shelfShorts],
   },
-  '/playlist': { container: playlistVideosIn, kinds: [{ ...lockups, unreleased: true }] },
+  '/playlist': {
+    container: playlistVideosIn,
+    kinds: [{ ...lockups, unreleased: true }, playlistRows],
+  },
   // The Shorts of these two pages are left out: stillstats#761 is their videos.
   '/feed/subscriptions': {
     container: subscriptionsFeedIn,

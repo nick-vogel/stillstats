@@ -15,6 +15,7 @@ export type YouTubePage =
   | 'search'
   | 'shorts-player'
   | 'playlist'
+  | 'playlist-signed-in'
   | 'hashtag'
   | 'subscriptions'
   | 'history'
