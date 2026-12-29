@@ -616,7 +616,9 @@ export async function listVideos(
     // Calendar/lifetime window: batch ALL videoMetrics, ALL videoContentTypes, and ALL videoRevenue
     // batches together in ONE readMany (1 SQL query on warm cache; on cold cache, `gateMiss` stops
     // after 1 Analytics call on an outage and `probeMissGroup` stops after 1 revenue call when
-    // non-monetized).
+    // non-monetized). When Google has just answered `lastProcessedDay` in this request, that answer
+    // is the gate and every read runs at once (stillstats#871); a cached day says nothing of Google
+    // now, so the gate stays.
     const metricItems = batches.map((videoIds) => ({
       name: 'videoMetrics' as const,
       request: { ...span.calendar, videoIds },
@@ -631,7 +633,7 @@ export async function listVideos(
     }))
 
     const combined = await readMany([...metricItems, ...contentTypeItems, ...revenueItems], {
-      gateMiss: 'videoMetrics',
+      ...(lastProcessed.fromCache ? { gateMiss: 'videoMetrics' as const } : {}),
       probeMissGroup: new Set(['videoRevenue'] as const),
     })
     const metricResults = combined.slice(0, batches.length) as ReadResult<

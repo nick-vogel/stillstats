@@ -317,6 +317,16 @@ describe("the split: a read's database time leaves out its Google time", () => {
     clock.set(noonToday)
     const api = await startApi(web)
     const { browser, channelId } = await connectedCreator(api, creator, youtubeChannelId, uploads)
+    // With the last processed day in the cache, the list asks for its metrics alone and then for its
+    // content types, so no two calls overlap and no step counts for two reads.
+    const userId = await userIdOf(web, creator.email)
+    const day = await api.gateway.readScoped(
+      (work) => web.asUser(userId, work),
+      channelId,
+      'lastProcessedDay',
+      { startDate: '2026-07-10', endDate: '2026-10-07' },
+    )
+    expect(day.ok).toBe(true)
     // Each YouTube API call moves the stubbed clock by one step, and nothing else moves it, so the
     // request's whole time is its reads' Google time.
     const stepMs = 7
