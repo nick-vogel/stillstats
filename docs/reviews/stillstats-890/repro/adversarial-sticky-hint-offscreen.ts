@@ -1,6 +1,6 @@
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
-import { extname, join } from 'node:path'
+import { extname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { connect } from '../../../../apps/site/test/screenshot/devtools.ts'
 import {
@@ -19,6 +19,13 @@ const mime: Record<string, string> = {
   '.webp': 'image/webp',
 }
 
+const built = new Map(
+  (await readdir(distDir, { recursive: true, withFileTypes: true }))
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name))
+    .map((file) => [relative(distDir, file), file]),
+)
+
 const server = createServer(async (req, res) => {
   const urlPath = (req.url ?? '/').split('?')[0] ?? '/'
   if (urlPath.startsWith('/api/')) {
@@ -30,14 +37,15 @@ const server = createServer(async (req, res) => {
     urlPath === '/tools/thumbnail-preview'
       ? 'tools/thumbnail-preview.html'
       : urlPath.replace(/^\//, '')
-  try {
-    const data = await readFile(join(distDir, rel))
-    res.writeHead(200, { 'content-type': mime[extname(rel)] ?? 'application/octet-stream' })
-    res.end(data)
-  } catch {
+  const file = built.get(rel)
+  if (!file) {
     res.writeHead(404)
     res.end('not found')
+    return
   }
+  const data = await readFile(file)
+  res.writeHead(200, { 'content-type': mime[extname(file)] ?? 'application/octet-stream' })
+  res.end(data)
 })
 
 await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
