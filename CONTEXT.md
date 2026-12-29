@@ -242,7 +242,7 @@ The channel's newest upload whose privacy status is public, whatever the visibil
 _Avoid_: Latest video card (Studio's card for the newest upload, a different thing)
 
 **Upload marker**:
-One mark under the channel summary's charts, on a publish day of the window, at that day's x on every plot, as YouTube Studio marks uploads under its own chart. A single upload's marker holds its format's shape (a play triangle for a video, a tall rectangle for a Short, a dot in a ring for a live stream, a small square for an upload with no format). Uploads on one day share one tile with their count, read as "2 uploads", whose card lists them newest first, each a link to its video's page. A tile's card opens on hover, and a click, a tap or Enter opens it and keeps it open until Escape or a press outside it. Markers whose boxes would overlap at the chart's drawn width join into one tile with their count too, which can cover nearby days, and a resize joins or splits them again. Every plot draws a faint dashed line at each upload day, one for each day a tile covers.
+One mark under the channel summary's charts, on a publish day of the window, at that day's x on every plot, as YouTube Studio marks uploads under its own chart. A single upload's marker holds its format's shape (a play triangle for a video, a tall rectangle for a Short, a dot in a ring for a live stream, a small square for an upload with no format). Uploads on one day share one tile with their count, read as "2 uploads", whose card lists them newest first, each a link to its video's page. A tile's card opens on hover, and a click, a tap or Enter opens it and keeps it open until Escape or a press outside it. Markers whose boxes would overlap at the chart's drawn width join into one tile with their count too, which can cover nearby days, and a resize joins or splits them again. Every plot draws a faint dashed line at each upload day, one for each day a tile covers. When the channel's uploads list is still being read, the summary's numbers and charts show first, with the markers' place held, and the markers draw once the list is in (stillstats#883).
 _Avoid_: Pin, upload dot, timeline
 
 **Audience retention**:
@@ -329,7 +329,7 @@ Studio's list of the channel's uploads, on every page and tab, where each row ga
 _Avoid_: Video list (the product API's and the web app's list), videos page
 
 **Video's analytics page**:
-Studio's analytics page for one video. The extension adds the video's engaged views inside Studio's Views tile, centred under Studio's number: the visible words "engaged views", in the font of Studio's own label (Roboto, normal weight), a little smaller than the tile's type and muted, then the Stillstats mark and the figure under them. A screen reader hears the words first too, as Studio's tile reads "Views" before its number.
+Studio's analytics page for one video. The extension adds the video's engaged views inside Studio's Views tile, centred under Studio's number: the visible words "engaged views", in the font of Studio's own label (Roboto, normal weight), a little smaller than the tile's type and muted, then the Stillstats mark and the figure under them. On Studio's new analytics page (stillstats#92) they sit in the wide Views card and start where Studio's number starts. A screen reader hears the words first too, as Studio's tile reads "Views" before its number.
 _Avoid_: Video detail screen (the web app's own screen for a video), analytics panel
 
 **Sign-in line**:

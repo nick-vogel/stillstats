@@ -305,6 +305,10 @@ export function ThumbnailTool({ onEvent }: ThumbnailToolProps) {
     dispatch({ type: 'new-badge-selected', newBadge })
   }, [])
 
+  const onVideoLengthChange = useCallback((videoLength: string) => {
+    dispatch({ type: 'video-length-changed', videoLength })
+  }, [])
+
   const anyFilled = filledSlots(state).length > 0
 
   /**
@@ -540,6 +544,8 @@ export function ThumbnailTool({ onEvent }: ThumbnailToolProps) {
         onConversionChange={onConversionChange}
         newBadge={state.newBadge}
         onNewBadgeChange={onNewBadgeChange}
+        videoLength={state.videoLength}
+        onVideoLengthChange={onVideoLengthChange}
         inFocusMode={inFocusMode}
         onEnterFocus={onEnterFocus}
         onExitFocus={onExitFocus}

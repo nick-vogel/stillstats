@@ -1412,3 +1412,30 @@ describe('the time from the pass that finds a surface to its figure', () => {
     })
   })
 })
+
+test('a text rewritten in place runs a pass only for a watch with a surface that watches text', async () => {
+  const passesAfterRewrite = async (watchesText: Pick<Surface, 'watchesText'>) => {
+    const text = document.createTextNode('0:01')
+    document.body.append(text)
+    let passes = 0
+    const surface: Surface = {
+      name: 'analytics',
+      ...watchesText,
+      isOn: () => true,
+      place: async () => {
+        passes += 1
+        return 'placed'
+      },
+    }
+    watchFrom(contentList, [surface])
+    await vi.advanceTimersByTimeAsync(giveUpAfterMs)
+    const before = passes
+    text.data = '0:02'
+    await vi.advanceTimersByTimeAsync(passEveryMs)
+    stop()
+    return passes - before
+  }
+
+  expect(await passesAfterRewrite({ watchesText: true })).toBe(1)
+  expect(await passesAfterRewrite({})).toBe(0)
+})

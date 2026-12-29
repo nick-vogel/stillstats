@@ -9,10 +9,16 @@ const contentListPath = /^\/channel\/UC[\w-]{22}\/videos(?:\/(?:upload|short|liv
 /** YouTube's video ids are 11 characters of letters, digits, `-` and `_`. */
 const videoPath = /^\/video\/([\w-]{11})(?:\/|$)/
 /**
- * A video's analytics page on its Overview tab, where Studio's key metric card shows Views, with the
- * selected period as the last segment when Studio carries one. The period's name is anything up to
- * the next `/`, so a name the extension does not map still finds the page. Not Advanced mode
- * (`/explore`), and not another tab.
+ * A video's new analytics page on its Overview tab, which Studio opens in place of the one below
+ * (stillstats#92). Its URL is the same for every period. Not Advanced mode (`/explore`), and not
+ * another tab.
+ */
+const videoAnalyticsHubPath = /^\/video\/[\w-]{11}\/analytics\/hub_overview\/?$/
+/**
+ * A video's older analytics page on its Overview tab, where Studio's key metric card shows Views,
+ * with the selected period as the last segment when Studio carries one. The period's name is
+ * anything up to the next `/`, so a name the extension does not map still finds the page. Not
+ * Advanced mode (`/explore`), and not another tab.
  */
 const videoAnalyticsPath =
   /^\/video\/[\w-]{11}\/analytics(?:\/tab-overview)?(?:\/period-([^/]+))?\/?$/
@@ -37,14 +43,19 @@ export function videoIdOf(href: string): string | undefined {
   return videoPath.exec(new URL(href, 'https://studio.youtube.com').pathname)?.[1]
 }
 
-/** True on a video's analytics page, Overview tab. */
+/** True on a video's new analytics page, Overview tab. */
+export function isVideoAnalyticsHub(url: string): boolean {
+  return videoAnalyticsHubPath.test(new URL(url).pathname)
+}
+
+/** True on a video's analytics page, new or older, Overview tab. */
 export function isVideoAnalytics(url: string): boolean {
-  return videoAnalyticsPath.test(new URL(url).pathname)
+  return isVideoAnalyticsHub(url) || videoAnalyticsPath.test(new URL(url).pathname)
 }
 
 /**
- * The name of the period a video's analytics page carries, `quarter` in `.../period-quarter`, or
- * undefined when the URL carries none. Read from the URL only, never from the page.
+ * The name of the period a video's older analytics page carries, `quarter` in `.../period-quarter`,
+ * or undefined when the URL carries none. Read from the URL only, never from the page.
  */
 export function analyticsPeriodOf(url: string): string | undefined {
   return videoAnalyticsPath.exec(new URL(url).pathname)?.[1]

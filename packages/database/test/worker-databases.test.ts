@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import pg from 'pg'
 import { expect, test } from 'vitest'
 import { databaseUrlsOf } from './harness.ts'
@@ -26,5 +27,18 @@ test("a row one worker's test holds uncommitted keeps no other worker's test wai
     await holder.query('rollback')
     await other.end()
     await holder.end()
+  }
+})
+
+// Any listed file in the run starts Postgres, so without this check an unlisted one would pass there
+// and in CI, and fail only when it is run on its own.
+test('a suite file outside the list is refused, also in a run that started Postgres', () => {
+  const { testPath = '' } = expect.getState()
+  const unlisted = '../../../packages/token-vault/src/encryption.test.ts'
+  expect.setState({ testPath: fileURLToPath(new URL(unlisted, import.meta.url)) })
+  try {
+    expect(() => databaseUrlsOf(1)).toThrow(/encryption\.test\.ts .*uses-postgres\.ts/)
+  } finally {
+    expect.setState({ testPath })
   }
 })

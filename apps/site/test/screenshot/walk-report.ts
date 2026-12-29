@@ -1,7 +1,9 @@
 // The browser walk's report and verdict (creator-analytics#361), apart from the browser so a test
 // can read it. The walk fails on a content security policy violation, a request the stub had no
 // answer for, or a step that could not reach its state. It prints the bundle's sizes and the
-// console's errors, and fails on neither.
+// console's errors, and fails on neither. A walk of the steps `--only` picked says so in its verdict,
+// and fails when a text picked none.
+import { textsWithNoStep } from './walk-only.ts'
 
 /** The bundle's JS and CSS, in bytes, raw and at gzip level 9. */
 export interface BundleSizes {
@@ -29,6 +31,8 @@ export interface Violation {
 
 export interface WalkRun {
   sizes: BundleSizes
+  /** The `--only` texts that picked the steps, none for the full walk. */
+  only: string[]
   /** Every step the walk ran, in order. */
   steps: string[]
   violations: Violation[]
@@ -85,12 +89,23 @@ export function reportOf(run: WalkRun): { passed: boolean; text: string } {
   if (run.unanswered.length > 0) {
     lines.push(`The stub had no answer for: ${run.unanswered.join(', ')}`)
   }
+  const unmatched = textsWithNoStep(run.only, run.steps)
+  for (const text of unmatched) lines.push(`No step's name holds ${JSON.stringify(text)}`)
   if (run.consoleErrors.length > 0) {
     lines.push('', 'Console errors, which do not fail the walk:')
     for (const { step, text } of run.consoleErrors) lines.push(`  ${step}: ${text}`)
   }
   const passed =
-    run.violations.length === 0 && run.failedSteps.length === 0 && run.unanswered.length === 0
-  lines.push('', passed ? 'The browser walk passed.' : 'The browser walk failed.')
+    run.violations.length === 0 &&
+    run.failedSteps.length === 0 &&
+    run.unanswered.length === 0 &&
+    unmatched.length === 0
+  const verdict = passed ? 'passed' : 'failed'
+  lines.push(
+    '',
+    run.only.length === 0
+      ? `The browser walk ${verdict}.`
+      : `Part of the browser walk ${verdict}: ${plural(run.steps.length, 'step', 'steps')} picked with --only. A pull request needs the full walk, with no --only.`,
+  )
   return { passed, text: lines.join('\n') }
 }

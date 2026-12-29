@@ -1,6 +1,7 @@
 // The browser walk (creator-analytics#361):
 //
 //   pnpm test:browser
+//   pnpm test:browser --only "account menu"    only the steps whose name holds the text (walk-only.ts)
 //
 // It builds the web app and the site with no OpenPanel or GlitchTip host, serves the builds from the
 // stub API with the sample channel on a free port the system picks, so two runs never collide, and
@@ -86,6 +87,7 @@ import {
 import { screenLanded } from './screen-ready.ts'
 import { imagePayload, scriptPayload, startStubApi } from './stub-api.ts'
 import { routeStep, type WalkMode, walkModes } from './walk-modes.ts'
+import { onlyOf, picksStep } from './walk-only.ts'
 import { type BundleSizes, reportOf, type Violation, type WalkRun } from './walk-report.ts'
 
 const viewport = { width: 1280, height: 800, deviceScaleFactor: 1.5 }
@@ -200,6 +202,7 @@ const notEmbeddableVideo = sampleVideos.find((video) => video.embeddable === fal
 if (!notEmbeddableVideo) throw new Error('The sample channel has no video that is not embeddable')
 
 const result: WalkRun = {
+  only: onlyOf(process.argv.slice(2)),
   sizes: { js: 0, jsGzip: 0, css: 0, cssGzip: 0 },
   steps: [],
   violations: [],
@@ -424,9 +427,11 @@ try {
   /**
    * Runs one step and records its failure, so the walk goes on to the next. A step that
    * ends in dark mode must say so in its name, or a violation in it is reported without its mode. When
-   * Chrome is gone no later step can run, so the walk ends there.
+   * Chrome is gone no later step can run, so the walk ends there. A step `--only` did not pick does
+   * not run.
    */
   async function walk(name: string, act: () => Promise<void>): Promise<void> {
+    if (!picksStep(result.only, name)) return
     step = name
     result.steps.push(name)
     try {
@@ -437,6 +442,21 @@ try {
       }
     } catch (error) {
       if (!browser.isOpen()) throw new Error(`Chrome stopped in the step "${name}"`)
+      result.failedSteps.push({ step: name, error: (error as Error).message })
+    }
+  }
+
+  /**
+   * Leaves what the step of this name leaves for the steps after it, such as its screen, when
+   * `--only` did not pick it, so a step picked after it starts as it does in the full walk.
+   */
+  async function inPlaceOf(name: string, act: () => Promise<void>): Promise<void> {
+    if (picksStep(result.only, name)) return
+    step = name
+    try {
+      await act()
+    } catch (error) {
+      if (!browser.isOpen()) throw new Error(`Chrome stopped before a step after "${name}"`)
       result.failedSteps.push({ step: name, error: (error as Error).message })
     }
   }
@@ -557,15 +577,16 @@ try {
     })()`) as Promise<[label: string, figure: string][][]>
   }
 
-  async function visit(path: string): Promise<void> {
-    routesWalked.push({ path, page: false })
-    await walk(routeStep(path, walkModes[0]), () => goTo({ path, page: false }))
+  // The steps after a visit start on its screen, and the visit to "What's new" saves the marker that
+  // takes the banner off every later screen, so with `--only` each visit is still made.
+  async function firstVisit(route: { path: string; page: boolean }): Promise<void> {
+    routesWalked.push(route)
+    const name = routeStep(route.path, walkModes[0])
+    await inPlaceOf(name, () => goTo(route))
+    await walk(name, () => goTo(route))
   }
-
-  async function visitPage(path: string): Promise<void> {
-    routesWalked.push({ path, page: true })
-    await walk(routeStep(path, walkModes[0]), () => goTo({ path, page: true }))
-  }
+  const visit = (path: string) => firstVisit({ path, page: false })
+  const visitPage = (path: string) => firstVisit({ path, page: true })
 
   async function pageHeading(name: string): Promise<void> {
     const heading = await control('heading', name)
@@ -934,7 +955,9 @@ try {
     return read.headingTop
   }
 
-  await walk('state: the tool page signed in', async () => {
+  const signedInStep = 'state: the tool page signed in'
+  const signedOutStep = 'state: the tool page signed out'
+  const signedInOnToolPage = async () => {
     try {
       for (const mode of walkModes) {
         const where = await toolPageIn(mode)
@@ -955,7 +978,10 @@ try {
     } finally {
       await lightAtDesktop()
     }
-  })
+  }
+  // The signed-out step compares its headings' places with the ones this step reads.
+  if (picksStep(result.only, signedOutStep)) await inPlaceOf(signedInStep, signedInOnToolPage)
+  await walk(signedInStep, signedInOnToolPage)
   // Signed out, the stub answers GET /api/me with a 401. In each mode the walk waits for the page
   // to ask, then for the fonts and two frames, as the page's session check does before it shows the
   // answer, so an empty place is the answer's, not a page that has not asked yet.
@@ -964,7 +990,7 @@ try {
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     return true
   })()`
-  await walk('state: the tool page signed out', async () => {
+  await walk(signedOutStep, async () => {
     stub.signedIn(false)
     try {
       for (const mode of walkModes) {
@@ -1693,15 +1719,23 @@ try {
     )) as string | null
   }
 
+  /** The chip's width around each shape of time, from `docs/research/youtube-duration-badge.md`. */
+  const minutesChipPx = 38.45
+  const hoursChipPx = 48.44
+
   /**
-   * Fails unless each landscape tile of slot A that has a duration badge carries one `.t-badge` on
-   * its image's bottom right corner at the size table's offset, with the badge's text, height and
-   * Roboto, and the tile without one carries none. The badge is `aria-hidden`, so it is read from
-   * the image's card, not the accessibility tree.
+   * Fails unless each landscape tile of the slot that has a duration badge carries one `.t-badge`
+   * on its image's bottom right corner at the size table's offset, with the badge's text, width,
+   * height and Roboto, and the tile without one carries none. The badge is `aria-hidden`, so it is
+   * read from the image's card, not the accessibility tree.
    */
-  async function durationBadgesOnTheTiles(where: string, titled: string): Promise<void> {
+  async function durationBadgesOnTheTiles(
+    where: string,
+    titled: string,
+    { slot = 'A', text = DURATION_BADGE_TEXT, widthPx = minutesChipPx } = {},
+  ): Promise<void> {
     for (const size of LANDSCAPE_TILES) {
-      const name = `Thumbnail A at ${size.width}px`
+      const name = `Thumbnail ${slot} at ${size.width}px`
       const drawn = (await on(
         await control('image', name),
         `function () {
@@ -1714,6 +1748,7 @@ try {
             imageRight: image.right,
             imageBottom: image.bottom,
             text: badge?.textContent ?? null,
+            width: box?.width ?? null,
             height: box?.height ?? null,
             right: box?.right ?? null,
             bottom: box?.bottom ?? null,
@@ -1725,6 +1760,7 @@ try {
         imageRight: number
         imageBottom: number
         text: string | null
+        width: number | null
         height: number | null
         right: number | null
         bottom: number | null
@@ -1740,9 +1776,13 @@ try {
       }
       const off = (value: number | null, wanted: number) =>
         value === null || Math.abs(value - wanted) > 0.5
-      if (drawn.text !== DURATION_BADGE_TEXT || off(drawn.height, DURATION_BADGE.heightPx)) {
+      if (
+        drawn.text !== text ||
+        off(drawn.width, widthPx) ||
+        off(drawn.height, DURATION_BADGE.heightPx)
+      ) {
         throw new Error(
-          `In ${where}, ${titled}, "${name}"'s badge reads ${String(drawn.text)} at ${String(drawn.height)}px tall`,
+          `In ${where}, ${titled}, "${name}"'s badge reads ${String(drawn.text)} at ${String(drawn.width)}x${String(drawn.height)}px, not ${text} at ${widthPx}x${DURATION_BADGE.heightPx}px`,
         )
       }
       if (
@@ -1776,6 +1816,27 @@ try {
         )
       }
     }
+  }
+
+  /** Loads the fixture into slot B, once slot A holds one, through the input beside "Add B". */
+  async function loadIntoSlotB(where: string): Promise<void> {
+    const { result: input } = (await send('Runtime.callFunctionOn', {
+      objectId: await control('button', 'Add B'),
+      functionDeclaration: 'function () { return this.nextElementSibling }',
+    })) as { result: { objectId?: string } }
+    if (!input.objectId) throw new Error(`In ${where}, "Add B" has no file input beside it`)
+    await send('DOM.setFileInputFiles', { files: [thumbnailFixture], objectId: input.objectId })
+  }
+
+  /** Replaces what the "Video length" field holds, as a creator types over it, and leaves focus there. */
+  async function typeVideoLength(text: string): Promise<void> {
+    await on(
+      await control('textbox', 'Video length'),
+      'function () { this.focus(); this.select() }',
+    )
+    if (text) await send('Input.insertText', { text })
+    else await pressKey('Backspace', 8)
+    await evaluate('new Promise((resolve) => requestAnimationFrame(() => resolve(true)))')
   }
 
   /** The tile whose card holds each `.t-newbadge`, and the badge against its image's top left. */
@@ -1903,6 +1964,65 @@ try {
           )
           await durationBadgesOnTheTiles(where, 'with a title')
           await belowTitlesStartAtTheirIndent(where)
+
+          // stillstats#890: one typed length on every candidate, the chip growing to fit an hour.
+          await loadIntoSlotB(where)
+          for (const { width } of LANDSCAPE_TILES) {
+            await tileOnceDecoded(await controlOnceShown('image', `Thumbnail B at ${width}px`))
+          }
+          await typeVideoLength('1:02:25')
+          for (const slot of ['A', 'B']) {
+            await durationBadgesOnTheTiles(where, `slot ${slot} with an hour typed`, {
+              slot,
+              text: '1:02:25',
+              widthPx: hoursChipPx,
+            })
+          }
+          await typeVideoLength('soon')
+          for (const slot of ['A', 'B']) {
+            await durationBadgesOnTheTiles(where, `slot ${slot} with no time typed`, { slot })
+          }
+          const field = await control('textbox', 'Video length')
+          const described = async () =>
+            (await on(
+              field,
+              `function () {
+                const hint = document.getElementById(this.getAttribute('aria-describedby') ?? '')
+                return { invalid: this.getAttribute('aria-invalid'), hint: hint?.textContent ?? null }
+              }`,
+            )) as { invalid: string | null; hint: string | null }
+          // Well down the rails, where only the stuck toolbar is on screen.
+          await evaluate(`window.scrollTo({ top: 1200, behavior: 'instant' })`)
+          const typing = await described()
+          await on(field, 'function () { this.blur() }')
+          await evaluate('new Promise((resolve) => requestAnimationFrame(() => resolve(true)))')
+          const refused = await described()
+          if (typing.invalid || typing.hint || refused.invalid !== 'true' || !refused.hint) {
+            throw new Error(
+              `In ${where}, "Video length" is described so while typed in and once left: ${JSON.stringify([typing, refused])}`,
+            )
+          }
+          const hintBox = (await on(
+            field,
+            `function () {
+              const box = document
+                .getElementById(this.getAttribute('aria-describedby'))
+                .getBoundingClientRect()
+              return { scrolled: window.scrollY, top: box.top, bottom: box.bottom, window: innerHeight }
+            }`,
+          )) as { scrolled: number; top: number; bottom: number; window: number }
+          if (hintBox.scrolled < 1000 || hintBox.top < 0 || hintBox.bottom > hintBox.window) {
+            throw new Error(
+              `In ${where}, down the rails the "Video length" hint sits so: ${JSON.stringify(hintBox)}`,
+            )
+          }
+          await typeVideoLength('')
+          await evaluate(`document.querySelector('.t-chip[data-slot="B"] .t-chip__remove').click()`)
+          await waitFor(
+            `document.querySelector('img[alt^="Thumbnail B at"]') === null`,
+            `In ${where}, "Remove" left slot B's tiles`,
+            50,
+          )
 
           await newBadgeOnItsTile(where)
           if ((await pressInGroup('"New" badge', 'Hide')) !== 'true') {
@@ -3440,6 +3560,9 @@ try {
     }
   }
 
+  await inPlaceOf('state: stacked charts keys', () =>
+    goTo({ path: stackedVideoAddress, page: false }),
+  )
   await walk('state: stacked charts keys', async () => {
     await send('Page.navigate', {
       url: `${stub.origin}${stackedVideoAddress}`,
@@ -3948,6 +4071,7 @@ try {
       }`,
     )) as { x: number; y: number }
 
+  await inPlaceOf('state: launch chart pointer', () => goTo({ path: launchAddress, page: false }))
   await walk('state: launch chart pointer', async () => {
     await send('Page.navigate', { url: `${stub.origin}${launchAddress}` })
     await ready()
@@ -5546,8 +5670,8 @@ try {
     }
   })
 
-  // The bar has to hide what passes under its corners, but its square fill should be
-  // indistinguishable from the page just outside the rounded line (stillstats#722).
+  // The bar has to hide what passes under its corners, but its square cover should be
+  // indistinguishable from the page outside the rounded line (stillstats#722).
   await walk('state: date range bar corners', async () => {
     try {
       // On taller screens the Year report can fit without scrolling.
@@ -5559,52 +5683,86 @@ try {
       })
       for (const mode of ['light', 'dark'] as const) {
         await systemIs(mode)
-        for (const path of ['/app/', '/app/audience', '/app/year-report']) {
+        for (const [path, loading] of [
+          ['/app/', false],
+          ['/app/audience', false],
+          ['/app/year-report', false],
+          ['/app/year-report', true],
+        ] as const) {
+          if (loading) {
+            // Hold the report's read, so the bar shows its placeholders.
+            await send('Fetch.enable', {
+              patterns: [{ urlPattern: '*/api/channels/*/year-report*' }],
+            })
+          }
           await send('Page.navigate', { url: stub.origin + path })
-          await ready()
+          await (loading
+            ? waitFor(
+                `!!document.querySelector('.controls-bar > .placeholder-year-field')`,
+                'The Year report held no place for its bar',
+              )
+            : ready())
           for (const stuck of [false, true]) {
             const clip = (await evaluate(`(async () => {
               const bar = document.querySelector('.controls-bar')
               if (${stuck}) {
                 scrollTo(0, bar.getBoundingClientRect().top + 180)
                 await new Promise(requestAnimationFrame)
-                // Put a dark or light strip right under the stuck bar, behind both corners.
-                const strip = document.createElement('div')
-                const box = bar.getBoundingClientRect()
-                Object.assign(strip.style, {
-                  position: 'fixed', top: '0', left: box.left + 'px',
-                  width: box.width + 'px', height: '4px', background: 'var(--ink)',
-                })
-                bar.before(strip)
               }
               const box = bar.getBoundingClientRect()
               if (${stuck} && box.top !== 0) throw new Error('The bar did not stick')
-              return { x: box.left - 4, y: box.top + scrollY, width: 8, height: 16, scale: 1 }
+              document.querySelector('.app').style.visibility = 'hidden'
+              return { x: box.left, y: box.top + scrollY, width: box.width, height: box.height, scale: 1 }
             })()`)) as { x: number; y: number; width: number; height: number; scale: number }
-            const { data } = (await send('Page.captureScreenshot', { format: 'png', clip })) as {
-              data: string
-            }
+            const shot = async () =>
+              ((await send('Page.captureScreenshot', { format: 'png', clip })) as { data: string })
+                .data
+            // The bare page's own pixels, its grain included, where the bar's corners go.
+            const page = await shot()
+            await evaluate(`(() => {
+              const bar = document.querySelector('.controls-bar')
+              document.querySelector('.app').style.visibility = ''
+              if (!${stuck}) return
+              // Put a dark or light strip right under the stuck bar, behind all four corners.
+              const strip = document.createElement('div')
+              const box = bar.getBoundingClientRect()
+              Object.assign(strip.style, {
+                position: 'fixed', top: '0', left: box.left + 'px',
+                width: box.width + 'px', height: box.height + 'px', background: 'var(--ink)',
+              })
+              bar.before(strip)
+            })()`)
+            const withBar = await shot()
             const difference = (await evaluate(`(async () => {
-              const image = new Image()
-              image.src = 'data:image/png;base64,${data}'
-              await image.decode()
-              const paint = document.createElement('canvas').getContext('2d')
-              paint.drawImage(image, 0, 0)
-              const pixel = (x, y = 1) => paint.getImageData(Math.floor(x * image.width), y, 1, 1).data
-              // The Year report has its own bar. Its solid square cover matches the panel inside.
-              const reference = ${path === '/app/year-report'} ? pixel(0.75, image.height - 1) : pixel(0.25)
-              return Math.max(...Array.from(pixel(0.75), (channel, i) => Math.abs(channel - reference[i])))
+              const cornersOf = async (data) => {
+                const image = new Image()
+                image.src = 'data:image/png;base64,' + data
+                await image.decode()
+                const canvas = document.createElement('canvas')
+                canvas.width = image.width
+                canvas.height = image.height
+                const paint = canvas.getContext('2d')
+                paint.drawImage(image, 0, 0)
+                // Two pixels square, outside the rounded line and clear of the box's own edge.
+                return [1, image.width - 3].flatMap((x) =>
+                  [1, image.height - 4].flatMap((y) => [...paint.getImageData(x, y, 2, 2).data]))
+              }
+              const page = await cornersOf('${page}')
+              const withBar = await cornersOf('${withBar}')
+              return Math.max(...withBar.map((channel, i) => Math.abs(channel - page[i])))
             })()`)) as number
-            // Allow for the page's grain on the two sides of the corner.
-            if (difference > 8) {
+            // The browser may round a layer's color by one.
+            if (difference > 1) {
               throw new Error(
-                `Bar corner differs by ${difference} on ${path} in ${mode}, stuck=${stuck}`,
+                `Bar corner differs by ${difference} on ${path} in ${mode}, stuck=${stuck}, loading=${loading}`,
               )
             }
           }
+          if (loading) await send('Fetch.disable')
         }
       }
     } finally {
+      await send('Fetch.disable')
       await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
       await systemIs('light')
       await send('Page.navigate', { url: stub.origin + '/app/' })
@@ -11789,7 +11947,7 @@ try {
     const weeks = [...new Set(days.map(mondayOf))]
     const held = [
       ...new Set(
-        summary.uploads
+        (summary.uploads ?? [])
           .filter(({ publishDay }) => days.includes(publishDay))
           .map(({ publishDay }) => weeks.indexOf(mondayOf(publishDay))),
       ),
@@ -13778,6 +13936,59 @@ try {
               if (problems.length > 0) throw new Error(problems.join('; '))
             }),
           ),
+      )
+    }
+
+    // stillstats#883: with the uploads list out of the API's cache, the summary lands its numbers
+    // first and the upload markers once the list is read. The request for the markers, the one for
+    // the uploads alone, is held through the Fetch domain while the landed page is measured, and
+    // again once the markers draw: the charts card and what sits under it have not moved.
+    for (const [width, metrics] of widths) {
+      await walk(`state: late upload markers move nothing on the page at ${width}`, () =>
+        withFlags({}, async () => {
+          const where = `On the channel screen at ${width},`
+          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+          const boxesOf = () =>
+            evaluate(`(() => {
+              const boxOf = (element) => {
+                const box = element?.getBoundingClientRect()
+                return box ? { top: Math.round(box.top + scrollY), height: Math.round(box.height) } : null
+              }
+              const grid = ${landedGrid}
+              return JSON.stringify({
+                charts: boxOf(grid?.querySelector(':scope > [data-card-type="charts"]')),
+                numbersTable: boxOf(grid?.querySelector(':scope > [data-card-type="numbersTable"]')),
+                list: boxOf(document.querySelector('.video-list')),
+              })
+            })()`) as Promise<string>
+          const markers = `document.querySelectorAll('section.metric-charts .upload-marker').length`
+          stub.setUploadsListCached(false)
+          try {
+            await whileReadHeld(
+              where,
+              {
+                start: () => openPath('/app/'),
+                place: `document.querySelector('section.metric-charts .placeholder-upload-markers') !== null && document.querySelector('.placeholders, .video-list-rows .placeholder') === null`,
+                missing: 'the numbers never landed with a place for the markers',
+                pattern: '*/api/channels/*/summary?*uploads=only',
+              },
+              async () => {
+                await delay(settleMs)
+                const held = await boxesOf()
+                if ((await evaluate(markers)) !== 0) throw new Error(`${where} a marker drew early`)
+                await send('Fetch.disable')
+                await waitFor(`${markers} > 0`, `${where} the markers never landed`)
+                await delay(settleMs)
+                const landed = await boxesOf()
+                if (held !== landed) {
+                  throw new Error(`${where} the page moved: ${held} held and ${landed} landed`)
+                }
+              },
+            )
+          } finally {
+            stub.setUploadsListCached(true)
+          }
+        }),
       )
     }
 
@@ -16763,6 +16974,13 @@ try {
   await withFlags({}, async () => {
     const saved = (await preferencesCall('GET')) as object
     try {
+      await inPlaceOf('state: Revenue only applied in the layout dialog', async () => {
+        await preferencesCall('PUT', {
+          layout: appliedCopyOf('revenue_only'),
+          view: 'revenue',
+          revenueSources: false,
+        })
+      })
       await walk('state: Revenue only applied in the layout dialog', async () => {
         await preferencesCall('PUT', { revenueSources: false })
         await send('Page.navigate', { url: `${stub.origin}/app/` })
