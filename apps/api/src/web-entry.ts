@@ -105,11 +105,12 @@ export function preloadUrlsFor(
     const isRevenueOnly = saved.view === 'revenue'
     const urls: string[] = []
 
-    // Summary URL matches ChannelSummaryFigures -> summaryQueryOf
+    // Summary URL matches ChannelSummaryFigures -> numbersFirstQueryOf
     if (!isAfterPublish) {
       const summaryQuery = new URLSearchParams({ window, ...range })
       if (format !== 'all') summaryQuery.set('format', format)
       if (visibility !== 'public') summaryQuery.set('visibility', visibility)
+      summaryQuery.set('uploads', 'when-cached')
       urls.push(`/api/channels/${channel.id}/summary?${summaryQuery.toString()}`)
     }
 

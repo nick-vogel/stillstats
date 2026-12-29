@@ -161,7 +161,7 @@ describe('web app assets and entry HTML bootstrap', () => {
     expect(channelId).toBeTruthy()
     expect(firstBootstrap.channels[0]?.title).toBeNull()
     expect(preloadHrefsOf(firstHtml)).toEqual([
-      `/api/channels/${channelId}/summary?window=last28`,
+      `/api/channels/${channelId}/summary?window=last28&uploads=when-cached`,
       `/api/channels/${channelId}/videos?page=1&window=last28&sort=-publishedAt&format=all&pageSize=10&visibility=public`,
     ])
 
@@ -397,7 +397,7 @@ describe('web app assets and entry HTML bootstrap', () => {
     expect(
       preloadUrlsFor('https://stillstats.com/app/?page=01&minImpressions=05', channel, {}, false),
     ).toEqual([
-      '/api/channels/ch-1/summary?window=last28',
+      '/api/channels/ch-1/summary?window=last28&uploads=when-cached',
       '/api/channels/ch-1/videos?page=1&window=last28&sort=-publishedAt&format=all&pageSize=10&visibility=public',
     ])
 
@@ -410,7 +410,7 @@ describe('web app assets and entry HTML bootstrap', () => {
         true,
       ),
     ).toEqual([
-      '/api/channels/ch-1/summary?window=last28',
+      '/api/channels/ch-1/summary?window=last28&uploads=when-cached',
       '/api/channels/ch-1/videos?page=1&window=last28&sort=-publishedAt&format=all&pageSize=10&visibility=public',
     ])
 
@@ -418,7 +418,7 @@ describe('web app assets and entry HTML bootstrap', () => {
     expect(
       preloadUrlsFor('https://stillstats.com/app/?window=last12months', channel, {}, false),
     ).toEqual([
-      '/api/channels/ch-1/summary?window=last12months',
+      '/api/channels/ch-1/summary?window=last12months&uploads=when-cached',
       '/api/channels/ch-1/videos?page=1&window=last12months&sort=-publishedAt&format=all&pageSize=10&visibility=public',
     ])
 
@@ -447,7 +447,7 @@ describe('web app assets and entry HTML bootstrap', () => {
         {},
         false,
       ),
-    ).toEqual(['/api/channels/ch-1/summary?window=last28'])
+    ).toEqual(['/api/channels/ch-1/summary?window=last28&uploads=when-cached'])
 
     // Paid channel keeps Pro history filter preload.
     expect(
@@ -458,7 +458,7 @@ describe('web app assets and entry HTML bootstrap', () => {
         true,
       ),
     ).toEqual([
-      '/api/channels/ch-1/summary?window=last28',
+      '/api/channels/ch-1/summary?window=last28&uploads=when-cached',
       '/api/channels/ch-1/videos?page=1&window=last28&sort=-publishedAt&format=all&trafficSource=YT_SEARCH&minImpressions=100&pageSize=10&visibility=public',
     ])
 

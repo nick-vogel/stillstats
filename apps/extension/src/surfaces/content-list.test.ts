@@ -23,8 +23,9 @@
 // the pill sorts by views; the line "Data from Stillstats as of <day>." sits under "Channel content",
 // above Studio's tabs, starting where the title starts, and a sign-in line shows there when signed
 // out; with a screenshot on creator-analytics#230.
-// The fixture is one saved page of one tab (Videos, first page, 2026-10-10), so the Shorts and Live
-// tabs and a Studio redesign after that day are not seen here. Studio writes the sort in the URL
+// Most tests run on one saved page of the Videos tab (2026-10-10). Six rows each of the Videos, Shorts
+// and Live tabs as Studio drew them on 2026-12-28 show that each tab gets its line, pill and figures,
+// and a Studio redesign after that day is not seen here. Studio writes the sort in the URL
 // (the fixture's first line), so a re-sort is modelled as a
 // navigation; rows reordered with no navigation stand for a redraw within one page, which jsdom
 // cannot tell from what Studio really does. The tests also assume Studio draws a navigation within
@@ -149,8 +150,7 @@ const cellHostsOf = (row: Element) => [
  * Studio's page title, "Channel content": the page header of the Content section, which holds
  * Studio's `h1`.
  */
-const pageTitle = () =>
-  document.querySelector('ytcp-content-section#video-list > ytcp-entity-page-header')
+const pageTitle = () => document.querySelector('ytcp-content-section > ytcp-entity-page-header')
 /**
  * The extension's line under Studio's page title, its next sibling: the day the figures run
  * through, or a line state's line.
@@ -159,6 +159,14 @@ const titleLineHost = () => {
   const next = pageTitle()?.nextElementSibling
   return next?.matches('[data-stillstats-surface="content_list"]') ? next : null
 }
+/** Whether the extension's line sets space at its start, as Studio's page title has on the new page. */
+const startsInset = (host: Element | null) =>
+  [...(host?.shadowRoot?.querySelector('style')?.sheet?.cssRules ?? [])].some(
+    (rule) =>
+      rule instanceof CSSStyleRule &&
+      rule.selectorText === '.line' &&
+      rule.style.getPropertyValue('margin-inline-start') !== '',
+  )
 /** The extension's elements anywhere after Studio's column headings, where the old page line went. */
 const afterTableHeader = () =>
   hosts().filter((host) => host.previousElementSibling?.id === 'table-header')
@@ -352,6 +360,7 @@ describe('the Content list against the saved Videos tab', () => {
     expect(seenIn(line)).toEqual(['icon', 'Data from Stillstats as of 7 Oct.'])
     expect(iconNamesIn(line)).toEqual(['Stillstats'])
     expect(textOf(line)).toBe('Data from Stillstats as of 7 Oct.')
+    expect(startsInset(line)).toBe(false)
     expect(line?.shadowRoot?.querySelectorAll('a')).toHaveLength(0)
   })
 
@@ -465,6 +474,39 @@ describe('the Content list against the saved Videos tab', () => {
     ])
   })
 })
+
+describe.each(['content-list-videos', 'content-list-shorts', 'content-list-live'] as const)(
+  'the Content list on the saved %s page of 2026-12-28, whose section has no id',
+  (page) => {
+    beforeEach(() => {
+      loadStudioPage(page)
+    })
+
+    test("every row holds its own engaged views, the line sits directly after Studio's page title and the pill directly after the word Views", async () => {
+      await showListFor(giveUpAfterMs, (ids) => answerForRows(ids), studioPageUrl(page))
+
+      const rows = studioRows()
+      expect(rows).toHaveLength(6)
+      expect(readsAsked().map(({ ids }) => [...ids].sort())).toEqual([rows.map(rowId).sort()])
+      expect(rows.map((row) => cellHostsOf(row).map((host) => pillOf(host).text))).toEqual(
+        rows.map((_, index) => [`${shownFigureFor(index)} engaged views`]),
+      )
+      expect(textOf(titleLineHost())).toContain('Data from Stillstats as of')
+      expect(startsInset(titleLineHost())).toBe(true)
+      expect(headingHosts()).toHaveLength(1)
+      expect(headingHosts()[0]?.previousElementSibling).toBe(viewsWordLine())
+      expect(eventsAsked().map(({ name }) => name)).toEqual(['extension_surface_shown'])
+    })
+
+    test('a signed-out creator gets the sign-in line under the page title, with no pill and no figure', async () => {
+      await showListFor(giveUpAfterMs, () => ({ state: 'signed-out' }), studioPageUrl(page))
+
+      expect(textOf(titleLineHost())).toContain('Sign in at stillstats.com')
+      expect(hosts()).toEqual([titleLineHost()])
+      expect(eventsAsked()).toEqual([])
+    })
+  },
+)
 
 describe('reads', () => {
   test("the page asks once for every row's video in the URL's channel, over its lifetime, and not again while its rows stand", async () => {

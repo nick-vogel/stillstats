@@ -11947,7 +11947,7 @@ try {
     const weeks = [...new Set(days.map(mondayOf))]
     const held = [
       ...new Set(
-        summary.uploads
+        (summary.uploads ?? [])
           .filter(({ publishDay }) => days.includes(publishDay))
           .map(({ publishDay }) => weeks.indexOf(mondayOf(publishDay))),
       ),
@@ -13936,6 +13936,59 @@ try {
               if (problems.length > 0) throw new Error(problems.join('; '))
             }),
           ),
+      )
+    }
+
+    // stillstats#883: with the uploads list out of the API's cache, the summary lands its numbers
+    // first and the upload markers once the list is read. The request for the markers, the one for
+    // the uploads alone, is held through the Fetch domain while the landed page is measured, and
+    // again once the markers draw: the charts card and what sits under it have not moved.
+    for (const [width, metrics] of widths) {
+      await walk(`state: late upload markers move nothing on the page at ${width}`, () =>
+        withFlags({}, async () => {
+          const where = `On the channel screen at ${width},`
+          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+          const boxesOf = () =>
+            evaluate(`(() => {
+              const boxOf = (element) => {
+                const box = element?.getBoundingClientRect()
+                return box ? { top: Math.round(box.top + scrollY), height: Math.round(box.height) } : null
+              }
+              const grid = ${landedGrid}
+              return JSON.stringify({
+                charts: boxOf(grid?.querySelector(':scope > [data-card-type="charts"]')),
+                numbersTable: boxOf(grid?.querySelector(':scope > [data-card-type="numbersTable"]')),
+                list: boxOf(document.querySelector('.video-list')),
+              })
+            })()`) as Promise<string>
+          const markers = `document.querySelectorAll('section.metric-charts .upload-marker').length`
+          stub.setUploadsListCached(false)
+          try {
+            await whileReadHeld(
+              where,
+              {
+                start: () => openPath('/app/'),
+                place: `document.querySelector('section.metric-charts .placeholder-upload-markers') !== null && document.querySelector('.placeholders, .video-list-rows .placeholder') === null`,
+                missing: 'the numbers never landed with a place for the markers',
+                pattern: '*/api/channels/*/summary?*uploads=only',
+              },
+              async () => {
+                await delay(settleMs)
+                const held = await boxesOf()
+                if ((await evaluate(markers)) !== 0) throw new Error(`${where} a marker drew early`)
+                await send('Fetch.disable')
+                await waitFor(`${markers} > 0`, `${where} the markers never landed`)
+                await delay(settleMs)
+                const landed = await boxesOf()
+                if (held !== landed) {
+                  throw new Error(`${where} the page moved: ${held} held and ${landed} landed`)
+                }
+              },
+            )
+          } finally {
+            stub.setUploadsListCached(true)
+          }
+        }),
       )
     }
 

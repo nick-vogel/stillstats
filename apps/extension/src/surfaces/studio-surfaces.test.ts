@@ -80,7 +80,15 @@ test.each(clicks)(
   },
 )
 
-test.each(['dashboard', 'content-list', 'video-analytics', 'video-analytics-hub-28-days'] as const)(
+test.each([
+  'dashboard',
+  'content-list',
+  'content-list-videos',
+  'content-list-shorts',
+  'content-list-live',
+  'video-analytics',
+  'video-analytics-hub-28-days',
+] as const)(
   "the surface on the saved %s page's URL says its element is there, and none says so once the page shows nothing",
   (name) => {
     stop = () => {}

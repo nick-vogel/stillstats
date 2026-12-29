@@ -1,15 +1,32 @@
 // YouTube's markup for the home feed, search results and the watch page's sidebar, as the fixtures
-// of 2026-11-06 show it (test/fixtures/youtube/home-feed.html, search.html and watch.html), and for a
-// playlist page and a hashtag page, as those of 2026-12-26 do (playlist.html and hashtag.html). Each
-// surface keeps its page's selectors in its own file; the home feed's, the sidebar's and a playlist
-// page's video tiles are lockups, in lockup.ts. Every fixture keeps other pages in the document, so each container is
-// the one of the page the URL shows. YouTube repeats ids such as `metadata-line` in every tile, so
-// they are matched as `[id="…"]`: jsdom resolves `#id` to the first element in the document.
+// of 2026-11-06 show it (test/fixtures/youtube/home-feed.html, search.html and watch.html), for a
+// playlist page and a hashtag page, as those of 2026-12-26 do (playlist.html and hashtag.html), and
+// for the subscriptions feed, the history page and the home feed's Shorts shelf, as those of
+// 2026-12-29 do (subscriptions.html, history.html and home-feed-shorts.html). Each surface keeps its
+// page's selectors in its own file. The video tiles of every page but search and a hashtag's are
+// lockups, in lockup.ts, and a shelf's Shorts are the Shorts tab's tiles, in shorts.ts. YouTube keeps
+// the pages it showed before in the document, so each container is the one of the page the URL shows.
+// YouTube repeats ids such as `metadata-line` in every tile, so they are matched as `[id="…"]`: jsdom
+// resolves `#id` to the first element in the document.
 
 /** The home feed's grid of tiles, in the home page on screen; YouTube keeps others hidden. */
 export function homeFeedIn(document: Document): Element | null {
   return document.querySelector(
     'ytd-browse[page-subtype="home"]:not([hidden]) ytd-rich-grid-renderer',
+  )
+}
+
+/** The subscriptions feed's grid of tiles, in the page on screen; YouTube keeps others hidden. */
+export function subscriptionsFeedIn(document: Document): Element | null {
+  return document.querySelector(
+    'ytd-browse[page-subtype="subscriptions"]:not([hidden]) ytd-rich-grid-renderer',
+  )
+}
+
+/** The history page's list, a section for each day, in the page on screen; YouTube keeps others hidden. */
+export function historyListIn(document: Document): Element | null {
+  return document.querySelector(
+    'ytd-browse[page-subtype="history"]:not([hidden]) ytd-section-list-renderer',
   )
 }
 

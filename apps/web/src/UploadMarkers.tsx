@@ -17,6 +17,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { holdTrackWidthOn } from './chart-axis.ts'
+import { Placeholder } from './Placeholder.tsx'
 import { followInPlace, RouteLink } from './RouteLink.tsx'
 import { hrefOf, type Navigate, type Route, routeToVideo } from './route.ts'
 import {
@@ -270,6 +271,14 @@ function keepFocusOut(event: MouseEvent<HTMLElement>) {
 }
 
 /**
+ * The place a marker row holds while it has no marker to show, so nothing under it moves when the
+ * uploads land after the numbers (stillstats#883): `reading` while the API reads them, drawn as the
+ * charts' placeholder draws the row, and `kept` once they landed with none in the window, or could
+ * not be read, an empty row.
+ */
+export type MarkerRowPlace = 'reading' | 'kept'
+
+/**
  * The upload markers under the charts' axis: one on each point that holds a publish day of the
  * window's uploads, a day or under a grouping a period, at that point's x on every plot, and markers
  * that would overlap at the track's drawn width joined into one tile, which a resize joins or splits
@@ -277,7 +286,7 @@ function keepFocusOut(event: MouseEvent<HTMLElement>) {
  * and the last, and the focused marker shows its tooltip. With `mirror`, it is the second row,
  * under the first of the stacked plots: the same markers for the pointer only, aria-hidden and out
  * of the Tab order, so a screen reader hears each upload once, from the row under the axis. With no
- * upload in the window, there is no row, so no empty Tab stop.
+ * upload in the window, there is no row, so no empty Tab stop, only its `place` when it has one.
  */
 export function UploadMarkers({
   uploads,
@@ -285,6 +294,7 @@ export function UploadMarkers({
   route,
   navigate,
   mirror = false,
+  place,
 }: {
   uploads: SummaryUpload[]
   /** The plots' points, each by the days it stands for (`Period`). */
@@ -293,6 +303,8 @@ export function UploadMarkers({
   navigate: Navigate
   /** The pointer-only row under the first plot, rather than the fieldset under the axis. */
   mirror?: boolean
+  /** The place to hold with no marker to show, or none. */
+  place?: MarkerRowPlace | undefined
 }) {
   const track = useRef<HTMLDivElement>(null)
   // How many marker widths fit across the track as drawn: null until measured, as in SSR markup and
@@ -313,7 +325,15 @@ export function UploadMarkers({
     )
   }, [shown])
 
-  if (!shown) return null
+  if (!shown) {
+    if (place === undefined) return null
+    if (place === 'reading') return <Placeholder shape="upload-markers" />
+    return (
+      <div className="upload-markers" aria-hidden="true">
+        <div className="upload-markers-track" />
+      </div>
+    )
+  }
   // The markers change with the window, so the remembered one may no longer exist.
   const current = Math.min(focused, markers.length - 1)
 
