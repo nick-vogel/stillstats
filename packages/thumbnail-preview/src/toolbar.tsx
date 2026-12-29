@@ -1,7 +1,10 @@
 // Ported from nick-vogel/nlvogel-site's `src/components/tools/Toolbar.tsx` at `6d5d921`.
 import { Maximize2, Minimize2 } from 'lucide-react'
+import { useId, useState } from 'react'
+import { videoLengthText } from './duration-badge-text.ts'
 import { SegmentedControl } from './segmented-control.tsx'
 import type { Conversion, Mode, NewBadgeVisibility, Preview, Surface } from './slot-state.ts'
+import { DURATION_BADGE_TEXT } from './thumbnail-sizes.ts'
 
 const FORMAT_OPTIONS = [
   { value: 'landscape', label: 'Landscape' },
@@ -64,6 +67,59 @@ const CONVERSION_HINT =
  */
 const DETECTED_SHORTS_HINT = 'Shorts was set from your first image. Switch back any time.'
 
+/**
+ * Shown once the creator leaves the Video length field with text that is not a time in it, never
+ * while they type: every time passes through text that is not one yet.
+ */
+const VIDEO_LENGTH_HINT = `That video length is not a time, so the badge shows ${DURATION_BADGE_TEXT}. Type it like 8:30 or 1:02:25.`
+
+/**
+ * The field and its hint. Whether the creator is typing lives here, so it goes when Shorts takes
+ * the field away: an unmount fires no blur, and in the toolbar it would stay true.
+ */
+function VideoLengthField({
+  value,
+  onChange,
+}: {
+  value: string
+  onChange: (value: string) => void
+}) {
+  const fieldId = useId()
+  const hintId = useId()
+  const [typing, setTyping] = useState(false)
+  const refused = !typing && value.trim() !== '' && videoLengthText(value) === null
+
+  return (
+    <>
+      <div className="t-seg">
+        <label className="t-seg__label" htmlFor={fieldId}>
+          Video length
+        </label>
+        <input
+          aria-describedby={refused ? hintId : undefined}
+          aria-invalid={refused || undefined}
+          autoComplete="off"
+          className="t-seg__input"
+          id={fieldId}
+          onBlur={() => setTyping(false)}
+          onChange={(event) => {
+            setTyping(true)
+            onChange(event.target.value)
+          }}
+          placeholder={DURATION_BADGE_TEXT}
+          type="text"
+          value={value}
+        />
+      </div>
+      {refused ? (
+        <p className="t-hint t-hint--in-bar" id={hintId}>
+          {VIDEO_LENGTH_HINT}
+        </p>
+      ) : null}
+    </>
+  )
+}
+
 type Props = {
   mode: Mode
   modeWasDetected: boolean
@@ -74,6 +130,8 @@ type Props = {
   onConversionChange: (conversion: Conversion) => void
   newBadge: NewBadgeVisibility
   onNewBadgeChange: (newBadge: NewBadgeVisibility) => void
+  videoLength: string
+  onVideoLengthChange: (videoLength: string) => void
   inFocusMode: boolean
   onEnterFocus: () => void
   onExitFocus: () => void
@@ -101,6 +159,8 @@ export function Toolbar({
   onConversionChange,
   newBadge,
   onNewBadgeChange,
+  videoLength,
+  onVideoLengthChange,
   inFocusMode,
   onEnterFocus,
   onExitFocus,
@@ -145,6 +205,10 @@ export function Toolbar({
             options={NEW_BADGE_OPTIONS}
             value={newBadge}
           />
+        ) : null}
+        {/* Landscape only, as the control above: YouTube draws no duration badge on a Short. */}
+        {mode === 'landscape' ? (
+          <VideoLengthField onChange={onVideoLengthChange} value={videoLength} />
         ) : null}
         <span className="t-toolbar__spacer" />
         {/* Distinct keys, so exiting unmounts one button and mounts the other, and focus lands
