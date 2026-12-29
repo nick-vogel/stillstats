@@ -85,6 +85,11 @@ export interface Surface {
    */
   isOn(url: string): boolean
   /**
+   * True for a surface whose page changes what it shows by rewriting a text in place, so the watch
+   * runs a pass on it. Off by default: YouTube's player rewrites its clock's text while it plays.
+   */
+  watchesText?: true
+  /**
    * Takes down at once what the page no longer stands for, outside the pass lock: a pass may be
    * awaiting a read, and the page may change meanwhile. Runs on each scheduled tick, before
    * the pass that tick starts, on every page; the give-up's pass and a pass asked for during
@@ -621,9 +626,16 @@ export function watchPage({
 
   const observer = new MutationObserver(schedulePass)
   // Studio reuses a Content list row for another video when the creator pages or sorts, and may
-  // change only its links' hrefs, which adds and removes no node. The filter alone turns on
+  // change only its links' hrefs, which adds and removes no node. Its new analytics page changes
+  // period with no navigation, and marks the picked one by its `aria-selected`, or, for a second
+  // period picked from its More menu, by that button's text alone. The filter alone turns on
   // watching the names it lists.
-  observer.observe(document, { childList: true, subtree: true, attributeFilter: ['href'] })
+  observer.observe(document, {
+    childList: true,
+    subtree: true,
+    characterData: surfaces.some(({ watchesText }) => watchesText),
+    attributeFilter: ['href', 'aria-selected'],
+  })
   navigated(url())
 
   return {
