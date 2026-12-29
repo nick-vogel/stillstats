@@ -668,3 +668,45 @@ function usesOwnConfig(command) {
 ## Verdict
 
 Not ready to merge: **3 HIGH** and **6 MEDIUM** proven breaks block the merge (Findings 1 through 9), and **1 LOW** proven break (Finding 10) is a follow-up.
+
+## Remediation — 2026-12-29
+
+Each proof ran red on the head before this round (`cfbbdf20`) and green after. The new cases in `evals/history.test.mjs` run through `pnpm exec vitest run --config vitest.tooling.config.ts evals/history.test.mjs`. The repro of each finding goes from exit 1 to 0.
+
+| Finding    | Commit                                    | Proof                                                                                                   | Comments added | Verify verdict                              |
+| ---------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------- | -------------- | ------------------------------------------- |
+| 1 (HIGH)   | `9365a813`, rework `e9c29c52`             | red→green: `repro/out-guard-bypass.mjs` and three new cases of `--out`                                  | 4              | fixed                                       |
+| 2 (HIGH)   | `8134dded`, rework `74e8014e`             | red→green: `repro/grandchild-hang.mjs` and four new cases of a stubborn process                         | 8              | half-fixed, see below                       |
+| 3 (HIGH)   | `ba8db487`, with the rework in `74e8014e` | red→green: `repro/billing-race.mjs` and one new case                                                    | 0              | fixed                                       |
+| 4 (MEDIUM) | `85e9796e`                                | red→green: `repro/fence-leak.mjs` and one new case                                                      | 2              | proved by execution                         |
+| 5 (MEDIUM) | `76894a71`                                | red→green: `repro/duplicate-label-and-task.mjs` and one new case                                        | 0              | proved by execution                         |
+| 6 (MEDIUM) | `f45cd319`, rework `c611d3bd`             | red→green: `repro/grep-false-test-run.mjs` and 22 new commands                                          | 9              | half-fixed, see below                       |
+| 7 (MEDIUM) | `b65bae52`                                | red→green: `repro/review-a-diff-citations.mjs` and six new citations                                    | 2              | proved by execution                         |
+| 8 (MEDIUM) | `07fc6572`                                | red→green: `repro/gpgsign-commit-fail.mjs`, and the runner's main case now commits for a user who signs | 2              | proved by execution                         |
+| 9 (MEDIUM) | `f59084b8`                                | red→green: `repro/scratch-test-grader.mjs` and seven new commands                                       | 2              | proved by execution                         |
+| 10 (LOW)   | not fixed                                 | none                                                                                                    | 0              | left as is: the gate fixes MEDIUM and above |
+
+The stored runs of `review-a-diff`, `prove-it-with-a-scratch-test` and `test-with-a-time-limit` keep their verdicts under the changed graders.
+
+### Known regressions, deferred
+
+Found by the one scoped check of the reworks, and larger than a line each.
+
+- An apostrophe or a `)` inside `"$(...)"` hides every later test run of the command, as in `git commit -m "$(cat <<'M'` with "don't" in the message. Introduced by `c611d3bd`, verdict "introduced", HIGH.
+- A quoted path to the Vitest binary, such as `"$PWD"/node_modules/.bin/vitest`, is not counted. Introduced by `c611d3bd`, MEDIUM. A wrapper by its full path and a function written with `function` are not either, LOW.
+- A background process whose shell has already ended survives a stop, since its parent no longer leads to the session. Open from finding 2, verdict "half-fixed", HIGH.
+- The groups to end are listed once, so a command that a session starts while it shuts down is left. Open from finding 2, MEDIUM.
+- `ps` failing inside the `exit` listener ends the runner without its clean-up. Introduced by `74e8014e`, LOW.
+- `resultFolders` compares by name, so the second macOS path of the temporary folder closes all of it. Introduced by `85e9796e`, LOW.
+
+### Rework briefs
+
+- **1:** know a checkout by device and inode, so no alias of its path gets by. Keep the refusal of a folder that does not exist yet. Proof: the `/System/Volumes/Data` case.
+- **2:** end each process group of the session, listed while it runs, on a stop, the time limit and its own exit. Keep the five seconds and the whole of the session's output. A folder that cannot be removed never hides the first error. Proof: the four cases of a stubborn process.
+- **6:** read quotes, comments, heredocs, substitutions and variables, and take the name of the command to decide. Keep every real run of the 3,235 commands in the stored sessions. Proof: the new commands, and a comparison of both versions over those commands.
+
+## Approach decisions
+
+- A session leads its own process group, and the runner ends groups and not single processes.
+- `testRuns` works on parsed commands (`evals/history/lib/shell.mjs`) with a list of wrappers that run another command. A list of commands that only read was tried and rejected: it dropped real runs behind `find -exec` and in a heredoc for a shell.
+- The session keeps the user's own git identity, as a real one has it. Only commit signing is turned off, which departs from the fix that finding 8 recommends.
