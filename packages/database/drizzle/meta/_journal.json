@@ -470,6 +470,20 @@
       "when": 1798470500364,
       "tag": "0066_feedback_screens",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1798476727952,
+      "tag": "0067_preferences_chart_choice_backfill",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1798518822086,
+      "tag": "0068_no_pending_channel_cancellation",
+      "breakpoints": true
     }
   ]
 }
