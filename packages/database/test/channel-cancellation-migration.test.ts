@@ -2,15 +2,18 @@ import { randomUUID } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { type MigrationDatabase, migrationDatabase } from './migration-database.ts'
 
-// stillstats#52: migration 0067 stops a release while a channel deletion's cancellation is still
-// pending, on a database that 0066 left with row-level security forced on every table. Without its
+// stillstats#52: migration 0068 stops a release while a channel deletion's cancellation is still
+// pending, on a database that 0067 left with row-level security forced on every table. Without its
 // NO FORCE, it reads no row and lets every release through, with no error.
 
-describe('migration 0067 under forced row-level security, as staging and production run it', () => {
+describe('migration 0068 under forced row-level security, as staging and production run it', () => {
   let database: MigrationDatabase
 
   beforeEach(async () => {
-    database = await migrationDatabase('channel_cancellation_migration', '0066_feedback_screens')
+    database = await migrationDatabase(
+      'channel_cancellation_migration',
+      '0067_preferences_chart_choice_backfill',
+    )
   }, 60_000)
 
   afterEach(async () => {

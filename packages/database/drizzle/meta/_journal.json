@@ -474,8 +474,15 @@
     {
       "idx": 67,
       "version": "7",
-      "when": 1798477473328,
-      "tag": "0067_no_pending_channel_cancellation",
+      "when": 1798476727952,
+      "tag": "0067_preferences_chart_choice_backfill",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1798518822086,
+      "tag": "0068_no_pending_channel_cancellation",
       "breakpoints": true
     }
   ]

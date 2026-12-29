@@ -12,7 +12,6 @@ import {
   type Preferences,
   pageSizes,
   revenueCurrencies,
-  singleChartCards,
   themes,
   viewPreferences,
   visibilities,
@@ -342,7 +341,6 @@ describe('seam 1: the signed-in user’s preferences', () => {
         { compareToEarlierRange: on },
       ]),
       ...chartModes.map((chartMode) => ({ chartMode })),
-      ...singleChartCards.map((chartCard) => ({ chartCard })),
       { chartChoice: [] },
       ...chartCards.map((card) => ({ chartChoice: [card] })),
       { chartChoice: [...chartCards] },
@@ -400,34 +398,31 @@ describe('seam 1: the signed-in user’s preferences', () => {
     'subscribers',
     'averageViewDuration',
     'averageViewPercentage',
-  ])(
-    'the chart %s is saved in a chart choice, and refused as the old chart card',
-    async (chart, { web }) => {
-      const browser = await signIn(await startApi(web), creator)
+  ])('the chart %s is saved in a chart choice', async (chart, { web }) => {
+    const browser = await signIn(await startApi(web), creator)
 
-      const saved = await put(browser, JSON.stringify({ chartChoice: [chart] }))
+    const saved = await put(browser, JSON.stringify({ chartChoice: [chart] }))
 
-      expect(saved).toEqual({ status: 200, body: { ...answerDefaults, chartChoice: [chart] } })
-      expect(await put(browser, JSON.stringify({ chartCard: chart }))).toEqual({
-        status: 400,
-        body: { error: 'invalid_preference' },
-      })
-      expect(await read(browser)).toEqual(saved)
-    },
-  )
-  // A web app of an earlier release, still open in a tab, saves the chart choice (stillstats#289)
-  // beside the old chart card; the API keeps taking both (stillstats#298), and they read back together.
-  test('a chart choice and the chart card saved together are read back together', async ({
+    expect(saved).toEqual({ status: 200, body: { ...answerDefaults, chartChoice: [chart] } })
+    expect(await read(browser)).toEqual(saved)
+  })
+  // A web app of a release before 2026.12.21, still open in a tab, sends the old chart card beside
+  // the chart choice, and one before 2026.12.14 sends it alone (stillstats#628).
+  test('a save that still sends the old chart card saves everything else it holds', async ({
     web,
   }) => {
     const browser = await signIn(await startApi(web), creator)
 
-    const saved = await put(browser, '{"chartChoice":["watchTime","rpm"],"chartCard":"watchTime"}')
+    const saved = await put(
+      browser,
+      '{"chartChoice":["watchTime","rpm"],"chartCard":"watchTime","theme":"dark"}',
+    )
 
     expect(saved).toEqual({
       status: 200,
-      body: { ...answerDefaults, chartChoice: ['watchTime', 'rpm'], chartCard: 'watchTime' },
+      body: { ...answerDefaults, chartChoice: ['watchTime', 'rpm'], theme: 'dark' },
     })
+    expect(await put(browser, '{"chartCard":"revenue"}')).toEqual(saved)
     expect(await read(browser)).toEqual(saved)
   })
 

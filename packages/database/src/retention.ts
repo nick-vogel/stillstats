@@ -109,7 +109,7 @@ export const deletionLog = pgTable(
 /**
  * A Stripe subscription a channel deletion of the release before blocks still had to cancel and
  * refund. This release reads and writes none of it (stillstats#52): the previous release's worker
- * still reads it during and after a deploy (docs/deploy.md, "The release step"), migration 0067
+ * still reads it during and after a deploy (docs/deploy.md, "The release step"), migration 0068
  * stops the release while a row is pending, and the remove release drops it. It outlives its
  * channel, so its channel id has no foreign key.
  */

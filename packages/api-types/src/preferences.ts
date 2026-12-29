@@ -39,22 +39,6 @@ export const chartCards = [
 ] as const
 export type ChartCard = (typeof chartCards)[number]
 
-/**
- * The charts the old single `chartCard` takes: the six charts before the views chart
- * (stillstats#293). The database's check on the column holds only these, and the API still accepts
- * only these from a web app of an earlier release. A chart added after them is a chart choice's
- * alone.
- */
-export const singleChartCards = [
-  'engagedViews',
-  'watchTime',
-  'revenue',
-  'rpm',
-  'impressions',
-  'ctr',
-] as const satisfies readonly ChartCard[]
-export type SingleChartCard = (typeof singleChartCards)[number]
-
 /** Which videos the video list shows: the public ones only, or the unlisted and private ones too. */
 export const visibilities = ['public', 'all'] as const
 export type Visibility = (typeof visibilities)[number]
@@ -101,18 +85,9 @@ export interface Preferences {
   chartMode?: ChartMode
   /**
    * The chart choice: the set of charts the creator chose, in the fixed chart order of
-   * `chartCards`. An empty set means every chart turned off. Unsaved, the web app reads the old
-   * `chartCard` as a set of one (stillstats#289). A choice saves this set alone (stillstats#298).
+   * `chartCards`. An empty set means every chart turned off.
    */
   chartChoice?: ChartCard[]
-  /**
-   * The one chart a screen too small to stack the charts showed, before the chart choice became a
-   * set. Read only: the web app no longer writes it (stillstats#298), so `PreferencesUpdate` leaves
-   * it out, and reads a saved one with no chart choice as a set of one, since a creator who has not
-   * pressed a chart since the set holds only this. The API still accepts it from a web app of an
-   * earlier release still open in a tab.
-   */
-  chartCard?: SingleChartCard
   /**
    * Whether each metric card shows its change against the earlier range, the same number of days
    * just before the chosen range. On by default.
@@ -183,6 +158,6 @@ export type PreferencesAnswer = Preferences
 
 /**
  * The body of PUT /api/me/preferences the web app sends: the values to save. A key left out keeps
- * its value. The old `chartCard` is no key the app writes (stillstats#298).
+ * its value.
  */
-export type PreferencesUpdate = Omit<Preferences, 'chartCard'>
+export type PreferencesUpdate = Preferences

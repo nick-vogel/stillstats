@@ -862,14 +862,14 @@ describe('the layout dialog (stillstats#128)', () => {
     expect(layoutDialogOrNull()).toBeNull()
   })
 
-  test('the saved columns, chart card, chart mode and revenue sources stay through Revenue only and back, and each apply sends layout_applied with its key', async () => {
+  test('the saved columns, chart choice, chart mode and revenue sources stay through Revenue only and back, and each apply sends layout_applied with its key', async () => {
     const others = {
       viewsColumn: true,
       revenueColumn: false,
-      chartCard: 'rpm',
+      chartChoice: ['rpm'],
       chartMode: 'aggregate',
       revenueSources: true,
-    } as const
+    } satisfies Preferences
     const api = installFakeApi(others)
     const { container } = await render()
     vi.mocked(track).mockClear()
@@ -1161,10 +1161,10 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
     expect(await pickerWindowsIn(container)).toContain('first7')
   })
 
-  test('at a narrow width, Everything applied from the layout dialog in the Menu shows the saved chart card again, which its card chooses', async () => {
+  test('at a narrow width, Everything applied from the layout dialog in the Menu shows the saved chart choice again, which its card chooses', async () => {
     setViewport({ width: 375, height: 812 })
     try {
-      const api = revenueOnlyApi({ chartCard: 'rpm' })
+      const api = revenueOnlyApi({ chartChoice: ['rpm'] })
       const { container } = await render()
       expect(chartHeadingsIn(container)).toEqual(['Estimated revenue'])
       vi.mocked(track).mockClear()
