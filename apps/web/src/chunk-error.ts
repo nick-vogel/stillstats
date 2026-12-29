@@ -68,13 +68,40 @@ export function isMissingChunk(error: unknown): boolean {
   return reloading || missingChunkErrors.has(error)
 }
 
+/** The background loads on their way that nobody has asked for yet. */
+const loadsAhead = new Set<object>()
+
+/** The errors those loads failed with, which reload nothing. */
+const failedAhead = new Set<unknown>()
+
+/**
+ * Loads a chunk nobody has asked for yet, so its failure reloads nothing and shows nothing: the
+ * click that needs the chunk loads it again. Answers how to ask for the chunk while this load is on
+ * its way, such as by that click. The load's failure is then the click's, and reloads the page.
+ */
+export function loadAhead<Loaded>(load: () => Promise<Loaded>): () => Promise<Loaded> {
+  const ahead = {}
+  loadsAhead.add(ahead)
+  const loading = load()
+  loading.then(
+    () => loadsAhead.delete(ahead),
+    (error: unknown) => {
+      if (loadsAhead.delete(ahead)) failedAhead.add(error)
+    },
+  )
+  return () => {
+    loadsAhead.delete(ahead)
+    return loading
+  }
+}
+
 /**
  * Listens for Vite's `vite:preloadError` event when an open tab requests a chunk hash removed by a
  * newer deploy. Reloads the page at most once inside `guardWindowMs` so the tab fetches the new
  * entry HTML and chunk map without ever looping; a second failure inside the window is left alone
  * so the surrounding `ChunkErrorBoundary` catches and reports it. A page that cannot store the
  * reload's time reloads only when no reload loaded it, since the next page load would know of
- * nothing to stop it.
+ * nothing to stop it. A failed background load (`loadAhead`) reloads nothing.
  */
 export function installPreloadErrorHandler({
   target = window,
@@ -89,15 +116,27 @@ export function installPreloadErrorHandler({
   now?: () => number
   loadedByReload?: () => boolean
 } = {}): () => void {
+  /** Reloads the page unless the guard holds it back, and answers whether it did. */
+  const reloadOnce = (): boolean => {
+    const currentTime = now()
+    if (reloading || currentTime - readTimestamp(storage) < guardWindowMs) return false
+    if (!writeTimestamp(storage, currentTime) && loadedByReload()) return false
+    reloading = true
+    reload()
+    return true
+  }
   const listener: EventListener = (event: Event & { payload?: unknown }) => {
     // Vite rejects the import with this same error when the event is not prevented.
     missingChunkErrors.add(event.payload)
-    const currentTime = now()
-    if (reloading || currentTime - readTimestamp(storage) < guardWindowMs) return
-    if (!writeTimestamp(storage, currentTime) && loadedByReload()) return
-    event.preventDefault()
-    reloading = true
-    reload()
+    if (loadsAhead.size > 0) {
+      // The event does not say whose import failed, and a click's can fail beside a background
+      // load. Left to Vite, the error reaches its own load before the next timer runs.
+      setTimeout(() => {
+        if (!failedAhead.has(event.payload)) reloadOnce()
+      })
+      return
+    }
+    if (reloadOnce()) event.preventDefault()
   }
   target.addEventListener('vite:preloadError', listener)
   return () => {
