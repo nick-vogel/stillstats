@@ -56,7 +56,7 @@ function earlierYearOf(
  *
  * The selected year is read before the earlier ones, so a tight quota refuses those and not the
  * report. A year still running is cached as the channel summary's own range is, 6 hours, and every
- * other year as its earlier range is, 24 hours, so a year that has ended keeps its cache entry
+ * other year as its earlier range is, 23 hours, so a year that has ended keeps its cache entry
  * whether it is the selected one or an earlier one.
  *
  * A refused read of the selected year's figures refuses the report. A refused revenue read never
