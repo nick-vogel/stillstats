@@ -332,3 +332,17 @@ export default async function setup(project: TestProject) {
 
 - **Merge blocker:** Finding 1 (MEDIUM) — enforce `uses-postgres.ts` inside `packages/database/test/harness.ts` (`databaseUrlsOf`) so an unlisted suite file using the database harness fails even when run alongside Postgres-listed files (full `pnpm test`, watch mode, and every CI shard).
 - **Follow-ups:** Finding 2 (LOW — guard `inject('staticRoots')` in `apps/api/test/start-api.ts` and make `ProvidedContext` fields optional) and Finding 3 (LOW — lazily start Postgres on a second programmatic `createVitest({ watch: false })` run).
+
+## Remediation — 2026-12-29
+
+| Finding    | Commit                                                                                         | Proof                                                                                                                                                                                                                       | Comments added                | Verify verdict                              |
+| ---------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ------------------------------------------- |
+| 1 (MEDIUM) | `2bd4d3c9` a database test missing from the list passed whenever another file started Postgres | red→green: `pnpm exec vitest run packages/database/test/worker-databases.test.ts` (one new case), and `node docs/reviews/stillstats-tests-without-postgres/repro/finding-1-unlisted-in-mixed-run.mjs` goes from exit 1 to 0 | 1 on the check, 1 on the test | fixed                                       |
+| 2 (LOW)    | not fixed                                                                                      | none                                                                                                                                                                                                                        | 0                             | left as is: the gate fixes MEDIUM and above |
+| 3 (LOW)    | not fixed                                                                                      | none                                                                                                                                                                                                                        | 0                             | left as is: the gate fixes MEDIUM and above |
+
+The new case reads the test's own path from Vitest's state and puts it back, so it covers the check in a run that did start Postgres.
+
+## Approach decisions
+
+- The database harness refuses a file by its own path (`databaseUrlsOf`), with the same list and the same path form that `run-setup.ts` reads the run's files in. A file outside the suite stays allowed, as a review's repro needs.
