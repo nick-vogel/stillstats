@@ -136,8 +136,12 @@ export const DURATION_BADGE = {
   colorVar: '--yt-overlay-fg',
 } as const
 
-/** A placeholder. `h:mm:ss` is the wider of the two real shapes, so it covers the most. */
-export const DURATION_BADGE_TEXT = '1:02:25'
+/**
+ * What the duration badge reads until the creator types a video length. A placeholder in the
+ * `mm:ss` shape. An `h:mm:ss` time is wider and covers more, and a creator who needs one types it
+ * (Nick, 2026-12-28, stillstats#890).
+ */
+export const DURATION_BADGE_TEXT = '12:34'
 
 /**
  * What does not vary about the New badge: the duration badge's chip, in the top left corner. The

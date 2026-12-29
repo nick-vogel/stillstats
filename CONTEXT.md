@@ -329,7 +329,7 @@ Studio's list of the channel's uploads, on every page and tab, where each row ga
 _Avoid_: Video list (the product API's and the web app's list), videos page
 
 **Video's analytics page**:
-Studio's analytics page for one video. The extension adds the video's engaged views inside Studio's Views tile, centred under Studio's number: the visible words "engaged views", in the font of Studio's own label (Roboto, normal weight), a little smaller than the tile's type and muted, then the Stillstats mark and the figure under them. A screen reader hears the words first too, as Studio's tile reads "Views" before its number.
+Studio's analytics page for one video. The extension adds the video's engaged views inside Studio's Views tile, centred under Studio's number: the visible words "engaged views", in the font of Studio's own label (Roboto, normal weight), a little smaller than the tile's type and muted, then the Stillstats mark and the figure under them. On Studio's new analytics page (stillstats#92) they sit in the wide Views card and start where Studio's number starts. A screen reader hears the words first too, as Studio's tile reads "Views" before its number.
 _Avoid_: Video detail screen (the web app's own screen for a video), analytics panel
 
 **Sign-in line**:

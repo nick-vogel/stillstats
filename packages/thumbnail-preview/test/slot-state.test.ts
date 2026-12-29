@@ -917,3 +917,32 @@ describe('the New badge toggle (#63)', () => {
     assert.equal(state.newBadge, 'hide', 'choosing a conversion reset the toggle')
   })
 })
+
+describe('the video length (stillstats#890)', () => {
+  it('starts empty, and a fresh load does not remember the last one', () => {
+    assert.equal(initialToolState().videoLength, '')
+    toolReducer(initialToolState(), { type: 'video-length-changed', videoLength: '8:30' })
+    assert.equal(initialToolState().videoLength, '')
+  })
+
+  it('changes the length and nothing else, and keeps text that is not a time as typed', () => {
+    let before = run(initialToolState(), ...fill('A', 'first.png'), ...fill('B', 'second.png'))
+    before = toolReducer(before, { type: 'title-changed', slot: 'A', title: 'Six months of this' })
+    before = toolReducer(before, { type: 'new-badge-selected', newBadge: 'hide' })
+
+    for (const videoLength of ['1:02:25', '1:', '']) {
+      const after = toolReducer(before, { type: 'video-length-changed', videoLength })
+      assert.deepEqual(after, { ...before, videoLength })
+    }
+  })
+
+  it('keeps the length across Format and an emptied slot', () => {
+    let state = run(initialToolState(), ...fill('A', 'first.png'))
+    state = toolReducer(state, { type: 'video-length-changed', videoLength: '1:02:25' })
+    state = toolReducer(state, { type: 'mode-selected', mode: 'shorts' })
+    state = toolReducer(state, { type: 'mode-selected', mode: 'landscape' })
+    state = toolReducer(state, { type: 'removed', slot: 'A' })
+    assert.equal(state.slots.A.image, null)
+    assert.equal(state.videoLength, '1:02:25')
+  })
+})

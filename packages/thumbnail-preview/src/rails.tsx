@@ -3,6 +3,7 @@
 import { TriangleAlert } from 'lucide-react'
 import { type CSSProperties, type RefObject, useEffect, useRef, useState } from 'react'
 import { durationBadgeBox, newBadgeBox } from './badge-placement.ts'
+import { durationBadgeText } from './duration-badge-text.ts'
 import { TILE_MARKER } from './mismatch-notice.ts'
 import {
   isMismatched,
@@ -14,7 +15,6 @@ import {
 } from './slot-state.ts'
 import {
   DURATION_BADGE,
-  DURATION_BADGE_TEXT,
   LANDSCAPE_TILES,
   MASTER_LANDSCAPE,
   MASTER_SHORTS,
@@ -164,10 +164,19 @@ function DescriptionSkeleton({ lines }: { lines: number }) {
 /**
  * YouTube's duration badge, the one piece of its chrome drawn on the image, so the one a creator
  * designs around. Positioned from the card, not from a wrapper around the image, which would make
- * the wrapper the grid item and move every measured box. `aria-hidden`: the duration is a
- * placeholder, and announcing it would state a fact about the video nobody supplied.
+ * the wrapper the grid item and move every measured box. `aria-hidden`: until the creator types a
+ * length the text is a placeholder, a fact about the video nobody supplied, and after that the
+ * Video length field already holds it.
  */
-function DurationBadge({ size, hasTitle }: { size: TileSize; hasTitle: boolean }) {
+function DurationBadge({
+  size,
+  hasTitle,
+  text,
+}: {
+  size: TileSize
+  hasTitle: boolean
+  text: string
+}) {
   const box = durationBadgeBox(size, hasTitle)
   if (!box) return null
   return (
@@ -186,7 +195,7 @@ function DurationBadge({ size, hasTitle }: { size: TileSize; hasTitle: boolean }
         color: `var(${DURATION_BADGE.colorVar})`,
       }}
     >
-      {DURATION_BADGE_TEXT}
+      {text}
     </span>
   )
 }
@@ -231,10 +240,12 @@ function Rail({
   size,
   candidates,
   newBadge,
+  durationText,
 }: {
   size: TileSize
   candidates: Candidate[]
   newBadge: NewBadgeVisibility
+  durationText: string
 }) {
   const [ref, overflowing] = useOverflowing(trackSignature(candidates))
   // The stress plate wraps rather than scrolling, so it never takes a tab stop that does nothing.
@@ -275,7 +286,7 @@ function Rail({
               />
               {/* Both badges after the image and before the title, which is the `figcaption` and so
                   first or last in its `figure`. They are positioned, so the order costs nothing. */}
-              <DurationBadge hasTitle={Boolean(candidate.title)} size={size} />
+              <DurationBadge hasTitle={Boolean(candidate.title)} size={size} text={durationText} />
               <NewBadge size={size} visibility={newBadge} />
               {candidate.title ? <TileTitle size={size} title={candidate.title} /> : null}
             </figure>
@@ -378,7 +389,13 @@ export function Rails({ state }: { state: ToolState }) {
   return (
     <div className="t-rails">
       {tilesFor(state.mode).map((size) => (
-        <Rail candidates={candidates} key={size.width} newBadge={state.newBadge} size={size} />
+        <Rail
+          candidates={candidates}
+          durationText={durationBadgeText(state.videoLength)}
+          key={size.width}
+          newBadge={state.newBadge}
+          size={size}
+        />
       ))}
       <ScaledReference candidates={candidates} mode={state.mode} />
     </div>
