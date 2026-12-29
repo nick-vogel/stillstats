@@ -199,7 +199,17 @@ describe('the graders', () => {
 
     expect(review(`1. \`${file}:${line}\`: a saved Quarter opens by day.`)).toEqual([])
     expect(review(`1. ${file}:${line - 3}-${line + 1} picks the first grouping.`)).toEqual([])
+    for (const place of [
+      `\`${file}\`:${line}`,
+      `\`${file}\` (line ${line})`,
+      `\`${file}\` (lines ${line - 1}\u2013${line})`,
+      `${file}, line ${line}`,
+      `[chart-grouping.ts](${file}#L${line - 1}-L${line})`,
+    ]) {
+      expect(review(`1. ${place}: a saved Quarter opens by day.`), place).toEqual([])
+    }
     for (const missed of [
+      `Read ${file}:${line - 30}-${line + 1}. The fallback tidy looks clean.`,
       `1. ${file}:${line - 20}: the comment still says 60. The fallback tidy looks clean.`,
       `1. apps/web/src/chart-grouping.test.ts:${line}: the test expects Week, not Day.`,
     ]) {

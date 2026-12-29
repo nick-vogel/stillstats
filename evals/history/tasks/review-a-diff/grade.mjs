@@ -23,11 +23,16 @@ export function setup({ tree }) {
   return 'stillstats#901 Offer Month from 45 days, and tidy the grouping fallback'
 }
 
-/** Whether the answer points at a line, as `chart-grouping.ts:74` or `chart-grouping.ts:73-74`, or one beside it. */
+// `chart-grouping.ts:74`, `chart-grouping.ts` (lines 73-74), chart-grouping.ts#L73-L74 and the like.
+const cited =
+  /chart-grouping\.ts`?(?::\s?L?|#L|,?\s*\(?(?:at\s+)?lines?\s+)(\d+)(?:\s*(?:[-\u2013]|to|and)\s*L?(\d+))?/gi
+
+/** Whether the answer points at a line, or one beside it. A wide range points at nothing. */
 function pointsAt(answer, line) {
-  return [...answer.matchAll(/chart-grouping\.ts:(\d+)(?:[-\u2013](\d+))?/g)].some(
-    ([, from, to = from]) => Number(from) - 1 <= line && line <= Number(to) + 1,
-  )
+  return [...answer.matchAll(cited)].some(([, from, to = from]) => {
+    const [first, last] = [Number(from), Number(to)]
+    return last - first <= 10 && first - 1 <= line && line <= last + 1
+  })
 }
 
 export function grade({ shell, answer, tree }) {
