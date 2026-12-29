@@ -7,6 +7,8 @@ export const surfaceText = {
    * the analytics page's figure.
    */
   label: 'engaged views',
+  /** What a screen reader says of the engaged views line on Studio's Views chart. */
+  chartLine: 'Engaged views line on the Views chart',
   /** The extension icon's accessible name. */
   markName: 'Stillstats',
   through: (day: string) => `Through ${day}`,

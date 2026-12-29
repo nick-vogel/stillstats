@@ -94,6 +94,10 @@ const figureStyle = `
 .period { font-family: Roboto, Arial, sans-serif; font-weight: normal; font-size: 0.68em; opacity: 0.7; }
 `
 
+// Read apart from Studio's blue line (#575bfe) in its light and dark themes, by a colour-blind viewer
+// too: every check of the palette validator passes for the pair on white and on #0f0f0f.
+const chartLineColour = '#eb6834'
+
 // On Studio's new analytics page the Views card is wide and its number starts at the card's own 16px,
 // so the figure starts there too, and the text around both is 10px, so each host sets the sizes of
 // the card's own type: 14px for the words, as "Views • 48 hours" is, and 18px for the figure, as
@@ -102,9 +106,21 @@ const figureStyle = `
 const hubFigureStyle = `${figureStyle}
 :host { text-align: start; font: 14px/20px Roboto, Arial, sans-serif; }
 .figure { font-size: 18px; font-weight: 700; line-height: 26px; }
-.label { font-size: 14px; }
+.label { font-size: 14px; opacity: 1; }
+.words { opacity: 0.7; }
 .period { font-size: 12px; }
 .label, .figure, .period { margin-inline-start: 16px; }
+.key { display: none; }
+:host([data-chart-line]) .key { display: inline-block; inline-size: 14px; block-size: 2px; border-radius: 1px; margin-inline-end: 6px; vertical-align: 4px; background: ${chartLineColour}; }
+`
+
+// The engaged views line, over Studio's Views chart (stillstats#866), as thick as Studio's own. The
+// host is a point at the start of the chart's holder and takes no pointer, so Studio's hover details
+// work through it.
+const chartLineStyle = `
+:host { position: absolute; inset: 0 auto auto 0; inline-size: 0; block-size: 0; pointer-events: none; }
+svg { position: absolute; overflow: visible; pointer-events: none; }
+path { fill: none; stroke: ${chartLineColour}; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 `
 
 // A page's line: the analytics page's above Studio's key metric card, outside it, and the Content
@@ -350,7 +366,9 @@ export function renderVideoAnalytics({
       line: markedLine(document, surface, styles.line, lineOf(document, view, lineOpened)),
     }
   const opened = link ? [' ', whenOpened(newTabLink(document, link), () => link.opened()), '.'] : []
-  const label = element(document, 'div', { className: 'label', text: surfaceText.label })
+  const label = element(document, 'div', { className: 'label' })
+  if (hub) label.append(element(document, 'span', { className: 'key' }))
+  label.append(element(document, 'span', { className: 'words', text: surfaceText.label }))
   const figure = element(document, 'div', { className: 'figure' })
   figure.append(
     markOf(document),
@@ -365,6 +383,60 @@ export function renderVideoAnalytics({
     figure: hostOf(document, surface, styles.figure, label, figure, ...period),
     line: markedLine(document, surface, styles.line, surfaceText.dataFrom(view.day), ...opened),
   }
+}
+
+/** Shows or hides, beside the words "engaged views" of `figure`, the key of the chart's line. */
+export function keyChartLine(figure: Element, shown: boolean): void {
+  figure.toggleAttribute('data-chart-line', shown)
+}
+
+/** Where a chart's scale runs, in the page: from its start, `width` wide, from its top to its 0. */
+export interface ChartBox {
+  left: number
+  top: number
+  width: number
+  height: number
+}
+
+/**
+ * Draws the line through `points` over the chart in `holder`, whose scale runs over `box`, as the
+ * last child of the holder, and answers its host. The place is worked out from where the host lands,
+ * so it does not rest on how Studio lays the holder out.
+ */
+export function renderChartLine({
+  document,
+  surface,
+  holder,
+  box,
+  points,
+}: {
+  document: Document
+  surface: ExtensionSurface
+  holder: Element
+  box: ChartBox
+  points: readonly { x: number; y: number }[]
+}): HTMLElement {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('role', 'img')
+  svg.setAttribute('aria-label', surfaceText.chartLine)
+  svg.setAttribute('width', String(box.width))
+  svg.setAttribute('height', String(box.height))
+  const line = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+  const steps = points.map(
+    ({ x, y }) => `${(x * box.width).toFixed(2)},${((1 - y) * box.height).toFixed(2)}`,
+  )
+  // A line of one day is a dot: a round cap at each end of no length.
+  line.setAttribute('d', `M${steps.join('L')}${steps.length === 1 ? 'h0' : ''}`)
+  svg.append(line)
+  const host = document.createElement('div')
+  host.setAttribute(surfaceAttribute, surface)
+  const root = host.attachShadow({ mode: 'open' })
+  root.append(element(document, 'style', { text: chartLineStyle }), svg)
+  holder.append(host)
+  const origin = host.getBoundingClientRect()
+  svg.style.left = `${box.left - origin.left}px`
+  svg.style.top = `${box.top - origin.top}px`
+  return host
 }
 
 /**
