@@ -26,10 +26,11 @@ export function backgroundAnswerer({
   hostAccess,
   youtubeAccess,
   morePagePills,
+  studioChartLine,
   settle,
   installEvent,
 }: {
-  productApi: Pick<ProductApi, 'readChannels' | 'readVideos' | 'readUploads'>
+  productApi: Pick<ProductApi, 'readChannels' | 'readVideos' | 'readVideoDays' | 'readUploads'>
   /**
    * `hostAccessOf(...).granted`, the popup's check. Without host access to stillstats.com the
    * browser sends the read without the session cookie, so the API would answer it signed out.
@@ -45,6 +46,8 @@ export function backgroundAnswerer({
   youtubeAccess: () => Promise<boolean>
   /** `keptFlag(...)` for `release_more_page_pills`. */
   morePagePills: () => Promise<boolean>
+  /** `keptFlag(...)` for `release_studio_chart_line`. */
+  studioChartLine: () => Promise<boolean>
   settle: (event: ExtensionEvent) => Promise<Settled>
   installEvent: Pick<HeldInstallEvent, 'sendOn'>
 }): (
@@ -69,7 +72,8 @@ export function backgroundAnswerer({
   const failed = (request: BackgroundRequest) =>
     request.type === 'usage-event' ||
     request.type === 'youtube-access' ||
-    request.type === 'more-page-pills'
+    request.type === 'more-page-pills' ||
+    request.type === 'studio-chart-line'
       ? false
       : ({ state: 'failed' } as const)
 
@@ -94,6 +98,11 @@ export function backgroundAnswerer({
         case 'more-page-pills':
           // Without the host access no pill shows, and the browser would block the read.
           return (await hostAccess()) && (await morePagePills())
+        case 'read-video-days':
+          if (fromYouTubeTab(sender) || !(await hostAccess())) return failed(request)
+          return await productApi.readVideoDays(request)
+        case 'studio-chart-line':
+          return (await hostAccess()) && (await studioChartLine())
       }
     } catch {
       return failed(request)

@@ -1,4 +1,4 @@
-import type { ExtensionEvent } from '@creator-analytics/api-types'
+import type { ExtensionEvent, FlagName } from '@creator-analytics/api-types'
 import { browser } from 'wxt/browser'
 import { defineBackground } from 'wxt/utils/define-background'
 import type { ScriptPublicPath } from 'wxt/utils/inject-script'
@@ -74,15 +74,18 @@ export default defineBackground(() => {
     permissions: browser.permissions,
   })
   const youtubeAccess = youtubeAccessOf({ permissions: browser.permissions })
+  const flag = (name: FlagName) =>
+    keptFlag({
+      keep: indexedDbFlagKeep(globalThis.indexedDB, name),
+      readFlag: () => productApi.readFlag(name),
+      now: Date.now,
+    })
   const answer = backgroundAnswerer({
     productApi,
     hostAccess: hostAccess.granted,
     youtubeAccess: youtubeAccess.granted,
-    morePagePills: keptFlag({
-      keep: indexedDbFlagKeep(globalThis.indexedDB, 'release_more_page_pills'),
-      readFlag: () => productApi.readFlag('release_more_page_pills'),
-      now: Date.now,
-    }),
+    morePagePills: flag('release_more_page_pills'),
+    studioChartLine: flag('release_studio_chart_line'),
     settle,
     installEvent,
   })

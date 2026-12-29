@@ -6,6 +6,7 @@ import type {
   ListedChannel,
   Refusal,
   RefusalAnswer,
+  VideoDay,
   VideoFormat,
   VideoListAnswer,
   VideoRow,
@@ -78,6 +79,26 @@ export type VideosRead =
 /** What the product API answers a videos read: every state but withheld host access. */
 type ApiVideosRead = Exclude<VideosRead, { state: 'host-access-withheld' }>
 
+/** One video's days in a window, of the Stillstats channel a Studio channel id matches. */
+export interface VideoDaysQuery {
+  youtubeChannelId: string
+  videoId: string
+  window: VideoWindow
+}
+
+/**
+ * The video's engaged views by day, oldest first, to the last processed day, and when it was
+ * published. Every other state is `failed`: the line they draw is an extra beside a figure whose
+ * own read says what is wrong.
+ */
+export type VideoDaysRead =
+  | {
+      state: 'read'
+      publishedAt: string | null
+      days: Pick<VideoDay, 'day' | 'engagedViews'>[]
+    }
+  | { state: 'failed' }
+
 /**
  * Every upload of the Stillstats channel a YouTube channel id matches, read through the video list
  * page by page, lifetime: what a public page matches its tiles against, so no id from the page is
@@ -119,6 +140,8 @@ export interface ProductApi {
    * its answer is from the cache, whatever the API answered when it was read.
    */
   readVideos(query: VideosQuery): Promise<ApiVideosRead>
+  /** The days of one video. Not kept: a Studio tab keeps them while its page shows them. */
+  readVideoDays(query: VideoDaysQuery): Promise<VideoDaysRead>
   /**
    * Every upload of the channel `youtubeChannelId` names, kept `signedInReadKeptMs` per channel
    * once read, and from the cache while kept. Two reads while one paging is out share it, and its
@@ -140,6 +163,14 @@ const olderDay = (day: string, other: string): string => (other < day ? other : 
 
 function isVideoListAnswer(body: unknown): body is VideoListAnswer {
   return typeof body === 'object' && body !== null && Array.isArray(Reflect.get(body, 'videos'))
+}
+
+function isVideoDays(
+  body: unknown,
+): body is { video: { publishedAt: string | null }; days: VideoDay[] } {
+  if (typeof body !== 'object' || body === null) return false
+  const video: unknown = Reflect.get(body, 'video')
+  return typeof video === 'object' && video !== null && Array.isArray(Reflect.get(body, 'days'))
 }
 
 function isChannelsAnswer(body: unknown): body is ChannelsAnswer {
@@ -299,6 +330,20 @@ export function createProductApi({
       const read = await askForVideos(query)
       if (read.state === 'read') keptVideos.set(key, { read, at: now() })
       return read
+    },
+    async readVideoDays({ youtubeChannelId, videoId, window }) {
+      const channel = await listedChannelOf(youtubeChannelId)
+      if ('state' in channel) return { state: 'failed' }
+      const read = await readSignedIn(
+        `/api/channels/${channel.id}/videos/${encodeURIComponent(videoId)}?${new URLSearchParams({ window })}`,
+        async (response): Promise<VideoDaysRead> => {
+          const body: unknown = await response.json()
+          if (!response.ok || !isVideoDays(body)) return { state: 'failed' }
+          const days = body.days.map(({ day, engagedViews }) => ({ day, engagedViews }))
+          return { state: 'read', publishedAt: body.video.publishedAt, days }
+        },
+      )
+      return read.state === 'read' ? read : { state: 'failed' }
     },
     readUploads(youtubeChannelId) {
       const held = keptUploads.get(youtubeChannelId)

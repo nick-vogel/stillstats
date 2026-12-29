@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest'
 import { backgroundAnswerer } from './background-answer.ts'
 import { heldInstallEvent } from './held-install.ts'
 import type { BackgroundRequest } from './messages.ts'
-import type { ChannelsRead, UploadsRead, VideosQuery } from './product-api.ts'
+import type { ChannelsRead, UploadsRead, VideoDaysRead, VideosQuery } from './product-api.ts'
 import { memoryHold, nextTask, signedIn } from './testing.ts'
 
 // Limits: `hostAccess` and `youtubeAccess` stand in for `permissions.contains`, so these tests
@@ -58,17 +58,54 @@ function answererWith({
     productApi: {
       readChannels: signedOut,
       readVideos: signedOut,
+      readVideoDays: async () => ({ state: 'failed' }),
       readUploads: signedOut,
       ...productApi,
     },
     hostAccess: async () => true,
     youtubeAccess: async () => true,
     morePagePills: async () => false,
+    studioChartLine: async () => false,
     settle: async () => true,
     installEvent: { sendOn: async () => {} },
     ...options,
   })
 }
+
+const daysRequest = {
+  type: 'read-video-days',
+  youtubeChannelId: 'UC123',
+  videoId: 'ownvideo002',
+  window: 'last7',
+} as const
+
+describe("the days and the flag of the line on Studio's Views chart", () => {
+  const read = {
+    state: 'read',
+    publishedAt: null,
+    days: [{ day: '2026-12-21', engagedViews: 3 }],
+  } as const satisfies VideoDaysRead
+  const released = {
+    productApi: { readVideoDays: async () => read },
+    studioChartLine: async () => true,
+  }
+
+  test('are answered to a Studio tab', async () => {
+    const answer = answererWith(released)
+    expect(await answer(daysRequest, studioTab)).toEqual(read)
+    expect(await answer({ type: 'studio-chart-line' }, studioTab)).toBe(true)
+  })
+
+  test('are not without host access to stillstats.com', async () => {
+    const answer = answererWith({ ...released, hostAccess: async () => false })
+    expect(await answer(daysRequest, studioTab)).toEqual({ state: 'failed' })
+    expect(await answer({ type: 'studio-chart-line' }, studioTab)).toBe(false)
+  })
+
+  test("a youtube.com tab's read of a video's days is answered failed, whatever the grant", async () => {
+    expect(await answererWith(released)(daysRequest, youtubeTab)).toEqual({ state: 'failed' })
+  })
+})
 
 test('a usage-event request settles the event it carries', async () => {
   const settled: ExtensionEvent[] = []
@@ -99,9 +136,15 @@ test('a usage-event request settles the event it carries', async () => {
 describe('a request whose answer rejects still gets its failed answer, so no asker waits on it', () => {
   const rejected = () => Promise.reject(new Error('Cannot read properties of undefined'))
   const answer = answererWith({
-    productApi: { readChannels: rejected, readVideos: rejected, readUploads: rejected },
+    productApi: {
+      readChannels: rejected,
+      readVideos: rejected,
+      readVideoDays: rejected,
+      readUploads: rejected,
+    },
     youtubeAccess: rejected,
     morePagePills: rejected,
+    studioChartLine: rejected,
     settle: rejected,
   })
 
@@ -116,6 +159,8 @@ describe('a request whose answer rejects still gets its failed answer, so no ask
     ['usage-event', { type: 'usage-event', event: { name: 'extension_installed' } }, false],
     ['youtube-access', { type: 'youtube-access' }, false],
     ['more-page-pills', { type: 'more-page-pills' }, false],
+    ['read-video-days', daysRequest, { state: 'failed' }],
+    ['studio-chart-line', { type: 'studio-chart-line' }, false],
   ]
 
   test.each(failures)('%s answers its failed value', async (_, request, failed) => {

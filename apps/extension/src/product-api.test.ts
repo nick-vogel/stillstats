@@ -593,6 +593,56 @@ const shortsRead: VideosQuery = {
   window: 'lifetime',
 }
 
+describe("reading one video's days", () => {
+  const query = {
+    youtubeChannelId: studioChannelId,
+    videoId: 'own-vid-012',
+    window: 'last7',
+  } as const
+  const detail = {
+    video: { id: 'own-vid-012', publishedAt: '2026-12-01T14:30:00Z' },
+    days: [{ day: '2026-12-21', engagedViews: 3, views: 5, estimatedMinutesWatched: 9 }],
+  }
+
+  test("asks the matched channel's video for the window, and answers its publish time and each day's engaged views", async () => {
+    const api = fakeApi(channelsReply(), Response.json(detail))
+    const product = createProductApi({ origin, fetch: api.fetch, now: clock().now })
+
+    expect(await product.readVideoDays(query)).toEqual({
+      state: 'read',
+      publishedAt: '2026-12-01T14:30:00Z',
+      days: [{ day: '2026-12-21', engagedViews: 3 }],
+    })
+    expect(api.requests[1]).toMatchObject({
+      url: `${origin}/api/channels/${channel.id}/videos/own-vid-012?window=last7`,
+      method: 'GET',
+      credentials: 'include',
+    })
+  })
+
+  test.each([
+    ['a refusal', Response.json({ refusal: 'consent_missing' }, { status: 403 })],
+    ['a signed-out answer', new Response(null, { status: 401 })],
+    ['a body with no days', Response.json({ video: detail.video })],
+    ['a dropped request', new TypeError('Failed to fetch')],
+  ])('%s is a failed read', async (_, reply) => {
+    const api = fakeApi(channelsReply(), reply)
+    const product = createProductApi({ origin, fetch: api.fetch, now: clock().now })
+
+    expect(await product.readVideoDays(query)).toEqual({ state: 'failed' })
+  })
+
+  test('a channel that is not in Stillstats is a failed read that asks for no video', async () => {
+    const api = fakeApi(channelsReply())
+    const product = createProductApi({ origin, fetch: api.fetch, now: clock().now })
+
+    expect(await product.readVideoDays({ ...query, youtubeChannelId: 'UC999' })).toEqual({
+      state: 'failed',
+    })
+    expect(api.requests).toHaveLength(1)
+  })
+})
+
 describe("reading a format's newest uploads", () => {
   test('the read asks for the newest public uploads of the format, over the window, in a page of that many', async () => {
     const api = fakeApi(channelsReply(), videosReply())

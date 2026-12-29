@@ -9,6 +9,8 @@ import {
   keyMetricHeaderIn,
   viewsNumberRowIn,
 } from '../selectors/analytics.ts'
+import { viewsChartLine } from './chart-line.ts'
+import { withAsciiDigits } from './chart-scale.ts'
 import { sendWebAppOpened } from './line-clicks.ts'
 import { redrawnFrom, type Surface, type SurfaceOptions } from './page-watcher.ts'
 import { type OpenedLink, removeSurface, renderVideoAnalytics } from './render.ts'
@@ -42,21 +44,6 @@ const windowsByDays: Record<string, VideoWindow> = {
   '365': 'last365',
 }
 
-const decimalDigit = /\p{Nd}/u
-
-/**
- * `text` with every decimal digit written as 0 to 9, since Studio writes some languages' numbers in
- * their own digits ("২৮" is 28). Unicode keeps each script's ten digits in a row, from its zero.
- */
-function withAsciiDigits(text: string): string {
-  return text.replace(/\p{Nd}/gu, (digit) => {
-    const code = digit.codePointAt(0) ?? 0
-    let zero = code
-    while (decimalDigit.test(String.fromCodePoint(zero - 1))) zero -= 1
-    return String((code - zero) % 10)
-  })
-}
-
 /**
  * The API's window for the new page's selected period, or undefined for one it has none for. The
  * page names a period only in Studio's language, so it is known by the one number in its words. The
@@ -74,6 +61,14 @@ function hubWindowOf({
   if (days === undefined || others.length > 0 || (fromMenu && Number(days) <= 12)) return undefined
   return windowsByDays[days]
 }
+
+/**
+ * Whether the selected period is "Since published": the one tab, as against a period from the More
+ * menu, with no number in its words. Its chart is a running total, which the days the API answers
+ * for a lifetime add up to.
+ */
+const isSincePublish = ({ words, fromMenu }: { words: string; fromMenu: boolean }): boolean =>
+  !fromMenu && !/\p{Nd}/u.test(words)
 
 /** The older page's window, from its URL. */
 function windowOfUrl(url: string): VideoWindow | undefined {
@@ -126,6 +121,8 @@ function hubMetricsIn(document: Document, videoId: string) {
         card: cards,
         viewsNumberRow: hubViewsNumberRowIn(section),
         period: periodOf(hubWindowOf(selected)),
+        /** The section whose chart gets a line, for a period the API has the days of. */
+        charted: hubWindowOf(selected) || isSincePublish(selected) ? section : undefined,
       }
     : undefined
 }
@@ -140,6 +137,7 @@ function cardMetricsIn(document: Document, url: string) {
         card,
         viewsNumberRow: viewsNumberRowIn(document),
         period: periodOf(windowOfUrl(url)),
+        charted: undefined,
       }
     : undefined
 }
@@ -176,19 +174,26 @@ function keyMetricsIn(document: Document, url: string) {
 export function videoAnalyticsPage(options: SurfaceOptions): Surface {
   const { ask, origin } = options
   const placeRow = videoRowPlacer('analytics', options)
+  const chartLine = viewsChartLine(options)
+  /** The figure last drawn, which the chart's line is keyed beside. */
+  let figureHost: HTMLElement | undefined
 
   return {
     name: 'analytics',
     isOn: isVideoAnalytics,
     watchesText: true,
     found: (document, url) => keyMetricsIn(document, url) !== undefined,
-    async place({ document, url, navigation, current }) {
+    // The line stands on Studio's chart as it was drawn. A pass may be awaiting a read while the
+    // creator picks another period, so the line comes down outside the pass lock.
+    sweep: chartLine.sweep,
+    async place({ document, url, navigation, current, passAgain }) {
       const found = keyMetricsIn(document, url)
       if (!found) {
+        chartLine.takeDown()
         removeSurface(document, 'analytics')
         return 'not-found'
       }
-      const { videoId, youtubeChannelId, header, card, viewsNumberRow, period } = found
+      const { videoId, youtubeChannelId, header, card, viewsNumberRow, period, charted } = found
       const { window, label } = period
       // The new page changes period with no navigation, so a read may land after the creator picked
       // another one, or while Studio marks none. A detached header is Studio's redraw, which the
@@ -216,6 +221,7 @@ export function videoAnalyticsPage(options: SurfaceOptions): Surface {
             ...shown,
             hub: isVideoAnalyticsHub(url),
           })
+          figureHost = figure
           return [
             ...(figure && viewsNumberRow ? [{ host: figure, after: viewsNumberRow }] : []),
             ...(line ? [{ host: line, before: card }] : []),
@@ -230,10 +236,21 @@ export function videoAnalyticsPage(options: SurfaceOptions): Surface {
               }
             : undefined,
       })
+      const isShown = typeof placement !== 'string' && placement.placement === 'shown'
+      if (isShown && charted && figureHost?.isConnected && stillOnPeriod())
+        chartLine.draw({
+          document,
+          section: charted,
+          figure: figureHost,
+          youtubeChannelId,
+          videoId,
+          window,
+          navigation,
+          passAgain,
+        })
+      else chartLine.takeDown()
       // The figure is the surface's point: a shown answer counts as found only once it is up.
-      return typeof placement !== 'string' && placement.placement === 'shown' && !viewsNumberRow
-        ? redrawnFrom(placement.fromCache, 'not-found')
-        : placement
+      return isShown && !viewsNumberRow ? redrawnFrom(placement.fromCache, 'not-found') : placement
     },
   }
 }
