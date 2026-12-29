@@ -242,8 +242,13 @@ test('the figure shows while the days are still being read', async () => {
 })
 
 describe('once the line is up', () => {
-  test('another period takes it down at once, and its own line comes when Studio has drawn its chart', async () => {
+  async function showWithLine(): Promise<void> {
     await showPage('video-analytics-hub-7-days')
+    expect(lines()).toHaveLength(1)
+  }
+
+  test('another period takes it down at once, and its own line comes when Studio has drawn its chart', async () => {
+    await showWithLine()
     let answer: (read: VideoDaysRead) => void = () => {}
     days = () =>
       new Promise((resolve) => {
@@ -263,7 +268,7 @@ describe('once the line is up', () => {
   })
 
   test("another period takes it down while that period's figure is still being read", async () => {
-    await showPage('video-analytics-hub-7-days')
+    await showWithLine()
     figure = () => new Promise(() => {})
     pick(1)
     await vi.advanceTimersByTimeAsync(1_000)
@@ -272,7 +277,7 @@ describe('once the line is up', () => {
   })
 
   test("the last period's chart, still up under the new period, gets no line", async () => {
-    await showPage('video-analytics-hub-7-days')
+    await showWithLine()
     pick(1)
     await vi.advanceTimersByTimeAsync(1_000)
 
@@ -280,7 +285,7 @@ describe('once the line is up', () => {
   })
 
   test('Studio drawing its chart anew leaves one line, on the new chart', async () => {
-    await showPage('video-analytics-hub-7-days')
+    await showWithLine()
     drawChart({ ...week, scale: ['12', '8', '4', '0'] })
     await vi.advanceTimersByTimeAsync(1_000)
 
@@ -290,7 +295,7 @@ describe('once the line is up', () => {
   })
 
   test('a change of page that leaves the chart as it is keeps the same line', async () => {
-    await showPage('video-analytics-hub-7-days')
+    await showWithLine()
     const [line] = lines()
     document.body.append(document.createElement('div'))
     holderAt = { left: 100, top: 300 }
@@ -300,7 +305,7 @@ describe('once the line is up', () => {
   })
 
   test('the flag turned off takes it down at the next look', async () => {
-    await showPage('video-analytics-hub-7-days')
+    await showWithLine()
     flag = false
     await vi.advanceTimersByTimeAsync(signedInReadKeptMs)
     document.body.append(document.createElement('div'))
@@ -311,7 +316,7 @@ describe('once the line is up', () => {
   })
 
   test('leaving the Overview tab takes it down', async () => {
-    await showPage('video-analytics-hub-7-days')
+    await showWithLine()
     url = hubUrl.replace('hub_overview', 'hub_reach')
     watcher.navigated(url)
     await vi.advanceTimersByTimeAsync(1_000)
