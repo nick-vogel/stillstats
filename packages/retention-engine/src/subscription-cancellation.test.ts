@@ -11,7 +11,6 @@ import {
   type DeletionReason,
   type Scoped,
   type ScopeKind,
-  subscriptionCancellations,
   userSubscriptions,
   type WebDatabase,
   type WorkerDatabase,
@@ -147,10 +146,7 @@ async function channelDeleted(
     requestDeletion(tx, channelId, reason),
   )
   await worker.forChannel(channelId, (tx) => retention.deleteChannel(tx, { requestId, channelId }))
-  return [
-    ...(await findJobs('cancelSubscription')),
-    ...(await findJobs('cancelAccountSubscription')),
-  ]
+  return findJobs('cancelAccountSubscription')
 }
 
 /**
@@ -472,40 +468,6 @@ describe('seam 2: an account deletion cancels its subscription, and a channel de
       },
     })
   })
-
-  test('a channel cancellation an old worker left pending is still cancelled and refunded, with its channel in the refund', async ({
-    web,
-    worker,
-    clock,
-    stripe,
-    retention,
-  }) => {
-    const { channelId, paymentIntent } = await paidOwner(
-      { web, worker, clock, stripe, retention, findJobs: async () => [] },
-      'cancel-owner',
-    )
-    const requestId = randomUUID()
-    await worker.forChannel(channelId, (tx) =>
-      tx.sql.insert(subscriptionCancellations).values({
-        channelId,
-        deletionRequestId: requestId,
-        stripeSubscriptionId: `sub_${channelId}`,
-        createdAt: tx.now,
-      }),
-    )
-
-    await worker.forChannel(channelId, (tx) =>
-      retention.cancelSubscription(tx, { requestId, channelId }),
-    )
-
-    expect(stripe.cancellations).toHaveLength(1)
-    expect(stripe.refunds.map((body) => Object.fromEntries(body))).toEqual([
-      expect.objectContaining({
-        payment_intent: paymentIntent,
-        'metadata[stillstats_channel_id]': channelId,
-      }),
-    ])
-  })
 })
 
 describe('the Stripe canceller', () => {
@@ -521,7 +483,7 @@ describe('the Stripe canceller', () => {
       amountPaid: 700,
     })
     stripe.setNow(tenDaysIn)
-    const cancellation = { cancellationId: randomUUID(), channelId: randomUUID() }
+    const cancellation = { cancellationId: randomUUID() }
 
     await canceller.cancelAndRefund('sub_twice', cancellation)
     await canceller.cancelAndRefund('sub_twice', cancellation)
@@ -584,7 +546,7 @@ describe('the Stripe canceller', () => {
     stripe,
     canceller,
   }) => {
-    // The owner canceled at period end on day 5, and the channel is deleted after the period ended:
+    // The owner canceled at period end on day 5, and the account is deleted after the period ended:
     // Stripe's `canceled_at` is day 5, but the period was used in full.
     stripe.addSubscription({
       id: 'sub_ended',
@@ -599,7 +561,6 @@ describe('the Stripe canceller', () => {
 
     await canceller.cancelAndRefund('sub_ended', {
       cancellationId: randomUUID(),
-      channelId: randomUUID(),
     })
 
     expect(stripe.cancellations).toEqual([])
@@ -654,7 +615,6 @@ describe('the Stripe canceller', () => {
 
     await canceller.cancelAndRefund('sub_unpaid', {
       cancellationId: randomUUID(),
-      channelId: randomUUID(),
     })
 
     expect(stripe.cancellations).toHaveLength(1)

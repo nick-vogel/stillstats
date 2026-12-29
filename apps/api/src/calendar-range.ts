@@ -111,6 +111,8 @@ function calendarRangeOf(
 /**
  * A channel's bounds and its subscriber total: `channelSnippet` and `lastProcessedDay` read
  * together in one batched cache check / concurrent wave. A refused read refuses them.
+ * `lastProcessedDayFromCache` is false when Google answered that Analytics read in this request, so
+ * a caller need not gate its other Analytics reads on one more answer (stillstats#871).
  */
 export async function channelBoundsScoped(
   readMany: ReadChannelMany,
@@ -122,6 +124,7 @@ export async function channelBoundsScoped(
       createdAt: string | null
       creationDay: string | null
       subscriberTotal: number | null
+      lastProcessedDayFromCache: boolean
     }
   | { ok: false; refusal: ReadRefusal }
 > {
@@ -138,6 +141,7 @@ export async function channelBoundsScoped(
     createdAt,
     creationDay: creationDayOf(createdAt),
     subscriberTotal,
+    lastProcessedDayFromCache: lastProcessed.fromCache,
   }
 }
 
@@ -158,16 +162,18 @@ export async function channelRangeScoped(
       processedThrough: string
       creationDay: string | null
       subscriberTotal: number | null
+      lastProcessedDayFromCache: boolean
     }
   | { ok: false; refusal: ReadRefusal }
   | { ok: false; error: 'invalid_range' }
 > {
   const bounds = await channelBoundsScoped(readMany, today)
   if (!bounds.ok) return bounds
-  const { processedThrough, createdAt, creationDay, subscriberTotal } = bounds
+  const { createdAt, ...answered } = bounds
+  const { processedThrough } = answered
   const range = calendarRangeOf(choice, today, createdAt, processedThrough)
   if (!range) return { ok: false, error: 'invalid_range' }
-  return { ok: true, range, processedThrough, creationDay, subscriberTotal }
+  return { ...answered, range }
 }
 
 /**

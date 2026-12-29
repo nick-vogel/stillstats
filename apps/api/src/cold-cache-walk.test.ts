@@ -43,6 +43,23 @@ describe("the walk's parser reads the API's own Server-Timing", () => {
     })
   })
 
+  test("a stored history read among them stays out of the walk's reads, which keep their order and times", () => {
+    const header = serverTimingOf(50, [
+      { name: 'uploads', cache: 'hit', googleMs: 0, databaseMs: 2 },
+      { name: 'storedHistory', elapsedMs: 43.21 },
+      { name: 'videoMetrics', cache: 'miss', googleMs: 30, databaseMs: 1.2 },
+    ])
+
+    expect(header).toContain('history1-db;desc="storedHistory database";dur=43.2')
+    expect(timingOfServerTiming(header)).toEqual({
+      totalMs: 50,
+      reads: [
+        { name: 'uploads', cache: 'hit', googleMs: 0, databaseMs: 2 },
+        { name: 'videoMetrics', cache: 'miss', googleMs: 30, databaseMs: 1.2 },
+      ],
+    })
+  })
+
   test('a read answered stale reads back as stale', () => {
     const header = serverTimingOf(5, [
       { name: 'uploads', cache: 'stale', googleMs: 0, databaseMs: 2 },

@@ -26,6 +26,7 @@ import type { FakeChannel, FakeRevenue, FakeUpload } from '@creator-analytics/fa
 import { quotaDayOf } from '@creator-analytics/youtube-gateway'
 import { eq } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
+import { laterAnalyticsQueriesOverlap } from '../test/analytics-overlap.ts'
 import type { Browser } from '../test/browser.ts'
 import { badRangeQueries, metricQueriesOf } from '../test/custom-range.ts'
 import {
@@ -1981,7 +1982,27 @@ describe('seam 1: the channel summary spends quota once per cache window', () =>
     expect(second.body).toEqual({ ...first.body, fromCache: true })
   })
 
-  test('after channelTotals answers, the summary overlaps daily series with uploads, and stops before uploads when Analytics fails', async ({
+  test('once Google has answered the last processed day in the same summary, its other Analytics queries overlap', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api)
+    await savePreferences(browser, noEarlierRange)
+
+    let summary: Awaited<ReturnType<typeof readSummary>> | undefined
+    const overlapped = await laterAnalyticsQueriesOverlap(api, async () => {
+      summary = await readSummary(browser, channelId, { window: 'last28' })
+    })
+
+    expect(summary?.status).toBe(200)
+    expect(overlapped).toBe(true)
+    // The last processed day, the totals and the daily series.
+    expect(api.google.analyticsRequests).toHaveLength(3)
+  })
+
+  test('the summary overlaps daily series with uploads, and stops before uploads when Analytics fails', async ({
     web,
     clock,
   }) => {
@@ -2035,7 +2056,7 @@ describe('seam 1: the channel summary spends quota once per cache window', () =>
     }
 
     // On a fresh connected channel (uploads cold, snippet cached from connect), a failing
-    // Analytics API stops at the channelTotals gate before spending any Data API call on uploads.
+    // Analytics API stops at the last processed day, before any other call.
     const other = await signIn(api, otherCreator)
     api.google.pickChannel('UC-summary-outage-gate')
     api.google.setChannel('UC-summary-outage-gate', channel)
@@ -2044,12 +2065,36 @@ describe('seam 1: the channel summary spends quota once per cache window', () =>
     if (!otherChannelId) throw new Error('expected second connected channel')
 
     api.google.failAnalytics(500)
-    const dataBefore = api.google.dataApiRequests.length
+    const callsSince = (before = { analytics: 0, data: 0 }) => ({
+      analytics: api.google.analyticsRequests.length - before.analytics,
+      data: api.google.dataApiRequests.length - before.data,
+    })
+    const beforeCold = callsSince()
 
     const failed = await readSummary(other, otherChannelId, { window: 'last7' })
 
     expect(failed).toEqual({ status: 502, body: { refusal: 'google_failed' } })
-    expect(api.google.dataApiRequests.length - dataBefore).toBe(0)
+    expect(callsSince(beforeCold)).toEqual({ analytics: 1, data: 0 })
+
+    // With the last processed day in the cache, Google has answered nothing in the request, so the
+    // summary stops at the totals the same way.
+    api.google.failAnalytics(500, undefined, () => false)
+    const otherId = await userIdOf(web, otherCreator.email)
+    const day = await api.gateway.readScoped(
+      (work) => web.asUser(otherId, work),
+      otherChannelId,
+      'lastProcessedDay',
+      { startDate: '2026-07-10', endDate: '2026-10-07' },
+    )
+    expect(day.ok).toBe(true)
+    api.google.failAnalytics(500)
+    const beforeCached = callsSince()
+
+    const gated = await readSummary(other, otherChannelId, { window: 'last7' })
+
+    expect(gated).toEqual({ status: 502, body: { refusal: 'google_failed' } })
+    expect(callsSince(beforeCached)).toEqual({ analytics: 1, data: 0 })
+    expect(totalsQueriesOf(api).at(-1)).toBe(api.google.analyticsRequests.at(-1))
   })
 })
 

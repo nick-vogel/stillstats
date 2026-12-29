@@ -160,6 +160,11 @@ export const listRevenueRefusedWithCurrency = {
   revenue: { refusal: 'not_monetized', currency: 'USD', reported: true },
 } satisfies Pick<VideoListAnswer, 'revenue'>
 
+export const listRevenueNotReadWithRefusal = {
+  // @ts-expect-error A list that read no revenue knows no reason why the channel has none.
+  revenue: { notRead: true, refusal: 'not_monetized' },
+} satisfies Pick<VideoListAnswer, 'revenue'>
+
 export const summaryRevenueRefusedWithCurrency = {
   revenue: {
     refusal: 'not_monetized',

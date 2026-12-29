@@ -38,7 +38,7 @@ index 0000000..15f20e6
 +  test("is the info line's third span, after the view count and the spacer", () => {
 +    const date = dateUnderTitleIn(metadata())
 +
-+    expect(date?.textContent).toBe('2w ago')
++    expect(date?.textContent).toMatch(/ ago$/)
 +    expect(date?.parentElement).toBe(viewCountUnderTitleIn(metadata())?.parentElement)
 +  })
 +

@@ -5,18 +5,26 @@
 //
 //   node evals/check-graders.mjs [--at <commit>] [--tasks <dir>] [--task <id>]...
 //
-// It works in one local clone of this repository at `--at` (default HEAD), with no remote, from
-// which it removes evals/ as the runner does. It installs the clone's packages once, and copies in
-// the gitignored Fontshare fonts when this checkout has them. Between trees it resets the clone,
-// keeping what git ignores, such as node_modules. It never sets TEST_DATABASE_ADMIN_URL, and grade()
-// in evals/lib/tasks.mjs clears it for the graders, so the test database setup never drops a
-// database another run is using.
+// It works in one local clone of this repository at `--at` (by default the experiment's baseline, in
+// evals/lib/tasks.mjs), with no remote, from which it removes evals/ as the runner does. It installs
+// the clone's packages once, and copies in the gitignored Fontshare fonts when this checkout has
+// them. Between trees it resets the clone, keeping what git ignores, such as node_modules. It never
+// sets TEST_DATABASE_ADMIN_URL, and grade() in evals/lib/tasks.mjs clears it for the graders, so the
+// test database setup never drops a database another run is using.
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { grade, layLanded, layStart, readTasks, restoreHidden, TaskError } from './lib/tasks.mjs'
+import {
+  baseline,
+  grade,
+  layLanded,
+  layStart,
+  readTasks,
+  restoreHidden,
+  TaskError,
+} from './lib/tasks.mjs'
 
 const fonts = 'packages/visual-system/fonts'
 
@@ -130,7 +138,7 @@ function indent(text) {
 async function main() {
   const { values } = parseArgs({
     options: {
-      at: { type: 'string', default: 'HEAD' },
+      at: { type: 'string', default: baseline },
       tasks: { type: 'string' },
       task: { type: 'string', multiple: true },
     },

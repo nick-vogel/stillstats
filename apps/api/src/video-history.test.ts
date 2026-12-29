@@ -10,9 +10,21 @@ import {
   type VideoListAnswer,
   type VideoRow,
 } from '@creator-analytics/api-types'
-import { reachHistory, reachHistoryDays, type WorkerDatabase } from '@creator-analytics/database'
-import { test as apiTest, subscribeOwner } from '@creator-analytics/database/testing'
+import {
+  type DrizzleTransaction,
+  reachHistory,
+  reachHistoryDays,
+  type WorkerDatabase,
+} from '@creator-analytics/database'
+import {
+  test as apiTest,
+  databaseUrls,
+  seedChannel as seedOtherChannel,
+  subscribeOwner,
+} from '@creator-analytics/database/testing'
 import type { FakeUpload } from '@creator-analytics/fake-google'
+import { sql } from 'drizzle-orm'
+import pg from 'pg'
 import { describe, expect, test } from 'vitest'
 import type { Browser } from '../test/browser.ts'
 import { seedChannel, signIn } from '../test/flows.ts'
@@ -1150,6 +1162,113 @@ describe('seam 1: the video list hides videos under a minimum of impressions bef
 
       expect(list).not.toHaveProperty('history')
       expect(list.videos.map(({ id }) => id)).toEqual(['v3', 'v2', 'v1', 'v-old'])
+    },
+  )
+})
+
+/**
+ * How many rows Postgres has read from the history in the test's own transaction, by its own count:
+ * the rows its scans fetched, whether or not the query then answered them.
+ */
+async function historyRowsRead(transaction: DrizzleTransaction): Promise<number> {
+  const { rows } = await transaction.execute<{ read: number }>(sql`
+    select (seq_tup_read + coalesce(idx_tup_fetch, 0))::integer as read
+    from pg_stat_xact_user_tables
+    where relname = 'reach_history'`)
+  return rows[0]?.read ?? 0
+}
+
+/**
+ * Gives Postgres the history's statistics, which autovacuum keeps on a deployed database and which
+ * no other connection can gather here, since the rows are uncommitted. Without them every index of
+ * the table looks equally cheap. The login role may run it only while the grant stands.
+ */
+async function analyzeHistory(transaction: DrizzleTransaction): Promise<void> {
+  const admin = new pg.Client({ connectionString: databaseUrls().admin })
+  await admin.connect()
+  try {
+    await admin.query('grant maintain on reach_history to app_test')
+    await transaction.execute(sql`set local role none`)
+    await transaction.execute(sql`analyze reach_history`)
+  } finally {
+    await admin.query('revoke maintain on reach_history from app_test')
+    await admin.end()
+  }
+}
+
+describe('seam 1: a read of a few videos reads their stored history alone', () => {
+  // v-asked, published a day before the 59 others, has 100 impressions a day, and each of them 300.
+  const others = Array.from({ length: 59 }, (_, i) => `v-other-${i + 1}`)
+  const askedDays = daysFrom('2026-09-11', 24)
+  const otherDays = daysFrom('2026-09-12', 23)
+
+  apiTest(
+    "a list asked for one video, and a video's own screen, read that video's rows alone in a calendar window and lifetime, and a list in a window after publish still averages the newest uploads it was not asked for",
+    async ({ web, worker, clock, transaction }) => {
+      clock.set(noonToday)
+      const api = await startApi(web)
+      const browser = await signIn(api, creator)
+      api.google.setChannel('UC-video-history', {
+        createdAt: '2019-03-01T06:00:00Z',
+        uploads: [
+          videoOn('v-asked', '2026-09-11', 10),
+          ...others.map((videoId) => videoOn(videoId, '2026-09-12', 10)),
+        ],
+      })
+      api.google.setLastProcessedDay('2026-10-04')
+      const channelId = await seedChannel(api, browser, 'UC-video-history')
+      await subscribeOwner(web, worker, channelId)
+      await storeReach(worker, channelId, [
+        ...askedDays.map((day) => ['v-asked', day, 100, 0.1] as const),
+        ...others.flatMap((id) => otherDays.map((day) => [id, day, 300, 0.1] as const)),
+      ])
+      // Another creator's channel holds rows under the same video ID.
+      const otherChannelId = await seedOtherChannel(web, worker, 'video-history-other-owner')
+      await storeReach(
+        worker,
+        otherChannelId,
+        askedDays.map((day) => ['v-asked', day, 900, 0.5] as const),
+      )
+      await analyzeHistory(transaction)
+
+      const readBy = async <T>(request: () => Promise<T>) => {
+        const before = await historyRowsRead(transaction)
+        const answer = await request()
+        return { answer, rows: (await historyRowsRead(transaction)) - before }
+      }
+      const list = (query: Record<string, string>) =>
+        readBy(() => listOf(browser, channelId, query))
+      const detail = (window: string) =>
+        readBy(() => detailOf(browser, channelId, 'v-asked', { window }))
+      const asked = { ids: 'v-asked' }
+
+      const lists = [
+        await list({ ...asked, window: 'last28' }),
+        await list({ ...asked, window: 'lifetime' }),
+      ]
+      const details = [await detail('last28'), await detail('lifetime')]
+      const notAnUpload = await list({ ids: 'not-an-upload', window: 'last28' })
+      const listAfterPublish = await list({ ...asked, window: 'first7' })
+
+      expect(lists.map(({ rows }) => rows)).toEqual([24, 24])
+      for (const { answer } of lists) {
+        expect(answer.history).toEqual({ firstDay: '2026-09-01', newestDay: '2026-10-04' })
+        expect(reachOfRows(answer)).toEqual({
+          'v-asked': { impressions: 2400, ctr: expect.closeTo(0.1, 10), historyPartial: undefined },
+        })
+      }
+      expect(details.map(({ rows }) => rows)).toEqual([24, 24])
+      expect(details.map(({ answer }) => answer.history?.impressions)).toEqual([2400, 2400])
+      expect(notAnUpload.rows).toBe(0)
+      expect(notAnUpload.answer).toMatchObject({
+        videos: [],
+        history: { firstDay: '2026-09-01', newestDay: '2026-10-04' },
+      })
+      // The newest 10 uploads are all videos the list was not asked for.
+      expect(listAfterPublish.answer.newestHistoryAverage).toMatchObject({
+        count: 10,
+        impressions: 2100,
+      })
     },
   )
 })

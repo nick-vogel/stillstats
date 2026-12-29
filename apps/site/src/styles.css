@@ -53,7 +53,8 @@ a.button {
 }
 
 /* The screenshot shows a made-up channel (ADR 0009: no creator data in marketing), and its caption
-   says so (#39). */
+   says so (#39). Its `sizes` in index.html gives the width it shows at: the measure less two
+   gutters, or a little more between 500px and 1120px wide (stillstats#879). */
 .app-screenshot-figure {
   width: 100%;
   margin: clamp(1.5rem, 5vw, 3rem) 0 0;

@@ -34,6 +34,7 @@ const filterNames: ReadonlySet<string> = new Set(
     trafficSource: true,
     minImpressions: true,
     withRetentionCurve: true,
+    withoutRevenue: true,
   } satisfies Record<FilterName, true>),
 )
 

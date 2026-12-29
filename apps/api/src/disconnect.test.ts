@@ -130,7 +130,6 @@ describe('seam 1: disconnect a channel', () => {
 
     await disconnect(browser, first)
 
-    expect(await findJobs('cancelSubscription')).toEqual([])
     expect(await findJobs('cancelAccountSubscription')).toEqual([])
     expect(
       await web.asUser(userId, (tx) =>

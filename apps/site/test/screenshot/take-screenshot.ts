@@ -1,4 +1,6 @@
-// Retakes the homepage screenshot, apps/site/public/app-screenshot.webp (creator-analytics#39):
+// Retakes the homepage screenshot, apps/site/public/app-screenshot.webp (creator-analytics#39), and
+// the narrower file of the same screen that phones download, app-screenshot-1280.webp
+// (stillstats#879):
 //
 //   pnpm --filter @creator-analytics/site screenshot
 //
@@ -7,10 +9,11 @@
 // needs Google Chrome, at CHROME_PATH or in /Applications, and adds no dependency: it speaks the
 // Chrome DevTools Protocol over Node's own WebSocket.
 //
-// The viewport is 1280 by 1232 CSS pixels at a device scale of 1.5, so the image is 1920 by 1848.
-// It is tall enough for the six metric cards and the engaged views chart, and it stops in the video
-// list below them (creator-analytics#455). The homepage shows the image at up to about 1008 CSS
-// pixels wide, where 1920 pixels stay sharp on a 2x screen.
+// The viewport is 1280 by 1232 CSS pixels. At a device scale of 1.5 the image is 1920 by 1848, and
+// at 1 it is 1280 by 1232. The viewport is tall enough for the six metric cards and the engaged
+// views chart, and it stops in the video list below them (creator-analytics#455). The homepage shows
+// the image at up to about 1008 CSS pixels wide, where 1920 pixels stay sharp on a 2x screen, and at
+// up to 400 on a phone 440 wide, which needs 1200 pixels at 3x.
 //
 // Chrome encodes the WebP itself. The protocol's definition calls `quality` "jpeg only", but
 // Chromium's page_handler.cc passes it to its WebP encoder too, with 80 as the default.
@@ -23,9 +26,14 @@ import { connect, delay, run } from './devtools.ts'
 import { browserSocketUrl, launchChrome } from './headless-chrome.ts'
 import { startStubApi } from './stub-api.ts'
 
-const viewport = { width: 1280, height: 1232, deviceScaleFactor: 1.5 }
+const viewport = { width: 1280, height: 1232 }
+/** The files a retake writes into `public/`, which the homepage's `srcset` names. */
+export const screenshotFiles = [
+  { name: 'app-screenshot.webp', deviceScaleFactor: 1.5 },
+  { name: 'app-screenshot-1280.webp', deviceScaleFactor: 1 },
+]
 const webpQuality = 90
-const output = fileURLToPath(new URL('../../public/app-screenshot.webp', import.meta.url))
+const outputFolder = new URL('../../public/', import.meta.url)
 const productionFlagsPath = fileURLToPath(
   new URL('../../../api/flags/production.json', import.meta.url),
 )
@@ -53,7 +61,8 @@ const readyCheck = `(async () => {
   return true
 })()`
 
-async function capture(origin: string): Promise<Buffer> {
+/** The screen once it has loaded, as one image per device scale, from one page and one load. */
+async function capture(origin: string, deviceScaleFactors: number[]): Promise<Buffer[]> {
   const chrome = await launchChrome('stillstats-screenshot-')
   try {
     const browser = await connect(await browserSocketUrl(chrome.profile))
@@ -64,7 +73,10 @@ async function capture(origin: string): Promise<Buffer> {
     })) as { sessionId: string }
     const send = (method: string, params?: object) => browser.send(method, params, sessionId)
     await send('Page.enable')
-    await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+    const setScale = (deviceScaleFactor?: number) =>
+      send('Emulation.setDeviceMetricsOverride', { ...viewport, deviceScaleFactor, mobile: false })
+    // The page loads at the first image's scale.
+    await setScale(deviceScaleFactors[0])
     await send('Emulation.setScrollbarsHidden', { hidden: true })
     await send('Emulation.setEmulatedMedia', {
       features: [
@@ -72,6 +84,18 @@ async function capture(origin: string): Promise<Buffer> {
         { name: 'prefers-reduced-motion', value: 'reduce' },
       ],
     })
+    const waitUntilReady = async () => {
+      for (let attempt = 0; ; attempt++) {
+        const { result } = (await send('Runtime.evaluate', {
+          expression: readyCheck,
+          awaitPromise: true,
+          returnByValue: true,
+        })) as { result: { value: unknown } }
+        if (result.value === true) break
+        if (attempt === 100) throw new Error('The channel screen did not finish loading')
+        await delay(100)
+      }
+    }
     const loaded = new Promise<void>((resolve) => {
       browser.listen((event) => {
         if (event.method === 'Page.loadEventFired' && event.sessionId === sessionId) resolve()
@@ -80,16 +104,7 @@ async function capture(origin: string): Promise<Buffer> {
     await send('Page.navigate', { url: `${origin}/app` })
     // A closed connection ends the wait too, and the next call then says so.
     await Promise.race([loaded, browser.closed])
-    for (let attempt = 0; ; attempt++) {
-      const { result } = (await send('Runtime.evaluate', {
-        expression: readyCheck,
-        awaitPromise: true,
-        returnByValue: true,
-      })) as { result: { value: unknown } }
-      if (result.value === true) break
-      if (attempt === 100) throw new Error('The channel screen did not finish loading')
-      await delay(100)
-    }
+    await waitUntilReady()
     const { result: banner } = (await send('Runtime.evaluate', {
       expression: `document.querySelector('[aria-label="New in Stillstats"]') !== null`,
       returnByValue: true,
@@ -97,12 +112,18 @@ async function capture(origin: string): Promise<Buffer> {
     if (banner.value === true) {
       throw new Error('The homepage screenshot shows the "What\'s new" banner')
     }
-    const { data } = (await send('Page.captureScreenshot', {
-      format: 'webp',
-      quality: webpQuality,
-    })) as { data: string }
+    const images: Buffer[] = []
+    for (const deviceScaleFactor of deviceScaleFactors) {
+      await setScale(deviceScaleFactor)
+      await waitUntilReady()
+      const { data } = (await send('Page.captureScreenshot', {
+        format: 'webp',
+        quality: webpQuality,
+      })) as { data: string }
+      images.push(Buffer.from(data, 'base64'))
+    }
     browser.close()
-    return Buffer.from(data, 'base64')
+    return images
   } finally {
     chrome.close()
   }
@@ -158,12 +179,18 @@ if (isMain) {
     screenshotStubOptions(process.env.RELEASE_CONTENT_ROOT || undefined),
   )
   try {
-    const image = await capture(stub.origin)
+    const images = await capture(
+      stub.origin,
+      screenshotFiles.map(({ deviceScaleFactor }) => deviceScaleFactor),
+    )
     if (stub.unanswered.length > 0) {
       throw new Error(`The stub had no answer for:\n${stub.unanswered.join('\n')}`)
     }
-    await writeFile(output, image)
-    console.log(`Wrote ${output}`)
+    for (const [index, { name }] of screenshotFiles.entries()) {
+      const output = fileURLToPath(new URL(name, outputFolder))
+      await writeFile(output, images[index] ?? '')
+      console.log(`Wrote ${output}`)
+    }
   } finally {
     await stub.close()
   }

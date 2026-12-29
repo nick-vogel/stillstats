@@ -1,13 +1,21 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { requestTimings, type WebDatabase } from '@creator-analytics/database'
-import type { Logger, Reporter, RequestRead } from '@creator-analytics/reporter'
+import type {
+  Logger,
+  Reporter,
+  RequestTimingEntry,
+  StoredHistoryRead,
+} from '@creator-analytics/reporter'
 import type { ReadTiming } from '@creator-analytics/youtube-gateway'
 import type { MiddlewareHandler } from 'hono'
 import { routePath } from 'hono/route'
 import { channelIdOf } from './signed-in.ts'
 
+/** One entry of a request's timing: a gateway read, or a read of the stored history. */
+type TimedRead = ReadTiming | StoredHistoryRead
+
 /** The reads of the request in flight, in the order they finished. */
-const requestReads = new AsyncLocalStorage<ReadTiming[]>()
+const requestReads = new AsyncLocalStorage<TimedRead[]>()
 
 /**
  * The gateway's `onRead`: keeps the read's timing on the request it ran in. A read outside an API
@@ -17,6 +25,20 @@ export function recordRead(timing: ReadTiming): void {
   requestReads.getStore()?.push(timing)
 }
 
+/**
+ * Runs a read of a channel's stored history and keeps its time on the request it ran in, whatever
+ * its outcome, as `recordRead` keeps a gateway read's. Call it once the history is known to be
+ * readable, so a free channel's request carries no entry.
+ */
+export async function timedHistoryRead<T>(read: () => Promise<T>): Promise<T> {
+  const started = performance.now()
+  try {
+    return await read()
+  } finally {
+    requestReads.getStore()?.push({ name: 'storedHistory', elapsedMs: performance.now() - started })
+  }
+}
+
 /** The timing fields persisted for one finished /api/ request. Holds no channel, video or user ID. */
 export interface RecordedRequestTiming {
   finishedAt: Date
@@ -24,7 +46,7 @@ export interface RecordedRequestTiming {
   route: string
   status: number
   totalMs: number
-  reads: readonly RequestRead[]
+  reads: readonly RequestTimingEntry[]
 }
 
 /** Records each finished /api/ request's timing in the background, never blocking a response. */
@@ -138,13 +160,18 @@ export function createRequestTimingWriter({
   return {
     record({ finishedAt, method, route, status, totalMs, reads }) {
       if (closed) return
-      // Pin the four stored fields so a field added to ReadTiming later cannot reach jsonb unreviewed.
-      const storedReads: RequestRead[] = reads.map(({ name, cache, googleMs, databaseMs }) => ({
-        name,
-        cache,
-        googleMs,
-        databaseMs,
-      }))
+      // Pin the stored fields so a field added to either entry later cannot reach jsonb unreviewed.
+      const storedReads = reads.map(
+        (read): RequestTimingEntry =>
+          'cache' in read
+            ? {
+                name: read.name,
+                cache: read.cache,
+                googleMs: read.googleMs,
+                databaseMs: read.databaseMs,
+              }
+            : { name: read.name, elapsedMs: read.elapsedMs },
+      )
       buffer.push({
         finishedAt,
         method,
@@ -173,20 +200,30 @@ export function createRequestTimingWriter({
   }
 }
 
+const isGatewayRead = (read: TimedRead): read is ReadTiming => 'cache' in read
+
 const durationOf = (ms: number) => ms.toFixed(1)
 
 /**
  * The `Server-Timing` value: the total, then a Google entry and a database entry for each read.
  * Each entry's name is unique, and its description names the read and its cache result, so it
- * reads alone in a browser's timing view. It names no channel, video or user, only reads.
+ * reads alone in a browser's timing view. It names no channel, video or user, only reads. The stored
+ * history reads follow, one `history<i>-db` entry each, outside the gateway reads' numbers, so a
+ * parser of those skips them.
  */
-export function serverTimingOf(totalMs: number, reads: readonly ReadTiming[]): string {
+export function serverTimingOf(totalMs: number, reads: readonly TimedRead[]): string {
+  const gateway = reads.filter(isGatewayRead)
+  const history = reads.filter((read) => !isGatewayRead(read))
   return [
     `total;dur=${durationOf(totalMs)}`,
-    ...reads.flatMap(({ name, cache, googleMs, databaseMs }, i) => [
+    ...gateway.flatMap(({ name, cache, googleMs, databaseMs }, i) => [
       `read${i + 1}-google;desc="${name} ${cache} Google";dur=${durationOf(googleMs)}`,
       `read${i + 1}-db;desc="${name} ${cache} database";dur=${durationOf(databaseMs)}`,
     ]),
+    ...history.map(
+      ({ name, elapsedMs }, i) =>
+        `history${i + 1}-db;desc="${name} database";dur=${durationOf(elapsedMs)}`,
+    ),
   ].join(', ')
 }
 
@@ -204,7 +241,7 @@ export function requestTiming(
   return async (c, next) => {
     if (!c.req.path.startsWith('/api/')) return next()
     const started = performance.now()
-    const reads: ReadTiming[] = []
+    const reads: TimedRead[] = []
     await requestReads.run(reads, next)
     const totalMs = performance.now() - started
     const finishedAt = clock()
@@ -226,9 +263,10 @@ export function requestTiming(
 }
 
 /**
- * The reads the request in flight has made so far, for a middleware that runs inside
- * `requestTiming`, such as its trace. Outside a timed request, none.
+ * The gateway reads the request in flight has made so far, for a middleware that runs inside
+ * `requestTiming`, such as its trace, whose cache result a stored history read has no part in.
+ * Outside a timed request, none.
  */
 export function readsOfRequest(): readonly ReadTiming[] {
-  return requestReads.getStore() ?? []
+  return (requestReads.getStore() ?? []).filter(isGatewayRead)
 }

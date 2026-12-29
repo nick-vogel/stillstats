@@ -58,7 +58,10 @@ describe('the logger', () => {
       status: 200,
       totalMs: 41.5,
       channelId,
-      reads: [{ name: 'channelUploads', cache: 'miss', googleMs: 12.25, databaseMs: 3 }],
+      reads: [
+        { name: 'channelUploads', cache: 'miss', googleMs: 12.25, databaseMs: 3 },
+        { name: 'storedHistory', elapsedMs: 4.5 },
+      ],
     })
 
     expect(lines).toHaveLength(1)
@@ -72,7 +75,10 @@ describe('the logger', () => {
         status: 200,
         totalMs: 41.5,
         channelId,
-        reads: [{ name: 'channelUploads', cache: 'miss', googleMs: 12.25, databaseMs: 3 }],
+        reads: [
+          { name: 'channelUploads', cache: 'miss', googleMs: 12.25, databaseMs: 3 },
+          { name: 'storedHistory', elapsedMs: 4.5 },
+        ],
       },
     })
   })
