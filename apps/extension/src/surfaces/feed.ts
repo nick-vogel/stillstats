@@ -1,12 +1,14 @@
 import {
   hashtagGridIn,
   hashtagTilesIn,
+  historyListIn,
   homeFeedIn,
   playlistVideosIn,
   searchResultsIn,
   searchTilesIn,
   searchVideoHrefIn,
   searchViewCountIn,
+  subscriptionsFeedIn,
   watchSidebarIn,
 } from '../selectors/feed.ts'
 import { metadataRowOf, videoHrefIn, videoTilesIn, viewCountIn } from '../selectors/lockup.ts'
@@ -24,10 +26,17 @@ import type { PillLayout, PillSeparator } from './render.ts'
 import { videoIdOfLink } from './youtube-url.ts'
 
 /**
- * The feed's pages: the home feed, search results, the watch page, for its sidebar, a playlist page
- * and a hashtag page.
+ * The feed's pages: the home feed, search results, the watch page, for its sidebar, a playlist page,
+ * a hashtag page, the subscriptions feed and the history page.
  */
-type FeedPage = '/' | '/results' | '/watch' | '/playlist' | '/hashtag'
+type FeedPage =
+  | '/'
+  | '/results'
+  | '/watch'
+  | '/playlist'
+  | '/hashtag'
+  | '/feed/subscriptions'
+  | '/feed/history'
 
 /** A hashtag page on its tab of videos. Its Shorts tab, `/hashtag/<tag>/shorts`, is not one. */
 const hashtagPath = /^\/hashtag\/[^/]+\/?$/
@@ -41,7 +50,9 @@ function feedPageOf(url: string): FeedPage | undefined {
   return pathname === '/' ||
     pathname === '/results' ||
     pathname === '/watch' ||
-    pathname === '/playlist'
+    pathname === '/playlist' ||
+    pathname === '/feed/subscriptions' ||
+    pathname === '/feed/history'
     ? pathname
     : undefined
 }
@@ -105,8 +116,7 @@ const shelfShorts: FeedTiles = {
 }
 
 const tilesOf: Record<FeedPage, FeedPageTiles> = {
-  // No Shorts shelf: the save of the home feed holds none, so its markup there is not known.
-  '/': { container: homeFeedIn, kinds: [lockups] },
+  '/': { container: homeFeedIn, kinds: [lockups, shelfShorts] },
   // The sidebar's tiles are narrow, and a pill inline after the view count broke onto two lines
   // there and cut the date off, so the pill is a row of its own under the view count's row, as one
   // more of YouTube's rows, with no separator (creator-analytics#627's hand check).
@@ -119,6 +129,12 @@ const tilesOf: Record<FeedPage, FeedPageTiles> = {
     kinds: [searchResults, shelfShorts],
   },
   '/playlist': { container: playlistVideosIn, kinds: [{ ...lockups, unreleased: true }] },
+  // The Shorts of these two pages are left out: stillstats#761 is their videos.
+  '/feed/subscriptions': {
+    container: subscriptionsFeedIn,
+    kinds: [{ ...lockups, unreleased: true }],
+  },
+  '/feed/history': { container: historyListIn, kinds: [{ ...lockups, unreleased: true }] },
   '/hashtag': {
     container: hashtagGridIn,
     kinds: [{ ...searchResults, tilesIn: hashtagTilesIn, unreleased: true }],
@@ -151,19 +167,20 @@ const feedPillsIn = (document: Document) => [
 ]
 
 /**
- * The home feed, search results, a playlist's and a hashtag's page, and the watch page's sidebar on
- * youtube.com: the engaged views pill after YouTube's view count, in the sidebar on a row of its
- * own under the view count's row, on each tile whose video is among the creator's uploads
- * (`publicPageReads`). No tile id leaves the browser (ADR 0016), and no channel link decides
- * anything, so a sidebar tile, which carries none, gets its pill too. A Short in a Shorts shelf of
- * the search results gets one while the pill's new places are released (`morePagePills`); a
- * playlist's and a hashtag's page have the feed at all only while they are. The other tiles never
- * wait for that answer, and a page's figure that did is timed from the pass that had it. While an
- * old answer is asked for again, the pills it drew on this page stand and no new one is drawn on
- * it. Tiles YouTube adds as the creator scrolls are matched against the same read. A feed with none
- * of the creator's videos is `placed`, so `extension_surface_missing` keeps meaning its container
- * is not there. YouTube keeps the pages it showed before in the document, the sidebar among them,
- * so the feed's pills stand only in the container of the page the URL shows. The feed never shows a
+ * The home feed, search results, a playlist's and a hashtag's page, the subscriptions feed, the
+ * history page and the watch page's sidebar on youtube.com: the engaged views pill after YouTube's
+ * view count, in the sidebar on a row of its own under the view count's row, on each tile whose
+ * video is among the creator's uploads (`publicPageReads`). No tile id leaves the browser (ADR
+ * 0016), and no channel link decides anything, so a sidebar tile, which carries none, gets its pill
+ * too. A Short in a Shorts shelf of the home feed or the search results gets one while the pill's
+ * new places are released (`morePagePills`); a playlist's and a hashtag's page, the subscriptions
+ * feed and the history page have the feed at all only while they are. The other tiles never wait
+ * for that answer, and a page's figure that did is timed from the pass that had it. While an old
+ * answer is asked for again, the pills it drew on this page stand and no new one is drawn on it.
+ * Tiles YouTube adds as the creator scrolls are matched against the same read. A feed with none of
+ * the creator's videos is `placed`, so `extension_surface_missing` keeps meaning its container is
+ * not there. YouTube keeps the pages it showed before in the document, the sidebar among them, so
+ * the feed's pills stand only in the container of the page the URL shows. The feed never shows a
  * line.
  */
 export function feed(
