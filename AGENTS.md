@@ -4,7 +4,7 @@ The rules for this repository are in `.claude/rules/`. Read `public-repository.m
 
 ## Tests
 
-`pnpm test <files>`, from the root, starts Postgres in Docker only when one of the files uses it. No test in `apps/web/src` does, so those run without Docker. A throwaway test is a `*.test.ts` file beside the code it tests, run the same way and deleted after. It needs no Vitest config of its own.
+`pnpm test <files>`, from the root, runs the `*.test.ts` files in an app's or a package's `src/` and `test/`. It starts Postgres in Docker only for a file that `packages/database/test/uses-postgres.ts` names, such as any in `apps/api`. It names none in `apps/web/src`, so those run without Docker. A throwaway test there is a `*.test.ts` file beside the code it tests, run the same way and deleted after. It needs no Vitest config of its own.
 
 ## Branch flow
 
