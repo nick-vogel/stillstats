@@ -1,5 +1,6 @@
-// Studio's markup for a video's analytics page, Overview tab, as the fixture of 2026-10-10 shows it
-// (test/fixtures/studio/video-analytics.html). Each surface keeps its selectors in its own file.
+// Studio's markup for a video's analytics page, Overview tab: the older page as the fixture of
+// 2026-10-10 shows it (test/fixtures/studio/video-analytics.html), and the new one as those of
+// 2026-12-28 do (video-analytics-hub-*.html). Each surface keeps its selectors in its own file.
 
 /**
  * The header of Studio's key metric card, which holds the metric tabs, when Views is among them.
@@ -41,4 +42,44 @@ export function viewsNumberRowIn(document: Document): Element | null {
  */
 export function dashboardHrefIn(document: Document): string | null {
   return document.querySelector('a#home-button')?.getAttribute('href') ?? null
+}
+
+/**
+ * The new page's Key metrics section for `videoId`: its period chips and its cards. Studio names it
+ * with the video's id, so a section left from another video is never this one's.
+ */
+export function hubSectionIn(document: Document, videoId: string): Element | null {
+  return document.querySelector(
+    `[data-target-id="video_overview_time_period_dependent_section_${videoId}"]`,
+  )
+}
+
+/** All the cards of the new page's Key metrics section, which the extension's line goes before. */
+export function hubCardsIn(section: Element): Element | null {
+  return section.querySelector('.ytcpItemSectionRendererItems')
+}
+
+/**
+ * The layout row that holds the number in the new page's Views card, which the extension's figure
+ * goes after. The cards carry no id, and Studio translates their headings, so Views is found by its
+ * place: the first card of the key metrics grid.
+ */
+export function hubViewsNumberRowIn(section: Element): Element | null {
+  return (
+    section
+      .querySelector(
+        '[data-target-id^="video_overview_time_period_dependent_key_metrics_grid_"] yt-card-view-model',
+      )
+      ?.querySelector('ytcp-simple-metric-view-model')
+      ?.closest('yt-linear-layout-view-model') ?? null
+  )
+}
+
+/**
+ * The words of the selected period on the new page, and whether it was picked from the More menu,
+ * whose chip then takes the period's words, or null while Studio marks none.
+ */
+export function hubPeriodIn(section: Element): { words: string; fromMenu: boolean } | null {
+  const chip = section.querySelector('chip-bar-view-model button[aria-selected="true"]')
+  return chip && { words: chip.textContent, fromMenu: chip.matches('[role="combobox"]') }
 }
