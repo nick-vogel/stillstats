@@ -27,7 +27,7 @@ A browser keeps a module that failed to parse and rejects every later import of 
 
 **Recommended fix**
 
-Let each failed background load excuse one event, not every later one with the same error. Mind two background loads that fail on one shared file: `VideoDetail` and `Audience` both load `retention-plot`, so two events can carry one error object, and neither may reload the page. A set that forgets the error at the first event would reload on the second. A count for each error would not.
+Let each failed background load excuse one event, not every later one with the same error. Mind two background loads that fail on one file both import: today's build gives `VideoDetail` and `Audience` only files the first screen has loaded already in common, but that is the bundler's choice and can change. Two events would then carry one error object, and neither may reload the page. A set that forgets the error at the first event would reload on the second. A count for each error would not.
 
 **Remediation brief**
 
@@ -42,7 +42,7 @@ Let each failed background load excuse one event, not every later one with the s
 - **Attribution:** introduced in `daafd150`.
 - **Failure mode:** the test expects no load to have started, but the count holds the loads of a test that ran before it. In the file's own order it passes.
 - **Proof:** `pnpm exec vitest run --config docs/reviews/stillstats-875/repro/vitest.order.config.ts --root .` fails with 2 loads where 0 are expected.
-- **Recommended fix:** reset the count before each test.
+- **Recommended fix:** a comment above the test says it must run first, since a screen's file loads once a page. A file of its own for this test would hold in any order.
 
 ## Reviewed and Dismissed
 

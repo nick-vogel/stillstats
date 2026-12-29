@@ -33,7 +33,7 @@
 
 ## Confirmed Issues
 
-None — no proven break.
+None.
 
 ## Reviewed and Dismissed
 
