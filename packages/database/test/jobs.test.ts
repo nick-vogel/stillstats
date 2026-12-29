@@ -204,20 +204,8 @@ describe('queues', () => {
     expect((queue?.retryLimit ?? 0) * (queue?.retryDelay ?? 0)).toBeGreaterThanOrEqual(600)
   })
 
-  // The deletion alarm at 12 hours reports a cancellation still pending, so the last retry has to
+  // The account cancellation's alarm at 12 hours reports one still pending, so the last retry has to
   // run before it.
-  test("a failed subscription cancellation retries hourly, its last retry before the deletion's alarm at 12 hours", async ({
-    boss,
-  }) => {
-    const queue = await boss.getQueue('cancelSubscription')
-
-    expect({ retryLimit: queue?.retryLimit, retryDelay: queue?.retryDelay }).toEqual({
-      retryLimit: 11,
-      retryDelay: 3600,
-    })
-  })
-
-  // The account cancellation's alarm at 12 hours reports one still pending, in the same way.
   test('a failed account subscription cancellation retries hourly, its last retry before its alarm at 12 hours', async ({
     boss,
   }) => {

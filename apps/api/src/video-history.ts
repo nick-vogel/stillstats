@@ -16,7 +16,7 @@ import {
 import { reachHistory, reachHistoryDays, type Scoped } from '@creator-analytics/database'
 import { entitlementOf, historyReadable } from '@creator-analytics/entitlements'
 import type { DateRange } from '@creator-analytics/youtube-gateway'
-import { and, between, eq, max, min, sql } from 'drizzle-orm'
+import { and, between, eq, inArray, max, min, sql } from 'drizzle-orm'
 import { newestFirst } from './uploads.ts'
 import { isOfFormat } from './video-format.ts'
 
@@ -198,6 +198,14 @@ export interface VideoHistoryRead {
 }
 
 /**
+ * The most videos whose rows the history query names by ID. With the IDs beside the channel,
+ * Postgres reads those videos' rows through the unique index, not every video's on the span's days.
+ * With every upload of a large channel named, it was faster on some histories and slower on others,
+ * so a larger set is read by its days alone.
+ */
+const maxVideosByIndex = 50
+
+/**
  * A paid or ended channel's history for each video over its own window, read in one query of the
  * stored rows, summed by video and traffic source type with each video's window applied in SQL, and
  * one of the held days over the windows' span. Undefined for a free channel, an ended one past its
@@ -249,6 +257,7 @@ export async function readVideoHistory(
     .where(
       and(
         eq(reachHistory.channelId, channelId),
+        videoIds.length <= maxVideosByIndex ? inArray(reachHistory.videoId, videoIds) : undefined,
         between(reachHistory.day, spanStart, spanEnd),
         sql`exists (
           select 1

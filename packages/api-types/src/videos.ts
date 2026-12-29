@@ -278,7 +278,8 @@ export interface VideoListQuery extends CustomRangeQuery {
    * the channel's uploads, in any visibility and scheduled ones included, whatever `visibility` and
    * `includeScheduled` say. An id not among the uploads is left out, not refused. `window`, `format`
    * and `sort` apply as usual, `publishDayTop` ranks the listed ids only, and `pageSize` is capped
-   * at the number of distinct ids. An empty or malformed list, one of more than `maxVideoIds`
+   * at the number of distinct ids. The rows carry no revenue, and `revenue` says it was not read,
+   * unless `sort` is by revenue, one of its sources or RPM (stillstats#872). An empty or malformed list, one of more than `maxVideoIds`
    * entries (duplicates counted), or `ids` sent more than once, is refused with `invalid_ids`.
    */
   ids?: string
@@ -435,6 +436,17 @@ export interface VideoListRevenue {
 }
 
 /**
+ * The video list's revenue when the list did not ask Google for it: the query named its videos with
+ * `ids`, and its sort needs no revenue (stillstats#872). It says nothing about the channel's consent
+ * or its earnings.
+ */
+export interface VideoListRevenueNotRead {
+  notRead: true
+  /** Never present, as on `ChannelRevenue`, so `refusal` tells this from a `RevenueRefusal`. */
+  refusal?: never
+}
+
+/**
  * GET /api/channels/:channelId/videos, in the query's sort over every listed upload, then paged.
  * Freshness is that of the oldest read.
  */
@@ -449,10 +461,10 @@ export interface VideoListAnswer extends Freshness, RangeBounds {
    */
   pageCount: number
   /**
-   * The list's revenue, or why its rows carry none: the channel has no revenue consent, or it is
-   * outside the YouTube Partner Program. Always present.
+   * The list's revenue, or why its rows carry none: the channel has no revenue consent, it is
+   * outside the YouTube Partner Program, or the list did not read revenue. Always present.
    */
-  revenue: VideoListRevenue | RevenueRefusal
+  revenue: VideoListRevenue | RevenueRefusal | VideoListRevenueNotRead
   /**
    * In a window after publish only: the up to `publishDayTopSize` videos with the most engaged views
    * on their publish day, across every upload of the list's format, visibility and scheduled filters,
