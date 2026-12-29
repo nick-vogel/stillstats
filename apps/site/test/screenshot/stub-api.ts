@@ -1288,6 +1288,12 @@ export interface StubApi {
    */
   setRevenueReported(reported: boolean): void
   /**
+   * Holds the sample channel's uploads list in the API's cache from now on, as it starts, or takes
+   * it out: while out, a summary asked for its uploads only when cached answers `uploadsPending` in
+   * their place, and any other still carries them (stillstats#883).
+   */
+  setUploadsListCached(cached: boolean): void
+  /**
    * Stores these Year report metrics for the sample channel, as a save of the choice does, or with
    * null none, as it starts, when the page shows its defaults (stillstats#679).
    */
@@ -1397,6 +1403,7 @@ export async function startStubApi(
   let sessionReads = 0
   let revenueConsented = true
   let revenueReported = true
+  let uploadsListCached = true
   let yearReportChoice: YearReportMetric[] | null = null
   let fullYearReport = false
   const unanswered: string[] = []
@@ -1497,6 +1504,11 @@ export async function startStubApi(
       const compare = preferences.compareToEarlierRange !== false
       const answer = summaryOf(url.searchParams, history, compare)
       if (!answer) return missing()
+      const whenCached = url.searchParams.get('uploads') === 'when-cached'
+      if (whenCached && !uploadsListCached && answer.format === 'all') {
+        delete answer.uploads
+        answer.uploadsPending = true
+      }
       if (!revenueConsented) return sendJson(response, 200, withoutRevenueConsent(answer))
       return sendJson(response, 200, revenueReported ? answer : withNoRevenue(answer))
     }
@@ -1603,6 +1615,9 @@ export async function startStubApi(
     },
     setRevenueReported: (reported) => {
       revenueReported = reported
+    },
+    setUploadsListCached: (cached) => {
+      uploadsListCached = cached
     },
     setYearReportChoice: (metrics) => {
       yearReportChoice = metrics

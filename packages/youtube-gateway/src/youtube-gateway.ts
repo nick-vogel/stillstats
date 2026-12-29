@@ -181,8 +181,14 @@ export type ReadResult<V> =
   | { ok: false; refusal: Exclude<ReadRefusal, NotMonetized> }
   | { ok: false; refusal: NotMonetized; fetchedAt: Date; fromCache: boolean }
 
-/** Options for `readManyScoped`. */
-export interface ReadManyOptions {
+/** What a read in `deferMisses` answers when the cache holds nothing: it is running, not waited on. */
+export interface PendingRead {
+  ok: false
+  pending: true
+}
+
+/** Options for `readManyScoped`. `Deferred` names the reads in `deferMisses`. */
+export interface ReadManyOptions<Deferred extends keyof Reads = never> {
   /**
    * Read names whose cache misses should probe the first missing entry before fetching the rest of
    * that group (used for revenue reads so a non-monetized channel stops after one Google call while
@@ -202,11 +208,29 @@ export interface ReadManyOptions {
    * `probeMissGroup` carries over: a refused probe answers them, a passed one lets them run.
    */
   optionalMisses?: ReadonlySet<keyof Reads>
+  /**
+   * Read names whose cache misses this batch starts and does not wait on, once its gate has passed
+   * (stillstats#883: the uploads list, which only draws the summary's markers). Each answers
+   * `PendingRead`, and a later read of the same item joins the one running or finds it in the
+   * cache. It runs in the background, as a refresh does (`refreshesSettled`), and tells `onRead`
+   * nothing, since no caller waited on it.
+   */
+  deferMisses?: ReadonlySet<Deferred>
 }
 /** One read entry in a `readManyScoped` batch. */
 export type ScopedReadItem<K extends keyof Reads = keyof Reads> = {
   name: K
   request: Reads[K]['request']
+}
+
+/** A batch's answers in its items' order, `PendingRead` among those of the `Deferred` reads. */
+export type ReadManyResults<
+  Items extends readonly ScopedReadItem[],
+  Deferred extends keyof Reads = never,
+> = {
+  [I in keyof Items]:
+    | ReadResult<Reads[Items[I]['name']]['value']>
+    | ([Deferred] extends [never] ? never : Items[I]['name'] extends Deferred ? PendingRead : never)
 }
 
 export interface YouTubeGateway {
@@ -237,12 +261,12 @@ export interface YouTubeGateway {
    * entry in a single SQL query, then fetches any cache misses concurrently (bounded) with
    * singleflight coalescing and short per-call DB scopes.
    */
-  readManyScoped<Items extends readonly ScopedReadItem[]>(
+  readManyScoped<Items extends readonly ScopedReadItem[], Deferred extends keyof Reads = never>(
     runScope: RunScope,
     channelId: string,
     items: Items,
-    options?: ReadManyOptions,
-  ): Promise<{ [I in keyof Items]: ReadResult<Reads[Items[I]['name']]['value']> }>
+    options?: ReadManyOptions<Deferred>,
+  ): Promise<ReadManyResults<Items, Deferred>>
   /**
    * Cache-only lookup across one or more channels for a single read definition. Checks each
    * channel's connection status first so a revoked or missing connection never serves a cached
@@ -605,6 +629,19 @@ export function createYouTubeGateway({
    * duplicating calls. A caller joins only after its own RLS connection check succeeds.
    */
   const inFlight = new Map<string, Promise<FlightResult>>()
+
+  /**
+   * For each batch still running, the reads in flight when it began and those started since. Such a
+   * read can end after the batch's cache lookup and before its wave, while the lookup is out or
+   * the batch waits on its gate. The batch then finds it in neither place, and joins it from here
+   * rather than ask Google again (stillstats#883).
+   */
+  const flightsOfBatches = new Set<Map<string, Promise<FlightResult>>>()
+
+  function startFlight(flightKey: string, flight: Promise<FlightResult>): void {
+    inFlight.set(flightKey, flight)
+    for (const flights of flightsOfBatches) flights.set(flightKey, flight)
+  }
 
   const clientsOf = (authority: GoogleAuthority): Clients => ({
     authority,
@@ -1111,10 +1148,38 @@ export function createYouTubeGateway({
   const refreshes = new Set<Promise<void>>()
 
   /**
+   * Follows a read in the background to its end. The caller's answer is already out, so a refusal
+   * is logged with `refused`, an error is logged and reported with `failed`, and neither rejects.
+   */
+  function followInBackground(
+    channelId: string,
+    items: readonly ScopedReadItem[],
+    read: Promise<Iterable<ReadResult<AnyReadValue>>>,
+    { refused, failed }: { refused: string; failed: string },
+  ): void {
+    const reads = items.map(({ name }) => name).join(',')
+    const background: Promise<void> = read
+      .then(
+        (results) => {
+          for (const result of results) {
+            if (result.ok || result.refusal === 'not_monetized') continue
+            logger.warn(`${refused}, ${result.refusal}`, { channelId, reads })
+          }
+        },
+        (error: unknown) => {
+          logger.error(failed, { channelId, reads }, error)
+          reporter?.report({ message: failed, error, context: { channelId, reads } })
+        },
+      )
+      .finally(() => refreshes.delete(background))
+    refreshes.add(background)
+  }
+
+  /**
    * Reads again, in the background, each item a read answered from a value past its cache window.
    * An item whose read is already in flight is left to it, and refreshes that start together join
-   * one flight in `runWave`, so Google is asked once. The caller's answer is already out, so
-   * a refusal is logged and an error reported, and the next read past the window tries again.
+   * one flight in `runWave`, so Google is asked once. The next read past the window tries again
+   * after a failed one.
    */
   function refreshInBackground(runScope: RunScope, channelId: string, items: ScopedReadItem[]) {
     const due = items.filter(
@@ -1122,41 +1187,26 @@ export function createYouTubeGateway({
         !inFlight.has(singleflightKey(channelId, catalogue[name].cacheKey(request as never))),
     )
     if (due.length === 0) return
-    const reads = due.map(({ name }) => name).join(',')
-    const refresh: Promise<void> = readManyThrough(runScope, channelId, due, undefined, 'refresh')
-      .then(
-        (results) => {
-          for (const result of results) {
-            if (result.ok || result.refusal === 'not_monetized') continue
-            logger.warn(`A read past its cache window was not refreshed, ${result.refusal}`, {
-              channelId,
-              reads,
-            })
-          }
-        },
-        (error: unknown) => {
-          logger.error(
-            'A read past its cache window failed to refresh',
-            { channelId, reads },
-            error,
-          )
-          reporter?.report({
-            message: 'A read past its cache window failed to refresh',
-            error,
-            context: { channelId, reads },
-          })
-        },
-      )
-      .finally(() => refreshes.delete(refresh))
-    refreshes.add(refresh)
+    followInBackground(
+      channelId,
+      due,
+      readManyThrough(runScope, channelId, due, undefined, 'refresh'),
+      {
+        refused: 'A read past its cache window was not refreshed',
+        failed: 'A read past its cache window failed to refresh',
+      },
+    )
   }
 
-  async function readManyScoped<Items extends readonly ScopedReadItem[]>(
+  async function readManyScoped<
+    Items extends readonly ScopedReadItem[],
+    Deferred extends keyof Reads = never,
+  >(
     runScope: RunScope,
     channelId: string,
     items: Items,
-    options?: ReadManyOptions,
-  ): Promise<{ [I in keyof Items]: ReadResult<Reads[Items[I]['name']]['value']> }> {
+    options?: ReadManyOptions<Deferred>,
+  ): Promise<ReadManyResults<Items, Deferred>> {
     return readManyThrough(runScope, channelId, items, options, 'answer')
   }
 
@@ -1165,19 +1215,41 @@ export function createYouTubeGateway({
    * refreshes it in the background. `refresh`: that background read, which goes to Google for a
    * value past its window and tells `onRead` nothing, since it belongs to no caller's request.
    */
-  async function readManyThrough<Items extends readonly ScopedReadItem[]>(
+  async function readManyThrough<
+    Items extends readonly ScopedReadItem[],
+    Deferred extends keyof Reads = never,
+  >(
     runScope: RunScope,
     channelId: string,
     items: Items,
-    options: ReadManyOptions | undefined,
+    options: ReadManyOptions<Deferred> | undefined,
     mode: 'answer' | 'refresh',
-  ): Promise<{ [I in keyof Items]: ReadResult<Reads[Items[I]['name']]['value']> }> {
-    type AnyResult = ReadResult<Reads[keyof Reads]['value']>
-    type MissEntry = [string, { item: ScopedReadItem; indices: number[] }]
-    const results = new Array<AnyResult>(items.length)
-    if (items.length === 0) {
-      return results as { [I in keyof Items]: ReadResult<Reads[Items[I]['name']]['value']> }
+  ): Promise<ReadManyResults<Items, Deferred>> {
+    const flights = new Map(inFlight)
+    flightsOfBatches.add(flights)
+    try {
+      return await runBatch(runScope, channelId, items, options, mode, flights)
+    } finally {
+      flightsOfBatches.delete(flights)
     }
+  }
+
+  /** `readManyThrough`'s work, with the reads this batch may join (`flightsOfBatches`). */
+  async function runBatch<
+    Items extends readonly ScopedReadItem[],
+    Deferred extends keyof Reads = never,
+  >(
+    runScope: RunScope,
+    channelId: string,
+    items: Items,
+    options: ReadManyOptions<Deferred> | undefined,
+    mode: 'answer' | 'refresh',
+    flights: ReadonlyMap<string, Promise<FlightResult>>,
+  ): Promise<ReadManyResults<Items, Deferred>> {
+    type AnyResult = ReadResult<AnyReadValue>
+    type MissEntry = [string, { item: ScopedReadItem; indices: number[] }]
+    const results = new Array<AnyResult | PendingRead>(items.length)
+    if (items.length === 0) return results as ReadManyResults<Items, Deferred>
 
     const timings = new Array<ReadTiming | undefined>(items.length)
     const keys = items.map(({ name, request }) => catalogue[name].cacheKey(request as never))
@@ -1304,7 +1376,9 @@ export function createYouTubeGateway({
 
       for (const entry of waveEntries) {
         const flightKey = singleflightKey(channelId, entry[0])
-        const existing = allowCoalesce ? inFlight.get(flightKey) : undefined
+        const existing = allowCoalesce
+          ? (inFlight.get(flightKey) ?? flights.get(flightKey))
+          : undefined
         if (existing && !seenFlights.has(existing)) {
           seenFlights.add(existing)
           joined.push({ entry, flight: existing })
@@ -1313,7 +1387,7 @@ export function createYouTubeGateway({
           const promise = new Promise<FlightResult>((res) => {
             resolve = res
           })
-          if (allowCoalesce) inFlight.set(flightKey, promise)
+          if (allowCoalesce) startFlight(flightKey, promise)
           owned.push({ entry, flightKey, resolve, promise })
         }
       }
@@ -1709,10 +1783,33 @@ export function createYouTubeGateway({
         }
       }
 
-      if (!gatedOut && rest.length > 0) {
+      const deferMisses: ReadonlySet<keyof Reads> | undefined = options?.deferMisses
+      const deferred = gatedOut ? [] : rest.filter(([, { item }]) => deferMisses?.has(item.name))
+      if (deferred.length > 0) {
+        for (const [, { indices }] of deferred) {
+          for (const index of indices) results[index] = { ok: false, pending: true }
+        }
+        // `runWave` puts each read in `inFlight` before it returns, so any later read joins it. With
+        // no indices it leaves this batch's results and timings alone, which are out by the time it
+        // ends.
+        followInBackground(
+          channelId,
+          deferred.map(([, { item }]) => item),
+          runWave(deferred.map(([key, { item }]) => [key, { item, indices: [] }])).then((read) =>
+            read.values(),
+          ),
+          {
+            refused: 'A read no answer waited on was refused',
+            failed: 'A read no answer waited on failed',
+          },
+        )
+      }
+
+      const waited = rest.filter((entry) => !deferred.includes(entry))
+      if (!gatedOut && waited.length > 0) {
         const optional = options?.optionalMisses
-        const required = rest.filter(([, { item }]) => !optional?.has(item.name))
-        const optionalRest = rest.filter(([, { item }]) => optional?.has(item.name))
+        const required = waited.filter(([, { item }]) => !optional?.has(item.name))
+        const optionalRest = waited.filter(([, { item }]) => optional?.has(item.name))
         const probed = await runProbedWaves(required, undefined)
         if (optionalRest.length > 0) await runProbedWaves(optionalRest, probed)
       }
@@ -1728,7 +1825,7 @@ export function createYouTubeGateway({
       refreshInBackground(runScope, channelId, [...staleByKey.values()])
     }
 
-    return results as { [I in keyof Items]: ReadResult<Reads[Items[I]['name']]['value']> }
+    return results as ReadManyResults<Items, Deferred>
   }
 
   return {

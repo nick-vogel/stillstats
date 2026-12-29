@@ -164,8 +164,11 @@ export type SummaryView =
       earlier: EarlierLine | null
       total: ViewsTotal
       bounds: RangeBounds
-      /** The uploads of the window, newest first, which the upload markers show. */
-      uploads: SummaryUpload[]
+      /**
+       * The uploads of the window, newest first, which the upload markers show, or null while the
+       * API is still reading the channel's list (stillstats#883).
+       */
+      uploads: SummaryUpload[] | null
     }
   | { kind: 'refused'; message: string }
   | RefusedRangeView
@@ -184,7 +187,7 @@ export interface EarlierLine {
 /**
  * The summary's query: a custom range's start and end after the window. Every format leaves the
  * format out, which the API reads as `all`, and public uploads leave the visibility out, which the
- * API reads as `public`.
+ * API reads as `public`. The API answers this query with its uploads, however long they take.
  */
 export function summaryQueryOf({
   window,
@@ -195,6 +198,18 @@ export function summaryQueryOf({
   const query = new URLSearchParams({ window, ...range })
   if (format !== 'all') query.set('format', format)
   if (visibility !== 'public') query.set('visibility', visibility)
+  return query
+}
+
+/**
+ * The query the page first reads a summary with (stillstats#883): `summaryQueryOf`, with the
+ * uploads only when the API has their list in its cache. Without it, every format's summary answers
+ * its numbers at once and `uploadsPending`, and `summaryQueryOf` then reads the uploads. The API's
+ * preload of the page's first read (`preloadUrlsFor`) writes the same query.
+ */
+export function numbersFirstQueryOf(summary: SummaryRequest): URLSearchParams {
+  const query = summaryQueryOf(summary)
+  query.set('uploads', 'when-cached')
   return query
 }
 
@@ -408,6 +423,6 @@ export function summaryViewOf(
         : {}),
     },
     bounds: boundsOf(body),
-    uploads: body.uploads,
+    uploads: body.uploads ?? null,
   }
 }

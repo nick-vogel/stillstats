@@ -36,6 +36,7 @@ import {
   type SponsorReportFigure,
   type StoredRetentionCurve,
   type SubscriberSplit,
+  type SummaryUpload,
   type SummaryWindow,
   type SupportAnswer,
   savedLayoutLimit,
@@ -200,6 +201,7 @@ function summaryOf(
     summaryDays,
     summaryDaysByFormat,
     summaryUploads,
+    summaryUploadsPending,
     summaryHistory,
     summaryHistoryPending,
     summarySubscriberTotal,
@@ -216,6 +218,7 @@ function summaryOf(
     | 'summaryDays'
     | 'summaryDaysByFormat'
     | 'summaryUploads'
+    | 'summaryUploadsPending'
     | 'summaryHistory'
     | 'summaryHistoryPending'
     | 'summarySubscriberTotal'
@@ -243,7 +246,9 @@ function summaryOf(
     ...averageViewPercentageOf(summaryAverageViewPercentage, query),
     revenue: summaryRevenue,
     daily: summaryDaysByFormat?.[format] ?? summaryDays,
-    uploads: summaryUploads,
+    ...(summaryUploadsPending && query.get('uploads') === 'when-cached' && format === 'all'
+      ? { uploadsPending: true as const }
+      : { uploads: summaryUploads }),
     ...(summaryHistory ? { history: summaryHistory } : {}),
     ...(summaryHistoryPending ? { historyPending: summaryHistoryPending } : {}),
     ...(summarySubscriberTotal === undefined ? {} : { subscriberTotal: summarySubscriberTotal }),
@@ -619,7 +624,12 @@ export interface FakeApi {
    */
   summaryDaysByFormat?: Partial<Record<VideoFormatFilter, ChannelSummaryAnswer['daily']>>
   /** The uploads the channel summary answers in every window: none unless set, so no marker draws. */
-  summaryUploads: ChannelSummaryAnswer['uploads']
+  summaryUploads: SummaryUpload[]
+  /**
+   * Whether the channel's uploads list is out of the cache, so a summary asked for its uploads only
+   * when cached answers `uploadsPending` in their place (stillstats#883). Off unless set.
+   */
+  summaryUploadsPending?: boolean
   /**
    * The whole channel's subscribers gained and lost by day, which a format's summary answers
    * (stillstats#294). Unset, the summary answers every format whatever the query; set, it answers

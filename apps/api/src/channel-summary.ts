@@ -114,6 +114,12 @@ const summaryEarlierReads = new Set([
 ] as const)
 
 /**
+ * The read the summary answers without when it is asked for its uploads only when cached: the
+ * uploads list, which with every format on view only draws the upload markers (stillstats#883).
+ */
+const summaryDeferredReads = new Set(['uploads'] as const)
+
+/**
  * What the batch of the earlier reads holds that the summary stands without: the earlier reads, and
  * with a format chosen the whole channel's day by day series, which leads them (stillstats#418).
  */
@@ -360,13 +366,18 @@ async function uploadsPartOf(
  * days as the summary's own (`earlierHistoryDaysOf`), and the earlier range's every day, for the
  * charts' earlier line (stillstats#281), read with the earlier totals and laid with its stored
  * history as the summary's own days are (`earlierDailyOf`, `earlierDailyWithHistory`).
+ *
+ * With `uploadsWhenCached`, every format and no uploads list in the cache, the answer says
+ * `uploadsPending` in place of `uploads` and the list is read in the background, for the page's
+ * next request to join (stillstats#883). No number changes by it. One format's summary always
+ * waits, since the list decides which videos its impressions and CTR count.
  */
 export async function summariseChannel(
   gateway: YouTubeGateway,
   runScope: UserScope,
   channelId: string,
   summary: SummaryRequest,
-  { reporter }: { reporter: Reporter },
+  { reporter, uploadsWhenCached = false }: { reporter: Reporter; uploadsWhenCached?: boolean },
 ): Promise<
   | { ok: true; answer: ChannelSummaryAnswer }
   | { ok: false; refusal: ReadRefusal }
@@ -409,6 +420,7 @@ export async function summariseChannel(
   // concurrently (and `uploads` joins any concurrent `/videos` load via singleflight). When Google
   // has just answered `lastProcessedDay` in this request, that answer is the gate and every read
   // runs at once (stillstats#871); a cached day says nothing of Google now, so the gate stays.
+  // An uploads list deferred (`deferMisses`) starts at that same point, and nothing waits on it.
   const [totals, series, revenueTotals, revenueDays, revenueByFormat, channelUploads] =
     await readMany(
       [
@@ -422,6 +434,7 @@ export async function summariseChannel(
       {
         ...(lastProcessedDayFromCache ? { gateMiss: 'channelTotals' as const } : {}),
         probeMissGroup: summaryRevenueProbe,
+        ...(uploadsWhenCached && format === 'all' ? { deferMisses: summaryDeferredReads } : {}),
       },
     )
   if (!totals.ok) return totals
@@ -437,30 +450,35 @@ export async function summariseChannel(
   // them (stillstats#418). It leads the earlier reads, in their wave. With no earlier range to read
   // it comes last in the content types' batch, which is a wave of its own only when they are cached.
   const everyFormatRequest = creatorContentType ? range : null
-  const uploads = await uploadsPartOf(
-    readMany,
-    channelUploads,
-    dailyDays,
-    today,
-    processedThrough,
-    {
-      format,
-      visibility,
-    },
-    earlierRequest ? null : everyFormatRequest,
-  )
-  if (!uploads.ok) return uploads
+  const uploads =
+    'pending' in channelUploads
+      ? null
+      : await uploadsPartOf(
+          readMany,
+          channelUploads,
+          dailyDays,
+          today,
+          processedThrough,
+          {
+            format,
+            visibility,
+          },
+          earlierRequest ? null : everyFormatRequest,
+        )
+  if (uploads && !uploads.ok) return uploads
 
   // The earlier reads come after the uploads' content types, which spend the same Analytics quota,
   // and are `optionalMisses` (`summaryOptionalReads`), so they spend only what the summary's own
-  // reads leave: a tight quota refuses them and not the summary. The summary's own revenue reads
-  // lead the batch, cache hits or cached refusals by now. With its revenue refused they are its
-  // probe group, so their refusal answers the earlier revenue reads and a non-monetized channel
-  // makes one revenue call; with its revenue answered the channel is monetized, and the earlier
-  // revenue reads run with no probe, so a failure of one never answers the other. A failure of the
-  // batch itself, such as its cache lookup's, refuses the earlier part alone with `read_failed`
-  // and goes to the reporter, as `earlierHistoryOrRefusal` does: the summary's own reads have all
-  // answered by now, and the leads' answers are not used from this batch.
+  // reads leave: a tight quota refuses them and not the summary. With the uploads pending, the
+  // content types are read by the request for the markers, after these: a tight quota then costs
+  // the markers alone, never a number. The summary's own revenue reads lead the batch, cache hits
+  // or cached refusals by now. With its revenue refused they are its probe group, so their refusal
+  // answers the earlier revenue reads and a non-monetized channel makes one revenue call; with its
+  // revenue answered the channel is monetized, and the earlier revenue reads run with no probe, so
+  // a failure of one never answers the other. A failure of the batch itself, such as its cache
+  // lookup's, refuses the earlier part alone with `read_failed` and goes to the reporter, as
+  // `earlierHistoryOrRefusal` does: the summary's own reads have all answered by now, and the
+  // leads' answers are not used from this batch.
   const revenueLeads = [
     { name: 'channelRevenue', request: inCurrency },
     { name: 'channelDailyRevenue', request: inCurrency },
@@ -493,7 +511,7 @@ export async function summariseChannel(
   const [earlierTotals, earlierRevenue, earlierSeries, earlierDailyRevenue] =
     earlierBatch && !earlierReadFailed ? earlierBatch.earlier : []
   const everyFormatRead =
-    earlierBatch && !earlierReadFailed ? earlierBatch.everyFormat : uploads.everyFormat
+    earlierBatch && !earlierReadFailed ? earlierBatch.everyFormat : uploads?.everyFormat
 
   const withRevenue = 'days' in revenue ? withRevenueOf(daily, revenue.days) : daily
   const earlierPart =
@@ -507,7 +525,7 @@ export async function summariseChannel(
   const countedVideos =
     format === 'all'
       ? format
-      : [...uploads.formatByVideo].flatMap(([videoId, videoFormat]) =>
+      : [...(uploads?.formatByVideo ?? [])].flatMap(([videoId, videoFormat]) =>
           isOfFormat(videoFormat, format) ? [videoId] : [],
         )
   const history = await runScope((tx) => withHistoryOf(tx, channelId, withRevenue, countedVideos))
@@ -566,7 +584,7 @@ export async function summariseChannel(
       ...(everyFormatRead?.ok
         ? { everyFormatSubscribers: everyFormatSubscribersOf(daily, everyFormatRead.value) }
         : {}),
-      uploads: uploads.uploads,
+      ...(uploads ? { uploads: uploads.uploads } : { uploadsPending: true as const }),
       ...(history.history ? { history: history.history } : {}),
       ...(history.pending ? { historyPending: true as const } : {}),
       ...(subscriberTotal === null ? {} : { subscriberTotal }),

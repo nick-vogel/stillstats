@@ -4,6 +4,7 @@ import {
   type ErrorCode,
   type SummaryRequest,
   type SummaryWindow,
+  summaryUploadsChoices,
   videoWindows,
   visibilities,
   windowsAfterPublish,
@@ -27,26 +28,38 @@ const summaryWindows = videoWindows.filter(
   (window): window is SummaryWindow => !isOneOf(windowsAfterPublish, window),
 )
 
-// The summary's own parameter, visibility, is read after the channel-wide ones, so a query with a
-// repeat or a bad value of two is refused for the first the checks read. The Audience answer shows
-// no uploads, so it does not take it.
+// The summary's own parameters, visibility and uploads, are read after the channel-wide ones, so a
+// query with a repeat or a bad value of two is refused for the first the checks read. The Audience
+// answer shows no uploads, so it does not take them.
 const repeatedSummaryRefusals = {
   ...repeatedChannelQueryRefusals,
   visibility: 'invalid_visibility',
+  uploads: 'invalid_uploads',
 } satisfies Record<string, ErrorCode>
 
 /**
  * The summary's request: the channel-wide window, range and format (`channelQueryOf`), then a
- * visibility not among `visibilities` is `invalid_visibility`. Without one, `public`.
+ * visibility not among `visibilities` is `invalid_visibility`. Without one, `public`. Then an
+ * `uploads` not among `summaryUploadsChoices` is `invalid_uploads`. Without one, the answer waits
+ * for its uploads.
  */
 function summaryRequestOf(
   query: Partial<Record<keyof typeof repeatedSummaryRefusals, string>>,
-): { ok: true; request: SummaryRequest } | { ok: false; error: ErrorCode } {
+):
+  | { ok: true; request: SummaryRequest; uploadsWhenCached: boolean }
+  | { ok: false; error: ErrorCode } {
   const parsed = channelQueryOf(summaryWindows, query)
   if (!parsed.ok) return parsed
-  const { visibility = 'public' } = query
+  const { visibility = 'public', uploads } = query
   if (!isOneOf(visibilities, visibility)) return { ok: false, error: 'invalid_visibility' }
-  return { ok: true, request: { ...parsed.query, visibility } }
+  if (uploads !== undefined && !isOneOf(summaryUploadsChoices, uploads)) {
+    return { ok: false, error: 'invalid_uploads' }
+  }
+  return {
+    ok: true,
+    request: { ...parsed.query, visibility },
+    uploadsWhenCached: uploads === 'when-cached',
+  }
 }
 
 /**
@@ -73,7 +86,7 @@ export function channelSummaryRoute(
       (work) => database.asUser(userId, work),
       channelId,
       parsed.request,
-      { reporter },
+      { reporter, uploadsWhenCached: parsed.uploadsWhenCached },
     )
     if (!summary.ok) return answerFailedRead(c, summary)
     return c.json(summary.answer satisfies ChannelSummaryAnswer)

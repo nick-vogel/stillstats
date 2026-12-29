@@ -1,7 +1,9 @@
 import type { Freshness } from '@creator-analytics/api-types'
 import type { Scoped } from '@creator-analytics/database'
 import type {
+  PendingRead,
   ReadManyOptions,
+  ReadManyResults,
   ReadResult,
   Reads,
   ScopedReadItem,
@@ -18,10 +20,13 @@ export type ReadChannel = <K extends keyof Reads>(
 ) => Promise<ReadResult<Reads[K]['value']>>
 
 /** A batched read of the one channel an answer is for. */
-export type ReadChannelMany = <Items extends readonly ScopedReadItem[]>(
+export type ReadChannelMany = <
+  Items extends readonly ScopedReadItem[],
+  Deferred extends keyof Reads = never,
+>(
   items: Items,
-  options?: ReadManyOptions,
-) => Promise<{ [I in keyof Items]: ReadResult<Reads[Items[I]['name']]['value']> }>
+  options?: ReadManyOptions<Deferred>,
+) => Promise<ReadManyResults<Items, Deferred>>
 
 /** A settled background promise, captured without leaving an unhandled rejection while awaited later. */
 export type BackgroundRead<T> = { ok: true; value: T } | { ok: false; error: unknown }
@@ -53,8 +58,11 @@ export function scopedFreshnessTracker(
   freshness(): Freshness
 } {
   const fetched: { fetchedAt: Date; fromCache: boolean }[] = []
-  const record = <V>(result: ReadResult<V>): ReadResult<V> => {
-    if (result.ok || result.refusal === 'not_monetized') fetched.push(result)
+  const record = <R extends ReadResult<unknown> | PendingRead>(result: R): R => {
+    // A pending read has no answer yet, so it gives the answer no age.
+    if (result.ok || ('refusal' in result && result.refusal === 'not_monetized')) {
+      fetched.push(result)
+    }
     return result
   }
   return {

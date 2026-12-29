@@ -39,7 +39,17 @@ export interface ChannelSummaryQuery extends CustomRangeQuery {
    * `public`.
    */
   visibility?: Visibility
+  /**
+   * `when-cached` takes the answer without its uploads, as `uploadsPending`, when the channel's
+   * uploads list is not in the cache and every format is asked for, rather than wait for it
+   * (stillstats#883). Without it, the answer always waits and always carries `uploads`.
+   */
+  uploads?: SummaryUploadsChoice
 }
+
+/** The values of the summary's `uploads` parameter. */
+export const summaryUploadsChoices = ['when-cached'] as const
+export type SummaryUploadsChoice = (typeof summaryUploadsChoices)[number]
 
 /**
  * What a summary covers, parsed from its query: a window with its custom range, a format, and the
@@ -342,9 +352,16 @@ export interface ChannelSummaryAnswer extends Freshness, RangeBounds {
   /**
    * Each upload published on a day of `daily`, of the format and the visibility asked for, newest
    * first by publish time, ties by id, as the video list's newest first. A scheduled upload is
-   * never among them.
+   * never among them. Absent exactly when `uploadsPending` is present, which never means that the
+   * window has no uploads: that is an empty list.
    */
-  uploads: SummaryUpload[]
+  uploads?: SummaryUpload[]
+  /**
+   * Present in place of `uploads` when the request took `uploads=when-cached` and the channel's
+   * uploads list is still being read (stillstats#883). A request without the parameter joins that
+   * read and carries them.
+   */
+  uploadsPending?: true
   /**
    * The channel's impressions and CTR history, present only for a paid or an ended channel whose
    * history holds at least one day.
