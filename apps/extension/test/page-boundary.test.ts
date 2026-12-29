@@ -40,6 +40,7 @@ test('the scan covers the page surfaces and their selectors, so a moved or empti
       'surfaces/channel-page.ts',
       'surfaces/content-list.ts',
       'surfaces/feed.ts',
+      'surfaces/hover-card.ts',
       'surfaces/mark.ts',
       'surfaces/page-watcher.ts',
       'surfaces/public-pages.ts',

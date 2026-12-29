@@ -4,12 +4,14 @@ import type { VideoDaysRead } from '../product-api.ts'
 import { hubPeriodIn, hubViewsChartIn } from '../selectors/analytics.ts'
 import {
   type ChartPoint,
+  type DayPoint,
   lastDayOn,
   linePoints,
   runningPoints,
   scaleTopOf,
   spanSincePublish,
 } from './chart-scale.ts'
+import { keepHoverRow } from './hover-card.ts'
 import { releaseOf } from './more-page-pills.ts'
 import type { SurfaceOptions } from './page-watcher.ts'
 import { type ChartBox, keyChartLine, renderChartLine } from './render.ts'
@@ -34,19 +36,23 @@ function boxOf({ plot, top, bottom }: ViewsChart): ChartBox {
   return { left, width, top: from, height: to - from }
 }
 
+/** A line of days, which has a day's engaged views at each point, or one since publish. */
+type Line = { points: DayPoint[]; length: number } | { points: ChartPoint[]; length?: undefined }
+
 /**
  * The engaged views line on Studio's Views chart (stillstats#866), one for the tab, behind
  * `release_studio_chart_line`: drawn in an element of the extension's own over the chart, on the
- * chart's own days and scale, with a key beside the figure's words "engaged views". It is an extra to
+ * chart's own days and scale, with a key beside the figure's words "engaged views". On a period of
+ * days, the card Studio opens on a hovered day gets that day's engaged views too. It is an extra to
  * the figure: it never holds the figure up, and anything about the chart that is not as expected, or
  * a read that failed, gives no line and says nothing.
  */
-export function viewsChartLine({ ask }: Pick<SurfaceOptions, 'ask'>) {
+export function viewsChartLine({ ask, locale }: Pick<SurfaceOptions, 'ask' | 'locale'>) {
   const release = releaseOf(() => ask({ type: 'studio-chart-line' }))
   /** The days last asked for: kept while the page stays on them, a failed read for a line's time. */
   let read: { key: string; at: number; answer?: VideoDaysRead } | undefined
-  /** The points last worked out, and the labels and days they came from. */
-  let worked: { from: string; answer: VideoDaysRead; points: ChartPoint[] | undefined } | undefined
+  /** The line last worked out, and the labels and days it came from. */
+  let worked: { from: string; answer: VideoDaysRead; line: Line | undefined } | undefined
   let up:
     | {
         host: HTMLElement
@@ -54,6 +60,7 @@ export function viewsChartLine({ ask }: Pick<SurfaceOptions, 'ask'>) {
         section: Element
         words: string
         drawnFor: string
+        stopHoverRow: (() => void) | undefined
       }
     | undefined
   let resized: ResizeObserver | undefined
@@ -61,6 +68,7 @@ export function viewsChartLine({ ask }: Pick<SurfaceOptions, 'ask'>) {
   function takeDown(): void {
     if (!up) return
     up.host.remove()
+    up.stopHoverRow?.()
     keyChartLine(up.figure, false)
     resized?.disconnect()
     up = undefined
@@ -88,14 +96,14 @@ export function viewsChartLine({ ask }: Pick<SurfaceOptions, 'ask'>) {
     return undefined
   }
 
-  function pointsOf(
+  function lineFor(
     { scaleLabels, dateLabels }: ViewsChart,
     answer: VideoDaysRead,
     { window, language }: { window: VideoWindow; language: string },
-  ): ChartPoint[] | undefined {
+  ): Line | undefined {
     const from = JSON.stringify([scaleLabels, dateLabels, window, language])
-    if (worked?.from === from && worked.answer === answer) return worked.points
-    const points = (() => {
+    if (worked?.from === from && worked.answer === answer) return worked.line
+    const line = ((): Line | undefined => {
       const top = scaleTopOf(scaleLabels, language)
       if (answer.state !== 'read' || top === undefined) return undefined
       const now = Date.now()
@@ -103,13 +111,15 @@ export function viewsChartLine({ ask }: Pick<SurfaceOptions, 'ask'>) {
       const length = lengthOf[window]
       if (length === undefined) {
         const span = spanSincePublish({ labels: dateLabels, publishedAt, now, language })
-        return span && runningPoints({ days, ...span, top })
+        const points = span && runningPoints({ days, ...span, top })
+        return points && { points }
       }
       const lastDay = lastDayOn({ labels: dateLabels, length, now, language })
-      return lastDay === undefined ? undefined : linePoints({ days, lastDay, length, top })
+      const points = lastDay === undefined ? undefined : linePoints({ days, lastDay, length, top })
+      return points && { points, length }
     })()
-    worked = { from, answer, points }
-    return points
+    worked = { from, answer, line }
+    return line
   }
 
   return {
@@ -152,13 +162,14 @@ export function viewsChartLine({ ask }: Pick<SurfaceOptions, 'ask'>) {
         return
       }
       const answer = daysOf({ ...video, window }, passAgain)
-      const points =
-        answer && pointsOf(chart, answer, { window, language: document.documentElement.lang })
+      const line =
+        answer && lineFor(chart, answer, { window, language: document.documentElement.lang })
       const { width, height } = boxOf(chart)
-      if (!points || !(width > 0 && height > 0)) {
+      if (!line || !(width > 0 && height > 0)) {
         takeDown()
         return
       }
+      const { points } = line
       // The key can wrap the words it sits beside and move the chart, so it is up before a measure.
       keyChartLine(figure, true)
       const box = boxOf(chart)
@@ -177,7 +188,11 @@ export function viewsChartLine({ ask }: Pick<SurfaceOptions, 'ask'>) {
         box,
         points,
       })
-      up = { host, figure, section, words, drawnFor: drawnFrom(host) }
+      const stopHoverRow =
+        line.length === undefined
+          ? undefined
+          : keepHoverRow({ document, section, chart, locale, line: host, ...line })
+      up = { host, figure, section, words, drawnFor: drawnFrom(host), stopHoverRow }
       if (typeof ResizeObserver !== 'undefined') {
         // Studio may move its chart with no change to the page's elements, as a window resize does.
         resized = new ResizeObserver(() => passAgain())

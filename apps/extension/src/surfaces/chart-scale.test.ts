@@ -6,6 +6,7 @@ import { describe, expect, test } from 'vitest'
 import {
   lastDayOn,
   linePoints,
+  pointAt,
   runningPoints,
   scaleTopOf,
   spanSincePublish,
@@ -195,16 +196,16 @@ describe('the line of a period of days', () => {
         top: 6,
       }),
     ).toEqual([
-      { x: 0, y: 0.5 },
-      { x: 1 / 6, y: 1 },
-      { x: 2 / 6, y: 0 },
+      { x: 0, y: 0.5, engagedViews: 3 },
+      { x: 1 / 6, y: 1, engagedViews: 6 },
+      { x: 2 / 6, y: 0, engagedViews: 0 },
     ])
   })
 
   test('starts at the first day the video has', () => {
     expect(
       linePoints({ days: days(['2026-12-26', 3]), lastDay: '2026-12-27', length: 7, top: 6 }),
-    ).toEqual([{ x: 5 / 6, y: 0.5 }])
+    ).toEqual([{ x: 5 / 6, y: 0.5, engagedViews: 3 }])
   })
 
   test.each([
@@ -213,6 +214,19 @@ describe('the line of a period of days', () => {
     ['no days', []],
   ])('is none for %s', (_, given) => {
     expect(linePoints({ days: given, lastDay: '2026-12-27', length: 7, top: 6 })).toBeUndefined()
+  })
+})
+
+describe('the day at a place on the chart', () => {
+  const points = [0, 1, 3].map((index) => ({ x: index / 364, y: 0, engagedViews: index }))
+  const at = (day: number) => pointAt(points, { x: day / 364, length: 365 })?.engagedViews
+
+  test('is the one that stands there, also where a year puts the days close together', () => {
+    expect([0, 1, 1.1, 2.9, 3].map(at)).toEqual([0, 1, 1, 3, 3])
+  })
+
+  test('is none for a day with no figure, between two days, and off the chart', () => {
+    expect([2, 0.5, 4, -1, Number.NaN].map(at)).toEqual(Array(5).fill(undefined))
   })
 })
 

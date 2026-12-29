@@ -2,10 +2,14 @@
 // Limits: jsdom lays nothing out, so these tests give Studio's chart, its plot and its grid lines
 // their places, and see where the line's points go inside them, not how the line looks. The chart is
 // Studio's markup of 2026-12-28 with sample labels, without Studio's own line, which nothing here
-// reads. No test sees Studio draw its chart anew on a resize or its hover details through the line.
+// reads, and its hover card is Studio's of 2026-12-29 as `hover` makes it. No test sees Studio draw
+// its chart anew on a resize, or its hover details through the line.
 // Hand check (stillstats#866), with the flag on: in Chrome, on a real video, in the light and the
 // dark theme, "7 days", "28 days", "90 days" and "Since published" each show the line under Studio's,
 // day for day; Studio's hover details still open; and after a window resize the line still fits.
+// Hand check (stillstats#917), with the flag on: on "7 days" and "365 days", Studio's hover card holds
+// the day's engaged views under Studio's number, the same as the line's height there, and stays clear
+// of the day's dot, from the first hover on; the last day or two, and "Since published", get no row.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { signedInReadKeptMs } from '../kept.ts'
 import type { AskBackground, BackgroundRequest } from '../messages.ts'
@@ -35,6 +39,7 @@ function drawChart({ scale, dates }: { scale: string[]; dates: string[] }): void
       <g class="x axis"><text class="axis-title"></text>${dates.map((date) => tick(date)).join('')}</g>
       <g class="y axis"></g>
       <g class="y2 axis"><text class="axis-title"></text>${scale.map((label, index) => tick(label, `at-${index}-of-${scale.length - 1}`)).join('')}</g>
+      <g class="dot-follow-layer"><g class="dot-follow-group"><line class="dot-follow-domain-line"></line></g></g>
       <rect class="mouseCapturePane"></rect></g></svg>`,
   )
 }
@@ -52,8 +57,38 @@ function placeOf(element: Element): DOMRect {
   const top = at.top + (keyed() ? keyPushes : 0)
   const [, index, steps] = /at-(\d)-of-(\d)/.exec(element.getAttribute('class') ?? '') ?? []
   if (index) return new DOMRect(left + 20, top + 10 + (150 * Number(index)) / Number(steps), 600, 0)
+  if (element.matches('.dot-follow-domain-line'))
+    return new DOMRect(left + 20 + Number(element.getAttribute('x1')), top + 10, 0, 150)
+  if (element.matches('ytcp-hover-card-view-model'))
+    return new DOMRect(
+      left,
+      cardTop,
+      133,
+      element.querySelector('[data-stillstats-surface]') ? 98 : 78,
+    )
   if (element.matches('.mouseCapturePane')) return new DOMRect(left + 20, top + 10, 600, 150)
   return new DOMRect(left, top, 0, 0)
+}
+
+/** How far from the window's top Studio puts its hover card, 78px high, and 20px more with a row. */
+let cardTop: number
+
+/** The pointer `share` of the way along the chart, as Studio of 2026-12-29 answers it. */
+function hover(share: number): void {
+  const around = document.querySelector('.aplos-chart-container')?.parentElement
+  if (!around) throw new Error('the save has no chart holder')
+  if (!around.querySelector('.aplos-hovercard'))
+    around.insertAdjacentHTML(
+      'beforeend',
+      '<div class="aplos-hovercard"><div class="aplos-hovercard-content"></div></div>',
+    )
+  const content = around.querySelector('.aplos-hovercard-content')
+  if (!content) throw new Error('no card')
+  content.innerHTML = `<div><ytcp-hover-card-view-model class="ytcpHoverCardViewModelHost">
+    <div class="ytcpHoverCardViewModelHeader"><div class="ytcpHoverCardViewModelTitle"><span>A day</span></div></div>
+    <ytcp-simple-metric-view-model><div class="ytcpSimpleMetricValue"><span>5</span></div></ytcp-simple-metric-view-model>
+  </ytcp-hover-card-view-model></div>`
+  around.querySelector('.dot-follow-domain-line')?.setAttribute('x1', String(600 * share))
 }
 
 let figure: () => VideosRead | Promise<VideosRead>
@@ -102,6 +137,21 @@ async function showPage(page: StudioPage, chart = week): Promise<void> {
 
 const hosts = () => [...document.querySelectorAll('[data-stillstats-surface="analytics"]')]
 const lines = () => hosts().filter((host) => host.closest('.aplos-chart-container'))
+/** What the extension has in Studio's hover card, as read, or undefined for nothing at all. */
+const inCard = () => {
+  const [lift, row, ...others] = hosts().filter((host) => host.closest('.aplos-hovercard'))
+  expect(others).toEqual([])
+  if (!lift && !row) return undefined
+  expect(row?.parentElement?.localName).toBe('ytcp-hover-card-view-model')
+  const words = [...(row?.shadowRoot?.querySelectorAll('span') ?? [])].map((s) => s.textContent)
+  return [...words, (lift as HTMLElement).style.marginTop]
+}
+/** The card once the browser is about to paint it: before any timer. */
+const cardAt = async (share: number) => {
+  hover(share)
+  await Promise.resolve()
+  return inCard()
+}
 const path = () => lines()[0]?.shadowRoot?.querySelector('path')?.getAttribute('d')
 const daysAsked = () => asked.filter(({ type }) => type === 'read-video-days')
 /** Whether the words "engaged views" under Studio's number carry the line's key. */
@@ -130,6 +180,7 @@ beforeEach(() => {
   holderAt = { left: 100, top: 400 }
   hostAt = undefined
   keyPushes = 0
+  cardTop = 300
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     return placeOf(this)
   })
@@ -369,4 +420,137 @@ test('a failed read of the days is asked again once a line would be', async () =
 
   expect(daysAsked()).toHaveLength(2)
   expect(lines()).toHaveLength(1)
+})
+
+describe('the card Studio opens on a hovered day', () => {
+  test("holds that day's engaged views before the card is painted, day after day, and is lifted by what they add", async () => {
+    days = engaged(3, 6, 0, 2, 4)
+    await showPage('video-analytics-hub-7-days')
+    expect(inCard()).toBeUndefined()
+
+    expect(await cardAt(1 / 6)).toEqual(['6', 'engaged views', '-20px'])
+    expect(await cardAt(2 / 6)).toEqual(['0', 'engaged views', '-20px'])
+    expect(await cardAt(0)).toEqual(['3', 'engaged views', '-20px'])
+  })
+
+  test('writes a large figure as the figure on the page is written', async () => {
+    days = engaged(1234)
+    await showPage('video-analytics-hub-7-days', { ...week, scale: ['1,500', '1,000', '500', '0'] })
+
+    expect(await cardAt(0)).toEqual(['1,234', 'engaged views', '-20px'])
+  })
+
+  test('that was open before the line came gets its row with the line', async () => {
+    let answer: (read: VideoDaysRead) => void = () => {}
+    days = () =>
+      new Promise((resolve) => {
+        answer = resolve
+      })
+    await showPage('video-analytics-hub-7-days')
+    expect(await cardAt(1 / 6)).toBeUndefined()
+
+    answer(engaged(3, 6))
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(inCard()).toEqual(['6', 'engaged views', '-20px'])
+  })
+
+  test('is not lifted past the top of the window', async () => {
+    await showPage('video-analytics-hub-7-days')
+    cardTop = 25
+    expect((await cardAt(0))?.at(-1)).toBe('-15px')
+    cardTop = 10
+    expect((await cardAt(0))?.at(-1)).toBe('0px')
+    cardTop = 3
+    expect((await cardAt(0))?.at(-1)).toBe('0px')
+  })
+
+  test('follows the guide line when Studio leaves the content as it is', async () => {
+    await showPage('video-analytics-hub-7-days')
+    await cardAt(0)
+    document.querySelector('.dot-follow-domain-line')?.setAttribute('x1', '100')
+    await Promise.resolve()
+
+    expect(inCard()?.[0]).toBe('6')
+  })
+
+  test.each([
+    ['a day YouTube has not processed', 5 / 6],
+    ['a place between two days', 1.5 / 6],
+  ])('holds nothing of ours on %s, also after a day that had a row', async (_, share) => {
+    await showPage('video-analytics-hub-7-days')
+    expect(await cardAt(1 / 6)).toBeDefined()
+
+    expect(await cardAt(share)).toBeUndefined()
+  })
+
+  test('holds nothing of ours since publish, under a line that is up', async () => {
+    vi.stubEnv('TZ', 'America/New_York')
+    days = {
+      state: 'read',
+      publishedAt: '2026-12-25T22:20:00Z',
+      days: [{ day: '2026-12-25', engagedViews: 30 }],
+    }
+    await showPage('video-analytics-hub-since-published', {
+      scale: ['60', '40', '20', '0'],
+      dates: ['Dec 25, 2026, 5:20 PM', 'Dec 28, 2026, 5:20 PM'],
+    })
+    expect(lines()).toHaveLength(1)
+
+    expect(await cardAt(0)).toBeUndefined()
+    vi.unstubAllEnvs()
+  })
+
+  test('holds nothing of ours where the chart gets no line, or with the flag off', async () => {
+    days = { state: 'failed' }
+    await showPage('video-analytics-hub-7-days')
+    expect(await cardAt(0)).toBeUndefined()
+    watcher.stop()
+
+    days = engaged(3)
+    flag = false
+    await showPage('video-analytics-hub-7-days')
+    expect(await cardAt(0)).toBeUndefined()
+  })
+
+  test("holds none of the last period's days once another is picked, nor once its chart is drawn", async () => {
+    await showPage('video-analytics-hub-7-days')
+    days = () => new Promise(() => {})
+    pick(1)
+    // The third of the chart is a day of both periods.
+    expect(await cardAt(1 / 3)).toBeUndefined()
+
+    pick(0)
+    expect(await cardAt(1 / 3)).toBeDefined()
+    document.querySelectorAll('.x.axis tspan').forEach((label, index) => {
+      label.textContent = ['Nov 30, 2026', 'Dec 27, 2026'][index] ?? ''
+    })
+    expect(await cardAt(1 / 3)).toBeUndefined()
+  })
+
+  test.each<[string, () => void]>([
+    ['another period', () => pick(1)],
+    [
+      'the flag turned off',
+      () => {
+        flag = false
+        vi.advanceTimersByTime(signedInReadKeptMs)
+        document.body.append(document.createElement('div'))
+      },
+    ],
+    [
+      'another tab of the page',
+      () => {
+        url = hubUrl.replace('hub_overview', 'hub_reach')
+        watcher.navigated(url)
+      },
+    ],
+  ])('is left with nothing of ours by %s, then and on the next hover', async (_, change) => {
+    await showPage('video-analytics-hub-7-days')
+    expect(await cardAt(0)).toBeDefined()
+
+    change()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(inCard()).toBeUndefined()
+    expect(await cardAt(1 / 6)).toBeUndefined()
+  })
 })

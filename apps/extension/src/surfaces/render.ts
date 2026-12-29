@@ -123,6 +123,16 @@ svg { position: absolute; overflow: visible; pointer-events: none; }
 path { fill: none; stroke: ${chartLineColour}; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 `
 
+// The day's engaged views in the card Studio opens on its Views chart (stillstats#917), under
+// Studio's number: small, so the card grows as little as it can.
+const hoverRowStyle = `
+:host { display: block; font: 12px/16px Roboto, Arial, sans-serif; white-space: nowrap; }
+.row { display: flex; align-items: center; gap: 4px; color: inherit; }
+.row svg { height: 12px; width: 12px; flex: none; }
+.number { font-weight: 700; }
+.words { opacity: 0.7; }
+`
+
 // A page's line: the analytics page's above Studio's key metric card, outside it, and the Content
 // list's under Studio's page title. The mark, then "Data from Stillstats as of" the day the figures
 // run through, with the analytics page's link to the video in the web app, or the state's line.
@@ -445,6 +455,50 @@ export function renderChartLine({
   svg.style.left = `${box.left - origin.left}px`
   svg.style.top = `${box.top - origin.top}px`
   return host
+}
+
+/** Studio leaves this much room between its hover card and the top of the window. */
+const hoverCardTop = 10
+
+/**
+ * Puts `figure`, a day's engaged views, under Studio's number in its hover card, whose `body` holds
+ * the two, and answers how to take it out. Studio has placed the card just above the day's dot by
+ * then, for its own height, so an element before the body lifts it by what the row adds, as far as
+ * the window has room, and the dot stays in sight.
+ */
+export function renderHoverRow({
+  document,
+  surface,
+  content,
+  body,
+  figure,
+}: {
+  document: Document
+  surface: ExtensionSurface
+  content: Element
+  body: Element
+  figure: string
+}): { host: HTMLElement; remove: () => void } {
+  const row = element(document, 'div', { className: 'row' })
+  row.append(
+    markOf(document),
+    element(document, 'span', { className: 'number', text: figure }),
+    element(document, 'span', { className: 'words', text: surfaceText.label }),
+  )
+  const host = hostOf(document, surface, hoverRowStyle, row)
+  const before = body.getBoundingClientRect()
+  body.append(host)
+  const added = body.getBoundingClientRect().height - before.height
+  const lift = hostOf(document, surface, '')
+  lift.style.marginTop = `${-Math.max(0, Math.min(added, before.top - hoverCardTop))}px`
+  content.prepend(lift)
+  return {
+    host,
+    remove() {
+      host.remove()
+      lift.remove()
+    },
+  }
 }
 
 /**
