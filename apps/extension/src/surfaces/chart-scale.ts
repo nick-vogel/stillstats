@@ -35,10 +35,6 @@ export function withAsciiDigits(text: string): string {
 const numbersIn = (label: string): number[] =>
   (withAsciiDigits(label).match(/\d+/g) ?? []).map(Number)
 
-const sameNumbers = (some: number[], others: number[]): boolean =>
-  some.length === others.length &&
-  some.toSorted((a, b) => a - b).join() === others.toSorted((a, b) => a - b).join()
-
 /** An Intl formatter's answer, or undefined for a language tag the browser refuses. */
 function known<Answer>(format: () => Answer): Answer | undefined {
   try {
@@ -126,28 +122,6 @@ const pacificDay = new Intl.DateTimeFormat('en-CA', {
 const dayFrom = (day: string, by: number): string =>
   new Date(Date.parse(day) + by * dayMs).toISOString().slice(0, 10)
 
-/** The month of `day` as `language` writes it in a date, short and long, in lower case. */
-const monthNames = (day: string, language: string): string[] =>
-  (['short', 'long'] as const).flatMap((month) =>
-    new Intl.DateTimeFormat(language, { timeZone: 'UTC', day: 'numeric', month })
-      .formatToParts(Date.parse(day))
-      .flatMap(({ type, value }) =>
-        type === 'month' ? [value.toLowerCase().replace(/\.$/, '')] : [],
-      ),
-  )
-
-/** Whether a label names `day`, with its month in words or as a number, in any order. */
-function namesDay(label: string, day: string, language: string): boolean {
-  const [year = 0, month = 0, date = 0] = day.split('-').map(Number)
-  const numbers = numbersIn(label)
-  if (sameNumbers(numbers, [year, month, date])) return true
-  const words = label.toLowerCase()
-  return (
-    sameNumbers(numbers, [year, date]) &&
-    monthNames(day, language).some((name) => words.includes(name))
-  )
-}
-
 /**
  * The last day on a chart of `length` days, from the labels at its two ends: today or one of the
  * three days before it, in Pacific Time, when the first label is `length` days back from it.
@@ -166,14 +140,13 @@ export function lastDayOn({
   const [first, last, ...others] = labels
   if (first === undefined || last === undefined || others.length > 0) return undefined
   const today = pacificDay.format(now)
-  return known(() =>
-    [0, -1, -2, -3]
+  return known(() => {
+    const writers = writersOf(language, { timeZone: 'UTC' })
+    const names = (label: string, day: string) => isWritten(label, Date.parse(day), writers)
+    return [0, -1, -2, -3]
       .map((by) => dayFrom(today, by))
-      .find(
-        (day) =>
-          namesDay(last, day, language) && namesDay(first, dayFrom(day, 1 - length), language),
-      ),
-  )
+      .find((day) => names(last, day) && names(first, dayFrom(day, 1 - length)))
+  })
 }
 
 /**

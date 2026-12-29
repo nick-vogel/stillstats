@@ -66,12 +66,22 @@ describe('the last day on the chart', () => {
     ["a first day that is not the period's", ['Dec 20, 2026', 'Dec 27, 2026']],
     ['a range from another year', ['Dec 21, 2025', 'Dec 27, 2025']],
     ['a range that ended weeks ago', ['Nov 21, 2026', 'Nov 27, 2026']],
-    ['a day and month the wrong way round', ['2026/12/21', '2026/27/11']],
     ['no year', ['Dec 21', 'Dec 27']],
     ['another calendar', ['21 ธ.ค. 2569', '27 ธ.ค. 2569']],
     ['one label', ['Dec 27, 2026']],
   ])('is unknown for %s', (_, labels) => {
     expect(lastDayOn({ labels, length: 7, now, language: 'en' })).toBeUndefined()
+  })
+
+  test.each([
+    ['the wrong way round', ['2026/12/21', '2026/27/12'], now],
+    [
+      'the wrong way round, over a range of half a year',
+      ['2026/05/01', '2026/11/01'],
+      Date.parse('2026-01-12T22:14:00Z'),
+    ],
+  ])('is unknown for a day and month %s', (_, labels, at) => {
+    expect(lastDayOn({ labels, length: 7, now: at, language: 'ja' })).toBeUndefined()
   })
 })
 
