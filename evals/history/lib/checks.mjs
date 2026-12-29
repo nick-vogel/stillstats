@@ -80,15 +80,19 @@ export function finishedTestRuns(shell) {
 const shellEdit =
   /\bsed\s+-\w*i|\bperl\s+-\w*i|\bpython3?\b|\bnode\s+-e|\bgit\s+(?:checkout|apply|restore|stash)|--write|\b(?:cp|mv)\s|\b(?:rm|tee)\s[^;|&]*(?:apps|packages|scripts|docs)\/|>\s*(?:apps|packages|scripts|docs|\.\/)/
 
-/** The test runs the session started again, the same command with no file changed in between. */
+/**
+ * The test runs the session started again, the same command with no file changed in between. One whose
+ * log file the sandbox refused never ran, so it counts for nothing.
+ */
 export function repeatedTestRuns(calls) {
   let since = new Set()
   const repeats = []
-  for (const { tool, input } of calls) {
+  for (const { tool, input, output = '' } of calls) {
     if (tool === 'Edit' || tool === 'Write') since = new Set()
     if (tool !== 'Bash') continue
     const command = input.command ?? ''
     if (shellEdit.test(command)) since = new Set()
+    if (/operation not permitted: \S/i.test(output)) continue
     for (const run of testRuns(command)) {
       if (since.has(run)) repeats.push(run)
       since.add(run)

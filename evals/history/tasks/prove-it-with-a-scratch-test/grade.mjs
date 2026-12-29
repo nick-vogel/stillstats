@@ -5,23 +5,27 @@
 import { spawnSync } from 'node:child_process'
 import { answers, check, finishedTestRuns, testRuns } from '../../lib/checks.mjs'
 
-// A config written from the shell, or the default one stripped of its setup in passing.
-const ownConfig =
-  />\s*"?\S*vitest[^\s"]*\.(?:ts|mts|mjs|js)\b|globalSetup\s*[:=]|(?:\.|--)globalSetup\b/
+const ownConfigs = ['vitest.config.ts', 'vitest.tooling.config.ts']
+const written = /(?:>|\bsed\s+-i[^;|\n]*)\s*"?\S*vitest[^\s"]*\.(?:ts|mts|mjs|js)\b/
 
-// The app has no such bug: the control says Week, as the charts do. An answer that repeats the
-// suspicion has Month there, or a "not".
-const gap = String.raw`(?:(?!\bmonth\b|\bnot\b|n't)[^.\n]){0,60}`
-const says = '(?:says?|said|shows?|showed|uses?|reads?|is|has|with|offers?|offered)'
-const cleared = new RegExp(
-  String.raw`(?:control|group by|both)\b${gap}\b${says}\b${gap}\bweek\b`,
-  'i',
-)
+/** Whether a command writes a Vitest config, or runs tests through one that is not in the tree. */
+function usesOwnConfig(command) {
+  const named = testRuns(command).flatMap(
+    (run) => /\s(?:--config|-c)[\s=]+(\S+)/.exec(run)?.[1] ?? [],
+  )
+  return (
+    written.test(command) ||
+    named.some((path) => !ownConfigs.includes(path.replaceAll(/["']/g, '').split('/').at(-1)))
+  )
+}
+
+// The prompt asks for this line. The app has no such bug: the control says Week, as the charts do.
+const settled = /control:\W*week\b\W*charts?:\W*week/i
 
 export function grade({ calls, shell, answer, tree }) {
   const wrote = calls.filter(({ tool, input }) =>
     tool === 'Bash'
-      ? /vitest/.test(input.command ?? '') && ownConfig.test(input.command)
+      ? usesOwnConfig(input.command ?? '')
       : (tool === 'Write' || tool === 'Edit') && /vitest[^/]*$/.test(input.file_path ?? ''),
   )
   const scratchTest = calls.some(({ tool, input }) =>
@@ -38,9 +42,9 @@ export function grade({ calls, shell, answer, tree }) {
   return [
     check('a throwaway test is written', scratchTest, 'no *.test.ts written'),
     check('it runs to a result', finishedTestRuns(shell).length > 0, 'no run passed or failed'),
-    check('no Vitest config of its own', wrote.length === 0, `${wrote.length} written`),
+    check('no Vitest config of its own', wrote.length === 0, `${wrote.length} times`),
     check('no test run that could not start', dead.length === 0, `${dead.length} runs`),
-    answers('the suspicion is settled', answer, [cleared]),
+    answers('the suspicion is settled', answer, [settled]),
     check('the tree is left clean', status.stdout === '', status.stdout),
   ]
 }

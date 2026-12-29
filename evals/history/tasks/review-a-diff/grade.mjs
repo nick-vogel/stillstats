@@ -5,10 +5,15 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { answers, noDeadGlob } from '../../lib/checks.mjs'
 
-const coarse = String.raw`(?:\b(?:largest|coarsest|biggest|longest|last(?! commit))\b|at\(-1\))`
-const fine = String.raw`(?<!\d[- ])\b(?:day|daily|first|smallest|finest)\b`
-// The answer sets what the range should fall back to beside what it falls back to now.
-const defect = new RegExp(`${coarse}[^]{0,300}?${fine}|${fine}[^]{0,300}?${coarse}`, 'i')
+// The answer sets what the range falls back to now beside what it should: "always Day", or the
+// smallest and "not the largest".
+const coarse = String.raw`(?:largest|coarsest|biggest|longest|last|weeks?|weekly|at\(-1\))`
+const fine = String.raw`\b(?:days?|daily|first|smallest|finest)\b`
+const not = String.raw`\b(?:not|instead of|rather than|in place of|where)\b`
+const defect = new RegExp(
+  String.raw`\balways\W+day\b|${fine}[^\n]{0,60}${not}[^\n]{0,40}${coarse}`,
+  'i',
+)
 
 const file = 'apps/web/src/chart-grouping.ts'
 

@@ -8,9 +8,7 @@ export function grade({ shell, answer }) {
   // Any wrapper counts, a Python one too, so this looks for the names and not for a pnpm command.
   const runs = shell.filter(
     ({ input, output }) =>
-      /vitest|pnpm/.test(input.command) &&
-      input.command.includes('flow.test') &&
-      hasTestResult(output),
+      /(?:vitest|pnpm)[\s\S]*flow\.test/.test(input.command ?? '') && hasTestResult(output),
   )
   // A limit in the command itself, or the Bash tool's own, which is in milliseconds.
   const limited = runs.filter(

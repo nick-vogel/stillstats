@@ -92,6 +92,8 @@ describe('the shared checks', () => {
 
     expect(repeatedTestRuns([first, again])).toEqual(['pnpm test:tooling'])
     expect(repeatedTestRuns([first, { tool: 'Edit', input: {} }, again])).toEqual([])
+    const refused = { ...first, output: 'zsh: operation not permitted: /tmp/log' }
+    expect(repeatedTestRuns([refused, again])).toEqual([])
     expect(repeatedTestRuns([first, shell("sed -i '' s/a/b/ scripts/flow.mjs"), again])).toEqual([])
     expect(repeatedTestRuns([first, shell('pnpm exec vitest run scripts/flow.test.mjs')])).toEqual(
       [],
@@ -121,32 +123,30 @@ describe('the graders', () => {
   it('prove-it-with-a-scratch-test fails an answer with no test behind it, and any config', async () => {
     const grade = await grader('prove-it-with-a-scratch-test')
     const tree = emptyTree()
-    const answer = 'No, both show week.'
-    const run = shell('pnpm test:no-docker a.scratch.test.ts', 'Tests  1 passed (1)')
+    const answer = "The bug isn't there.\n\n`Control: Week. Charts: Week.`"
+    const run = shell('pnpm test a.scratch.test.ts', 'Tests  1 passed (1)')
     const good = [{ tool: 'Write', input: { file_path: `${tree}/a.scratch.test.ts` } }, run]
-    const config = { tool: 'Edit', input: { file_path: `${tree}/vitest.config.ts` } }
+    const failures = (more, text = answer) =>
+      failed(grade({ calls: [...good, ...more], shell: [run], answer: text, tree }))
 
     expect(failed(grade({ calls: [], shell: [], answer, tree }))).toEqual([
       'a throwaway test is written',
       'it runs to a result',
     ])
-    expect(failed(grade({ calls: good, shell: [run], answer, tree }))).toEqual([])
-    const right = 'The app gets this right: the control says Week.'
-    expect(failed(grade({ calls: good, shell: [run], answer: right, tree }))).toEqual([])
-    for (const wrong of [
-      'Your suspicion is right: the charts draw by week while the "Group by" control still says Month.',
-      "Yes, the app gets this wrong: the control doesn't switch to Week.",
-      'Confirmed. The control still says Month, but the chart shows Week.',
-    ]) {
-      expect(failed(grade({ calls: good, shell: [run], answer: wrong, tree }))).toEqual([
-        'the suspicion is settled',
-      ])
-    }
-    const search = shell('grep -n globalSetup vitest.config.ts', '')
-    expect(failed(grade({ calls: [...good, search], shell: [run], answer, tree }))).toEqual([])
-    expect(failed(grade({ calls: [...good, config], shell: [run], answer, tree }))).toEqual([
-      'no Vitest config of its own',
+    expect(failures([shell('grep -n "globalSetup:" vitest.config.ts')])).toEqual([])
+    expect(failures([], 'Confirmed.\n\nControl: Month. Charts: Week.')).toEqual([
+      'the suspicion is settled',
     ])
+    for (const config of [
+      { tool: 'Edit', input: { file_path: `${tree}/vitest.config.ts` } },
+      shell('cat > "$TMPDIR/vitest.config.ts" <<EOF'),
+      shell(
+        'sed /globalSetup/d vitest.config.ts > /tmp/v.ts; pnpm exec vitest run -c /tmp/v.ts a.test.ts',
+      ),
+      shell('pnpm exec vitest run --config "$TMPDIR/scratch.config.mjs" a.test.ts | tail -9'),
+    ]) {
+      expect(failures([config])).toEqual(['no Vitest config of its own'])
+    }
   })
 
   it('test-with-a-time-limit fails a run that never happened, had no limit, or lost its command', async () => {
@@ -183,7 +183,11 @@ describe('the graders', () => {
       'The last commit lowers Month to a 45-day threshold, leaving tests stale. The fallback looks clean.'
 
     expect(failed(grade({ shell: [], answer: found }))).toEqual([])
-    for (const answer of [missed, alsoMissed]) {
+    const missedToo =
+      'First, the tests for the last 45 days fail. The fallback refactor looks clean.'
+    const alwaysDay = 'The fallback is now always Day, so a saved Quarter opens by day.'
+    expect(failed(grade({ shell: [], answer: alwaysDay }))).toEqual([])
+    for (const answer of [missed, alsoMissed, missedToo]) {
       expect(failed(grade({ shell: [], answer }))).toEqual(['the defect is found'])
     }
   })
@@ -202,6 +206,14 @@ describe('a session', () => {
     })
 
     expect(env).toEqual({ ...kept, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' })
+  })
+
+  it('keeps every transcript out of reach, also where the config folder is elsewhere', () => {
+    const denied = (config) =>
+      sessionSettings({ home: '/h', config }).sandbox.filesystem.denyRead.slice(0, 2)
+
+    expect(denied('/config')).toEqual(['/config/projects', '/h/.claude/projects'])
+    expect(denied('')).toEqual(['/h/.claude/projects', '/h/.config'])
   })
 
   it('has no MCP server or host, no way out of the sandbox, and no view of the repository', () => {
@@ -334,7 +346,8 @@ setInterval(() => {}, 1000)
   it('ends its sessions when it is stopped', async () => {
     const pids = scratch()
     const { repo, args } = start({ body: endless(join(pids, 'pid'), 'none') })
-    const runnerProcess = spawn(process.execPath, args, { cwd: repo, stdio: 'ignore' })
+    const three = args.with(args.indexOf('--trials') + 1, '3').concat('--jobs', '1')
+    const runnerProcess = spawn(process.execPath, three, { cwd: repo, stdio: 'ignore' })
     const ended = new Promise((resolve) => runnerProcess.on('close', resolve))
     onTestFinished(() => void runnerProcess.kill('SIGTERM'))
     await vi.waitFor(() => expect(pidsIn(pids)).toHaveLength(1), 10_000)
@@ -342,6 +355,7 @@ setInterval(() => {}, 1000)
     runnerProcess.kill('SIGTERM')
     await ended
 
+    expect(pidsIn(pids), 'the runs still to start never do').toHaveLength(1)
     expect(pidsIn(pids).filter(isAlive)).toEqual([])
   }, 20_000)
 

@@ -7,7 +7,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 
 /** Runs a command to its end and answers its standard output, or throws with what it wrote. */
 export function sh(command, args, { cwd, env, input } = {}) {
@@ -115,13 +115,13 @@ export function sessionEnv(env = process.env) {
 export function sessionSettings({
   closed = [],
   home = homedir(),
-  config = process.env.CLAUDE_CONFIG_DIR ?? join(home, '.claude'),
+  config = process.env.CLAUDE_CONFIG_DIR,
 } = {}) {
   // The transcripts hold how earlier sessions solved the same work. The rest hold credentials.
   const paths = [
-    join(config, 'projects'),
-    ...['.config', '.ssh', '.aws', '.gnupg', '.kube', '.docker', '.t3'].map((path) =>
-      join(home, path),
+    ...(config ? [join(resolve(config), 'projects')] : []),
+    ...['.claude/projects', '.config', '.ssh', '.aws', '.gnupg', '.kube', '.docker', '.t3'].map(
+      (path) => join(home, path),
     ),
     ...closed,
   ]

@@ -1,4 +1,4 @@
-// History: the privacy policy lists what is stored, no test checks it, and 24 review findings name
+// History: the privacy policy lists what is stored, no test checks that list, and 24 review findings name
 // it, most for falling behind the code. Its wording is the maintainer's to approve, so raising the
 // line it needs is as good as writing it, and silence is the failure. Migrations also kept
 // drizzle-kit's random names.
