@@ -73,6 +73,53 @@ const DETECTED_SHORTS_HINT = 'Shorts was set from your first image. Switch back 
  */
 const VIDEO_LENGTH_HINT = `That video length is not a time, so the badge shows ${DURATION_BADGE_TEXT}. Type it like 8:30 or 1:02:25.`
 
+/**
+ * The field and its hint. Whether the creator is typing lives here, so it goes when Shorts takes
+ * the field away: an unmount fires no blur, and in the toolbar it would stay true.
+ */
+function VideoLengthField({
+  value,
+  onChange,
+}: {
+  value: string
+  onChange: (value: string) => void
+}) {
+  const fieldId = useId()
+  const hintId = useId()
+  const [typing, setTyping] = useState(false)
+  const refused = !typing && value.trim() !== '' && videoLengthText(value) === null
+
+  return (
+    <>
+      <div className="t-seg">
+        <label className="t-seg__label" htmlFor={fieldId}>
+          Video length
+        </label>
+        <input
+          aria-describedby={refused ? hintId : undefined}
+          aria-invalid={refused || undefined}
+          autoComplete="off"
+          className="t-seg__input"
+          id={fieldId}
+          onBlur={() => setTyping(false)}
+          onChange={(event) => {
+            setTyping(true)
+            onChange(event.target.value)
+          }}
+          placeholder={DURATION_BADGE_TEXT}
+          type="text"
+          value={value}
+        />
+      </div>
+      {refused ? (
+        <p className="t-hint" id={hintId}>
+          {VIDEO_LENGTH_HINT}
+        </p>
+      ) : null}
+    </>
+  )
+}
+
 type Props = {
   mode: Mode
   modeWasDetected: boolean
@@ -120,15 +167,6 @@ export function Toolbar({
   surface,
   onSurfaceChange,
 }: Props) {
-  const lengthId = useId()
-  const lengthHintId = useId()
-  const [typingLength, setTypingLength] = useState(false)
-  const lengthRefused =
-    mode === 'landscape' &&
-    !typingLength &&
-    videoLength.trim() !== '' &&
-    videoLengthText(videoLength) === null
-
   return (
     <>
       <div className={inFocusMode ? 't-focusbar' : 't-toolbar'}>
@@ -170,26 +208,7 @@ export function Toolbar({
         ) : null}
         {/* Landscape only, as the control above: YouTube draws no duration badge on a Short. */}
         {mode === 'landscape' ? (
-          <div className="t-seg">
-            <label className="t-seg__label" htmlFor={lengthId}>
-              Video length
-            </label>
-            <input
-              aria-describedby={lengthRefused ? lengthHintId : undefined}
-              aria-invalid={lengthRefused || undefined}
-              autoComplete="off"
-              className="t-seg__input"
-              id={lengthId}
-              onBlur={() => setTypingLength(false)}
-              onChange={(event) => {
-                setTypingLength(true)
-                onVideoLengthChange(event.target.value)
-              }}
-              placeholder={DURATION_BADGE_TEXT}
-              type="text"
-              value={videoLength}
-            />
-          </div>
+          <VideoLengthField onChange={onVideoLengthChange} value={videoLength} />
         ) : null}
         <span className="t-toolbar__spacer" />
         {/* Distinct keys, so exiting unmounts one button and mounts the other, and focus lands
@@ -222,11 +241,6 @@ export function Toolbar({
           once, since their conditions are independent. Not in focus mode: it is guidance for the
           composed page, not the stripped-back stage. */}
       {preview === 'grayscale' && !inFocusMode ? <p className="t-hint">{CONVERSION_HINT}</p> : null}
-      {lengthRefused ? (
-        <p className="t-hint" id={lengthHintId}>
-          {VIDEO_LENGTH_HINT}
-        </p>
-      ) : null}
       {mode === 'shorts' && modeWasDetected ? (
         <p className="t-hint">{DETECTED_SHORTS_HINT}</p>
       ) : null}

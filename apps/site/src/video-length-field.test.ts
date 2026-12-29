@@ -22,6 +22,12 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+const button = (name: string) => {
+  const found = [...host.querySelectorAll('button')].find(({ textContent }) => textContent === name)
+  if (!found) throw new Error(`No button named "${name}"`)
+  return found
+}
+
 const lengthField = () => {
   const label = [...host.querySelectorAll('label')].find(
     ({ textContent }) => textContent === 'Video length',
@@ -64,4 +70,37 @@ test('a refused length stays refused when the creator comes back to it, until th
   type('8:30')
   act(() => fieldShown().blur())
   expect(refused()).toBe(false)
+})
+
+test('a length left half typed when a portrait image switches to Shorts is refused back in Landscape', () => {
+  const probes: { onload?: () => void }[] = []
+  vi.stubGlobal(
+    'Image',
+    class {
+      naturalWidth = 1080
+      naturalHeight = 1920
+      onload?: () => void
+      constructor() {
+        probes.push(this)
+      }
+    },
+  )
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:portrait')
+  vi.spyOn(URL, 'revokeObjectURL').mockReturnValue()
+
+  const picker = host.querySelector<HTMLInputElement>('input[type="file"]')
+  if (!picker) throw new Error('No file input')
+  Object.defineProperty(picker, 'files', {
+    value: [new File(['x'], 'short.png', { type: 'image/png' })],
+  })
+  act(() => {
+    picker.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  type('soon')
+  act(() => probes[0]?.onload?.())
+  expect(lengthField()).toBeNull()
+
+  act(() => button('Landscape').click())
+  expect(fieldShown().value).toBe('soon')
+  expect(refused()).toBe(true)
 })
