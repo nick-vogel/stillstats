@@ -119,6 +119,14 @@ const lineStyle = `
 a { color: inherit; text-decoration: underline; }
 `
 
+// Under the Content list's page title where Studio pads the title's header by 32px each side
+// (stillstats#857): the line starts where the title does. Declared, never read from the page, which
+// test/page-boundary.test.ts forbids, and inside the host, since Studio's stylesheet sets every
+// div's padding to none.
+const insetLineStyle = `${lineStyle}
+.line { margin-inline-start: 32px; }
+`
+
 const hubLineStyle = `${lineStyle}
 :host { font: 14px/20px Roboto, Arial, sans-serif; }
 `
@@ -371,23 +379,26 @@ export function renderVideoAnalytics({
  * The extension's line for a page of videos, such as the Content list's under Studio's page title:
  * the mark, then "Data from Stillstats as of" the day the page's figures run through, with no link;
  * or, for a line state such as signed out, the mark and the state's line, whose link, if it has
- * one, tells `lineOpened` when the creator opens it.
+ * one, tells `lineOpened` when the creator opens it. `inset` starts it where Studio's title starts
+ * when the title's header is padded.
  */
 export function renderPageLine({
   document,
   surface,
   view,
+  inset,
   lineOpened,
 }: {
   document: Document
   surface: ExtensionSurface
   view: PageView
+  inset: boolean
   lineOpened: LineOpened
 }): HTMLElement {
   return markedLine(
     document,
     surface,
-    lineStyle,
+    inset ? insetLineStyle : lineStyle,
     view.kind === 'line' ? lineOf(document, view, lineOpened) : surfaceText.dataFrom(view.day),
   )
 }
