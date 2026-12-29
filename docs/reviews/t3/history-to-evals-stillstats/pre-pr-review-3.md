@@ -668,3 +668,24 @@ function isTreeConfig(path, tree) {
 ## Verdict
 
 Not ready to merge: **2 HIGH** and **2 MEDIUM** confirmed issues block the merge (Findings 1 through 4: `c611d3bd` `$(...)` substitution and quoted-`.bin/vitest` regressions, plus the two unclosed parts of prior Finding 2 for reparented detached background processes and shutdown-spawned process groups), and **4 LOW** regressions (Findings 5 through 8) are follow-ups.
+
+## Remediation — 2026-12-29
+
+Each proof ran red before its fix and green after. The new cases in `evals/history.test.mjs` run through `pnpm exec vitest run --config vitest.tooling.config.ts evals/history.test.mjs`. The repro of each fixed finding goes from exit 1 to 0.
+
+| Finding    | Commit                        | Proof                                                                                         | Verify verdict                              |
+| ---------- | ----------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| 1 (HIGH)   | `1a33b7a7`                    | red→green: `repro/recheck-shell-subst-regression.mjs` and new commands                        | proved by execution                         |
+| 2 (HIGH)   | `9beed656`, rework `19205743` | red→green: `repro/recheck-reparented-bg-survives.mjs` and two new cases of a stubborn process | proved by execution                         |
+| 3 (MEDIUM) | `162981f5`                    | red→green: `repro/recheck-shutdown-spawn-survives.mjs` and one new case of a stubborn process | proved by execution                         |
+| 4 (MEDIUM) | `f40787b3`                    | red→green: `repro/recheck-quoted-vitest-regression.mjs` and new commands                      | proved by execution                         |
+| 6 (LOW)    | with `9beed656`               | `repro/recheck-ps-failure-crash.mjs` exits 0: the new code reads `ps` without throwing        | closed on the way                           |
+| 5, 7, 8    | not fixed                     | none                                                                                          | left as is: the gate fixes MEDIUM and above |
+
+The stored runs of `review-a-diff`, `prove-it-with-a-scratch-test` and `test-with-a-time-limit` keep their verdicts under the changed parser.
+
+### Approach decisions
+
+- A process belongs to a session by its parent, by the folder it works in, or by `SESSION_FOLDER` in its environment. The brief for finding 2 asks for the environment alone. macOS shows no environment for its own programs, such as `sh` and `sleep`, so the folder covers those.
+- One case stays open: on macOS, a system program that has left the session's folder and lost its shell carries no sign of the session, and outlives it.
+- The runner looks again until everything it asked to end was gone before the last look. One look takes about 0.4 s on this Mac.
