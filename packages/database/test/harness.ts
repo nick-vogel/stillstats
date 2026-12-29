@@ -44,7 +44,14 @@ import { turnQueueOf } from './turn-queue.ts'
 
 /** The connections to the database of the Vitest worker with this VITEST_POOL_ID. */
 export function databaseUrlsOf(poolId: number): DatabaseUrls {
-  const urls = inject('workerDatabaseUrls')[poolId - 1]
+  // Undefined in a run that started no Postgres (uses-postgres.ts).
+  const workers: DatabaseUrls[] | undefined = inject('workerDatabaseUrls')
+  if (!workers) {
+    throw new Error(
+      'This run started no Postgres. Add the test file to packages/database/test/uses-postgres.ts',
+    )
+  }
+  const urls = workers[poolId - 1]
   if (!urls) throw new Error(`No test database for the Vitest worker ${poolId}`)
   return urls
 }
