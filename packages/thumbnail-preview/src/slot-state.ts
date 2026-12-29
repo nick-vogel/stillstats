@@ -93,8 +93,8 @@ export type ToolState = {
   conversion: Conversion
   newBadge: NewBadgeVisibility
   /**
-   * The video length as typed, for every slot. It may not be a time: `durationBadgeText` decides
-   * what the badge reads.
+   * The video length as the field shows it while typed in, for every slot. Its seconds can pass 59:
+   * `durationBadgeText` decides what the badge reads.
    */
   videoLength: string
   /** Every image that has LANDED in a slot this page load, in the order it landed. */
