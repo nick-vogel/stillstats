@@ -109,15 +109,27 @@ describe('the browser walk report', () => {
     expect(part.text).toContain('--only')
   })
 
-  test('a walk of picked steps fails on a violation as the full walk does', () => {
+  test('a failing walk of picked steps reports the failure and never reads as the full walk', () => {
     const { passed, text } = reportOf({
       ...clean,
       only: ['account menu'],
       steps: ['state: account menu open'],
-      failedSteps: [{ step: 'state: account menu open', error: 'No menu opened' }],
+      violations: [
+        {
+          step: 'state: account menu open',
+          source: 'listener',
+          directive: 'style-src-attr',
+          blockedUri: 'inline',
+          sample: 'color:red',
+          location: '',
+        },
+      ],
     })
     expect(passed).toBe(false)
-    expect(text).toContain('state: account menu open did not complete: No menu opened')
+    expect(text).toContain('state: account menu open: style-src-attr blocked inline')
+    expect(text).not.toContain('The browser walk failed.')
+    expect(text).toContain('--only')
+    expect(text).toContain('pull request')
   })
 
   test('a picked text that no step holds fails the walk and is named, so a typo never passes', () => {
