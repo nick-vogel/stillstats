@@ -246,3 +246,20 @@ const lengthRefused =
 1. Finding 1 (MEDIUM) — re-focusing an already-refused `Video length` field destroys `aria-invalid`, `aria-describedby`, and `#lengthHintId` before any edit.
 2. Finding 2 (MEDIUM) — unmounting a focused `Video length` field via portrait auto-detection leaves `typingLength` stuck `true` when returning to Landscape.
 3. Finding 3 (MEDIUM) — entering an invalid `Video length` while scrolled down to the rails renders `VIDEO_LENGTH_HINT` off-screen above the pinned sticky bar with no visual invalid cue on the input.
+
+## Remediation — 2026-12-29
+
+| Finding    | Commit                                                                                         | Proof                                                                                                                                                              | Comments added                                                        | Verify verdict      |
+| ---------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- | ------------------- |
+| 1 (MEDIUM) | `ab45aebc` finding 1: coming back to a refused video length hid its error before any edit      | red→green: `pnpm exec vitest run apps/site/src/video-length-field.test.ts` (first test), and `repro/adversarial-toolbar-refusal.test.tsx`                          | 0                                                                     | proved by execution |
+| 2 (MEDIUM) | `0773cc78` finding 2: a video length left half typed in the switch to Shorts was never refused | red→green: the same file's second test, and the same repro                                                                                                         | 1 (why the typing state lives in the field's own component)           | proved by execution |
+| 3 (MEDIUM) | `255aec6a` finding 3: the hint for a refused video length sat out of view down the rails       | red→green: `pnpm test:browser`, the focus mode step (`top: -590` before, in the window after, in all four modes), and `repro/adversarial-sticky-hint-offscreen.ts` | 2 (why the hint is a row in the strip, and where the walk scrolls to) | proved by execution |
+
+Finding 2 takes the brief's second option: a `VideoLengthField` component owns the typing state, so it goes with the field, in place of a mode comparison during render.
+
+`repro/toolbar-typing-length-unmount.test.tsx`, from review 1, now fails at its middle assertion. It asserts that focus alone clears `aria-invalid`, which finding 1 reverses on purpose. `apps/site/src/video-length-field.test.ts` covers its defect.
+
+## Approach decisions
+
+- State that must end with a control lives in a component that unmounts with it, since an unmount fires no `blur`.
+- A hint about a toolbar control sits inside the sticky strip, as its last row, when the creator can cause it while scrolled down the rails.
