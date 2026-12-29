@@ -5,11 +5,16 @@ import { addDays, type ChannelDay, type ChannelSummaryAnswer } from '@creator-an
 import { reachHistory, reachHistoryDays, type WorkerDatabase } from '@creator-analytics/database'
 import { subscribeOwner, test } from '@creator-analytics/database/testing'
 import type { FakeChannel } from '@creator-analytics/fake-google'
-import { describe, expect, it } from 'vitest'
+import pg from 'pg'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Browser } from '../test/browser.ts'
 import { seedChannel, signIn, userIdOf } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 import { earlierHistoryDaysOf, earlierHistoryOf, withHistoryOf } from './channel-history.ts'
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 const creator = { sub: '305983', email: 'history-reader@example.com', name: 'A History Reader' }
 
@@ -257,13 +262,12 @@ describe('seam 1: an ended channel still reads its history until its purge date'
       views: 0,
       estimatedMinutesWatched: 0,
     }))
-    const everyVideo = () => true
 
     // The summary reads its own history and the earlier range's in two scopes, in this order.
-    const own = await web.asUser(userId, (tx) => withHistoryOf(tx, channelId, days, everyVideo))
+    const own = await web.asUser(userId, (tx) => withHistoryOf(tx, channelId, days, 'all'))
     clock.set(new Date(purgeAfter.getTime() + 1000))
     const earlier = await web.asUser(userId, (tx) =>
-      earlierHistoryOf(tx, channelId, { from: '2026-09-27', to: '2026-09-30' }, everyVideo),
+      earlierHistoryOf(tx, channelId, { from: '2026-09-27', to: '2026-09-30' }, 'all'),
     )
 
     expect([own.history?.impressions, earlier]).toEqual([500, { refusal: 'history_not_held' }])
@@ -305,18 +309,49 @@ function causesOf(error: unknown): string[] {
   return error instanceof Error ? [error.message, ...causesOf(error.cause)] : []
 }
 
+/** A statement as Drizzle hands it to the Postgres driver. */
+type DriverQuery = (query: { text: string }, params?: unknown[]) => Promise<pg.QueryResult>
+
+const readsReachHistory = (query: { text?: string }) =>
+  query.text?.includes('from "reach_history"') ?? false
+
 /**
- * Two rows whose impressions sum past the read's integer, so its statement fails in Postgres on
- * the earlier range's days alone, as a lost connection or a timeout would.
+ * Makes each read of the stored impressions over the earlier range fail in Postgres, as a timeout
+ * would: the read's own statement, sent with a first day that is no date. The range's own read,
+ * from 2026-10-01, runs as it is.
  */
-function storeOverflowingDay(worker: WorkerDatabase, channelId: string) {
+function failEarlierReachReads(): void {
+  const send = pg.Client.prototype.query as DriverQuery
+  const failing: DriverQuery = function (this: pg.Client, query, params) {
+    const sent = readsReachHistory(query)
+      ? params?.map((param) => (param === '2026-09-01' ? '2026-09-31' : param))
+      : params
+    return send.call(this, query, sent)
+  }
+  vi.spyOn(pg.Client.prototype, 'query').mockImplementation(failing as never)
+}
+
+/** How many rows Postgres answers to each read of the stored impressions `work` makes, in order. */
+async function reachRowsReadBy(work: () => Promise<unknown>): Promise<number[]> {
+  const sent = vi.spyOn(pg.Client.prototype, 'query')
+  await work()
+  const answers = sent.mock.calls.flatMap(([query], i) =>
+    readsReachHistory(query as { text?: string })
+      ? [sent.mock.results[i]?.value as unknown as Promise<pg.QueryResult>]
+      : [],
+  )
+  return (await Promise.all(answers)).map(({ rows }) => rows.length)
+}
+
+/** Two rows of one video on the day whose impressions sum past a 32-bit integer. */
+function storeOverflowingDay(worker: WorkerDatabase, channelId: string, day: string) {
   return worker.forChannel(channelId, (tx) =>
     tx.sql.insert(reachHistory).values(
-      [5, 6].map((trafficSourceType) => ({
+      [6, 7].map((trafficSourceType) => ({
         channelId,
         trafficSourceType,
         videoId: 'v-video',
-        day: '2026-09-02',
+        day,
         impressions: 2_000_000_000,
         ctr: 0.1,
       })),
@@ -403,7 +438,7 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
   }) => {
     clock.set(noonToday)
     const { api, browser, channelId } = await paidWithHistory(web, worker, earlierDays)
-    await storeOverflowingDay(worker, channelId)
+    failEarlierReachReads()
 
     const summary = await readSummary(browser, channelId, {})
 
@@ -709,7 +744,7 @@ describe("seam 1: the earlier range's days carry the stored history's impression
   }) => {
     clock.set(noonToday)
     const { api, browser, channelId } = await chartingWithHistory(web, worker, earlierDays)
-    await storeOverflowingDay(worker, channelId)
+    failEarlierReachReads()
 
     const summary = await readSummary(browser, channelId, {})
 
@@ -721,6 +756,75 @@ describe("seam 1: the earlier range's days carry the stored history's impression
       ({ message }) => message === "The earlier range's stored history by day could not be read",
     )
     expect(causesOf(report?.error).join(' ')).toMatch(/out of range/)
+  })
+})
+
+describe('seam 1: Postgres sums the stored history by day (stillstats#859)', () => {
+  test("each of a summary's history reads answers one row for each day with impressions, whatever the videos", async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const { browser, channelId } = await chartingWithHistory(web, worker, earlierDays)
+
+    const rows = await reachRowsReadBy(() => readSummary(browser, channelId, {}))
+
+    // The range's 2026-10-02 and 2026-10-04, then 2026-09-01 for the earlier totals and again for
+    // the earlier days.
+    expect(rows).toEqual([2, 1, 1])
+  })
+
+  test("one format's reads answer only the days of that format's videos, and a video with no known format counts in every format alone", async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const { browser, channelId } = await chartingWithHistory(web, worker, earlierDays)
+    // A video the channel's uploads no longer list, so its format is not known.
+    await worker.forChannel(channelId, (tx) =>
+      tx.sql.insert(reachHistory).values({
+        channelId,
+        trafficSourceType: 5,
+        videoId: 'v-gone',
+        day: '2026-10-03',
+        impressions: 50,
+        ctr: 0.1,
+      }),
+    )
+    const every = await readSummary(browser, channelId, {})
+
+    let shorts = every
+    const rows = await reachRowsReadBy(async () => {
+      shorts = await readSummary(browser, channelId, { format: 'short' })
+    })
+
+    expect(rows).toEqual([1, 1, 1])
+    expect(every.body.history).toMatchObject({ impressions: 550 })
+    expect(shorts.body.history).toMatchObject({ impressions: 300, ctr: 0.02 })
+  })
+
+  test('a channel whose day passes a 32-bit integer of impressions still gets its figures, in the range and in the earlier one', async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const { browser, channelId } = await paidWithHistory(web, worker, earlierDays)
+    await storeOverflowingDay(worker, channelId, '2026-10-03')
+    await storeOverflowingDay(worker, channelId, '2026-09-02')
+
+    const summary = await readSummary(browser, channelId, {})
+
+    expect(summary.status).toBe(200)
+    expect(summary.body.history).toMatchObject({ impressions: 4_000_000_500 })
+    expect(historyDaysOf(summary.body)[2]).toEqual({
+      day: '2026-10-03',
+      impressions: 4_000_000_000,
+      ctr: 0.1,
+    })
+    expect(summary.body.earlier?.totals?.history).toMatchObject({ impressions: 4_000_000_400 })
   })
 })
 
