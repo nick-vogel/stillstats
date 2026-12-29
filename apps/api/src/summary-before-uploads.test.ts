@@ -338,11 +338,12 @@ describe("the channel summary's numbers before its uploads are read (stillstats#
     })
     const playlist = holdPlaylist(api)
 
-    await readSummary(browser, channelId, whenCached)
+    const first = await readSummary(browser, channelId, whenCached)
     const strangers = await Promise.all([
       readSummary(stranger, channelId, whenCached),
       readSummary(stranger, channelId, {}),
     ])
+    const heldDuringStrangers = playlist.isHeld()
     playlist.release()
     await api.gateway.refreshesSettled()
     await web.asUser(await userIdOf(web, creator.email), (tx) =>
@@ -353,6 +354,8 @@ describe("the channel summary's numbers before its uploads are read (stillstats#
     )
     const revoked = await readSummary(browser, channelId, whenCached)
 
+    expect(first.body.uploadsPending).toBe(true)
+    expect(heldDuringStrangers).toBe(true)
     expect(strangers.map(({ body }) => body)).toEqual([
       { refusal: 'not_connected' },
       { refusal: 'not_connected' },
