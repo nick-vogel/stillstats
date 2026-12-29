@@ -198,3 +198,22 @@ const caret = caretWithDigitsAfter(next, digitsAfter, forward)
 ## Verdict
 
 0 CRITICAL, 0 HIGH, 2 MEDIUM, 4 LOW. Findings 1 and 2 block merge. Findings 3 through 6 are follow-ups.
+
+## Remediation — 2026-12-29
+
+Before the fixes, the statements in this doc were not changed. Only its layout was: the severity suffix on each finding's heading and the place of the two paragraphs above "Confirmed Issues", so the gate's tool can read it.
+
+| Finding          | Commit                                                       | Proof                                                                                                                                                                               | Comments added | Verify verdict                       |
+| ---------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ------------------------------------ |
+| 1 (MEDIUM)       | `08f9711d` A time pasted as 120:00 read 1:20:00              | red→green: `apps/site/src/video-length-field.test.ts`, "a pasted time in minutes alone is that many minutes", and `node docs/reviews/stillstats-890/repro/length-edits.mjs minutes` | 2              | fixed                                |
+| 2 (MEDIUM)       | `27755dfc` Replacing the hour dropped a digit of the minutes | red→green: the same file, "the hour can be replaced without moving the minutes and seconds after it", and `node docs/reviews/stillstats-890/repro/length-edits.mjs hours`           | 1              | fixed                                |
+| 3, 4, 5, 6 (LOW) | not fixed                                                    | none                                                                                                                                                                                | none           | deferred: a remediation takes no LOW |
+
+The comments added state two constraints the code cannot show (one key can leave `125:34` around a generated colon, and a browser may give no `data` for a paste) and why the digits after the caret keep their zeros.
+
+## Approach decisions
+
+- The digits after the caret keep their zeros, and only the ones before it lose their leading ones. That is what tells the padding of a time being typed from a unit that holds its place.
+- A field that holds only zeros is empty once left, and the badge reads its default.
+- Minutes alone (`120:00`) are read only from a whole insertion. The same text typed key by key fills as digits do, to `1:20:00`, and the field shows that as it is typed.
+- Finding 1's brief says to keep the digit path when the event has no inserted text. The fix reads the whole field instead in that case, so the paste works in a browser that leaves `data` empty.
