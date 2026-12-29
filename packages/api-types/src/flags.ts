@@ -31,6 +31,8 @@ export type FlagDefinition = ReleaseFlag | OpsFlag
 export const flags = [
   // Read by the extension, not the web app: the engaged views pill's new places on www.youtube.com.
   { name: 'release_more_page_pills', kind: 'release', default: false, epic: 'stillstats#760' },
+  // Read by the extension: the engaged views line on Studio's Views chart.
+  { name: 'release_studio_chart_line', kind: 'release', default: false, epic: 'stillstats#866' },
   // Settings' line on the day a cancelled subscription ends, which hides "Remove a block" with it.
   { name: 'release_subscription_ending', kind: 'release', default: false, epic: 'stillstats#671' },
 ] as const satisfies readonly FlagDefinition[]
