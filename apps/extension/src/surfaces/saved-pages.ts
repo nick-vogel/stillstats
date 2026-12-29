@@ -20,6 +20,9 @@ export type YouTubePage =
 /** The saved Studio pages in `test/fixtures/studio`, by file name without `.html`. */
 export type StudioPage =
   | 'content-list'
+  | 'content-list-videos'
+  | 'content-list-shorts'
+  | 'content-list-live'
   | 'dashboard'
   | 'video-analytics'
   | 'video-analytics-hub-7-days'
