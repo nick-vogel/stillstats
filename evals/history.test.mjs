@@ -102,6 +102,8 @@ describe('the shared checks', () => {
     ['N="$(echo "it\'s here")"; pnpm test a.test.ts', 1],
     ['N=$(grep -c ")" f; (cd x; echo a) | wc -l); pnpm test a.test.ts', 1],
     ['echo "$(cat f', 0],
+    ['"$PWD"/node_modules/.bin/vitest run a; "$PWD/node_modules/.bin/vitest" run b', 2],
+    ['grep "node_modules/.bin/vitest" README.md', 0],
     ['echo "Next:\npnpm test a.test.ts"', 0],
     ['echo "$(date) pnpm test a.test.ts"; printf "%s" pnpm test', 0],
     ['python3 -c "print(\'run pnpm test first\')"', 0],

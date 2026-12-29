@@ -62,7 +62,9 @@ const keywords = new Set('do then else elif if while until ! {'.split(' '))
 /** Where in a command the test runner stands, or -1 when the command does not run one. */
 function runnerAt(words, functions) {
   const at = words.findIndex(
-    ({ text, quoted }) => !quoted && /^(pnpm|npx)$|^(?!\w+=)(.*\/)?\.bin\/vitest$/.test(text),
+    // A quoted `pnpm` is text more often than a command. A quoted path to Vitest is `"$PWD"/...`.
+    ({ text, quoted }) =>
+      /^(?!\w+=)(?:.*\/)?\.bin\/vitest$/.test(text) || (!quoted && /^(?:pnpm|npx)$/.test(text)),
   )
   const lead = words
     .slice(0, Math.max(at, 0))
