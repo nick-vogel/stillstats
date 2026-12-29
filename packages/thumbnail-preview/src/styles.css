@@ -428,7 +428,29 @@
   outline-offset: 2px;
 }
 
-/* The zoom note, and the conversion and Shorts hints under the toolbar. */
+/* The Video length field, in the same well as a segmented control. Wide enough for `10:02:25`, and
+   1rem because iOS zooms the page into a field with smaller type. */
+.t-seg__input {
+  width: 6.5rem;
+  min-width: 0;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: 0.375rem;
+  background: var(--bg-end);
+  color: var(--ink);
+  font: 400 1rem / 1.4 var(--font-body);
+}
+
+.t-seg__input::placeholder {
+  color: var(--ink-soft);
+}
+
+.t-seg__input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+
+/* The zoom note, and the conversion, video length and Shorts hints under the toolbar. */
 .t-hint {
   margin: 0.5rem 0;
   color: var(--ink-soft);

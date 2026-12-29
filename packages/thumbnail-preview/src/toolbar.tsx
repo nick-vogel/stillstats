@@ -1,7 +1,10 @@
 // Ported from nick-vogel/nlvogel-site's `src/components/tools/Toolbar.tsx` at `6d5d921`.
 import { Maximize2, Minimize2 } from 'lucide-react'
+import { useId, useState } from 'react'
+import { videoLengthText } from './duration-badge-text.ts'
 import { SegmentedControl } from './segmented-control.tsx'
 import type { Conversion, Mode, NewBadgeVisibility, Preview, Surface } from './slot-state.ts'
+import { DURATION_BADGE_TEXT } from './thumbnail-sizes.ts'
 
 const FORMAT_OPTIONS = [
   { value: 'landscape', label: 'Landscape' },
@@ -64,6 +67,12 @@ const CONVERSION_HINT =
  */
 const DETECTED_SHORTS_HINT = 'Shorts was set from your first image. Switch back any time.'
 
+/**
+ * Shown once the creator leaves the Video length field with text that is not a time in it, never
+ * while they type: every time passes through text that is not one yet.
+ */
+const VIDEO_LENGTH_HINT = `That video length is not a time, so the badge shows ${DURATION_BADGE_TEXT}. Type it like 8:30 or 1:02:25.`
+
 type Props = {
   mode: Mode
   modeWasDetected: boolean
@@ -74,6 +83,8 @@ type Props = {
   onConversionChange: (conversion: Conversion) => void
   newBadge: NewBadgeVisibility
   onNewBadgeChange: (newBadge: NewBadgeVisibility) => void
+  videoLength: string
+  onVideoLengthChange: (videoLength: string) => void
   inFocusMode: boolean
   onEnterFocus: () => void
   onExitFocus: () => void
@@ -101,12 +112,23 @@ export function Toolbar({
   onConversionChange,
   newBadge,
   onNewBadgeChange,
+  videoLength,
+  onVideoLengthChange,
   inFocusMode,
   onEnterFocus,
   onExitFocus,
   surface,
   onSurfaceChange,
 }: Props) {
+  const lengthId = useId()
+  const lengthHintId = useId()
+  const [typingLength, setTypingLength] = useState(false)
+  const lengthRefused =
+    mode === 'landscape' &&
+    !typingLength &&
+    videoLength.trim() !== '' &&
+    videoLengthText(videoLength) === null
+
   return (
     <>
       <div className={inFocusMode ? 't-focusbar' : 't-toolbar'}>
@@ -146,6 +168,27 @@ export function Toolbar({
             value={newBadge}
           />
         ) : null}
+        {/* Landscape only, as the control above: YouTube draws no duration badge on a Short. */}
+        {mode === 'landscape' ? (
+          <div className="t-seg">
+            <label className="t-seg__label" htmlFor={lengthId}>
+              Video length
+            </label>
+            <input
+              aria-describedby={lengthRefused ? lengthHintId : undefined}
+              aria-invalid={lengthRefused || undefined}
+              autoComplete="off"
+              className="t-seg__input"
+              id={lengthId}
+              onBlur={() => setTypingLength(false)}
+              onChange={(event) => onVideoLengthChange(event.target.value)}
+              onFocus={() => setTypingLength(true)}
+              placeholder={DURATION_BADGE_TEXT}
+              type="text"
+              value={videoLength}
+            />
+          </div>
+        ) : null}
         <span className="t-toolbar__spacer" />
         {/* Distinct keys, so exiting unmounts one button and mounts the other, and focus lands
             back on "Focus mode" because `ThumbnailTool` puts it there. Without them React reuses
@@ -177,6 +220,11 @@ export function Toolbar({
           once, since their conditions are independent. Not in focus mode: it is guidance for the
           composed page, not the stripped-back stage. */}
       {preview === 'grayscale' && !inFocusMode ? <p className="t-hint">{CONVERSION_HINT}</p> : null}
+      {lengthRefused ? (
+        <p className="t-hint" id={lengthHintId}>
+          {VIDEO_LENGTH_HINT}
+        </p>
+      ) : null}
       {mode === 'shorts' && modeWasDetected ? (
         <p className="t-hint">{DETECTED_SHORTS_HINT}</p>
       ) : null}
