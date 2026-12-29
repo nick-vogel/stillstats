@@ -55,7 +55,7 @@ function entriesOf(header: string): TimingEntry[] {
 /**
  * Reads the header `serverTimingOf` (`request-timing.ts`) writes: `total`, then a `read<i>-google`
  * and a `read<i>-db` entry for each read, each description the read's name, its cache result and
- * where the time went.
+ * where the time went. The stored history's `history<i>-db` entries are no gateway read, and stay out.
  */
 export function timingOfServerTiming(header: string | null): HeaderTiming {
   if (header === null) return { totalMs: null, reads: [] }

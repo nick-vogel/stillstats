@@ -17,6 +17,7 @@ import { reachHistory, reachHistoryDays, type Scoped } from '@creator-analytics/
 import { entitlementOf, historyReadable } from '@creator-analytics/entitlements'
 import type { DateRange } from '@creator-analytics/youtube-gateway'
 import { and, between, eq, inArray, max, min, sql } from 'drizzle-orm'
+import { timedHistoryRead } from './request-timing.ts'
 import { newestFirst } from './uploads.ts'
 import { isOfFormat } from './video-format.ts'
 
@@ -209,7 +210,7 @@ const maxVideosByIndex = 50
  * A paid or ended channel's history for each video over its own window, read in one query of the
  * stored rows, summed by video and traffic source type with each video's window applied in SQL, and
  * one of the held days over the windows' span. Undefined for a free channel, an ended one past its
- * purge date, or one whose history holds no day yet.
+ * purge date, or one whose history holds no day yet. Its time goes to the request's timing.
  */
 export async function readVideoHistory(
   tx: Scoped<'user'>,
@@ -217,6 +218,15 @@ export async function readVideoHistory(
   windows: ReadonlyMap<string, DateRange>,
 ): Promise<VideoHistoryRead | undefined> {
   if (!historyReadable(await entitlementOf(tx, channelId))) return undefined
+  return timedHistoryRead(() => readableVideoHistory(tx, channelId, windows))
+}
+
+/** `readVideoHistory`, once the channel's history is known to be readable. */
+async function readableVideoHistory(
+  tx: Scoped<'user'>,
+  channelId: string,
+  windows: ReadonlyMap<string, DateRange>,
+): Promise<VideoHistoryRead | undefined> {
   const [ends] = await tx.sql
     .select({ firstDay: min(reachHistoryDays.day), newestDay: max(reachHistoryDays.day) })
     .from(reachHistoryDays)

@@ -9,8 +9,9 @@ import {
   earlierDayMatching,
 } from '@creator-analytics/api-types'
 import { reachHistory, reachHistoryDays, type Scoped } from '@creator-analytics/database'
-import { entitlementOf, historyReadable } from '@creator-analytics/entitlements'
+import { type Entitlement, entitlementOf, historyReadable } from '@creator-analytics/entitlements'
 import { and, between, eq, max, min, sql } from 'drizzle-orm'
+import { timedHistoryRead } from './request-timing.ts'
 import { ctrOf, type SourceReach } from './video-history.ts'
 
 type Reach = Omit<SourceReach, 'type'>
@@ -77,7 +78,7 @@ async function reachOver(
  * with their numbers laid on each day it holds. `counted` is the videos the summary's format
  * counts. Undefined, with the days as given, for a free channel, an ended one past its purge date,
  * or one whose history holds no day yet, which is `pending` on a paid channel alone: an ended one
- * gets no more reports.
+ * gets no more reports. Its time goes to the request's timing.
  */
 export async function withHistoryOf<Day extends ChannelDay>(
   tx: Scoped<'user'>,
@@ -85,16 +86,28 @@ export async function withHistoryOf<Day extends ChannelDay>(
   daily: Day[],
   counted: CountedVideos,
 ): Promise<{ history: ChannelHistory | undefined; pending: boolean; daily: Day[] }> {
-  const none = { history: undefined, pending: false, daily }
   const entitlement = await entitlementOf(tx, channelId)
-  if (!historyReadable(entitlement)) return none
+  if (!historyReadable(entitlement)) return { history: undefined, pending: false, daily }
+  return timedHistoryRead(() => withReadableHistoryOf(tx, channelId, entitlement, daily, counted))
+}
+
+/** `withHistoryOf`, once the channel's history is known to be readable. */
+async function withReadableHistoryOf<Day extends ChannelDay>(
+  tx: Scoped<'user'>,
+  channelId: string,
+  entitlement: Entitlement,
+  daily: Day[],
+  counted: CountedVideos,
+): Promise<{ history: ChannelHistory | undefined; pending: boolean; daily: Day[] }> {
   const [held] = await tx.sql
     .select({ firstDay: min(reachHistoryDays.day), newestDay: max(reachHistoryDays.day) })
     .from(reachHistoryDays)
     .where(eq(reachHistoryDays.channelId, channelId))
   const heldFirstDay = held?.firstDay
   const newestDay = held?.newestDay
-  if (!heldFirstDay || !newestDay) return { ...none, pending: entitlement.tier === 'paid' }
+  if (!heldFirstDay || !newestDay) {
+    return { history: undefined, pending: entitlement.tier === 'paid', daily }
+  }
   const { purgeDate } = entitlement
   const ends = {
     firstDay: heldFirstDay,
@@ -165,7 +178,7 @@ export async function earlierHistoryOf(
   counted: CountedVideos,
 ): Promise<EarlierHistory | EarlierHistoryRefusal> {
   if (!historyReadable(await entitlementOf(tx, channelId))) return { refusal: 'history_not_held' }
-  const { byDay, total } = await reachOver(tx, channelId, from, to, counted)
+  const { byDay, total } = await timedHistoryRead(() => reachOver(tx, channelId, from, to, counted))
   if (byDay.size < daysFrom(from, to) + 1) return { refusal: 'history_not_held' }
   return { impressions: total.impressions, ctr: ctrOf(total) }
 }
