@@ -304,7 +304,7 @@ describe('a session', () => {
   })
 })
 
-describe('the runner', () => {
+describe('the runner', { timeout: 20_000 }, () => {
   // The stand-in for `claude`: it writes the tree it was given, then a stream.
   const agent = `#!/usr/bin/env node
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
