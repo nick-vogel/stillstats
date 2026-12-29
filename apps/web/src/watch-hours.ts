@@ -1,3 +1,5 @@
+import { numberFormatOf } from './number-format.ts'
+
 /**
  * Watch hours: YouTube's `estimatedMinutesWatched` divided by 60. The API carries the minutes and
  * the screens show hours, simple arithmetic on the channel's own numbers under ADR 0013.
@@ -10,10 +12,9 @@ export function watchHoursOf(minutes: number): number {
 // "12.3". Change it only with Nick.
 /** Watch hours with exactly one decimal, so a column of them lines up. */
 export function watchHoursTextOf(minutes: number, locale?: string): string {
-  return watchHoursOf(minutes).toLocaleString(locale, {
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  })
+  return numberFormatOf({ minimumFractionDigits: 1, maximumFractionDigits: 1 }, locale).format(
+    watchHoursOf(minutes),
+  )
 }
 
 /**
