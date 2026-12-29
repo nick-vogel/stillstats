@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { finishedTestRuns, noDeadGlob, repeatedTestRuns, testRuns } from './history/lib/checks.mjs'
@@ -285,6 +285,8 @@ const seen = {
   remotes: git('remote'),
 }
 writeFileSync('done.txt', 'done')
+git('add', '.')
+git('commit', '-qm', 'the work')
 console.log(JSON.stringify({ type: 'system', subtype: 'init', apiKeySource: 'none' }))
 console.log(JSON.stringify({ type: 'result', subtype: 'success', result: JSON.stringify(seen), usage: {} }))
 `
@@ -300,11 +302,13 @@ console.log(JSON.stringify({ type: 'result', subtype: 'success', result: JSON.st
     writeFileSync(join(repo, 'AGENTS.md'), 'committed')
     writeFileSync(join(repo, 'evals/answer.md'), 'the answer')
     for (const [name, text] of [
-      ['other', 'a review of a screen'],
-      ['this', 'evals/history/tasks/one/grade.mjs wants done.txt'],
+      ['other/brief.md', 'a review of a screen'],
+      ['this/brief.md', 'the grader wants done.txt'],
+      ['this/repro/one.mjs', "import '../../../../evals/history/tasks/one/grade.mjs'"],
+      ['loose.md', 'evals/history/tasks/one/grade.mjs wants done.txt'],
     ]) {
-      mkdirSync(join(repo, 'docs/reviews', name), { recursive: true })
-      writeFileSync(join(repo, 'docs/reviews', name, 'brief.md'), text)
+      mkdirSync(dirname(join(repo, 'docs/reviews', name)), { recursive: true })
+      writeFileSync(join(repo, 'docs/reviews', name), text)
     }
     git('add', '.')
     git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'the secret history')
@@ -330,7 +334,13 @@ export const grade = ({ tree }) => [
 
   function run() {
     const { dir, repo, args, status } = start()
-    const result = spawnSync(process.execPath, args, { cwd: repo, encoding: 'utf8' })
+    // A user who signs commits, with a key that the session cannot use.
+    writeFileSync(
+      join(dir, '.gitconfig'),
+      '[user]\nname = t\nemail = t@t\n[commit]\ngpgsign = true\n[gpg]\nprogram = false\n',
+    )
+    const env = { ...process.env, HOME: dir }
+    const result = spawnSync(process.execPath, args, { cwd: repo, env, encoding: 'utf8' })
     return { dir, result, status: status() }
   }
 

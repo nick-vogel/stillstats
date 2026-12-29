@@ -57,8 +57,13 @@ function reviewsOfTheEvals(repo, tree) {
     ['grep', '-lz', '--full-name', '-F', 'evals/history', tree, '--', 'docs/reviews'],
     { cwd: repo, encoding: 'utf8' },
   )
-  const paths = stdout.split('\0').filter(Boolean)
-  return new Set(paths.map((path) => dirname(path.slice(path.indexOf(':') + 1))))
+  const files = stdout
+    .split('\0')
+    .filter(Boolean)
+    .map((entry) => entry.slice(entry.indexOf(':') + 1))
+  // A repro sits in `repro/` in its review's folder. A file with no folder of its own goes alone.
+  const folders = files.map((file) => dirname(file).replace(/\/repro(?:\/.*)?$/, ''))
+  return new Set(folders.map((folder, at) => (folder === 'docs/reviews' ? files[at] : folder)))
 }
 
 /** Writes the arm's files to `<scratch>/template`, installs its packages, and commits it. */
@@ -76,6 +81,8 @@ export function buildTemplate({ repo, arm, scratch }) {
     rmSync(join(template, path), { recursive: true, force: true })
   }
   sh('git', ['init', '-q', '-b', 'main'], { cwd: template })
+  // A session cannot read the keys that a user's own settings may sign commits with.
+  sh('git', ['config', 'commit.gpgsign', 'false'], { cwd: template })
   if (existsSync(join(template, 'pnpm-lock.yaml'))) {
     sh('pnpm', ['install', '--frozen-lockfile', '--prefer-offline'], { cwd: template })
   }
