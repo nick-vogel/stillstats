@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Limits: these tests render App in happy-dom against a fake API (`fake-api.ts`). happy-dom lays
-// nothing out and applies no stylesheet, so no test here sees where the "(?)" sits, or that a touch
-// screen hides it. A dispatched `pointerover` and `mouseenter` stand in for a mouse.
+// nothing out and applies no stylesheet, so no test here sees where the info button sits, or that a
+// touch screen hides it. A dispatched `pointerover` and `mouseenter` stand in for a mouse.
 
 import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
@@ -21,7 +21,8 @@ afterEach(() => {
   document.documentElement.removeAttribute('data-theme')
 })
 
-const help = "This leaves Stillstats and opens YouTube's upload screen in a new tab."
+const help =
+  "This leaves Stillstats and opens YouTube's upload screen in a new tab. The best way to get more views is to upload more."
 
 async function render(saved: { sidebarOpen?: boolean } = {}): Promise<HTMLElement> {
   installFakeApi(saved)
@@ -29,19 +30,20 @@ async function render(saved: { sidebarOpen?: boolean } = {}): Promise<HTMLElemen
   return rendered.container
 }
 
-/** Each "(?)" in the one element `place` finds. */
-function questionMarksIn(container: HTMLElement, place: string): HTMLButtonElement[] {
+/** Each button that shows the info icon alone in the one element `place` finds. */
+function infoButtonsIn(container: HTMLElement, place: string): HTMLButtonElement[] {
   const found = container.querySelectorAll(place)
   if (found.length !== 1) throw new Error(`${found.length} elements match ${place}`)
   return [...(found[0]?.querySelectorAll('button') ?? [])].filter(
-    ({ textContent }) => textContent === '(?)',
+    (button) =>
+      button.textContent === '' && button.querySelector('svg.lucide-info[aria-hidden="true"]'),
   )
 }
 
-function questionMarkIn(container: HTMLElement, place: string): HTMLButtonElement {
-  const [mark, ...rest] = questionMarksIn(container, place)
-  if (!mark || rest.length > 0) throw new Error(`Not one "(?)" in ${place}`)
-  return mark
+function infoButtonIn(container: HTMLElement, place: string): HTMLButtonElement {
+  const [button, ...rest] = infoButtonsIn(container, place)
+  if (!button || rest.length > 0) throw new Error(`Not one info button in ${place}`)
+  return button
 }
 
 /** The text of each open tooltip, which Base UI portals to the document's body. */
@@ -77,8 +79,8 @@ const places = [
   ['the channel summary', '[data-card-type="getMoreViews"]', false],
 ] as const
 
-describe('the "(?)" beside "Get more views" (stillstats#531)', () => {
-  async function markAt(place: string, inMenu: boolean): Promise<HTMLButtonElement> {
+describe('the info button beside "Get more views" (stillstats#531)', () => {
+  async function buttonAt(place: string, inMenu: boolean): Promise<HTMLButtonElement> {
     if (inMenu) setViewport({ width: 700, height: 768 })
     const container = await render()
     if (inMenu) {
@@ -86,44 +88,44 @@ describe('the "(?)" beside "Get more views" (stillstats#531)', () => {
       if (!menu) throw new Error('No Menu button')
       await click(menu)
     }
-    return questionMarkIn(container, place)
+    return infoButtonIn(container, place)
   }
 
   test.each(places)(
     'in %s, a hover opens what the link does, and a press keeps it open',
     async (_name, place, inMenu) => {
-      const mark = await markAt(place, inMenu)
+      const button = await buttonAt(place, inMenu)
       expect(openTooltips()).toEqual([])
 
-      await hover(mark)
+      await hover(button)
       expect(openTooltips()).toEqual([help])
 
-      await click(mark)
+      await click(button)
       expect(openTooltips()).toEqual([help])
     },
   )
 
   test.each(places)(
-    'in %s, keyboard focus opens it, and a screen reader reads it as the name of the "(?)", which follows the link',
+    'in %s, keyboard focus opens it, and a screen reader reads it as the name of the button, which follows the link',
     async (_name, place, inMenu) => {
-      const mark = await markAt(place, inMenu)
+      const button = await buttonAt(place, inMenu)
       expect(openTooltips()).toEqual([])
 
-      await act(async () => mark.focus())
+      await act(async () => button.focus())
       await settle()
 
       expect(openTooltips()).toEqual([help])
-      expect(mark.getAttribute('aria-label')).toBe(help)
-      expect(mark.previousElementSibling?.textContent).toBe('Get more views')
+      expect(button.getAttribute('aria-label')).toBe(help)
+      expect(button.previousElementSibling?.textContent).toBe('Get more views')
     },
   )
 
   test('the open sidebar holds one, and the collapsed sidebar, which shows icons alone, none', async () => {
     const open = await render()
-    expect(questionMarksIn(open, '.sidebar')).toHaveLength(1)
+    expect(infoButtonsIn(open, '.sidebar')).toHaveLength(1)
     rendered?.unmount()
 
     const collapsed = await render({ sidebarOpen: false })
-    expect(questionMarksIn(collapsed, '.sidebar')).toEqual([])
+    expect(infoButtonsIn(collapsed, '.sidebar')).toEqual([])
   })
 })
