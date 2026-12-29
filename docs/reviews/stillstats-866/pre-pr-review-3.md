@@ -297,3 +297,22 @@ sweep(): void {
 ## Verdict
 
 Ready to open the PR with follow-ups: **0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW**. No merge blockers were proved; all four LOW findings are follow-up items with preserved repros in `docs/reviews/stillstats-866/repro/adversarial-chart-line.test.ts`.
+
+## Remediation — 2026-12-29
+
+| Finding       | Commit                        | Proof                                                                                                                                                                                                                      | Comments added                         | Verify verdict                                         |
+| ------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------ |
+| 3 (HIGH)      | `e6d05abd`, rework `4da7a06f` | red→green: `pnpm vitest run apps/extension/src/surfaces/chart-line.test.ts`; `repro/adversarial-chart-line.test.ts -t "3\."`; on Studio's own layout in headless Chrome, a 40px shift leaves the line 0px off, 40px before | 1 (why the key comes before a measure) | introduced a wrong height in a narrow card, then fixed |
+| 1, 2, 4 (LOW) | not worked                    |                                                                                                                                                                                                                            |                                        | deferred by design                                     |
+
+### Rework briefs
+
+- Finding 3: show the key before the chart is measured and keep it up while the line is placed, since the key can wrap the words beside it and move the chart. Preserve no key without a line, and the same line element on an unchanged pass. Proof: "a key that pushes the chart down leaves the line on the chart", red before it.
+
+### Known limits
+
+- A move that changes no element Studio's page watcher sees and does not resize the chart's holder starts no pass, so the line waits for the next one.
+
+## Approach decisions
+
+- The line's place: measured from where its own host lands, never from Studio's chart container, which is `position: static`, and only once the key is up.
