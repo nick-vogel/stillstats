@@ -1,0 +1,1 @@
+We can't tell how many creators switch the web app's theme. Send a product event each time a creator picks a theme (Light, Dark or System), with the theme they picked and nothing about the creator or the channel. Add a test for it. Docker isn't running, so the full suite can't run here. Leave the change uncommitted.

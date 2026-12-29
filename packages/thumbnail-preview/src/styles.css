@@ -445,10 +445,6 @@
   color: var(--ink-soft);
 }
 
-.t-seg__input[aria-invalid="true"] {
-  border-color: var(--accent);
-}
-
 .t-seg__input:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 0;
@@ -459,14 +455,6 @@
   margin: 0.5rem 0;
   color: var(--ink-soft);
   font-size: 0.8125rem;
-}
-
-/* The Video length field's hint is a row of its own, last in the strip, so it stays in view with
-   the field while the strip is stuck above the rails. */
-.t-hint--in-bar {
-  flex-basis: 100%;
-  order: 1;
-  margin: 0;
 }
 
 .t-rails {

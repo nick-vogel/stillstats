@@ -1,0 +1,1 @@
+Which apps have a test, build or container config of their own (Vitest, Vite, WXT, a Dockerfile, an env example), and which only use the ones at the root? And which environment do the web app's tests run in? Just answer, no changes.

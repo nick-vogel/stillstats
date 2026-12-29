@@ -1,0 +1,1 @@
+Write the pull request text for the last commit to `pr-body.md` in the root (don't commit it). It needs: the commit's short SHA, the number of `*.test.ts` files under `apps/web/src` and under `apps/api/src`, and the version of `vitest` and `@biomejs/biome` from the root `package.json`. Work the values out, don't guess them, and put every path, version and SHA in backticks.
