@@ -28,6 +28,7 @@ import {
   commitAll,
   copyTemplate,
   defaults,
+  isStopping,
   runSession,
   scratchRoot,
   sessionArgs,
@@ -228,7 +229,7 @@ try {
   }
   await Promise.all(
     Array.from({ length: jobs }, async () => {
-      for (let next = queue.shift(); next; next = queue.shift()) {
+      for (let next = queue.shift(); next && !isStopping(); next = queue.shift()) {
         await runOne(template, treeId, ...next)
       }
     }),

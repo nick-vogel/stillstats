@@ -409,6 +409,28 @@ writeFileSync(join(import.meta.dirname, 'settings.json'), settings)
     expect(pidsIn(pids).filter(isAlive)).toEqual([])
   })
 
+  it('starts no session after one is billed, however long that one takes to end', () => {
+    const pids = scratch()
+    const { repo, args } = start({
+      body: `#!/usr/bin/env node
+import { mkdirSync, writeFileSync } from 'node:fs'
+writeFileSync('${join(pids, 'pid')}-' + process.pid, '')
+const event = (value) => console.log(JSON.stringify(value))
+let first = true
+try { mkdirSync('${join(pids, 'first')}') } catch { first = false }
+event({ type: 'system', subtype: 'init', apiKeySource: first ? 'ANTHROPIC_API_KEY' : 'none' })
+if (first) process.on('SIGTERM', () => {})
+setTimeout(() => event({ type: 'result', subtype: 'success', usage: {} }), first ? 60_000 : 1000)
+`,
+    })
+    const five = args.with(args.indexOf('--trials') + 1, '5').concat('--jobs', '2')
+    const result = spawnSync(process.execPath, five, { cwd: repo, encoding: 'utf8' })
+
+    expect(result.stderr).toContain('billed to ANTHROPIC_API_KEY')
+    expect(pidsIn(pids).length, 'one for each job').toBeLessThanOrEqual(2)
+    expect(pidsIn(pids).filter(isAlive)).toEqual([])
+  }, 20_000)
+
   it('ends its sessions when it is stopped', async () => {
     const pids = scratch()
     const { repo, args } = start({ body: endless(join(pids, 'pid'), 'none') })

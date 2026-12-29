@@ -217,6 +217,8 @@ function end(child) {
 
 let stopping = false
 
+export const isStopping = () => stopping
+
 /** Ends every session still running, and answers once they are gone. No other can start after it. */
 export async function stopSessions() {
   stopping = true
@@ -266,7 +268,7 @@ export async function runSession({ command = 'claude', args, cwd, prompt, minute
     stream += chunk
     if (paidBy !== undefined) return
     paidBy = paidByOf(stream)
-    if (paidBy !== undefined && paidBy !== 'none') end(child)
+    if (paidBy !== undefined && paidBy !== 'none') void stopSessions()
   })
   child.stderr.setEncoding('utf8').on('data', (chunk) => {
     stderr += chunk
