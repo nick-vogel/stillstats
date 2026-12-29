@@ -425,6 +425,31 @@ writeFileSync(join(import.meta.dirname, 'settings.json'), settings)
     expect(pidsIn(pids).filter(isAlive)).toEqual([])
   }, 20_000)
 
+  it('ends what a session started too, also when that ignores the first signal', async () => {
+    const pids = scratch()
+    const stubborn = `process.on('SIGTERM', () => {})
+require('node:fs').writeFileSync('${join(pids, 'pid')}-' + process.pid, '')
+setInterval(() => {}, 1000)`
+    const { dir, repo, args } = start({
+      body: `#!/usr/bin/env node
+import { spawn } from 'node:child_process'
+spawn(process.execPath, ['-e', ${JSON.stringify(stubborn)}], { stdio: 'inherit' })
+setInterval(() => {}, 1000)
+`,
+    })
+    const env = { ...process.env, TMPDIR: dir }
+    const runnerProcess = spawn(process.execPath, args, { cwd: repo, env, stdio: 'ignore' })
+    const ended = new Promise((resolve) => runnerProcess.on('close', resolve))
+    onTestFinished(() => void runnerProcess.kill('SIGTERM'))
+    await vi.waitFor(() => expect(pidsIn(pids)).toHaveLength(1), 10_000)
+
+    runnerProcess.kill('SIGTERM')
+    await ended
+
+    expect(pidsIn(pids).filter(isAlive)).toEqual([])
+    expect(readdirSync(join(dir, 'stillstats-history-evals'))).toEqual([])
+  }, 25_000)
+
   it.for([
     ['a folder in it', (repo) => ['--out', join(repo, 'results')]],
     [

@@ -193,10 +193,26 @@ export function sessionArgs({ model, effort, turns, user, systemPromptFile, clos
 
 const running = new Map()
 
+/** Signals a session and what it started. Its process leads a group of their own. */
+function signal(child, name) {
+  try {
+    process.kill(-child.pid, name)
+  } catch {
+    // The whole group has ended.
+  }
+}
+
 /** Asks a session to end, and ends it five seconds later when it has not. */
 function end(child) {
-  child.kill('SIGTERM')
-  setTimeout(() => child.kill('SIGKILL'), 5000).unref()
+  signal(child, 'SIGTERM')
+  const kill = setTimeout(() => {
+    signal(child, 'SIGKILL')
+    // A process that left the group can still hold these open, and `close` waits for them.
+    child.stdout.destroy()
+    child.stderr.destroy()
+  }, 5000)
+  // Not on `exit`: what the session started can outlive it.
+  child.once('close', () => clearTimeout(kill))
 }
 
 let stopping = false
@@ -228,7 +244,12 @@ function paidByOf(stream) {
 export async function runSession({ command = 'claude', args, cwd, prompt, minutes }) {
   if (stopping) return undefined
   const began = Date.now()
-  const child = spawn(command, args, { cwd, env: sessionEnv(), stdio: ['pipe', 'pipe', 'pipe'] })
+  const child = spawn(command, args, {
+    cwd,
+    env: sessionEnv(),
+    stdio: ['pipe', 'pipe', 'pipe'],
+    detached: true,
+  })
   const failure = new Promise((resolve) => child.on('error', resolve))
   const closed = new Promise((resolve) => child.on('close', () => resolve()))
   const ended = Promise.race([failure, closed]).finally(() => running.delete(child))
