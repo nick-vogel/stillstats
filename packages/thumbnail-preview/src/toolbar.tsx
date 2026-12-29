@@ -181,8 +181,10 @@ export function Toolbar({
               className="t-seg__input"
               id={lengthId}
               onBlur={() => setTypingLength(false)}
-              onChange={(event) => onVideoLengthChange(event.target.value)}
-              onFocus={() => setTypingLength(true)}
+              onChange={(event) => {
+                setTypingLength(true)
+                onVideoLengthChange(event.target.value)
+              }}
               placeholder={DURATION_BADGE_TEXT}
               type="text"
               value={videoLength}
