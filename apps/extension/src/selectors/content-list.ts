@@ -1,14 +1,16 @@
-// Studio's markup for the Content list, as the fixture of 2026-10-10 shows it
-// (test/fixtures/studio/content-list.html, the Videos tab). Each surface keeps its selectors in its
-// own file.
+// Studio's markup for the Content list, as the fixtures show it: content-list.html, the Videos tab on
+// 2026-10-10, and content-list-videos.html, content-list-shorts.html and content-list-live.html, the
+// three tabs on 2026-12-28 (test/fixtures/studio). Each surface keeps its selectors in its own file.
 
 export function videoListIn(document: Document): Element | null {
   return document.querySelector('ytcp-video-section-content#video-list')
 }
 
 /**
- * Studio's page title, "Channel content": the page header of the Content section,
- * `ytcp-content-section#video-list`, the `ytcp-entity-page-header` that holds Studio's `h1`. The
+ * Studio's page title, "Channel content": the page header of the Content section, the
+ * `ytcp-entity-page-header` that holds Studio's `h1`, a direct child of the page's one
+ * `ytcp-content-section`. The section is found by its element name alone: Studio dropped its
+ * `video-list` id by 2026-12-28 (stillstats#857), and only the list inside still has it. The
  * extension's line goes directly after it, as the section's own child, before Studio's tab bar: the
  * section's children are its header, its tab bar and its tab page, not items it repeats. Not inside
  * the header, where the `h1` sits in the header's own wrapper, whose layout the fixture does not
@@ -17,7 +19,16 @@ export function videoListIn(document: Document): Element | null {
  * words, which Studio translates.
  */
 export function pageTitleIn(document: Document): Element | null {
-  return document.querySelector('ytcp-content-section#video-list > ytcp-entity-page-header')
+  return document.querySelector('ytcp-content-section > ytcp-entity-page-header')
+}
+
+/**
+ * Whether Studio's page title starts inset from its own header's edge, as it does on the page of
+ * 2026-12-28, whose header carries this class and the space with it. On the page of 2026-10-10 the
+ * header has no such class.
+ */
+export function titleIsInset(title: Element): boolean {
+  return title.matches('.ytcpContentSectionHeaderPageHeader')
 }
 
 /** Studio's column headings, which hold the Views heading. */
