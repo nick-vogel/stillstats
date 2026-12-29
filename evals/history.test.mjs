@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -346,6 +347,39 @@ setInterval(() => {}, 1000)
     expect(row).toMatchObject({ task: 'one', trial: 1, pass: false })
     expect(row.checks.map(({ pass }) => pass)).toEqual([true, false])
     expect(status, 'the real index is untouched').toBe(' M AGENTS.md\n')
+  })
+
+  it('closes the results of every label and every checkout to a session', () => {
+    const { dir, repo, args } = start({
+      body: `#!/usr/bin/env node
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+const settings = process.argv[process.argv.indexOf('--settings') + 1]
+writeFileSync(join(import.meta.dirname, 'settings.json'), settings)
+`,
+    })
+    spawnSync('git', ['worktree', 'add', '-q', join(dir, 'worktree')], { cwd: repo })
+    const root = realpathSync.native(dir)
+    const temporary = join(root, 'tmp')
+    mkdirSync(join(temporary, 'before'), { recursive: true })
+    writeFileSync(join(temporary, 'before/rows.jsonl'), '')
+    const closed = (out) => {
+      spawnSync(process.execPath, args.with(args.indexOf('--out') + 1, out), {
+        cwd: repo,
+        env: { ...process.env, TMPDIR: temporary },
+      })
+      const settings = JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'))
+      return settings.sandbox.filesystem.denyRead
+    }
+
+    expect(closed(join(dir, 'out'))).toEqual(
+      expect.arrayContaining(['repo', 'worktree', 'out'].map((name) => join(root, name))),
+    )
+    const wide = closed(temporary)
+    expect(wide).toEqual(
+      expect.arrayContaining(['run', 'before'].map((name) => join(temporary, name))),
+    )
+    expect(wide, 'the folder the sessions work in').not.toContain(temporary)
   })
 
   it('ends every session at the first event that says an API key pays', async () => {

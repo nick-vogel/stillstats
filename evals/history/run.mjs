@@ -19,6 +19,7 @@ import {
   rmSync,
 } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -119,12 +120,30 @@ const tasks = await Promise.all(
 mkdirSync(out, { recursive: true })
 mkdirSync(scratchRoot, { recursive: true })
 const scratch = mkdtempSync(join(scratchRoot, 'run-'))
+/** The folders of results: all of `--out`, or only its labels where it holds more, such as `~`. */
+function resultFolders() {
+  const all = real(values.out)
+  if (![homedir(), scratch].some((path) => isIn(all, real(path)))) return [all, real(out)]
+  const labels = readdirSync(all).map((name) => join(all, name))
+  return [out, ...labels.filter((label) => existsSync(join(label, 'rows.jsonl')))].map((path) =>
+    real(path),
+  )
+}
+
 const args = sessionArgs({
   model: values.model,
   effort: values.effort,
   turns: defaults.turns,
   user: !values['no-user'],
-  closed: [repo, gitDir, real(out)],
+  closed: [
+    ...new Set([
+      repo,
+      gitDir,
+      // `sessionSettings` closes ~/.t3 whole, and it can hold a hundred worktrees.
+      ...checkouts.filter((path) => !isIn(join(real(homedir()), '.t3'), path)),
+      ...resultFolders(),
+    ]),
+  ],
   systemPromptFile:
     values['append-system-prompt-file'] && resolve(values['append-system-prompt-file']),
 })
