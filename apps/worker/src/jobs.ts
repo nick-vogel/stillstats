@@ -90,7 +90,6 @@ export function jobHandlers(
     }
   return {
     deleteChannel: inChannelScope('deleteChannel'),
-    cancelSubscription: inChannelScope('cancelSubscription'),
     cancelAccountSubscription: forAccountCancellation('cancelAccountSubscription'),
     accountCancellationAlarm: forAccountCancellation('accountCancellationAlarm'),
     deletionCheck: inChannelScope('deletionCheck'),

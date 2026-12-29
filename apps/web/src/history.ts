@@ -1,4 +1,5 @@
 import type { ChannelHistory, VideoListHistory } from '@creator-analytics/api-types'
+import { numberFormatOf } from './number-format.ts'
 import { heldDaysLabelOf, longDateOf } from './processing.ts'
 import type { ChartDay } from './views-chart.ts'
 
@@ -68,11 +69,10 @@ export function daysCarryHistory(days: ChartDay[]): boolean {
 /** A click-through rate as a percentage with one decimal place, "4.2%", or "" for none. */
 export function ctrTextOf(ctr: number | null, locale?: string): string {
   if (ctr === null) return ''
-  return new Intl.NumberFormat(locale, {
-    style: 'percent',
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  }).format(ctr)
+  return numberFormatOf(
+    { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 },
+    locale,
+  ).format(ctr)
 }
 
 /** Whether the range starts before the history start, the first day the history holds. */
