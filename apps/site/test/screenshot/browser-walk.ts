@@ -1693,15 +1693,23 @@ try {
     )) as string | null
   }
 
+  /** The chip's width around each shape of time, from `docs/research/youtube-duration-badge.md`. */
+  const minutesChipPx = 38.45
+  const hoursChipPx = 48.44
+
   /**
-   * Fails unless each landscape tile of slot A that has a duration badge carries one `.t-badge` on
-   * its image's bottom right corner at the size table's offset, with the badge's text, height and
-   * Roboto, and the tile without one carries none. The badge is `aria-hidden`, so it is read from
-   * the image's card, not the accessibility tree.
+   * Fails unless each landscape tile of the slot that has a duration badge carries one `.t-badge`
+   * on its image's bottom right corner at the size table's offset, with the badge's text, width,
+   * height and Roboto, and the tile without one carries none. The badge is `aria-hidden`, so it is
+   * read from the image's card, not the accessibility tree.
    */
-  async function durationBadgesOnTheTiles(where: string, titled: string): Promise<void> {
+  async function durationBadgesOnTheTiles(
+    where: string,
+    titled: string,
+    { slot = 'A', text = DURATION_BADGE_TEXT, widthPx = minutesChipPx } = {},
+  ): Promise<void> {
     for (const size of LANDSCAPE_TILES) {
-      const name = `Thumbnail A at ${size.width}px`
+      const name = `Thumbnail ${slot} at ${size.width}px`
       const drawn = (await on(
         await control('image', name),
         `function () {
@@ -1714,6 +1722,7 @@ try {
             imageRight: image.right,
             imageBottom: image.bottom,
             text: badge?.textContent ?? null,
+            width: box?.width ?? null,
             height: box?.height ?? null,
             right: box?.right ?? null,
             bottom: box?.bottom ?? null,
@@ -1725,6 +1734,7 @@ try {
         imageRight: number
         imageBottom: number
         text: string | null
+        width: number | null
         height: number | null
         right: number | null
         bottom: number | null
@@ -1740,9 +1750,13 @@ try {
       }
       const off = (value: number | null, wanted: number) =>
         value === null || Math.abs(value - wanted) > 0.5
-      if (drawn.text !== DURATION_BADGE_TEXT || off(drawn.height, DURATION_BADGE.heightPx)) {
+      if (
+        drawn.text !== text ||
+        off(drawn.width, widthPx) ||
+        off(drawn.height, DURATION_BADGE.heightPx)
+      ) {
         throw new Error(
-          `In ${where}, ${titled}, "${name}"'s badge reads ${String(drawn.text)} at ${String(drawn.height)}px tall`,
+          `In ${where}, ${titled}, "${name}"'s badge reads ${String(drawn.text)} at ${String(drawn.width)}x${String(drawn.height)}px, not ${text} at ${widthPx}x${DURATION_BADGE.heightPx}px`,
         )
       }
       if (
@@ -1776,6 +1790,27 @@ try {
         )
       }
     }
+  }
+
+  /** Loads the fixture into slot B, once slot A holds one, through the input beside "Add B". */
+  async function loadIntoSlotB(where: string): Promise<void> {
+    const { result: input } = (await send('Runtime.callFunctionOn', {
+      objectId: await control('button', 'Add B'),
+      functionDeclaration: 'function () { return this.nextElementSibling }',
+    })) as { result: { objectId?: string } }
+    if (!input.objectId) throw new Error(`In ${where}, "Add B" has no file input beside it`)
+    await send('DOM.setFileInputFiles', { files: [thumbnailFixture], objectId: input.objectId })
+  }
+
+  /** Replaces what the "Video length" field holds, as a creator types over it, and leaves focus there. */
+  async function typeVideoLength(text: string): Promise<void> {
+    await on(
+      await control('textbox', 'Video length'),
+      'function () { this.focus(); this.select() }',
+    )
+    if (text) await send('Input.insertText', { text })
+    else await pressKey('Backspace', 8)
+    await evaluate('new Promise((resolve) => requestAnimationFrame(() => resolve(true)))')
   }
 
   /** The tile whose card holds each `.t-newbadge`, and the badge against its image's top left. */
@@ -1903,6 +1938,65 @@ try {
           )
           await durationBadgesOnTheTiles(where, 'with a title')
           await belowTitlesStartAtTheirIndent(where)
+
+          // stillstats#890: one typed length on every candidate, the chip growing to fit an hour.
+          await loadIntoSlotB(where)
+          for (const { width } of LANDSCAPE_TILES) {
+            await tileOnceDecoded(await controlOnceShown('image', `Thumbnail B at ${width}px`))
+          }
+          await typeVideoLength('1:02:25')
+          for (const slot of ['A', 'B']) {
+            await durationBadgesOnTheTiles(where, `slot ${slot} with an hour typed`, {
+              slot,
+              text: '1:02:25',
+              widthPx: hoursChipPx,
+            })
+          }
+          await typeVideoLength('soon')
+          for (const slot of ['A', 'B']) {
+            await durationBadgesOnTheTiles(where, `slot ${slot} with no time typed`, { slot })
+          }
+          const field = await control('textbox', 'Video length')
+          const described = async () =>
+            (await on(
+              field,
+              `function () {
+                const hint = document.getElementById(this.getAttribute('aria-describedby') ?? '')
+                return { invalid: this.getAttribute('aria-invalid'), hint: hint?.textContent ?? null }
+              }`,
+            )) as { invalid: string | null; hint: string | null }
+          // Well down the rails, where only the stuck toolbar is on screen.
+          await evaluate(`window.scrollTo({ top: 1200, behavior: 'instant' })`)
+          const typing = await described()
+          await on(field, 'function () { this.blur() }')
+          await evaluate('new Promise((resolve) => requestAnimationFrame(() => resolve(true)))')
+          const refused = await described()
+          if (typing.invalid || typing.hint || refused.invalid !== 'true' || !refused.hint) {
+            throw new Error(
+              `In ${where}, "Video length" is described so while typed in and once left: ${JSON.stringify([typing, refused])}`,
+            )
+          }
+          const hintBox = (await on(
+            field,
+            `function () {
+              const box = document
+                .getElementById(this.getAttribute('aria-describedby'))
+                .getBoundingClientRect()
+              return { scrolled: window.scrollY, top: box.top, bottom: box.bottom, window: innerHeight }
+            }`,
+          )) as { scrolled: number; top: number; bottom: number; window: number }
+          if (hintBox.scrolled < 1000 || hintBox.top < 0 || hintBox.bottom > hintBox.window) {
+            throw new Error(
+              `In ${where}, down the rails the "Video length" hint sits so: ${JSON.stringify(hintBox)}`,
+            )
+          }
+          await typeVideoLength('')
+          await evaluate(`document.querySelector('.t-chip[data-slot="B"] .t-chip__remove').click()`)
+          await waitFor(
+            `document.querySelector('img[alt^="Thumbnail B at"]') === null`,
+            `In ${where}, "Remove" left slot B's tiles`,
+            50,
+          )
 
           await newBadgeOnItsTile(where)
           if ((await pressInGroup('"New" badge', 'Hide')) !== 'true') {
