@@ -33,6 +33,7 @@ Local runs used Node v26.3.0, while `package.json` asks for `>=24.22.1 <25`.
 
 - Measure unfinished jobs in `stopWorker` by draining registered queues with `boss.offWork(name, { wait: true })` raced against `waitMs`, checking `boss.getWipData().some(({ count }) => count > 0)` right after the race, and then finishing shutdown with `boss.stop({ graceful: false })`, rather than guessing from a parallel `setTimeout` around `boss.stop({ graceful: true })`. This keeps `stopWorker`'s caller contract and `apps/worker/src/jobs.ts` untouched while eliminating false positives from `pg-boss` pre-stop and `registrar.stop()` overhead.
 - Share one idempotent `stopping` promise across `SIGTERM` and `SIGINT` in `apps/worker/src/worker.ts` via `process.on` (removing both listeners in `.finally(...)`), so duplicate stop signals neither abort an active drain nor call `pool.end()` twice.
+- A running worker's stop is tested on the real entry script, against a `migrationDatabase` of its own, with a table lock holding its job open. Precedent for the database: `apps/api/src/delete-user-races.test.ts`. A Vitest worker's shared database would let the script run jobs other tests left there.
 
 ## Confirmed Issues
 
@@ -212,3 +213,15 @@ Tests added: 5 across 2 files (`scripts/images-start-with-node.test.mjs`: 2; `ap
 ## Verdict
 
 **Not ready** to open a PR as-is. Fix **Findings 1 and 2** (both MEDIUM, on the worker's deploy-stop path) before opening the PR, and complete **Needs Further Investigation A** (real-container stop measurement and Dokploy start-command check) before merge. **Finding 3** (LOW comment hygiene) can land in the same pass or as a follow-up.
+
+## Remediation — 2026-12-28
+
+| Finding    | Commit                                                                                                                  | Proof                                                                                                                             | Comments added               | Verify verdict                                    |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- | ------------------------------------------------- |
+| 1 (MEDIUM) | `3660695e` finding 1: a stop counted finished jobs as cut off when pg-boss was slow                                     | red→green: `pnpm exec vitest run apps/worker/test/stop.test.ts`, and `repro/stop-near-deadline.test.ts`                           | 0 (test limits header edited) | proved by execution                               |
+| 2 (MEDIUM) | `3214144c` finding 2: a second stop signal cut off the running job or crashed the stop                                  | red→green: `pnpm exec vitest run apps/worker/test/worker.test.ts`, and `repro/worker-duplicate-signal.test.ts`                    | 1 (why the test locks a table) | proved by execution                               |
+| 3 (LOW)    | not worked                                                                                                              | none                                                                                                                              | none                         | deferred: the round's scope was findings 1 and 2 |
+
+Finding 2's handler also returns the shared promise, which the recommended diff did not: Biome reported the variable as unused.
+
+The graceful stop's two other behaviours are dropped on purpose. pg-boss gives its background migrations the wait too, but `startJobRunner` sets `migrate: false`, so none runs. Its cron pass now goes on during the wait, and a job it sends then stays queued for the next worker.
