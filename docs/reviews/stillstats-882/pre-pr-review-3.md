@@ -156,3 +156,26 @@ const worker = await openWorkerDatabase(pool, { jobs: jobQueue(boss) })
 ## Verdict
 
 **Not ready to merge:** 2 MEDIUM breaks proved by execution (0 CRITICAL, 0 HIGH, 2 MEDIUM, 0 LOW). Both MEDIUM breaks are merge blockers and must be fixed before opening/merging the PR.
+
+## Remediation: 2026-12-29
+
+| Finding    | Commit                                                                                | Proof                                                                                                                  | Comments added                                                                | Verify verdict      |
+| ---------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------- |
+| 1 (MEDIUM) | `11271f14` finding 1: ten running jobs kept a stop from putting any of them back      | red→green: `pnpm exec vitest run apps/worker/test/worker.test.ts`, and `repro/worker-pool-exhaustion-deadlock.test.ts` | 1 in the code (why there are two pools), 2 in the tests, limits header edited | proved by execution |
+| 2 (MEDIUM) | `e73441d2` finding 2: a job fetched as the wait ran out kept working beside its retry | red→green: `pnpm exec vitest run apps/worker/test/stop.test.ts`, and `repro/stop-inflight-fetch-race.test.ts`          | 0 (a test helper's comment edited)                                            | proved by execution |
+
+Finding 1's fix differs from the recommended diff in one place: the function that closes both pools is `allPools` in `apps/worker/src/stop.ts`, so a test can make one pool fail to close.
+
+Finding 1's test in the suite holds ten jobs open in the real worker and checks that pg-boss still claims and settles an eleventh. It does not send a stop signal, which would add the 8 second wait to every run. The stop itself, with all ten jobs back in `retry` and exit code 1, is proved in `repro/worker-pool-exhaustion-deadlock.test.ts`.
+
+Two results of the fixes to expect:
+
+- pg-boss can claim an eleventh job while ten hold their connections. That job is `active` while it waits for one, where before it stayed in its queue.
+- The worker can open up to 20 connections, 10 for each pool, where before it opened up to 10.
+
+Checks at `e73441d2`: type check, lint, `pnpm test:tooling` and all four repros passed. The full suite, run as two shards at once, passed 8,347 tests and failed 1: `apps/web/src/earlier-line.test.ts`, "a short February", timed out at 5 seconds. This branch changes nothing in `apps/web`. The file passed when run alone, 29 of 29. The runs used Node v26.3.0, and the repository asks for Node 24.
+
+## Approach decisions
+
+- pg-boss and the job handlers each have a pool in `apps/worker/src/worker.ts`, both named by `workerSession(version)`. Only pg-boss's keeps an idle connection, for the running-worker check.
+- `stopWorker` counts any worker that `boss.getWipData()` still lists after the wait as unfinished. This replaces the `count > 0` check in review 1's approach decisions. The rest of that decision stands: drain with `offWork`, then `boss.stop({ graceful: false })`.
