@@ -179,7 +179,7 @@ export function HeaderMenu({
                   {text}
                   <ExternalLink aria-hidden="true" className="sidebar-external-icon" />
                 </a>
-                {text === getMoreViewsText && <UploadLinkHelp layer="top" className="left-46" />}
+                {text === getMoreViewsText && <UploadLinkHelp layer="top" className="left-45" />}
               </li>
             ))}
           </ul>
