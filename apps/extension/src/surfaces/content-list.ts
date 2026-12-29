@@ -4,6 +4,7 @@ import type { VideosRead } from '../product-api.ts'
 import {
   pageTitleIn,
   tableHeaderIn,
+  titleIsInset,
   videoHrefIn,
   videoListIn,
   videoRowsIn,
@@ -205,6 +206,7 @@ export function contentList(options: SurfaceOptions): Surface {
       document,
       surface: 'content_list',
       view,
+      inset: titleIsInset(title),
       lineOpened: (click) => lineClicks.opened('content_list', click),
     })
     title.after(line)
