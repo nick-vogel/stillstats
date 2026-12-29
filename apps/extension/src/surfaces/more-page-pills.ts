@@ -17,6 +17,11 @@ type Release = 'off' | 'on' | 'refreshing'
  * `signedInReadKeptMs` old. No timer asks: a tab nothing changes in keeps what it shows.
  */
 export function morePagePills({ ask }: Pick<SurfaceOptions, 'ask'>) {
+  return releaseOf(() => ask({ type: 'more-page-pills' }))
+}
+
+/** `morePagePills`' holder for any flag the background answers, which `askFlag` asks. */
+export function releaseOf(askFlag: () => Promise<boolean>) {
   let on = false
   let answeredAt: number | undefined
   let asking = false
@@ -39,7 +44,7 @@ export function morePagePills({ ask }: Pick<SurfaceOptions, 'ask'>) {
       if (!asking && !stands) {
         asking = true
         void Promise.resolve()
-          .then(() => ask({ type: 'more-page-pills' }))
+          .then(askFlag)
           .catch(() => false)
           .then((answer) => {
             const wasOn = on

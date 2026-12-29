@@ -65,14 +65,19 @@ const pageRead =
   /\b(?:textContent|innerText|innerHTML|outerHTML|nodeValue|wholeText|dataset|attributes|getComputedStyle)\b|\.value\b|\.data\b/g
 
 /**
- * The one read of what Studio shows that the surfaces make: the words of the selected period, which
- * Studio's new analytics page says nowhere else (stillstats#92). ADR 0008 and the privacy policy
- * both name the selected period among what the extension reads.
+ * The two reads of what Studio shows that the surfaces make. ADR 0008 and the privacy policy name
+ * both among what the extension reads.
+ *
+ * - The words of the selected period, which Studio's new analytics page says nowhere else
+ *   (stillstats#92).
+ * - The labels along the edges of its Views chart, the scale and the dates, which place the engaged
+ *   views line (stillstats#866). They leave the browser nowhere, and no figure is made of them.
  */
 const selectedPeriodRead =
   'selectors/analytics.ts: return chip && { words: chip.textContent, fromMenu: chip.matches(\'[role="combobox"]\') }'
+const chartLabelsRead = 'selectors/analytics.ts: ticks.map((tick) => tick.textContent.trim()),'
 
-test("the page surfaces and their selectors read no text, value or style from the page but the selected period's words, and write text only in render.ts by assignment", () => {
+test("the page surfaces and their selectors read no text, value or style from the page but the selected period's words and the Views chart's labels, and write text only in render.ts by assignment", () => {
   const reads = pageSources.flatMap(({ file, source }) =>
     source.split('\n').flatMap((line, index) =>
       [...line.matchAll(pageRead)]
@@ -84,7 +89,7 @@ test("the page surfaces and their selectors read no text, value or style from th
     ),
   )
 
-  expect(reads).toEqual([{ at: expect.any(String), read: selectedPeriodRead }])
+  expect(reads.map(({ read }) => read)).toEqual([chartLabelsRead, selectedPeriodRead])
 })
 
 test("the only attribute the page surfaces and their selectors read is a link's href", () => {

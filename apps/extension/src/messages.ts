@@ -4,7 +4,14 @@ import type {
   ShownExtensionEvent,
 } from '@creator-analytics/api-types'
 import { browser } from 'wxt/browser'
-import type { ChannelsRead, UploadsRead, VideosQuery, VideosRead } from './product-api.ts'
+import type {
+  ChannelsRead,
+  UploadsRead,
+  VideoDaysQuery,
+  VideoDaysRead,
+  VideosQuery,
+  VideosRead,
+} from './product-api.ts'
 
 /** The names of the usage events the watch reports, as against a surface's link clicks. */
 export const surfaceEventNames = ['extension_surface_shown', 'extension_surface_missing'] as const
@@ -31,6 +38,9 @@ export type BackgroundRequest =
   | { type: 'usage-event'; event: ExtensionEvent }
   | { type: 'youtube-access' }
   | { type: 'more-page-pills' }
+  /** The days of one video's engaged views, for the line on Studio's Views chart. */
+  | ({ type: 'read-video-days' } & VideoDaysQuery)
+  | { type: 'studio-chart-line' }
 
 /** True once a usage event is settled: sent, or not allowed to be sent. */
 export type Settled = boolean
@@ -51,6 +61,12 @@ export interface BackgroundAnswer {
    * (`release_more_page_pills`, stillstats#760). False when the flag was not read.
    */
   'more-page-pills': boolean
+  'read-video-days': VideoDaysRead
+  /**
+   * Whether the engaged views line on Studio's Views chart is released
+   * (`release_studio_chart_line`, stillstats#866). False when the flag was not read.
+   */
+  'studio-chart-line': boolean
 }
 
 export type AskBackground = <R extends BackgroundRequest>(

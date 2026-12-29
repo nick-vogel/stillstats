@@ -76,6 +76,32 @@ export function hubViewsNumberRowIn(section: Element): Element | null {
 }
 
 /**
+ * Studio's Views chart on the new page, in the Views card (`hubViewsNumberRowIn`), once Studio has
+ * drawn it: the element that holds its picture, its plot area, the grid lines at the top and the
+ * bottom of its scale, and the labels along its edges, the scale's from the top down and the dates
+ * from the start on. The labels are the one thing of the chart the extension reads, to place its own
+ * line (stillstats#866), never the creator's line or its points. Studio draws the picture anew on a
+ * change of period and of size.
+ */
+export function hubViewsChartIn(section: Element) {
+  const card = section.querySelector(
+    '[data-target-id^="video_overview_time_period_dependent_key_metrics_grid_"] yt-card-view-model',
+  )
+  const chart = card?.querySelector('svg.aplos-chart-svg')
+  const holder = chart?.parentElement
+  const plot = chart?.querySelector('.mouseCapturePane')
+  const scale = [...(chart?.querySelectorAll('.y2.axis > .tick') ?? [])]
+  const top = scale.at(0)?.querySelector('.gridline')
+  const bottom = scale.at(-1)?.querySelector('.gridline')
+  if (!chart || !holder || !plot || !top || !bottom) return null
+  const dates = [...chart.querySelectorAll('.x.axis > .tick')]
+  const [scaleLabels = [], dateLabels = []] = [scale, dates].map((ticks) =>
+    ticks.map((tick) => tick.textContent.trim()),
+  )
+  return { holder, plot, top, bottom, scaleLabels, dateLabels }
+}
+
+/**
  * The words of the selected period on the new page, and whether it was picked from the More menu,
  * whose chip then takes the period's words, or null while Studio marks none.
  */
