@@ -103,6 +103,32 @@ describe('the time a chart since publish covers', () => {
   })
 
   test.each([
+    ['an hour and minute that swap', 'en', 'Dec 28, 2026, 4:05 PM', now, '2026-12-28T21:05:00Z'],
+    ['a 24-hour clock', 'de', '28. Dez. 2026, 15:17', now, '2026-12-28T20:17:00Z'],
+    [
+      'a day, hour and minute that swap',
+      'en',
+      'Dec 3, 2026, 5:04 PM',
+      Date.parse('2026-12-04T21:00:00Z'),
+      '2026-12-03T22:04:00Z',
+    ],
+  ])('reads each number in its own place, with %s', (_, language, last, at, to) => {
+    const first = language === 'de' ? '1. Dez. 2026, 09:30' : 'Dec 1, 2026, 9:30 AM'
+    expect(
+      spanSincePublish({ labels: [first, last], publishedAt, now: at, language, zone })?.to,
+    ).toBe(Date.parse(to))
+  })
+
+  test.each([
+    ['a publish month that differs', { labels: ['Jan 1, 2026, 9:30 AM', 'Dec 28, 2026, 5:14 PM'] }],
+    ['a publish day and hour that swap', { publishedAt: '2026-12-09T06:30:00Z' }],
+    [
+      'an end more than a day ago, whose numbers name a later time in another order',
+      {
+        labels: ['Dec 1, 2026, 9:30 AM', 'Dec 3, 2026, 4:05 PM'],
+        now: Date.parse('2026-12-04T22:20:00Z'),
+      },
+    ],
     ['another publish time', { labels: ['Dec 1, 2026, 9:31 AM', 'Dec 28, 2026, 5:14 PM'] }],
     ['an end more than a day ago', { labels: ['Dec 1, 2026, 9:30 AM', 'Dec 27, 2026, 5:14 PM'] }],
     ['no publish time', { publishedAt: null }],

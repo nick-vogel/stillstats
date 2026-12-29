@@ -84,6 +84,37 @@ export function scaleTopOf(labels: string[], language: string): number | undefin
     : undefined
 }
 
+/** The browser's ways to write a date in `language`, its month as a number, short and in full. */
+const writersOf = (language: string, fields: Intl.DateTimeFormatOptions): Intl.DateTimeFormat[] =>
+  (['numeric', 'short', 'long'] as const).map(
+    (month) =>
+      new Intl.DateTimeFormat(language, {
+        calendar: 'gregory',
+        year: 'numeric',
+        month,
+        day: 'numeric',
+        ...fields,
+      }),
+  )
+
+/**
+ * Whether `label` names the time `at` as one of `writers` writes it: the same numbers in the same
+ * order, since 4:05 is not 5:04, with the month's and the half day's words in it.
+ */
+function isWritten(label: string, at: number, writers: Intl.DateTimeFormat[]): boolean {
+  const numbers = numbersIn(label).join()
+  const words = label.toLowerCase()
+  return writers.some((writer) => {
+    const parts = writer.formatToParts(at).filter(({ type }) => type !== 'literal')
+    return (
+      parts.flatMap(({ value }) => numbersIn(value)).join() === numbers &&
+      parts
+        .filter(({ value }) => numbersIn(value).length === 0)
+        .every(({ value }) => words.includes(value.toLowerCase().replace(/\.$/, '')))
+    )
+  })
+}
+
 const pacificDay = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'America/Los_Angeles',
   year: 'numeric',
@@ -169,33 +200,8 @@ export function spanSincePublish({
   const from = publishedAt === null ? Number.NaN : Date.parse(publishedAt)
   if (Number.isNaN(from)) return undefined
   return known(() => {
-    const clock = new Intl.DateTimeFormat(language, {
-      timeZone: zone,
-      calendar: 'gregory',
-      year: 'numeric',
-      month: 'numeric',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: 'numeric',
-    })
-    const names = (label: string, at: number): boolean => {
-      const parts = Object.fromEntries(
-        clock.formatToParts(at).map(({ type, value }) => [type, value]),
-      )
-      const numberOf = (part: string | undefined) => Number(withAsciiDigits(part ?? ''))
-      const time = [
-        numberOf(parts.year),
-        numberOf(parts.day),
-        numberOf(parts.hour),
-        numberOf(parts.minute),
-      ]
-      const numbers = numbersIn(label)
-      const half = parts.dayPeriod?.toLowerCase()
-      return (
-        (sameNumbers(numbers, time) || sameNumbers(numbers, [...time, numberOf(parts.month)])) &&
-        (half === undefined || label.toLowerCase().includes(half))
-      )
-    }
+    const writers = writersOf(language, { timeZone: zone, hour: 'numeric', minute: 'numeric' })
+    const names = (label: string, at: number) => isWritten(label, at, writers)
     if (!names(first, from)) return undefined
     const latest = Math.floor(now / minuteMs) * minuteMs
     for (let to = latest; to > Math.max(from, latest - dayMs); to -= minuteMs)
