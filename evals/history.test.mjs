@@ -349,6 +349,22 @@ setInterval(() => {}, 1000)
     expect(status, 'the real index is untouched').toBe(' M AGENTS.md\n')
   })
 
+  it('runs a task named twice once, and refuses a label that holds a run or a task by its path', () => {
+    const { dir, repo, args } = start()
+    const again = (...more) =>
+      spawnSync(process.execPath, [...args, ...more], { cwd: repo, encoding: 'utf8' })
+    const rows = () => readFileSync(join(dir, 'out/run/rows.jsonl'), 'utf8').trim().split('\n')
+
+    expect(again('--task', 'one', '--task', 'one', '--jobs', '2').status).toBe(0)
+    expect(rows()).toHaveLength(1)
+    expect(again()).toMatchObject({ status: 2, stderr: expect.stringContaining('--label') })
+    expect(rows()).toHaveLength(1)
+    expect(again('--label', 'other', '--task', '../tasks/one')).toMatchObject({
+      status: 2,
+      stderr: expect.stringContaining('--task'),
+    })
+  })
+
   it('closes the results of every label and every checkout to a session', () => {
     const { dir, repo, args } = start({
       body: `#!/usr/bin/env node

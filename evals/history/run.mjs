@@ -102,13 +102,15 @@ function isInRepo(path) {
 }
 const out = join(resolve(values.out), values.label)
 if (isInRepo(out)) refuse('--out is inside this repository, and a stream is private')
+if (existsSync(join(out, 'rows.jsonl'))) refuse(`${out} holds a run. Pick another --label`)
 
 const ids =
-  values.task ??
+  (values.task && [...new Set(values.task)]) ??
   readdirSync(values.tasks, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map(({ name }) => name)
     .sort()
+if (!ids.every((id) => /^\w[\w.-]*$/.test(id))) refuse('--task is the name of one task')
 const tasks = await Promise.all(
   ids.map(async (id) => {
     const dir = resolve(values.tasks, id)
