@@ -9,9 +9,11 @@ import {
   type RangeBounds,
   type RefusalAnswer,
   type SummaryRequest,
+  type SummaryUpload,
+  type SummaryUploadsAnswer,
 } from '@creator-analytics/api-types'
 import { type ComponentType, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { readAnswer } from './api.ts'
+import { latestOnly, readAnswer, useRequestState } from './api.ts'
 import { MetricCard, ShortCard, ShortCardPlace } from './Cards.tsx'
 import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
 import { useCanReturnToPro } from './can-upgrade.ts'
@@ -19,6 +21,8 @@ import { changeShownOf } from './card-change.ts'
 import { cardNoteOf } from './card-notes.ts'
 import type { Card } from './cards.ts'
 import {
+  markersQueryOf,
+  numbersFirstQueryOf,
   type SummaryView,
   summaryPlaceOf,
   summaryQueryOf,
@@ -63,6 +67,7 @@ import {
   summaryGridOf,
   summaryPlacesOf,
 } from './summary-grid.ts'
+import type { MarkerRowPlace } from './UploadMarkers.tsx'
 import type { ListMark, SummaryPlaceList } from './video-list.ts'
 import { daysCarryRevenue } from './views-chart.ts'
 import { useWideViewport } from './wide-viewport.ts'
@@ -139,11 +144,31 @@ async function readSummary(
   return {
     kind: 'read',
     body: await readAnswer<ChannelSummaryAnswer>(
-      `/api/channels/${channelId}/summary?${summaryQueryOf(query)}`,
+      `/api/channels/${channelId}/summary?${numbersFirstQueryOf(query)}`,
     ),
     key,
     ...sent,
   }
+}
+
+/** The uploads that landed after the numbers, or null when they could not be read. */
+type LateUploads = { uploads: SummaryUpload[] | null }
+
+/**
+ * Reads the uploads of a summary that `answered` with `uploadsPending` (stillstats#883), and
+ * nothing else of it. With no day there is no upload to read. The API joins the read already
+ * running, so this asks once and waits. A refusal, an error or a list the API no longer reads is no
+ * uploads.
+ */
+async function readLateUploads(
+  channelId: string,
+  summary: SummaryRequest,
+  answered: ChannelSummaryAnswer,
+): Promise<LateUploads> {
+  const query = markersQueryOf(summary, answered)
+  if (!query) return { uploads: [] }
+  const body = await readAnswer<SummaryUploadsAnswer>(`/api/channels/${channelId}/summary?${query}`)
+  return { uploads: 'uploads' in body ? body.uploads : null }
 }
 
 /** Edit mode's part of the grid (`GridEdit`) and the draft's keys, one per layout card. */
@@ -180,6 +205,7 @@ function SummaryFiguresView({
   onGiveRevenueConsent,
   edit,
   compare,
+  lateUploads,
 }: {
   view: Extract<SummaryView, { kind: 'figures' }>
   route: Route
@@ -188,6 +214,8 @@ function SummaryFiguresView({
   edit: SummaryEdit | undefined
   /** Whether the cards hold the **Change** line's place (`changeShownOf`, stillstats#277). */
   compare: boolean
+  /** The uploads read after the numbers, or null while none have landed (stillstats#883). */
+  lateUploads: LateUploads | null
 }) {
   const { saved } = usePreferences()
   const phone = !useWideViewport()
@@ -209,6 +237,12 @@ function SummaryFiguresView({
   const canReturnToPro = useCanReturnToPro()
   const revenueDrawn = daysCarryRevenue(view.daily)
   const historyDrawn = daysCarryHistory(view.daily)
+  // Once held, the marker rows' place stays held, so the page never moves under them.
+  const markersPlace: MarkerRowPlace | undefined = lateUploads
+    ? 'kept'
+    : view.uploads
+      ? undefined
+      : 'reading'
   // Each part is a card of its own in the grid, so each waits for the lazy chart chunk behind its
   // own boundary, holding its own placeholder's place (stillstats#146).
   const charts = (part: 'charts' | 'table') => {
@@ -218,7 +252,8 @@ function SummaryFiguresView({
       route,
       navigate,
       shown,
-      uploads: view.uploads,
+      uploads: view.uploads ?? lateUploads?.uploads ?? undefined,
+      markersPlace,
       part,
       // The views chart (stillstats#293), and the subscriber charts (stillstats#294).
       summaryCharts: true,
@@ -596,6 +631,22 @@ export function ChannelSummaryFigures({
     summary && channelId !== null ? () => readSummary(channelId, summary, readKey, sentWith) : null,
     [channelId, window, range?.from, range?.to, format, visibility],
   )
+  // A summary that landed without its uploads owes them: asked for once for each summary read, and
+  // held apart from it, so the cards and the charts keep the answer they are built from. A failure
+  // is not asked for again, and neither is a summary read again for its change (stillstats#883).
+  const withoutUploads =
+    read?.kind === 'read' && read.key === readKey && 'uploadsPending' in read.body
+      ? read.body
+      : null
+  const uploadsOwed = withoutUploads !== null
+  const [lateUploads, setLateUploads] = useRequestState<LateUploads>(readKey)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `setLateUploads` is another one for each `readKey`, which names the channel and query the read asks for, and a summary read again for its change keeps the days first asked for
+  useEffect(() => {
+    if (!withoutUploads || !summary || channelId === null) return
+    return latestOnly(readLateUploads(channelId, summary, withoutUploads), setLateUploads, () =>
+      setLateUploads({ uploads: null }),
+    )
+  }, [uploadsOwed, setLateUploads])
   const compareShown = compare && confirmedCompare && !offPending
   const answerCarriesChange =
     read?.kind === 'read' && read.compareOn && read.offsLanded === compareOffs.offsLanded
@@ -747,6 +798,7 @@ export function ChannelSummaryFigures({
           onGiveRevenueConsent={onGiveRevenueConsent}
           edit={edit}
           compare={compare}
+          lateUploads={lateUploads}
         />
       )}
     </>

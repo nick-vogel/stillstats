@@ -20,11 +20,13 @@ export type { YearFigures } from './reads/year-totals.ts'
 export type { ReachReport } from './reporting-job.ts'
 export {
   createYouTubeGateway,
+  type PendingRead,
   quotaDayOf,
   type RateLimit,
   type ReachDownloadResult,
   type ReachReportsResult,
   type ReadManyOptions,
+  type ReadManyResults,
   type ReadRefusal,
   type ReadResult,
   type ReadTiming,
