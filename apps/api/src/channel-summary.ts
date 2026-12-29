@@ -384,7 +384,8 @@ export async function summariseChannel(
 
   const channelRange = await channelRangeScoped(readMany, today, summary)
   if (!channelRange.ok) return channelRange
-  const { range, processedThrough, creationDay, subscriberTotal } = channelRange
+  const { range, processedThrough, creationDay, subscriberTotal, lastProcessedDayFromCache } =
+    channelRange
 
   const creatorContentType = contentTypeOfFormat[format]
   const request = creatorContentType ? { ...range, creatorContentType } : range
@@ -405,7 +406,9 @@ export async function summariseChannel(
   // check.
   // `gateMiss: 'channelTotals'` guarantees a failing Analytics API stops before spending any Data
   // API quota on `uploads` or extra Analytics calls; once `channelTotals` answers, the rest run
-  // concurrently (and `uploads` joins any concurrent `/videos` load via singleflight).
+  // concurrently (and `uploads` joins any concurrent `/videos` load via singleflight). When Google
+  // has just answered `lastProcessedDay` in this request, that answer is the gate and every read
+  // runs at once (stillstats#871); a cached day says nothing of Google now, so the gate stays.
   const [totals, series, revenueTotals, revenueDays, revenueByFormat, channelUploads] =
     await readMany(
       [
@@ -416,7 +419,10 @@ export async function summariseChannel(
         { name: 'channelRevenueByFormat', request: byFormatRequest },
         { name: 'uploads', request: {} },
       ] as const,
-      { gateMiss: 'channelTotals', probeMissGroup: summaryRevenueProbe },
+      {
+        ...(lastProcessedDayFromCache ? { gateMiss: 'channelTotals' as const } : {}),
+        probeMissGroup: summaryRevenueProbe,
+      },
     )
   if (!totals.ok) return totals
   if (!series.ok) return series

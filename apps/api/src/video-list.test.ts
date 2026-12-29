@@ -26,6 +26,7 @@ import type { FakeUpload, VideoNumbers } from '@creator-analytics/fake-google'
 import { googleCallTimeoutMs } from '@creator-analytics/token-vault'
 import { quotaDayOf } from '@creator-analytics/youtube-gateway'
 import { describe, expect } from 'vitest'
+import { laterAnalyticsQueriesOverlap } from '../test/analytics-overlap.ts'
 import type { Browser } from '../test/browser.ts'
 import { badRangeQueries, metricQueriesOf } from '../test/custom-range.ts'
 import { channelsOf, connect, seedChannel, signIn, userIdOf } from '../test/flows.ts'
@@ -2386,6 +2387,8 @@ describe('seam 1: the video list keeps the existing refusals', () => {
     const read = await listVideos(browser, channelId)
 
     expect(read).toEqual({ status: 502, body: { refusal: 'google_failed' } })
+    // The last processed day alone: its failure ends the list before any other query.
+    expect(api.google.analyticsRequests).toHaveLength(1)
   })
 
   test('a list whose uploads read Google stops answering partway gets google_failed, and keeps the units spent before', async ({
@@ -2541,6 +2544,27 @@ describe('seam 1: the video list keeps the existing refusals', () => {
       level: 'error',
       message: "Google's token endpoint did not answer a call",
     })
+  })
+})
+
+describe('seam 1: the Analytics gate of a calendar video list', () => {
+  test('once Google has answered the last processed day in the same list, its other Analytics queries overlap', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api, [upload(1), upload(2)])
+
+    let listed: Awaited<ReturnType<typeof listVideos>> | undefined
+    const overlapped = await laterAnalyticsQueriesOverlap(api, async () => {
+      listed = await listVideos(browser, channelId, { window: 'last7' })
+    })
+
+    expect(listed?.status).toBe(200)
+    expect(overlapped).toBe(true)
+    // The last processed day, the metrics and the content types.
+    expect(api.google.analyticsRequests).toHaveLength(3)
   })
 })
 
