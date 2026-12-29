@@ -48,7 +48,7 @@ export async function stopWorker(
   } finally {
     clearTimeout(timer)
   }
-  const unfinished = boss.getWipData().some(({ count }) => count > 0)
+  const unfinished = boss.getWipData().length > 0
   await boss.stop({ graceful: false })
   if (unfinished) {
     logger.warn('Job worker stopped before every running job finished')

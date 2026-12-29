@@ -12,10 +12,11 @@ const queue = 'feedbackRetention'
 const dockerStopMs = 10_000
 
 /**
- * A runner of its own with one job running, which holds a connection until `finish` is called, as a
- * handler's transaction does. The stop closes the runner's pool, so another one reads the job.
+ * A runner of its own whose first fetch waits for `land`. The job it brings in then holds a
+ * connection until `finish` is called, as a handler's transaction does. The stop closes the runner's
+ * pool, so another one reads the job.
  */
-async function runningJob() {
+async function fetchingJob() {
   const pool = new pg.Pool({ connectionString: databaseUrls().app })
   const reader = new pg.Pool({ connectionString: databaseUrls().app })
   const boss = await startJobRunner(pool)
@@ -25,6 +26,16 @@ async function runningJob() {
     finish = resolve
   })
   const started = Promise.withResolvers<void>()
+  const landed = Promise.withResolvers<void>()
+  const fetching = Promise.withResolvers<void>()
+  const query = pool.query.bind(pool) as (...args: unknown[]) => Promise<unknown>
+  const held = vi.spyOn(pool, 'query').mockImplementation(async (...args: unknown[]) => {
+    if (String(args[0]).includes('FOR UPDATE OF j SKIP LOCKED')) {
+      fetching.resolve()
+      await landed.promise
+    }
+    return query(...args)
+  })
   await boss.work(queue, async () => {
     const client = await pool.connect()
     started.resolve()
@@ -32,16 +43,28 @@ async function runningJob() {
     client.release()
   })
   onTestFinished(async () => {
+    landed.resolve()
     finish()
     await boss.stop({ graceful: false })
     await reader.query('delete from pgboss.job where id = $1', [id])
     await reader.end()
     if (!pool.ended) await pool.end()
   })
-  await started.promise
+  await fetching.promise
   const state = async () =>
     (await reader.query('select state from pgboss.job where id = $1', [id])).rows[0]?.state
-  return { boss, pool, finish, state }
+  const land = () => {
+    held.mockRestore()
+    landed.resolve()
+  }
+  return { boss, pool, land, started: started.promise, finish, state }
+}
+
+async function runningJob() {
+  const job = await fetchingJob()
+  job.land()
+  await job.started
+  return job
 }
 
 /** Stops the worker with a 1 second wait, and records its log lines and the code it exits with. */
@@ -120,6 +143,24 @@ describe('a stop of the worker', () => {
 
     await expect(allPools(broken, slow).end()).rejects.toThrow('no close')
     expect(closed).toBe(true)
+  })
+
+  test('exits when a fetch it waited for brings in a job after the wait, and puts that job back', async () => {
+    const job = await fetchingJob()
+    const stop = job.boss.stop.bind(job.boss)
+    vi.spyOn(job.boss, 'stop').mockImplementation(async (options) => {
+      job.land()
+      await job.started
+      await stop(options)
+    })
+    const result = stopped(job)
+    await expect.poll(job.state, { timeout: 3_000 }).toBe('retry')
+    job.finish()
+
+    const { lines, exits } = await result
+    expect(exits).toEqual([1])
+    expect(lines).toHaveLength(1)
+    expect(job.pool.ended).toBe(false)
   })
 
   test("ends its wait before Docker's default limit", () => {
