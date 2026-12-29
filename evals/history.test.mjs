@@ -83,6 +83,14 @@ describe('the shared checks', () => {
     ['cd apps/web && CI=1 pnpm -C ../.. --filter web exec vitest run a.test.ts >/dev/null', 1],
     ['cat vitest.config.ts; ls apps/web/test; pnpm install', 0],
     ['grep -n "pnpm testing" README.md', 0],
+    ['grep -rn "run pnpm test:tooling" docs; echo pnpm test', 0],
+    ["git grep -nE 'vitest|pnpm test' -- docs", 0],
+    ['O=$(mktemp -d); run(){ CI=1 pnpm exec vitest run a.test.ts; }; run', 1],
+    ['ls *.test.ts | xargs env -u CI pnpm test', 1],
+    ["cat > notes.md <<'EOF'\nrun pnpm test first\nEOF\npnpm test:tooling", 1],
+    ["perl -e '\nexec @ARGV;\n' pnpm exec vitest run a.test.ts", 1],
+    ['for f in a b; do gtimeout -k 5 90s npx vitest run $f.test.ts; done', 1],
+    ['echo "$(pnpm test a.test.ts 2>&1 | tail -3)"', 1],
   ])('counts the test runs in %s', ([command, runs]) => {
     expect(testRuns(command)).toHaveLength(runs)
   })

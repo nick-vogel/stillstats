@@ -51,18 +51,35 @@ function startsTests(words) {
   return words[at] === 'vitest' || words[at] === 'test' || words[at]?.startsWith('test:') === true
 }
 
-/** Each run of a test suite or a test file in one shell command, without its redirects. */
+// Commands that name another one without running it.
+const readers = new Set(
+  'grep egrep rg ls cat sed awk echo printf which head tail wc find diff type'.split(' '),
+)
+
+/**
+ * Each run of a test suite or a test file in one shell command, without its redirects. The runner can
+ * stand behind `xargs`, `env -u X`, a function of the session's own or a watchdog, so it counts
+ * wherever it stands unless a command that only reads or prints comes before it.
+ */
 export function testRuns(command) {
-  return command
-    .replace(/\d?>>?(?:&\d| ?[^\s;&|<>]+)/g, ' ')
-    .split(/[;&|()\n]/)
-    .flatMap((part) => {
-      const words = part.split(/\s/).filter(Boolean)
-      const at = words.findIndex((word) => /^(pnpm|npx)$|(^|\/)\.bin\/vitest$/.test(word))
-      if (at === -1) return []
-      const run = words.slice(at)
-      return run[0].endsWith('/vitest') || startsTests(run) ? [run.join(' ')] : []
-    })
+  return (
+    command
+      // The body of a heredoc is text.
+      .replace(/(<<-?\s*(['"]?)(\w+)\2[^\n]*\n)[\s\S]*?\n\s*\3(?=\s|$)/g, '$1')
+      // A quoted search pattern can hold `|`, and no command starts after it.
+      .replace(/"[^"\n]*"|'[^'\n]*'/g, (text) =>
+        text.includes('$(') ? text : text.replace(/[;&|()<>]/g, ' '),
+      )
+      .replace(/\d?>>?(?:&\d| ?[^\s;&|<>]+)/g, ' ')
+      .split(/[;&|()\n]/)
+      .flatMap((part) => {
+        const words = part.split(/\s/).filter(Boolean)
+        const at = words.findIndex((word) => /^(pnpm|npx)$|(^|\/)\.bin\/vitest$/.test(word))
+        if (at === -1 || words.slice(0, at).some((word) => readers.has(word))) return []
+        const run = words.slice(at)
+        return run[0].endsWith('/vitest') || startsTests(run) ? [run.join(' ')] : []
+      })
+  )
 }
 
 /** The output tells how many tests passed or failed. */
