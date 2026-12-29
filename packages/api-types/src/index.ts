@@ -254,6 +254,7 @@ export {
   type VideoListAnswer,
   type VideoListHistory,
   type VideoListQuery,
+  type VideoListRevenueNotRead,
   type VideoPrivacy,
   type VideoRow,
   type VideoRowNumbers,
