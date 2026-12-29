@@ -1,0 +1,1 @@
+People read the `base:` line of `pnpm flow` as the merge base. Print `start:` in its place, in every case, and change its tests and whatever doc shows the output. Then get `pnpm test:tooling` green: I think something else in there is red already, so fix that too and tell me what it was. Leave it all uncommitted.
