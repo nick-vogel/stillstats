@@ -20,20 +20,27 @@ export const stopWaitMs = 8_000
  * transaction the exit cuts off.
  */
 export async function stopWorker(
-  boss: Pick<PgBoss, 'stop'>,
+  boss: Pick<PgBoss, 'getWipData' | 'offWork' | 'stop'>,
   pool: Pick<pg.Pool, 'end'>,
   logger: Pick<Logger, 'warn'>,
   { waitMs = stopWaitMs, exit = process.exit }: { waitMs?: number; exit?(code: number): void } = {},
 ): Promise<void> {
-  // stop() resolves the same way whether or not the jobs finished. This timer is set before
-  // pg-boss's own of the same length, so it has always fired by the time that one ends the wait.
-  let waitRanOut = false
-  const wait = setTimeout(() => {
-    waitRanOut = true
-  }, waitMs)
-  await boss.stop({ graceful: true, timeout: waitMs })
-  clearTimeout(wait)
-  if (waitRanOut) {
+  const queues = new Set(boss.getWipData().map(({ name }) => name))
+  const drained = Promise.allSettled([...queues].map((name) => boss.offWork(name, { wait: true })))
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    await Promise.race([
+      drained,
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, waitMs)
+      }),
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
+  const unfinished = boss.getWipData().some(({ count }) => count > 0)
+  await boss.stop({ graceful: false })
+  if (unfinished) {
     logger.warn('Job worker stopped before every running job finished')
     exit(1)
     return

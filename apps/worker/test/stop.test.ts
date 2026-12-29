@@ -1,11 +1,11 @@
-// Limits: this runs pg-boss and a real job in the test's process, with a wait cut to pg-boss's
-// minimum of 1 second. The container's stop signal, tini and Docker's own limit are outside it.
+// Limits: this runs pg-boss and a real job in the test's process, with a wait cut to 1 second. The
+// container's stop signal, tini and Docker's own limit are outside it.
 import { setTimeout as sleep } from 'node:timers/promises'
 import { startJobRunner } from '@creator-analytics/database'
 import { databaseUrls } from '@creator-analytics/database/testing'
 import { createLogger } from '@creator-analytics/reporter'
 import pg from 'pg'
-import { describe, expect, onTestFinished, test } from 'vitest'
+import { describe, expect, onTestFinished, test, vi } from 'vitest'
 import { stopWaitMs, stopWorker } from '../src/stop.ts'
 
 const queue = 'feedbackRetention'
@@ -68,6 +68,38 @@ describe('a stop of the worker', () => {
 
   test('puts a job that outlasts the wait back in its queue, then exits', async () => {
     const job = await runningJob()
+
+    const { lines, exits } = await stopped(job)
+
+    expect(await job.state()).toBe('retry')
+    expect(exits).toEqual([1])
+    expect(lines).toHaveLength(1)
+  })
+
+  test('counts a job that finished within the wait as finished, however long pg-boss then takes', async () => {
+    const job = await runningJob()
+    const query = job.pool.query.bind(job.pool) as (...args: unknown[]) => Promise<unknown>
+    let slowed = 0
+    vi.spyOn(job.pool, 'query').mockImplementation(async (...args: unknown[]) => {
+      if (String(args[0]).includes('.instance SET stopped_on')) {
+        slowed += 1
+        await sleep(800)
+      }
+      return query(...args)
+    })
+    const stop = stopped(job)
+    await sleep(500)
+    job.finish()
+
+    expect(await stop).toEqual({ lines: [], exits: [] })
+    expect(slowed).toBe(1)
+    expect(await job.state()).toBe('completed')
+    expect(job.pool.ended).toBe(true)
+  })
+
+  test('puts the running job back in its queue when the wait for it fails', async () => {
+    const job = await runningJob()
+    vi.spyOn(job.boss, 'offWork').mockRejectedValue(new Error('no wait'))
 
     const { lines, exits } = await stopped(job)
 
