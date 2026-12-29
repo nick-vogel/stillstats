@@ -1,0 +1,50 @@
+# Pre-PR review: stillstats#879 Offer phones a narrower picture on the homepage (adversarial)
+
+**Branch:** `stillstats-879-homepage-picture` vs `origin/main` (merge-base `eca1fc7f2883d9abad421acdd6db9d8f3aa328ad`, Merge pull request #867 from nick-vogel/release-2026.12.28)
+**Reviewed at:** HEAD `efb8c0e31c7e172e8484ac38730b867d14a5f574` (stillstats#879 pre-PR review 1), clean tree at start, 10 files total (8 outside `docs/reviews/`), +455 / -50
+**Reviewed against:** [stillstats#879](https://github.com/nick-vogel/stillstats/issues/879), `AGENTS.md`, `.claude/rules/` (`public-repository.md`, `testing.md`, `row-level-security-tests.md`, `youtube-test-limits.md`), and the global review rules
+**Date:** 2026-12-28
+**Reviewer:** Gemini Neon (high), adversarial pass
+
+## What was verified and how
+
+| Check                                                 | Method                                                                                                                                                                                                                | Result                     |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| Site and screenshot tests                             | `pnpm exec vitest run apps/site/test/screenshot/take-screenshot.test.ts apps/site/test/site.test.ts --no-file-parallelism`                                                                                            | 69 passed across 2 files   |
+| Site typecheck                                        | `pnpm --filter @creator-analytics/site typecheck`                                                                                                                                                                     | Passed                     |
+| Lint and test-limits check                            | `pnpm lint`                                                                                                                                                                                                           | Passed, 0 errors           |
+| Tooling tests                                         | `pnpm test:tooling`                                                                                                                                                                                                   | 284 passed across 12 files |
+| Private-terms check                                   | `pnpm check:private --range eca1fc7f2883d9abad421acdd6db9d8f3aa328ad..HEAD`                                                                                                                                           | Passed, 0 findings         |
+| Chrome `srcset` and `sizes` selection matrix          | Served built `apps/site/dist` to headless Chrome across phone 3x (390 to 440 px, plus 441, 466, 467 px), phone 2x, desktop 2x (640 to 1440 px), desktop 1.5x and 1x, root font sizes 12/20/24 px, and phone landscape | Held                       |
+| Reserved geometry vs merge-base                       | Compared rendered `img.app-screenshot` bounding box in Chrome on built HEAD vs `srcset`/`sizes` stripped (merge-base equivalent) at 393@3x, 440@3x, and 1280@2x                                                       | Held                       |
+| Resize and signed-in layout stability                 | Loaded homepage in Chrome at 390@3x then resized to 1280@2x; separately resolved `GET /api/me` signed-in after 150 ms at 412@3x and 1280@2x                                                                           | Held                       |
+| `take-screenshot.ts` live capture and scale switch    | Ran `capture([1.5, 1])`, single-load `capture([1])`, and empty `capture([])` in headless Chrome against `startStubApi(0, screenshotStubOptions())`                                                                    | Held                       |
+| Committed pair screen match and sharpness             | Pixel-diffed committed `app-screenshot.webp` vs `app-screenshot-1280.webp` and both against fresh Chrome captures in a Chrome canvas                                                                                  | Held                       |
+| WebP chunk and sample-data inspection                 | Walked all RIFF chunks of both committed WebP files and visually inspected both images                                                                                                                                | Held                       |
+| `webpSizeOf` edge and real-format inputs              | Exercised `webpSizeOf` on both committed `VP8X` files, Chrome canvas `VP8X`, real plain `VP8 ` chunks extracted from both files, synthetic `VP8 ` with scale bits, `VP8L`, truncated headers, PNG, and empty buffer   | Held                       |
+| `site.test.ts` red-check and mutations                | Ran the new `site.test.ts` assertion logic against `git show eca1fc7f:apps/site/index.html`, HEAD, built `dist/index.html`, and mutated `srcset`/`sizes` strings                                                      | Held                       |
+| Hono API serving, headers, and markup preservation    | Requested `/`, `/app-screenshot.webp`, and `/app-screenshot-1280.webp` from `createApi`, and diffed the homepage `<img>` attributes and JSON-LD against merge-base                                                    | Held                       |
+| `take-screenshot.ts` failure paths and partial writes | Inspected `apps/site/test/screenshot/take-screenshot.ts:112-127,182-195` for banner rejection, `stub.unanswered`, Chrome cleanup, and write ordering                                                                  | Cleared                    |
+
+**Overall:** Every promise in stillstats#879 held under execution in real headless Chrome, the Hono API, and Node. Phones at 3x from 390 to 440 px download only the 1280 px file, desktops at 2x download only the 1920 px file, reserved space and unchanged attributes match the merge-base, both committed images are native sharp captures of the same sample screen with no extra metadata, and `take-screenshot.ts` produces both sizes cleanly from one page load. No proven break was found.
+
+## Confirmed Issues
+
+None.
+
+## Reviewed and Dismissed
+
+- held: Chrome downloaded only `/app-screenshot-1280.webp` at 3x for every tested phone width from 390 through 466 px (including with 12, 20, and 24 px root font sizes), switched to `/app-screenshot.webp` at 467 px @3x, downloaded only `/app-screenshot.webp` at 2x from 681 through 1440 px (switching to 1280w only at 680 px and below where rendered physical width is at most 1251 px), downloaded 1920w in phone landscape @3x and at 1280@1.5x, and downloaded 1280w at 1280/1440@1x.
+- held: Rendered `img.app-screenshot` dimensions matched the merge-base identically at 393@3x (`353 x 339.83`), 440@3x (`400 x 385.06`), and 1280@2x (`1008 x 970.27`), with zero space change.
+- held: Resizing a live page from 390@3x to 1280@2x upgraded cleanly from `/app-screenshot-1280.webp` to `/app-screenshot.webp`, and resolving `GET /api/me` as signed-in swapped the hero button with zero shift in `img.app-screenshot` top/width/height and no duplicate image fetch.
+- held: Executing `take-screenshot.ts`'s `capture([1.5, 1])` in headless Chrome against `startStubApi` produced a `1920 x 1848` WebP and a `1280 x 1232` WebP with zero unanswered stub requests; switching scale mid-page from 1.5 to 1 matched a fresh `capture([1])` load with `maxDiff: 6` and 0 pixels differing by more than 30; an empty scale list rejected loudly via CDP (`deviceScaleFactor` mandatory) rather than writing empty output.
+- held: Pixel-diffing the two committed files against fresh `capture([1.5, 1])` captures proved both committed files show the exact same sample screen (neither shows the post-`5a78f277` `"(?)"` help button, and zero pixels outside that `17 x 15` px box differed by more than 30 between each committed file and its fresh native render), confirming `app-screenshot-1280.webp` is a native 1x capture rather than a soft downscale.
+- held: RIFF chunk inspection showed both committed WebP files contain only `VP8X`, the identical 456-byte sRGB `ICCP` profile, and `VP8 `, with no `EXIF`, `XMP `, or comment chunks, and visual inspection confirmed only sample channel data.
+- held: `webpSizeOf` parsed both committed `VP8X` files, Chrome canvas `VP8X` outputs, real plain `VP8 ` chunks extracted from both committed files, and synthetic `VP8 ` with scale bits set to exact pixel dimensions; non-WebP, `VP8L`, and truncated headers all threw loudly rather than returning wrong dimensions (no writer in the repo emits `VP8L` or truncated headers).
+- held: `site.test.ts`'s new test failed red against merge-base `apps/site/index.html` (`srcset` missing) and against a wrong `1080w` descriptor, and passed on HEAD and built `dist/index.html`; duplicate-candidate or synthetic `sizes="bogus"` mutants slip past the static string check only under hand-edited markup and are not a realistic regression path (and CSS sizing assertions belong out of unit tests per `.claude/rules/testing.md`).
+- held: `createApi` served both `/app-screenshot.webp` (148,392 bytes) and `/app-screenshot-1280.webp` (88,116 bytes) with HTTP 200, `content-type: image/webp`, `x-frame-options: DENY`, and byte equality to `apps/site/public/`; `/` carried `srcset`, `sizes`, `img-src 'self'` CSP, unchanged `src`/`width`/`height`/`alt`, and unchanged JSON-LD.
+- cleared: `apps/site/test/screenshot/take-screenshot.ts:112-127,182-195` checks the `"What's new"` banner before capturing and checks `stub.unanswered` after all scales are captured in memory and before either `writeFile`, always closing Chrome and the stub in `finally`, while `images` length is guaranteed equal to `screenshotFiles` length.
+
+## Verdict
+
+0 CRITICAL, 0 HIGH, 0 MEDIUM, 0 LOW. No proven break.
