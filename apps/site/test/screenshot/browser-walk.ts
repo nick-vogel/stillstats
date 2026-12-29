@@ -13782,9 +13782,9 @@ try {
     }
 
     // stillstats#883: with the uploads list out of the API's cache, the summary lands its numbers
-    // first and the upload markers once the list is read. The request for the markers, the one with
-    // no `uploads` in its query, is held through the Fetch domain while the landed page is measured,
-    // and again once the markers draw: the charts card and what sits under it have not moved.
+    // first and the upload markers once the list is read. The request for the markers, the one for
+    // the uploads alone, is held through the Fetch domain while the landed page is measured, and
+    // again once the markers draw: the charts card and what sits under it have not moved.
     for (const [width, metrics] of widths) {
       await walk(`state: late upload markers move nothing on the page at ${width}`, () =>
         withFlags({}, async () => {
@@ -13812,7 +13812,7 @@ try {
                 start: () => openPath('/app/'),
                 place: `document.querySelector('section.metric-charts .placeholder-upload-markers') !== null && document.querySelector('.placeholders, .video-list-rows .placeholder') === null`,
                 missing: 'the numbers never landed with a place for the markers',
-                pattern: '*/api/channels/*/summary?window=last28',
+                pattern: '*/api/channels/*/summary?*uploads=only',
               },
               async () => {
                 await delay(settleMs)

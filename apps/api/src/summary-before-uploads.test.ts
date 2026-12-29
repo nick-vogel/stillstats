@@ -3,7 +3,7 @@
 // Google's real one takes. Nick opening a channel for the first time in 23 hours on the deployed
 // product shows the wait itself: the numbers first, then the markers.
 
-import type { ChannelSummaryAnswer } from '@creator-analytics/api-types'
+import type { ChannelSummaryAnswer, SummaryUploadsAnswer } from '@creator-analytics/api-types'
 import {
   connections,
   quotaUsage,
@@ -66,6 +66,17 @@ async function readSummary(browser: Browser, channelId: string, query: Record<st
 }
 
 const whenCached = { uploads: 'when-cached' }
+
+/** Asks for the uploads alone, as the page does for its markers once the numbers show. */
+async function readMarkers(
+  browser: Browser,
+  channelId: string,
+  query: Record<string, string> = {},
+) {
+  const search = new URLSearchParams({ window: 'last7', ...query, uploads: 'only' })
+  const response = await browser.fetch(`/api/channels/${channelId}/summary?${search}`)
+  return { status: response.status, body: (await response.json()) as SummaryUploadsAnswer }
+}
 
 /**
  * Holds the playlist's answers until `release`, or for a second, so an answer that waits on the
@@ -156,15 +167,14 @@ describe("the channel summary's numbers before its uploads are read (stillstats#
     const playlist = holdPlaylist(api)
 
     const first = await readSummary(browser, channelId, whenCached)
-    const second = readSummary(browser, channelId, {})
+    const second = readMarkers(browser, channelId)
     playlist.release()
     const markers = await second
 
     expect(first.body.uploadsPending).toBe(true)
-    expect(markers.body.uploads?.map(({ id }) => id)).toEqual(['v-short', 'v-video'])
-    expect(markers.body.uploads).toEqual(whole.body.uploads)
+    expect(whole.body.uploads?.map(({ id }) => id)).toEqual(['v-short', 'v-video'])
+    expect(markers).toEqual({ status: 200, body: { uploads: whole.body.uploads } })
     expect(numbersOf(first.body)).toEqual(numbersOf(whole.body))
-    expect(numbersOf(markers.body)).toEqual(numbersOf(whole.body))
     expect(googleCalls(api)).toEqual({
       data: 2 * callsOfOne.data,
       analytics: 2 * callsOfOne.analytics,
@@ -279,29 +289,67 @@ describe("the channel summary's numbers before its uploads are read (stillstats#
     expect(googleCalls(api)).toEqual({ data: 0, analytics: 0 })
   })
 
-  test('an uploads read Google does not answer leaves the numbers answered, and its refusal is logged and refuses the request for the markers alone', async ({
+  test('an uploads read that failed leaves the numbers answered and is logged, the request for the markers does not start another, and the next summary does', async ({
     web,
     clock,
   }) => {
     clock.set(noonToday)
     const api = await startApi(web)
     const { browser, channelId } = await connectedCreator(api, web)
-    api.google.dropDataApi('/youtube/v3/playlistItems')
+    // The playlist answers and the videos' details do not, so each read that starts is counted.
+    api.google.dropDataApi('/youtube/v3/videos')
 
     const first = await readSummary(browser, channelId, whenCached)
     await api.gateway.refreshesSettled()
-    const markers = await readSummary(browser, channelId, {})
+    const markers = await readMarkers(browser, channelId)
+    const readsAfterMarkers = playlistReads(api)
     const again = await readSummary(browser, channelId, whenCached)
     await api.gateway.refreshesSettled()
+    const waited = await readSummary(browser, channelId, {})
 
     expect(first).toMatchObject({ status: 200, body: { views: 3400, uploadsPending: true } })
-    expect(markers).toEqual({ status: 502, body: { refusal: 'google_failed' } })
+    expect(markers).toEqual({ status: 200, body: { uploads: null } })
+    expect(readsAfterMarkers).toBe(1)
     expect(again).toMatchObject({ status: 200, body: { views: 3400, uploadsPending: true } })
+    expect(waited).toEqual({ status: 502, body: { refusal: 'google_failed' } })
+    expect(playlistReads(api)).toBe(3)
     expect(
       api.logs.filter((line) =>
         line.includes('A read no answer waited on was refused, google_failed'),
       ),
     ).toHaveLength(2)
+  })
+
+  test('the markers follow the visibility and the format asked for, and a list past its 6 hours answers them with no refresh', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api, web)
+    const hidden = { ...upload('v-hidden', '2026-10-04', 'shorts'), privacyStatus: 'unlisted' }
+    api.google.setChannel('UC-numbers-first', {
+      ...channel,
+      uploads: [...(channel.uploads ?? []), hidden as FakeUpload],
+    })
+    await readSummary(browser, channelId, {})
+    clock.advance(7 * 60 * 60 * 1000)
+
+    const idsOf = async (query: Record<string, string>) =>
+      (await readMarkers(browser, channelId, query)).body.uploads?.map(({ id }) => id)
+    const shown = {
+      public: await idsOf({}),
+      all: await idsOf({ visibility: 'all' }),
+      shorts: await idsOf({ format: 'short' }),
+    }
+    await api.gateway.refreshesSettled()
+
+    expect(shown).toEqual({
+      public: ['v-short', 'v-video'],
+      all: ['v-hidden', 'v-short', 'v-video'],
+      shorts: ['v-short'],
+    })
+    expect(playlistReads(api)).toBe(1)
   })
 
   test('a summary Analytics refuses at its first cached gate starts no uploads read', async ({
@@ -342,6 +390,7 @@ describe("the channel summary's numbers before its uploads are read (stillstats#
     const strangers = await Promise.all([
       readSummary(stranger, channelId, whenCached),
       readSummary(stranger, channelId, {}),
+      readMarkers(stranger, channelId),
     ])
     const heldDuringStrangers = playlist.isHeld()
     playlist.release()
@@ -353,14 +402,17 @@ describe("the channel summary's numbers before its uploads are read (stillstats#
         .where(eq(connections.channelId, channelId)),
     )
     const revoked = await readSummary(browser, channelId, whenCached)
+    const revokedMarkers = await readMarkers(browser, channelId)
 
     expect(first.body.uploadsPending).toBe(true)
     expect(heldDuringStrangers).toBe(true)
     expect(strangers.map(({ body }) => body)).toEqual([
       { refusal: 'not_connected' },
       { refusal: 'not_connected' },
+      { refusal: 'not_connected' },
     ])
     expect(revoked.body).toEqual({ refusal: 'connection_revoked' })
+    expect(revokedMarkers.body).toEqual({ refusal: 'connection_revoked' })
   })
 })
 
@@ -488,7 +540,56 @@ describe('a read a batch starts and does not wait on (`deferMisses`)', () => {
     expect(next).toMatchObject({ ok: true, fromCache: false })
   })
 
-  test('at another API process, which cannot see the running read, the list is read once more, and either leaves it in the cache', async ({
+  test('a read that only joins takes the refusal of the read it joined, and starts none itself', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { channelId, runScope } = await connectedCreator(api, web)
+    api.google.dropDataApi('/youtube/v3/videos')
+    const playlist = holdPlaylist(api)
+    await api.gateway.readManyScoped(runScope, channelId, batch, deferUploads)
+
+    const joined = api.gateway.joinScoped(runScope, channelId, 'uploads', {})
+    playlist.release()
+
+    expect(await joined).toEqual({ ok: false, refusal: 'google_failed' })
+    expect(await api.gateway.joinScoped(runScope, channelId, 'uploads', {})).toBeNull()
+    expect(playlistReads(api)).toBe(1)
+  })
+
+  test('a read that only joins follows the reader that takes over from a failed one, and starts none itself', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { channelId, runScope } = await connectedCreator(api, web)
+    await api.gateway.readScoped(runScope, channelId, 'channelTotals', totals)
+    const playlist = holdPlaylist(api)
+    // Its scopes fail once the playlist is out, so its read ends with nothing for who joined it.
+    const failing: typeof runScope = (work) =>
+      playlist.asked() === 0 ? runScope(work) : Promise.reject(new Error('leader scope down'))
+    const leader = api.gateway.readScoped(failing, channelId, 'uploads', {}).catch(() => 'failed')
+    await expect.poll(playlist.asked, { timeout: 900 }).toBe(1)
+
+    const [, pending] = await api.gateway.readManyScoped(runScope, channelId, batch, deferUploads)
+    const joined = api.gateway.joinScoped(runScope, channelId, 'uploads', {})
+    // The join's own cache lookup is one scope, over by the time another read's has run.
+    await api.gateway.joinScoped(runScope, channelId, 'channelTotals', totals)
+    playlist.release()
+
+    expect(await leader).toBe('failed')
+    expect(pending).toEqual({ ok: false, pending: true })
+    expect(await joined).toMatchObject({
+      ok: true,
+      value: { uploads: [{ videoId: 'v-video' }, {}] },
+    })
+    expect(playlistReads(api)).toBe(2)
+  })
+
+  test('at another API process, which cannot see the running read, a read that only joins answers nothing and asks Google nothing, and any other reads the list once more', async ({
     web,
     clock,
   }) => {
@@ -507,13 +608,17 @@ describe('a read a batch starts and does not wait on (`deferMisses`)', () => {
     const playlist = holdPlaylist(api)
 
     await api.gateway.readManyScoped(runScope, channelId, batch, deferUploads)
+    const joined = await other.joinScoped(runScope, channelId, 'uploads', {})
+    const askedAfterJoin = playlist.asked()
     const there = other.readScoped(runScope, channelId, 'uploads', {})
     await expect.poll(playlist.asked, { timeout: 900 }).toBe(2)
     playlist.release()
     const answered = await there
     await api.gateway.refreshesSettled()
-    const cached = await other.readScoped(runScope, channelId, 'uploads', {})
+    const cached = await other.joinScoped(runScope, channelId, 'uploads', {})
 
+    expect(joined).toBeNull()
+    expect(askedAfterJoin).toBe(1)
     expect(answered).toMatchObject({ ok: true, fromCache: false })
     expect(cached).toMatchObject({ ok: true, fromCache: true })
     expect(playlistReads(api)).toBe(2)

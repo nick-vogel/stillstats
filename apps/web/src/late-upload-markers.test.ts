@@ -94,28 +94,31 @@ function markerRowsIn(container: HTMLElement): number {
   ).length
 }
 
-/** The summary's requests that wait for the uploads, which ask for the markers. */
+/** The summary's requests for its uploads alone, which ask for the markers. */
 function markerReads(): number {
   return api.requests.filter(
-    ({ path, query }) => path === summaryPath && query.get('uploads') === null,
+    ({ path, query }) => path === summaryPath && query.get('uploads') === 'only',
   ).length
+}
+
+interface HeldMarkers {
+  answerWith(uploads: SummaryUpload[] | null): Promise<void>
+  fail(): Promise<void>
 }
 
 /**
  * Holds the request for the markers, which the page sends once its first read has landed. Every
- * request that names `uploads` is answered at once.
+ * other request is answered at once.
  */
-function holdMarkers(): {
-  answerWith(uploads: SummaryUpload[]): Promise<void>
-  fail(): Promise<void>
-}[] {
+function holdMarkers(): HeldMarkers[] {
   const answer = globalThis.fetch
-  const held: ReturnType<typeof holdMarkers> = []
+  const held: HeldMarkers[] = []
   vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
     const url = new URL(input, 'http://localhost')
-    if (url.pathname !== summaryPath || url.searchParams.has('uploads')) return answer(input, init)
-    const response = await answer(input, init)
-    const body = await response.json()
+    if (url.pathname !== summaryPath || url.searchParams.get('uploads') !== 'only') {
+      return answer(input, init)
+    }
+    await answer(input, init)
     const { promise, resolve } = Promise.withResolvers<object>()
     const settleWith = async (value: object) => {
       await act(async () => resolve(value))
@@ -123,7 +126,7 @@ function holdMarkers(): {
     }
     held.push({
       answerWith: (uploads) =>
-        settleWith({ ok: true, status: 200, json: async () => ({ ...body, uploads }) }),
+        settleWith({ ok: true, status: 200, json: async () => ({ uploads }) }),
       fail: () =>
         settleWith({ ok: false, status: 502, json: async () => ({ refusal: 'google_failed' }) }),
     })
@@ -172,23 +175,29 @@ describe('the upload markers land after the numbers (stillstats#883)', () => {
     )
   })
 
-  test('markers that cannot be read leave the numbers, the charts and the held place, say nothing, and are not asked for again', async () => {
-    const markers = holdMarkers()
-    const container = await render()
-    const rowsHeld = markerRowsIn(container)
+  test.for([
+    { outcome: 'refused', land: (held?: HeldMarkers) => held?.fail() },
+    { outcome: 'no longer being read', land: (held?: HeldMarkers) => held?.answerWith(null) },
+  ])(
+    'markers that are $outcome leave the numbers, the charts and the held place, say nothing, and are not asked for again',
+    async ({ land }) => {
+      const markers = holdMarkers()
+      const container = await render()
+      const rowsHeld = markerRowsIn(container)
 
-    await markers[0]?.fail()
-    await settle()
+      await land(markers[0])
+      await settle()
 
-    expect(container.querySelector('[data-card-type="engagedViews"] .card')?.textContent).toContain(
-      '1,200',
-    )
-    expect(container.querySelector('.metric-chart .chart')).not.toBeNull()
-    expect(container.querySelector('[role="alert"]')).toBeNull()
-    expect(markersIn(container)).toEqual([])
-    expect(markerRowsIn(container)).toBe(rowsHeld)
-    expect(markerReads()).toBe(1)
-  })
+      expect(
+        container.querySelector('[data-card-type="engagedViews"] .card')?.textContent,
+      ).toContain('1,200')
+      expect(container.querySelector('.metric-chart .chart')).not.toBeNull()
+      expect(container.querySelector('[role="alert"]')).toBeNull()
+      expect(markersIn(container)).toEqual([])
+      expect(markerRowsIn(container)).toBe(rowsHeld)
+      expect(markerReads()).toBe(1)
+    },
+  )
 
   test('a window that turns out to have no upload keeps the held place, so nothing under it moves', async () => {
     const markers = holdMarkers()

@@ -268,6 +268,18 @@ export interface YouTubeGateway {
     options?: ReadManyOptions<Deferred>,
   ): Promise<ReadManyResults<Items, Deferred>>
   /**
+   * The read's answer from the cache, or from the same read already running in this process, which
+   * it waits for. Null with neither: it never calls Google itself and never spends quota, so a list
+   * past its cache window answers with no refresh (stillstats#883). Checks the caller's connection
+   * as `readScoped` does.
+   */
+  joinScoped<K extends keyof Reads>(
+    runScope: RunScope,
+    channelId: string,
+    name: K,
+    request: Reads[K]['request'],
+  ): Promise<ReadResult<Reads[K]['value']> | null>
+  /**
    * Cache-only lookup across one or more channels for a single read definition. Checks each
    * channel's connection status first so a revoked or missing connection never serves a cached
    * value. Never calls Google and never spends quota.
@@ -1214,6 +1226,8 @@ export function createYouTubeGateway({
    * `answer`: a read for a caller, which answers a value past its window while one is kept, and
    * refreshes it in the background. `refresh`: that background read, which goes to Google for a
    * value past its window and tells `onRead` nothing, since it belongs to no caller's request.
+   * `join`: a read for a caller that starts nothing (`joinScoped`), so a miss that no running read
+   * covers leaves its place in the results empty.
    */
   async function readManyThrough<
     Items extends readonly ScopedReadItem[],
@@ -1223,7 +1237,7 @@ export function createYouTubeGateway({
     channelId: string,
     items: Items,
     options: ReadManyOptions<Deferred> | undefined,
-    mode: 'answer' | 'refresh',
+    mode: 'answer' | 'refresh' | 'join',
   ): Promise<ReadManyResults<Items, Deferred>> {
     const flights = new Map(inFlight)
     flightsOfBatches.add(flights)
@@ -1243,7 +1257,7 @@ export function createYouTubeGateway({
     channelId: string,
     items: Items,
     options: ReadManyOptions<Deferred> | undefined,
-    mode: 'answer' | 'refresh',
+    mode: 'answer' | 'refresh' | 'join',
     flights: ReadonlyMap<string, Promise<FlightResult>>,
   ): Promise<ReadManyResults<Items, Deferred>> {
     type AnyResult = ReadResult<AnyReadValue>
@@ -1303,8 +1317,8 @@ export function createYouTubeGateway({
       const stale =
         cached !== undefined &&
         isPastWindow(catalogue[item.name], cached.fetchedAt, cacheLookup.now)
-      if (cached && (!stale || mode === 'answer')) {
-        if (stale) staleByKey.set(key, item)
+      if (cached && (!stale || mode !== 'refresh')) {
+        if (stale && mode === 'answer') staleByKey.set(key, item)
         const payload = cached.payload as CachedPayload<Reads[typeof item.name]['value']>
         const result: AnyResult =
           'refusal' in payload
@@ -1382,7 +1396,7 @@ export function createYouTubeGateway({
         if (existing && !seenFlights.has(existing)) {
           seenFlights.add(existing)
           joined.push({ entry, flight: existing })
-        } else {
+        } else if (mode !== 'join') {
           let resolve!: (value: FlightResult) => void
           const promise = new Promise<FlightResult>((res) => {
             resolve = res
@@ -1816,7 +1830,7 @@ export function createYouTubeGateway({
     }
 
     // Emit timings in deterministic input order so cold and warm reads always match.
-    if (mode === 'answer') {
+    if (mode !== 'refresh') {
       for (const timing of timings) {
         if (timing) onRead?.(timing)
       }
@@ -1915,6 +1929,12 @@ export function createYouTubeGateway({
     },
 
     readManyScoped,
+
+    async joinScoped(runScope, channelId, name, request) {
+      const items = [{ name, request }] as const
+      const [result] = await readManyThrough(runScope, channelId, items, undefined, 'join')
+      return result ?? null
+    },
 
     async refreshesSettled() {
       while (refreshes.size > 0) await Promise.all(refreshes)

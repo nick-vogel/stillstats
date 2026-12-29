@@ -10,6 +10,7 @@ import {
   type RefusalAnswer,
   type SummaryRequest,
   type SummaryUpload,
+  type SummaryUploadsAnswer,
 } from '@creator-analytics/api-types'
 import { type ComponentType, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { latestOnly, readAnswer, useRequestState } from './api.ts'
@@ -20,6 +21,7 @@ import { changeShownOf } from './card-change.ts'
 import { cardNoteOf } from './card-notes.ts'
 import type { Card } from './cards.ts'
 import {
+  markersQueryOf,
   numbersFirstQueryOf,
   type SummaryView,
   summaryPlaceOf,
@@ -153,15 +155,15 @@ async function readSummary(
 type LateUploads = { uploads: SummaryUpload[] | null }
 
 /**
- * Reads the uploads of a summary that answered `uploadsPending` (stillstats#883). The API joins the
- * read already running, so this asks once and waits, and reads its numbers from the cache. The page
- * takes the uploads alone, so no number on view changes. A refusal or an error is no uploads.
+ * Reads the uploads of a summary that answered `uploadsPending` (stillstats#883), and nothing else
+ * of it. The API joins the read already running, so this asks once and waits. A refusal, an error
+ * or a list the API no longer reads is no uploads.
  */
 async function readLateUploads(channelId: string, query: SummaryRequest): Promise<LateUploads> {
-  const body = await readAnswer<ChannelSummaryAnswer>(
-    `/api/channels/${channelId}/summary?${summaryQueryOf(query)}`,
+  const body = await readAnswer<SummaryUploadsAnswer>(
+    `/api/channels/${channelId}/summary?${markersQueryOf(query)}`,
   )
-  return { uploads: 'uploads' in body ? (body.uploads ?? null) : null }
+  return { uploads: 'uploads' in body ? body.uploads : null }
 }
 
 /** Edit mode's part of the grid (`GridEdit`) and the draft's keys, one per layout card. */

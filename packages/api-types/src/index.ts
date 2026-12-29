@@ -60,6 +60,7 @@ export {
   rpmRevenueOf,
   type SummaryRequest,
   type SummaryUpload,
+  type SummaryUploadsAnswer,
   type SummaryUploadsChoice,
   type SummaryWindow,
   summaryUploadsChoices,

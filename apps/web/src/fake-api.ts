@@ -37,6 +37,7 @@ import {
   type StoredRetentionCurve,
   type SubscriberSplit,
   type SummaryUpload,
+  type SummaryUploadsAnswer,
   type SummaryWindow,
   type SupportAnswer,
   savedLayoutLimit,
@@ -1178,7 +1179,13 @@ function answerOf(api: FakeApi, { method, path, query, body }: FakeRequest): Ans
   const yearReport = yearReportAnswerOf(api, { method, path, query, body })
   if (yearReport) return yearReport
   const channelPath = `/api/channels/${fakeChannel.id}`
-  if (route === `GET ${channelPath}/summary`) return ok(summaryOf(api, query))
+  if (route === `GET ${channelPath}/summary`) {
+    return ok(
+      query.get('uploads') === 'only'
+        ? ({ uploads: api.summaryUploads } satisfies SummaryUploadsAnswer)
+        : summaryOf(api, query),
+    )
+  }
   if (route === `GET ${channelPath}/audience`) return ok(audienceOf(api, query))
   if (route === `GET ${channelPath}/retention-curves`) return retentionCurvesOf(api, query)
   if (

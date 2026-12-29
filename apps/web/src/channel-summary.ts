@@ -204,12 +204,19 @@ export function summaryQueryOf({
 /**
  * The query the page first reads a summary with (stillstats#883): `summaryQueryOf`, with the
  * uploads only when the API has their list in its cache. Without it, every format's summary answers
- * its numbers at once and `uploadsPending`, and `summaryQueryOf` then reads the uploads. The API's
+ * its numbers at once and `uploadsPending`, and `markersQueryOf` then reads the uploads. The API's
  * preload of the page's first read (`preloadUrlsFor`) writes the same query.
  */
 export function numbersFirstQueryOf(summary: SummaryRequest): URLSearchParams {
   const query = summaryQueryOf(summary)
   query.set('uploads', 'when-cached')
+  return query
+}
+
+/** The query for the uploads alone of a summary that answered `uploadsPending` (stillstats#883). */
+export function markersQueryOf(summary: SummaryRequest): URLSearchParams {
+  const query = summaryQueryOf(summary)
+  query.set('uploads', 'only')
   return query
 }
 

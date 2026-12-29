@@ -1,4 +1,5 @@
 import {
+  addDays,
   type ChannelDay,
   type ChannelRevenue,
   type ChannelSummaryAnswer,
@@ -351,6 +352,35 @@ async function uploadsPartOf(
 }
 
 /**
+ * The uploads of a summary that answered `uploadsPending`, alone, for the page's markers
+ * (stillstats#883), or null with no list cached and none being read (`joinScoped`): the page's load
+ * owns one read of the list, and after a failed one the next load tries again. It checks the
+ * window or the custom range as the summary does, against the bounds that answer left in the cache,
+ * and reads the uploads' content types, which that answer left to it.
+ */
+export async function summaryUploadsOf(
+  gateway: YouTubeGateway,
+  runScope: UserScope,
+  channelId: string,
+  summary: SummaryRequest,
+): Promise<
+  | { ok: true; uploads: SummaryUpload[] | null }
+  | { ok: false; refusal: ReadRefusal }
+  | { ok: false; error: 'invalid_range' }
+> {
+  const { readMany } = scopedFreshnessTracker(gateway, runScope, channelId)
+  const today = reportingDayOf(await runScope(async (tx) => tx.now))
+  const channelRange = await channelRangeScoped(readMany, today, summary)
+  if (!channelRange.ok) return channelRange
+  const { range, processedThrough } = channelRange
+  const list = await gateway.joinScoped(runScope, channelId, 'uploads', {})
+  if (!list) return { ok: true, uploads: null }
+  const days = new Set<string>()
+  for (let day = range.startDate; day <= range.endDate; day = addDays(day, 1)) days.add(day)
+  return uploadsPartOf(readMany, list, days, today, processedThrough, summary, null)
+}
+
+/**
  * The whole channel, or one format of it, over a calendar window or lifetime: its totals, the
  * subscribers gained and the average view duration among them, read in one query, its daily series
  * and revenue, with a format chosen the whole channel's subscribers gained and lost by day
@@ -369,8 +399,8 @@ async function uploadsPartOf(
  *
  * With `uploadsWhenCached`, every format and no uploads list in the cache, the answer says
  * `uploadsPending` in place of `uploads` and the list is read in the background, for the page's
- * next request to join (stillstats#883). No number changes by it. One format's summary always
- * waits, since the list decides which videos its impressions and CTR count.
+ * next request to join (`summaryUploadsOf`, stillstats#883). No number changes by it. One format's
+ * summary always waits, since the list decides which videos its impressions and CTR count.
  */
 export async function summariseChannel(
   gateway: YouTubeGateway,

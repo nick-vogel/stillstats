@@ -42,13 +42,14 @@ export interface ChannelSummaryQuery extends CustomRangeQuery {
   /**
    * `when-cached` takes the answer without its uploads, as `uploadsPending`, when the channel's
    * uploads list is not in the cache and every format is asked for, rather than wait for it
-   * (stillstats#883). Without it, the answer always waits and always carries `uploads`.
+   * (stillstats#883). `only` takes the uploads alone (`SummaryUploadsAnswer`), as the page asks for
+   * them after such an answer. Without it, the answer always waits and always carries `uploads`.
    */
   uploads?: SummaryUploadsChoice
 }
 
 /** The values of the summary's `uploads` parameter. */
-export const summaryUploadsChoices = ['when-cached'] as const
+export const summaryUploadsChoices = ['when-cached', 'only'] as const
 export type SummaryUploadsChoice = (typeof summaryUploadsChoices)[number]
 
 /**
@@ -358,8 +359,8 @@ export interface ChannelSummaryAnswer extends Freshness, RangeBounds {
   uploads?: SummaryUpload[]
   /**
    * Present in place of `uploads` when the request took `uploads=when-cached` and the channel's
-   * uploads list is still being read (stillstats#883). A request without the parameter joins that
-   * read and carries them.
+   * uploads list is still being read (stillstats#883). A request with `uploads=only` joins that read
+   * and answers them.
    */
   uploadsPending?: true
   /**
@@ -384,4 +385,14 @@ export interface ChannelSummaryAnswer extends Freshness, RangeBounds {
    * custom range: never on lifetime. Its refusal never refuses the summary.
    */
   earlier?: ChannelSummaryEarlier
+}
+
+/**
+ * The answer of GET /api/channels/:channelId/summary with `uploads=only` (stillstats#883): the
+ * summary's `uploads` alone, over the days its window or custom range covers. Null when the API
+ * process holds no uploads list and is reading none, as after a failed read: this request never
+ * starts one.
+ */
+export interface SummaryUploadsAnswer {
+  uploads: SummaryUpload[] | null
 }

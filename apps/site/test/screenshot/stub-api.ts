@@ -51,6 +51,7 @@ import {
   type SincePublish,
   type SincePublishRow,
   type SummaryUpload,
+  type SummaryUploadsAnswer,
   type SummaryWindow,
   type UpgradeAnswer,
   type UpgradeComparison,
@@ -1290,7 +1291,7 @@ export interface StubApi {
   /**
    * Holds the sample channel's uploads list in the API's cache from now on, as it starts, or takes
    * it out: while out, a summary asked for its uploads only when cached answers `uploadsPending` in
-   * their place, and any other still carries them (stillstats#883).
+   * their place, and any other still carries them, one for them alone too (stillstats#883).
    */
   setUploadsListCached(cached: boolean): void
   /**
@@ -1504,8 +1505,13 @@ export async function startStubApi(
       const compare = preferences.compareToEarlierRange !== false
       const answer = summaryOf(url.searchParams, history, compare)
       if (!answer) return missing()
-      const whenCached = url.searchParams.get('uploads') === 'when-cached'
-      if (whenCached && !uploadsListCached && answer.format === 'all') {
+      const uploadsChoice = url.searchParams.get('uploads')
+      if (uploadsChoice === 'only') {
+        return sendJson(response, 200, {
+          uploads: answer.uploads ?? null,
+        } satisfies SummaryUploadsAnswer)
+      }
+      if (uploadsChoice === 'when-cached' && !uploadsListCached && answer.format === 'all') {
         delete answer.uploads
         answer.uploadsPending = true
       }
