@@ -159,13 +159,12 @@ export function viewsChartLine({ ask }: Pick<SurfaceOptions, 'ask'>) {
         takeDown()
         return
       }
-      const place = chart.holder.getBoundingClientRect()
-      const drawnFor = JSON.stringify([
-        points,
-        words,
-        ...[box.left - place.left, box.top - place.top, box.width, box.height].map(Math.round),
-      ])
-      if (up?.host.isConnected && up.figure === figure && up.drawnFor === drawnFor) return
+      const drawnFrom = (host: HTMLElement) => {
+        const origin = host.getBoundingClientRect()
+        const place = [box.left - origin.left, box.top - origin.top, box.width, box.height]
+        return JSON.stringify([points, words, ...place.map(Math.round)])
+      }
+      if (up?.host.isConnected && up.figure === figure && up.drawnFor === drawnFrom(up.host)) return
       takeDown()
       const host = renderChartLine({
         document,
@@ -175,7 +174,7 @@ export function viewsChartLine({ ask }: Pick<SurfaceOptions, 'ask'>) {
         points,
       })
       keyChartLine(figure, true)
-      up = { host, figure, section, words, drawnFor }
+      up = { host, figure, section, words, drawnFor: drawnFrom(host) }
       if (typeof ResizeObserver !== 'undefined') {
         // Studio may move its chart with no change to the page's elements, as a window resize does.
         resized = new ResizeObserver(() => passAgain())

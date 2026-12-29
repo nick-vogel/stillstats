@@ -41,9 +41,11 @@ function drawChart({ scale, dates }: { scale: string[]; dates: string[] }): void
 
 /** Where the chart's holder is; its plot starts 20px in and 10px down, 600px by 150px. */
 let holderAt: { left: number; top: number }
+/** Where the line's own element lands: the holder's place, or that of an element around it. */
+let hostAt: { left: number; top: number } | undefined
 
 function placeOf(element: Element): DOMRect {
-  const { left, top } = holderAt
+  const { left, top } = (element.matches('[data-stillstats-surface]') && hostAt) || holderAt
   const [, index, steps] = /at-(\d)-of-(\d)/.exec(element.getAttribute('class') ?? '') ?? []
   if (index) return new DOMRect(left + 20, top + 10 + (150 * Number(index)) / Number(steps), 600, 0)
   if (element.matches('.mouseCapturePane')) return new DOMRect(left + 20, top + 10, 600, 150)
@@ -122,6 +124,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.setSystemTime(now)
   holderAt = { left: 100, top: 400 }
+  hostAt = undefined
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     return placeOf(this)
   })
@@ -302,6 +305,19 @@ describe('once the line is up', () => {
     await vi.advanceTimersByTimeAsync(1_000)
 
     expect(lines()).toEqual([line])
+  })
+
+  test('a chart that moves within the element the line is placed from takes its line along', async () => {
+    hostAt = { left: 0, top: 0 }
+    await showWithLine()
+    const top = () => lines()[0]?.shadowRoot?.querySelector('svg')?.style.top
+    expect(top()).toBe('410px')
+
+    holderAt = { left: 100, top: 440 }
+    document.body.append(document.createElement('div'))
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(lines()).toHaveLength(1)
+    expect(top()).toBe('450px')
   })
 
   test('the flag turned off takes it down at the next look', async () => {
