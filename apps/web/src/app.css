@@ -1906,15 +1906,15 @@
 }
 
 /* The page and the square cover behind the rounded panel draw the same gradient and grain
-   from the viewport's origin, even as the bar sticks. The range's two pseudo-elements paint
-   behind the panel, clipped to the bar. The phone bar scrolls away and needs no cover. */
+   from the viewport's origin, even as the bar sticks. The two pseudo-elements of the bar's
+   date range, or of the Year report's empty .controls-bar-cover, paint behind the panel, clipped to
+   the bar. The phone bar scrolls away and needs no cover. */
 @media screen {
-  /* The Year report has no date range to paint the cover. Keep its solid square fill. */
-  .controls-bar:has(> .controls-bar-range) {
+  .controls-bar:has(> :is(.controls-bar-range, .controls-bar-cover)) {
     background: none;
   }
 
-  body:has(.controls-bar:not(.controls-bar-phone) > .controls-bar-range) {
+  body:has(.controls-bar:not(.controls-bar-phone) > :is(.controls-bar-range, .controls-bar-cover)) {
     background: none;
   }
 
@@ -1922,9 +1922,16 @@
     clip-path: inset(0);
   }
 
-  body:has(.controls-bar:not(.controls-bar-phone) > .controls-bar-range)::after,
-  .controls-bar:not(.controls-bar-phone) > .controls-bar-range::before,
-  .controls-bar:not(.controls-bar-phone) > .controls-bar-range::after {
+  /* At a width between two pixels, Safari's clip at 0 cuts into the line on the right. */
+  .controls-bar:not(.controls-bar-phone):has(> .controls-bar-cover) {
+    clip-path: inset(-1px);
+  }
+
+  body:has(
+    .controls-bar:not(.controls-bar-phone) > :is(.controls-bar-range, .controls-bar-cover)
+  )::after,
+  .controls-bar:not(.controls-bar-phone) > :is(.controls-bar-range, .controls-bar-cover)::before,
+  .controls-bar:not(.controls-bar-phone) > :is(.controls-bar-range, .controls-bar-cover)::after {
     content: "";
     position: fixed;
     inset: 0;
@@ -1932,15 +1939,22 @@
     pointer-events: none;
   }
 
-  body:has(.controls-bar:not(.controls-bar-phone) > .controls-bar-range)::after,
-  .controls-bar:not(.controls-bar-phone) > .controls-bar-range::before {
+  body:has(
+    .controls-bar:not(.controls-bar-phone) > :is(.controls-bar-range, .controls-bar-cover)
+  )::after,
+  .controls-bar:not(.controls-bar-phone) > :is(.controls-bar-range, .controls-bar-cover)::before {
     background: var(--page-background);
   }
 
-  .controls-bar:not(.controls-bar-phone) > .controls-bar-range::after {
+  .controls-bar:not(.controls-bar-phone) > :is(.controls-bar-range, .controls-bar-cover)::after {
     background-image: var(--page-grain);
     opacity: var(--grain);
   }
+}
+
+/* No box of its own, so it takes no place or gap in the bar's row. */
+.controls-bar-cover {
+  display: contents;
 }
 
 /* Over the bar's square fill and under its controls: the bar's sticky position and z-index make it
