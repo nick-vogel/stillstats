@@ -19,7 +19,7 @@ export default defineConfig({
     // run through vitest.tooling.config.ts (`pnpm test:tooling`, `pnpm test:evals`) and CI's
     // parallel `tooling` job without booting Postgres.
     include: ['{apps,packages}/*/{src,test}/**/*.test.ts'],
-    globalSetup: ['packages/database/test/global-setup.ts'],
+    globalSetup: ['packages/database/test/run-setup.ts'],
     hookTimeout: 120_000,
     // With `--shard`, as CI runs the suite, the shards are balanced by time.
     sequence: { sequencer: sequencerFor(process.argv) },
