@@ -8,7 +8,7 @@ The rules for this repository are in `.claude/rules/`. Read `public-repository.m
 
 ## The privacy policy
 
-`apps/site/privacy.html` tells creators what Stillstats stores, for how long, and who receives it. No test compares it with the code. When a change stores something new (a column, a saved preference, a cookie), keeps it for a different time, or sends it somewhere new, the policy needs a line. Nick approves its wording, so end your report with the line you propose and where it goes, even when a later ticket ships the screen.
+`apps/site/privacy.html` tells creators what Stillstats reads and stores, for how long, and who receives it. Tests hold a few facts in it, such as the hosts the extension asks for, and none checks that everything stored is listed. When a change stores something new (a column, a saved preference, browser storage, a cookie), reads something new from YouTube, keeps it for a different time, or sends it somewhere new, the policy needs a line. Nick approves its wording, so end your report with the line you propose and where it goes, even when a later ticket ships the screen.
 
 ## Ideas
 
