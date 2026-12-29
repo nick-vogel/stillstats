@@ -7,6 +7,7 @@ import {
 } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
 import {
+  markersQueryOf,
   summaryPlaceOf,
   summaryQueryOf,
   summaryRequestOf,
@@ -827,6 +828,36 @@ describe('the query the channel summary is read with', () => {
     expect(
       Object.fromEntries(summaryQueryOf({ window: 'last7', format: 'short', visibility: 'all' })),
     ).toEqual({ window: 'last7', format: 'short', visibility: 'all' })
+  })
+})
+
+describe('the query for the uploads alone of a summary whose uploads are pending (stillstats#883)', () => {
+  const days = [{ day: '2026-09-27' }, { day: '2026-09-28' }, { day: '2026-10-03' }]
+  const shown = 'window=custom&from=2026-09-27&to=2026-10-03'
+
+  test.each([
+    [
+      'a calendar window names the first and last day shown',
+      { window: 'last7', format: 'all', visibility: 'public' },
+      `${shown}&uploads=only`,
+    ],
+    [
+      'the visibility stays',
+      { window: 'last7', format: 'all', visibility: 'all' },
+      `${shown}&visibility=all&uploads=only`,
+    ],
+    [
+      'lifetime keeps its window',
+      { window: 'lifetime', format: 'all', visibility: 'public' },
+      'window=lifetime&uploads=only',
+    ],
+  ] as const)('%s', (_, summary, query) => {
+    expect(markersQueryOf(summary, days)?.toString()).toBe(query)
+  })
+
+  test('with no day shown there is nothing to ask for', () => {
+    const summary = { window: 'last28', format: 'all', visibility: 'public' } as const
+    expect(markersQueryOf(summary, [])).toBeNull()
   })
 })
 

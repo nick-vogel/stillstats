@@ -213,9 +213,24 @@ export function numbersFirstQueryOf(summary: SummaryRequest): URLSearchParams {
   return query
 }
 
-/** The query for the uploads alone of a summary that answered `uploadsPending` (stillstats#883). */
-export function markersQueryOf(summary: SummaryRequest): URLSearchParams {
-  const query = summaryQueryOf(summary)
+/**
+ * The query for the uploads alone of a summary that answered `uploadsPending` over `days`
+ * (stillstats#883), or null with no day to mark. It names those days, since a calendar window moves
+ * on when Google processes a day or Pacific midnight passes between the two requests. Lifetime
+ * keeps its window: its first day never moves, its last can be one the API takes no custom range to
+ * yet (`everyDayOf`), and an upload past the charts' days draws no marker.
+ */
+export function markersQueryOf(
+  { window, format, visibility }: SummaryRequest,
+  days: readonly { day: string }[],
+): URLSearchParams | null {
+  const [from, to] = [days.at(0)?.day, days.at(-1)?.day]
+  if (from === undefined || to === undefined) return null
+  const query = summaryQueryOf(
+    window === 'lifetime'
+      ? { window, format, visibility }
+      : { window: 'custom', range: { from, to }, format, visibility },
+  )
   query.set('uploads', 'only')
   return query
 }

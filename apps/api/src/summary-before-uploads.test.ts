@@ -320,6 +320,34 @@ describe("the channel summary's numbers before its uploads are read (stillstats#
     ).toHaveLength(2)
   })
 
+  test("the days of a summary answered just before Pacific midnight still answer their first day's upload after it", async ({
+    web,
+    clock,
+  }) => {
+    clock.set(new Date('2026-10-08T06:59:59Z'))
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api, web)
+    api.google.setChannel('UC-numbers-first', {
+      ...channel,
+      uploads: [upload('v-first-day', '2026-09-27', 'videoOnDemand')],
+    })
+    api.google.setLastProcessedDay('2026-10-03')
+
+    const { body } = await readSummary(browser, channelId, whenCached)
+    await api.gateway.refreshesSettled()
+    clock.advance(2_000)
+    const [from = '', to = ''] = [body.daily.at(0)?.day, body.daily.at(-1)?.day]
+    const byDays = await readMarkers(browser, channelId, { window: 'custom', from, to })
+    const byWindow = await readMarkers(browser, channelId)
+    const past = await readMarkers(browser, channelId, { window: 'custom', from, to: '2026-10-05' })
+
+    expect([from, to]).toEqual(['2026-09-27', '2026-10-03'])
+    expect(byDays.body.uploads?.map(({ id }) => id)).toEqual(['v-first-day'])
+    expect(byWindow.body.uploads).toEqual([])
+    expect(past).toEqual({ status: 400, body: { error: 'invalid_range' } })
+    expect(playlistReads(api)).toBe(1)
+  })
+
   test('the markers follow the visibility and the format asked for, and a list past its 6 hours answers them with no refresh', async ({
     web,
     clock,

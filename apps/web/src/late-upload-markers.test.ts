@@ -162,6 +162,27 @@ describe('the upload markers land after the numbers (stillstats#883)', () => {
     expect(markerReads()).toBe(1)
   })
 
+  test('the request for the markers names the days on the charts, whatever days the window covers by then', async () => {
+    const markers = holdMarkers()
+    await render('?window=last7')
+
+    expect(markers).toHaveLength(1)
+    const asked = api.requests.filter(({ query }) => query.get('uploads') === 'only')
+    expect(asked.map(({ query }) => query.toString())).toEqual([
+      'window=custom&from=2026-10-03&to=2026-10-04&uploads=only',
+    ])
+  })
+
+  test('a summary with no day yet asks for no markers', async () => {
+    api.summaryDays = []
+    rendered = await renderApp('?window=last28')
+    await settle()
+
+    expect(rendered.container.querySelector('[data-card-type="engagedViews"] .card')).not.toBeNull()
+    expect(markerReads()).toBe(0)
+    expect(rendered.container.querySelector('.placeholder-upload-markers')).toBeNull()
+  })
+
   test('with the list in the cache, the markers come with the numbers, in one request', async () => {
     api.summaryUploadsPending = false
 
