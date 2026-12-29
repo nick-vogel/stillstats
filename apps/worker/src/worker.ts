@@ -16,6 +16,7 @@ import {
 import { createYouTubeGateway, youtubeRootUrls } from '@creator-analytics/youtube-gateway'
 import pg from 'pg'
 import { jobHandlers, work } from './jobs.ts'
+import { stopWorker } from './stop.ts'
 import { readWorkerBootConfig, readWorkerRuntimeConfig, requiredEnv } from './worker-config.ts'
 
 const required = (name: string) => requiredEnv(process.env, name)
@@ -78,8 +79,5 @@ await work(
 logger.info('Job worker started')
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
-  process.once(signal, async () => {
-    await boss.stop({ graceful: true })
-    await pool.end()
-  })
+  process.once(signal, () => stopWorker(boss, pool, logger))
 }

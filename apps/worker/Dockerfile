@@ -7,8 +7,8 @@
 # workspace package is a symlink to its source, and never uses `pnpm deploy`.
 
 FROM node:24.22.1-alpine
-# tini forwards a stop signal to the whole process group, so `pnpm start` passes it to Node, and
-# pg-boss stops gracefully.
+# tini runs as the container's first process and forwards a stop signal to Node, and the worker then
+# lets its running jobs finish (apps/worker/src/stop.ts).
 RUN apk add --no-cache tini
 # A shared corepack home, so the non-root user runs the pnpm that root prepared, offline.
 ENV COREPACK_HOME=/opt/corepack
@@ -34,4 +34,7 @@ USER node
 # API's, a number from 0 to 1; unset is 0, errors only, as before; any other value, the worker
 # refuses to start.
 ENTRYPOINT ["/sbin/tini", "-g", "--"]
-CMD ["pnpm", "--filter", "@creator-analytics/worker", "start"]
+# The package's own `start` command, run without pnpm: pnpm exits at once on a stop signal, and the
+# container with it, which cut off the running job (stillstats#882).
+WORKDIR /repo/apps/worker
+CMD ["node", "src/worker.ts"]
