@@ -49,8 +49,10 @@
           view your YouTube Analytics reports. It reads your channel's ID each time you connect the
           channel or give revenue consent, to know which channel the permission is for.
           <!-- Approved word for word in creator-analytics#61, with #158's countries clause and #268's audience clause, reworded in #329, and with stillstats#149's subscriber total in release 2026.12.5. -->
+          <!-- The uploads list's details approved word for word in release 2026.12.28. -->
           It reads your channel's name, handle, creation date and subscriber total, your uploads list with each
-          video's title, thumbnail, publish date, privacy status and length, and the analytics of
+          video's title, thumbnail, publish date, scheduled date, privacy status and length, whether
+          it can play on other sites and whether it is made for kids, and the analytics of
           your channel and your videos: views, engaged views, watch time, average percentage viewed,
           audience retention, traffic sources, the split between subscribers and non-subscribers,
           and subscribers gained, for each day and in total over the window you pick, and on each
@@ -228,6 +230,9 @@
           subscription ID, the plan, the subscription's status, the number of blocks it pays for,
           the end of the paid period and, while the removal of a block waits for the end of the paid
           period, the Stripe ID of the removal and the number of blocks after it.
+          <!-- The next two sentences approved word for word in release 2026.12.28. -->
+          If you cancel, it also holds the day your subscription ends. If the removal of a block is
+          called off at Stripe, it can hold the Stripe ID of that removal.
           It also holds the Stripe invoice ID of each payment, so that each payment counts once in
           the product analytics described below. It holds no email, name, card or amount.
         </li>
@@ -255,22 +260,30 @@
           nothing of it.
         </li>
         <li>
-          The analytics results Stillstats shows you, and your channel's name and handle, for a
-          short time only. See "How long Stillstats keeps your data" below.
+          <!-- Approved word for word in release 2026.12.28. -->
+          For a short time only: the analytics results Stillstats shows you, your channel's name,
+          handle, creation date and subscriber total, and your uploads list, with each video's
+          title, thumbnail address, publish date, scheduled date, privacy status and length, whether
+          it can play on other sites and whether it is made for kids. See "How long Stillstats keeps
+          your data" below.
         </li>
       </ul>
 
       <h2>How Stillstats uses your data</h2>
       <p>
-        <!-- Approved word for word in creator-analytics#61, with #589's Settings, and the sponsor report, the sort and filter and the retention curves in release 2026.11.24, and the Year report in release 2026.12.26, and the check for deleted videos in stillstats#745. -->
+        <!-- Approved word for word in creator-analytics#61, with #589's Settings, and the sponsor report, the sort and filter and the retention curves in release 2026.11.24, and the Year report in release 2026.12.26, and the check for deleted videos in stillstats#745, and the heading, the sponsor report's name, the unlisted and private switch and the two uses of the uploads list's details in release 2026.12.28. -->
         Stillstats uses your Google user data only to provide the features you see in Stillstats:
-        showing which channel is connected and its name, in the channel picker and in Settings,
-        and its handle in the channel picker; using your channel's creation date as the earliest
+        showing which channel is connected and its name, in the channel picker, in Settings, in a
+        heading that screen readers read out on your channel summary and in each video's sponsor
+        report, and its handle in the channel picker; using your channel's creation date as the earliest
         day you can pick; showing your channel's numbers, and your videos' titles and numbers, in
         your channel summary; showing each video's title, thumbnail, length and numbers in your
         video list and on each video's page, and its publish date, privacy status and format in
-        your video list, where you can also filter by format; using each video's publish date to
-        count its numbers from the day it was published; showing a video's numbers over its first
+        your video list, where you can also filter by format and choose whether unlisted and private
+        videos show; using each video's publish date to count its numbers from the day it was
+        published, and its scheduled date to leave it out until then; using whether a video can play
+        on other sites to know when to show YouTube's player, and whether it is made for kids to
+        record no usage events from its player; showing a video's numbers over its first
         7, 14 and 30 days in its sponsor report; showing your channel's name and its totals for up
         to five years in your Year report, and in the PDF or image you make from it; and showing
         your channel's and each video's estimated revenue if you gave revenue consent, in your
@@ -366,6 +379,9 @@
         When you delete your account, Stillstats sends Stripe the ID of your subscription, to cancel
         it and refund the unused share, with a note that the account was deleted and a random code
         for that cancellation. The note and the code hold no name or email address.
+        <!-- The next sentence approved word for word in release 2026.12.28. -->
+        If a Stripe Checkout page you opened in the last 48 hours is still open, Stillstats also
+        tells Stripe to close it, so that nobody can pay on it.
         Stripe sells Stillstats Pro as the merchant of record, through Stripe Managed Payments, so
         Stripe also receives what you type on its pages, and it keeps its own records of your
         payments under its own obligations. Stillstats loads no Stripe script, and it stores only
@@ -458,8 +474,9 @@
       <h2>How long Stillstats keeps your data</h2>
       <ul>
         <li>
-          Analytics results are cached for 24 hours or less. On the free tier, Stillstats never
-          keeps them as history. On Stillstats Pro, it also keeps a channel's impressions and
+          <!-- The first two sentences approved word for word in release 2026.12.28. -->
+          Analytics results, your channel's details and your uploads list are cached for 24 hours or
+          less. On the free tier, Stillstats never keeps analytics results as history. On Stillstats Pro, it also keeps a channel's impressions and
           click-through rate as history, for as long as the next item says.
         </li>
         <li data-policy="pro-purge">
