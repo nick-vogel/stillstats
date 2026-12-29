@@ -1,7 +1,7 @@
 // Ported from nick-vogel/nlvogel-site's `src/components/tools/Toolbar.tsx` at `6d5d921`.
 import { Maximize2, Minimize2 } from 'lucide-react'
 import { useId, useState } from 'react'
-import { typedVideoLength, videoLengthText } from './duration-badge-text.ts'
+import { pastedMinutes, typedVideoLength, videoLengthText } from './duration-badge-text.ts'
 import { SegmentedControl } from './segmented-control.tsx'
 import type { Conversion, Mode, NewBadgeVisibility, Preview, Surface } from './slot-state.ts'
 import { DURATION_BADGE_TEXT } from './thumbnail-sizes.ts'
@@ -108,11 +108,19 @@ function VideoLengthField({
           const field = event.target
           const caretNow = field.selectionEnd ?? field.value.length
           const afterCaret = field.value.slice(caretNow)
-          const next = typedVideoLength(field.value.slice(0, caretNow), afterCaret) ?? shown
+          const { data, inputType } = event.nativeEvent as InputEvent
+          // One key can leave `125:34` too, around a colon the field put in. A browser may give no
+          // `data` for a paste.
+          const insertedWhole =
+            inputType?.startsWith('insert') && (data || field.value).trim() === field.value.trim()
+          const next =
+            (insertedWhole ? pastedMinutes(field.value) : null) ??
+            typedVideoLength(field.value.slice(0, caretNow), afterCaret) ??
+            shown
           // The digits fill from the right, so the ones after the caret hold their place. Written
           // here and not after a render: a deleted colon comes back as the same value, which
           // renders nothing. The Delete key goes past that colon, or it would stick on it.
-          const forward = (event.nativeEvent as InputEvent).inputType === 'deleteContentForward'
+          const forward = inputType === 'deleteContentForward'
           const caret = caretWithDigitsAfter(next, countDigits(afterCaret), forward)
           field.value = next
           field.setSelectionRange(caret, caret)

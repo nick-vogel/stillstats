@@ -42,14 +42,14 @@ const fieldShown = () => {
 }
 
 /** One edit at the caret, as the browser makes it: the field's text and caret, then the event. */
-const edit = (inputType: string, start: number, end: number, text = '') =>
+const edit = (inputType: string, start: number, end: number, text = '', data = text || null) =>
   act(() => {
     const field = fieldShown()
     field.focus()
     const next = field.value.slice(0, start) + text + field.value.slice(end)
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, next)
     field.setSelectionRange(start + text.length, start + text.length)
-    field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType, data: text || null }))
+    field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType, data }))
   })
 
 const caret = () => fieldShown().selectionStart ?? 0
@@ -105,6 +105,34 @@ test('the minutes can be replaced when the seconds are zero, and no time at all 
   backspace()
   act(() => fieldShown().blur())
   expect(fieldShown().value).toBe('')
+})
+
+const paste = (text: string, start = 0, end = fieldShown().value.length) =>
+  edit('insertFromPaste', start, end, text)
+
+test('a pasted time in minutes alone is that many minutes', () => {
+  paste('120:00')
+  expect(fieldShown().value).toBe('2:00:00')
+  paste(' 090:30\n')
+  expect(fieldShown().value).toBe('1:30:30')
+  edit('insertFromPaste', 0, fieldShown().value.length, '100:00', null)
+  expect(fieldShown().value).toBe('1:40:00')
+})
+
+test('three digits before a colon that the field put in are not minutes alone', () => {
+  typeKeys('1234')
+  caretAt('12'.length)
+  typeKeys('5')
+  expect(fieldShown().value).toBe('1:25:34')
+
+  caretAt('1:'.length)
+  backspace()
+  expect(fieldShown().value).toBe('1:25:34')
+
+  paste('12000')
+  expect(fieldShown().value).toBe('1:20:00')
+  paste('3', 0, 0)
+  expect(fieldShown().value).toBe('31:20:00')
 })
 
 test('Backspace and Delete step over a colon rather than stick on it', () => {

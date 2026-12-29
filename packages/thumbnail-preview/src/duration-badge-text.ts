@@ -36,6 +36,15 @@ export function videoLengthText(typed: string): string {
     : `${minutes}:${twoDigits(seconds % 60)}`
 }
 
+const MINUTES_ALONE = /^\s*\d{3}:\d\d\s*$/
+
+/**
+ * A whole time pasted as minutes alone, or `null`: `120:00` is two hours. Five digits otherwise
+ * fill to `1:20:00`.
+ */
+export const pastedMinutes = (text: string): string | null =>
+  MINUTES_ALONE.test(text) ? videoLengthText(text) : null
+
 /** What the badge reads: the typed time, or the default while the field is empty. */
 export const durationBadgeText = (typed: string): string =>
   videoLengthText(typed) || DURATION_BADGE_TEXT
