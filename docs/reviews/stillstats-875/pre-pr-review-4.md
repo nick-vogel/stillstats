@@ -54,10 +54,10 @@ One MEDIUM merge blocker and one LOW follow-up.
 
 ## Remediation: 2026-12-28
 
-| Finding | Commit | Proof | Comments added | Verify verdict |
-| --- | --- | --- | --- | --- |
+| Finding    | Commit                                                                                                   | Proof                                                                                                                                                                          | Comments added                                                                                                                           | Verify verdict      |
+| ---------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
 | 1 (MEDIUM) | `34cc9f45` a click on a file that failed to parse in the background shows the error in place of a reload | red→green: `node docs/reviews/stillstats-875/repro/retry-cached-error.mjs` after a build (1 page load, then 2), and the later-click test in `apps/web/src/lazy-screen.test.ts` | 5 lines in `chunk-error.ts` in place of 1 (a browser fails each import of a file that does not parse with one error), 1 in the test file | proved by execution |
-| 2 (LOW) | deferred | | | outside this pass |
+| 2 (LOW)    | deferred                                                                                                 |                                                                                                                                                                                |                                                                                                                                          | outside this pass   |
 
 The second new test, two background loads that fail with one shared error, passes on the old code too: it pins that neither reloads the page, and fails when the error is forgotten at its first event.
 
