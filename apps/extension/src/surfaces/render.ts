@@ -462,38 +462,43 @@ const hoverCardTop = 10
 
 /**
  * Puts `figure`, a day's engaged views, under Studio's number in its hover card, whose `body` holds
- * the two, and answers how to take it out. Studio has placed the card just above the day's dot by
- * then, for its own height, so an element before the body lifts it by what the row adds, as far as
- * the window has room, and the dot stays in sight.
+ * the two, or nothing for a day with none, and answers how to take it out. Studio has placed the
+ * card just above the day's dot by then, for the height the body had, `placed`, so an element before
+ * the body moves it by what that height is off, up as far as the window has room, and the dot stays
+ * in sight. A card at the window's top is beside the dot, whatever its height, and is not moved.
  */
 export function renderHoverRow({
   document,
   surface,
   content,
   body,
+  placed,
   figure,
 }: {
   document: Document
   surface: ExtensionSurface
   content: Element
   body: Element
-  figure: string
-}): { host: HTMLElement; remove: () => void } {
+  placed: DOMRect
+  figure: string | undefined
+}): { lift: HTMLElement; remove: () => void } {
   const row = element(document, 'div', { className: 'row' })
-  row.append(
-    markOf(document),
-    element(document, 'span', { className: 'number', text: figure }),
-    element(document, 'span', { className: 'words', text: surfaceText.label }),
-  )
   const host = hostOf(document, surface, hoverRowStyle, row)
-  const before = body.getBoundingClientRect()
-  body.append(host)
-  const added = body.getBoundingClientRect().height - before.height
+  if (figure !== undefined) {
+    row.append(
+      markOf(document),
+      element(document, 'span', { className: 'number', text: figure }),
+      element(document, 'span', { className: 'words', text: surfaceText.label }),
+    )
+    body.append(host)
+  }
+  const added = body.getBoundingClientRect().height - placed.height
+  const room = Math.max(0, placed.top - hoverCardTop)
   const lift = hostOf(document, surface, '')
-  lift.style.marginTop = `${-Math.max(0, Math.min(added, before.top - hoverCardTop))}px`
+  lift.style.marginTop = `${room && -Math.min(added, room)}px`
   content.prepend(lift)
   return {
-    host,
+    lift,
     remove() {
       host.remove()
       lift.remove()

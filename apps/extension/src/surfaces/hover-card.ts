@@ -19,8 +19,9 @@ function shareOf(guide: Element, plot: Element): number {
 
 /**
  * Keeps the hovered day's engaged views in the card Studio opens on `chart` (stillstats#917), whose
- * line runs through `points`, one per processed day of its `length` days. Studio makes the card's
- * content anew for each day, so the row is put back before the browser paints. The day is where
+ * line runs through `points`, one per processed day of its `length` days. Studio takes the card's
+ * content out and puts its body back for each day, with the last day's row still in it, and places
+ * the card by that height, so the row is put right before the browser paints. The day is where
  * Studio's guide line stands, and nothing in the card is read. Studio keeps the same chart when the
  * creator picks another period, so a chart whose period or labels have changed gets no row until its
  * own line is up, and so does one whose `line` is off the page. Answers how to stop, which leaves nothing in the card.
@@ -45,11 +46,18 @@ export function keepHoverRow({
   const words = hubPeriodIn(section)?.words
   const labels = labelsOf(chart)
   const numbers = new Intl.NumberFormat(locale)
-  let row: { host: HTMLElement; remove: () => void; body: Element; point: DayPoint } | undefined
+  let ours:
+    | (ReturnType<typeof renderHoverRow> & {
+        body: Element
+        /** Where the body stood, and how high, when Studio placed the card. */
+        placed: DOMRect
+        point: DayPoint | undefined
+      })
+    | undefined
 
   function remove(): void {
-    row?.remove()
-    row = undefined
+    ours?.remove()
+    ours = undefined
   }
 
   function fill(): void {
@@ -59,13 +67,16 @@ export function keepHoverRow({
     const stands = now && hubPeriodIn(section)?.words === words && labelsOf(now) === labels
     const point =
       card && stands ? pointAt(points, { x: shareOf(card.guide, now.plot), length }) : undefined
-    if (row?.host.isConnected && row.body === card?.body && row.point === point) return
+    // Studio takes the lift out with the card's content each time it places the card.
+    const same = ours?.lift.isConnected && ours.body === card?.body ? ours : undefined
+    if (same && same.point === point) return
+    const placed = same?.placed ?? card?.body.getBoundingClientRect()
     remove()
-    if (!card || !point) return
+    if (!card || !placed) return
     const { content, body } = card
-    const figure = numbers.format(point.engagedViews)
-    const drawn = renderHoverRow({ document, surface: 'analytics', content, body, figure })
-    row = { ...drawn, body, point }
+    const figure = point && numbers.format(point.engagedViews)
+    const drawn = renderHoverRow({ document, surface: 'analytics', content, body, placed, figure })
+    ours = { ...drawn, body, placed, point }
   }
 
   const observer = new MutationObserver(fill)

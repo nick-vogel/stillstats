@@ -8,8 +8,9 @@
 // dark theme, "7 days", "28 days", "90 days" and "Since published" each show the line under Studio's,
 // day for day; Studio's hover details still open; and after a window resize the line still fits.
 // Hand check (stillstats#917), with the flag on: on "7 days" and "365 days", Studio's hover card holds
-// the day's engaged views under Studio's number, the same as the line's height there, and stays clear
-// of the day's dot, from the first hover on; the last day or two, and "Since published", get no row.
+// the day's engaged views under Studio's number, the same as the line's height there, and stays 10px
+// above the day's dot, from the first hover on and from day to day; the last day or two, and "Since
+// published", get no row.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { signedInReadKeptMs } from '../kept.ts'
 import type { AskBackground, BackgroundRequest } from '../messages.ts'
@@ -62,7 +63,7 @@ function placeOf(element: Element): DOMRect {
   if (element.matches('ytcp-hover-card-view-model'))
     return new DOMRect(
       left,
-      cardTop,
+      cardTop + liftOf(element),
       133,
       element.querySelector('[data-stillstats-surface]') ? 98 : 78,
     )
@@ -70,10 +71,22 @@ function placeOf(element: Element): DOMRect {
   return new DOMRect(left, top, 0, 0)
 }
 
-/** How far from the window's top Studio puts its hover card, 78px high, and 20px more with a row. */
+/** How far from the window's top the hovered day's dot is. */
+let dotTop: number
+/** How far from the window's top Studio put its hover card, 78px high, and 20px more with a row. */
 let cardTop: number
+/** How far the extension moves a card's body, by the margin of its element before the body. */
+const liftOf = (body: Element) => {
+  const first = body.closest('.aplos-hovercard-content')?.firstElementChild
+  return first instanceof HTMLElement ? Number.parseFloat(first.style.marginTop) || 0 : 0
+}
+const cardBody = () => document.querySelector('.aplos-hovercard ytcp-hover-card-view-model')
 
-/** The pointer `share` of the way along the chart, as Studio of 2026-12-29 answers it. */
+/**
+ * The pointer `share` of the way along the chart, as Studio of 2026-12-29 answers it: it takes the
+ * card's content out and puts the same body back, with what the extension left in it, then measures
+ * the card and places it 10px above the dot, or 10px from the window's top where it has no room.
+ */
 function hover(share: number): void {
   const around = document.querySelector('.aplos-chart-container')?.parentElement
   if (!around) throw new Error('the save has no chart holder')
@@ -84,10 +97,15 @@ function hover(share: number): void {
     )
   const content = around.querySelector('.aplos-hovercard-content')
   if (!content) throw new Error('no card')
-  content.innerHTML = `<div><ytcp-hover-card-view-model class="ytcpHoverCardViewModelHost">
+  const kept = cardBody()?.parentElement
+  content.replaceChildren()
+  if (kept) content.append(kept)
+  else
+    content.innerHTML = `<div><ytcp-hover-card-view-model class="ytcpHoverCardViewModelHost">
     <div class="ytcpHoverCardViewModelHeader"><div class="ytcpHoverCardViewModelTitle"><span>A day</span></div></div>
     <ytcp-simple-metric-view-model><div class="ytcpSimpleMetricValue"><span>5</span></div></ytcp-simple-metric-view-model>
   </ytcp-hover-card-view-model></div>`
+  cardTop = Math.max(10, dotTop - 10 - (cardBody()?.getBoundingClientRect().height ?? 0))
   around.querySelector('.dot-follow-domain-line')?.setAttribute('x1', String(600 * share))
 }
 
@@ -137,14 +155,15 @@ async function showPage(page: StudioPage, chart = week): Promise<void> {
 
 const hosts = () => [...document.querySelectorAll('[data-stillstats-surface="analytics"]')]
 const lines = () => hosts().filter((host) => host.closest('.aplos-chart-container'))
-/** What the extension has in Studio's hover card, as read, or undefined for nothing at all. */
+/** How far the hover card's bottom is above the day's dot, as Studio leaves it: 10px. */
+const gap = () => dotTop - (cardBody()?.getBoundingClientRect().bottom ?? Number.NaN)
+/** The row the extension has in Studio's hover card, as read, or undefined for none. */
 const inCard = () => {
-  const [lift, row, ...others] = hosts().filter((host) => host.closest('.aplos-hovercard'))
-  expect(others).toEqual([])
-  if (!lift && !row) return undefined
-  expect(row?.parentElement?.localName).toBe('ytcp-hover-card-view-model')
-  const words = [...(row?.shadowRoot?.querySelectorAll('span') ?? [])].map((s) => s.textContent)
-  return [...words, (lift as HTMLElement).style.marginTop]
+  const rows = hosts().filter((host) => host.closest('ytcp-hover-card-view-model'))
+  expect(rows.length).toBeLessThan(2)
+  return (
+    rows[0] && [...(rows[0].shadowRoot?.querySelectorAll('span') ?? [])].map((s) => s.textContent)
+  )
 }
 /** The card once the browser is about to paint it: before any timer. */
 const cardAt = async (share: number) => {
@@ -180,7 +199,7 @@ beforeEach(() => {
   holderAt = { left: 100, top: 400 }
   hostAt = undefined
   keyPushes = 0
-  cardTop = 300
+  dotTop = 388
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     return placeOf(this)
   })
@@ -423,21 +442,21 @@ test('a failed read of the days is asked again once a line would be', async () =
 })
 
 describe('the card Studio opens on a hovered day', () => {
-  test("holds that day's engaged views before the card is painted, day after day, and is lifted by what they add", async () => {
+  test("holds that day's engaged views before the card is painted, day after day", async () => {
     days = engaged(3, 6, 0, 2, 4)
     await showPage('video-analytics-hub-7-days')
     expect(inCard()).toBeUndefined()
 
-    expect(await cardAt(1 / 6)).toEqual(['6', 'engaged views', '-20px'])
-    expect(await cardAt(2 / 6)).toEqual(['0', 'engaged views', '-20px'])
-    expect(await cardAt(0)).toEqual(['3', 'engaged views', '-20px'])
+    expect(await cardAt(1 / 6)).toEqual(['6', 'engaged views'])
+    expect(await cardAt(2 / 6)).toEqual(['0', 'engaged views'])
+    expect(await cardAt(0)).toEqual(['3', 'engaged views'])
   })
 
   test('writes a large figure as the figure on the page is written', async () => {
     days = engaged(1234)
     await showPage('video-analytics-hub-7-days', { ...week, scale: ['1,500', '1,000', '500', '0'] })
 
-    expect(await cardAt(0)).toEqual(['1,234', 'engaged views', '-20px'])
+    expect(await cardAt(0)).toEqual(['1,234', 'engaged views'])
   })
 
   test('that was open before the line came gets its row with the line', async () => {
@@ -451,17 +470,48 @@ describe('the card Studio opens on a hovered day', () => {
 
     answer(engaged(3, 6))
     await vi.advanceTimersByTimeAsync(1_000)
-    expect(inCard()).toEqual(['6', 'engaged views', '-20px'])
+    expect(inCard()).toEqual(['6', 'engaged views'])
   })
 
-  test('is not lifted past the top of the window', async () => {
+  // The first two follow a day with no row, the rest a day with one, which Studio measures.
+  test('stays as far above the dot as Studio puts it, whichever day came before', async () => {
+    days = engaged(3, 6, 0, 2, 4)
     await showPage('video-analytics-hub-7-days')
-    cardTop = 25
-    expect((await cardAt(0))?.at(-1)).toBe('-15px')
-    cardTop = 10
-    expect((await cardAt(0))?.at(-1)).toBe('0px')
-    cardTop = 3
-    expect((await cardAt(0))?.at(-1)).toBe('0px')
+    const seen = []
+    for (const day of [6, 0, 1, 1, 2, 6, 5, 3]) {
+      const row = await cardAt(day / 6)
+      seen.push([day, row?.[0], gap()])
+    }
+
+    expect(seen).toEqual([
+      [6, undefined, 10],
+      [0, '3', 10],
+      [1, '6', 10],
+      [1, '6', 10],
+      [2, '0', 10],
+      [6, undefined, 10],
+      [5, undefined, 10],
+      [3, '2', 10],
+    ])
+  })
+
+  test('stays where it is when Studio changes something in it on the same day', async () => {
+    await showPage('video-analytics-hub-7-days')
+    for (const share of [0, 1 / 6, 1]) {
+      await cardAt(share)
+      cardBody()?.querySelector('span')?.replaceChildren('The day')
+      await Promise.resolve()
+      expect(gap()).toBe(10)
+    }
+  })
+
+  test.each([113, 98, 91])('is not moved past the top of the window, dot at %i', async (at) => {
+    await showPage('video-analytics-hub-7-days')
+    dotTop = at
+    for (const share of [0, 1 / 6, 1]) {
+      await cardAt(share)
+      expect(cardBody()?.getBoundingClientRect().top).toBeGreaterThanOrEqual(10)
+    }
   })
 
   test('follows the guide line when Studio leaves the content as it is', async () => {
@@ -550,7 +600,9 @@ describe('the card Studio opens on a hovered day', () => {
 
     change()
     await vi.advanceTimersByTimeAsync(1_000)
-    expect(inCard()).toBeUndefined()
+    const left = () => hosts().filter((host) => host.closest('.aplos-hovercard'))
+    expect(left()).toEqual([])
     expect(await cardAt(1 / 6)).toBeUndefined()
+    expect(left()).toEqual([])
   })
 })
