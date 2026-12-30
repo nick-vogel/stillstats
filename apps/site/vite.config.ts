@@ -181,7 +181,7 @@ function organizationNode() {
     '@type': 'Organization',
     '@id': urlOnOrigin('/#organization'),
     name: 'Stillstats',
-    legalName: 'MIDLO WEB DESIGN, LLC',
+    legalName: 'NLVogel, LLC',
     url: urlOnOrigin('/'),
   }
 }
