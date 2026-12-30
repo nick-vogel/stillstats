@@ -18,7 +18,7 @@ import type { VideoDaysRead, VideosRead } from '../product-api.ts'
 import { videoAnalyticsPage } from './analytics.ts'
 import { lineClicks } from './line-clicks.ts'
 import { giveUpAfterMs, reportThrough, watchPage } from './page-watcher.ts'
-import { loadStudioPage, type StudioPage } from './saved-pages.ts'
+import { loadStudioPage, type StudioPage, savedStudioElement } from './saved-pages.ts'
 import { answerWith, eventsIn, shownOn, videoOf } from './testing.ts'
 
 const hubUrl = 'https://studio.youtube.com/video/ownvideo002/analytics/hub_overview'
@@ -180,6 +180,11 @@ const pick = (index: number) =>
   document.querySelectorAll('chip-bar-view-model button').forEach((chip, at) => {
     chip.setAttribute('aria-selected', String(at === index))
   })
+
+const redrawSectionAs = (page: StudioPage) => {
+  const section = '[data-target-id="video_overview_time_period_dependent_section_ownvideo002"]'
+  document.querySelector(section)?.replaceWith(savedStudioElement(page, section))
+}
 
 /** The words of the chart's labels, each as the extension reads it. */
 function readsOfLabels(): string[] {
@@ -439,6 +444,58 @@ test('a failed read of the days is asked again once a line would be', async () =
 
   expect(daysAsked()).toHaveLength(2)
   expect(lines()).toHaveLength(1)
+})
+
+describe('back from a period with no line, the days are read anew', () => {
+  async function leaveAndReturn(): Promise<void> {
+    redrawSectionAs('video-analytics-hub-first-24-hours')
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(lines()).toEqual([])
+    redrawSectionAs('video-analytics-hub-7-days')
+    drawChart(week)
+    await vi.advanceTimersByTimeAsync(1_000)
+  }
+
+  test('and the line runs through a day processed meanwhile', async () => {
+    days = engaged(3, 6)
+    await showPage('video-analytics-hub-7-days')
+    expect(path()).toBe('M0.00,75.00L100.00,0.00')
+
+    days = engaged(3, 6, 0)
+    await leaveAndReturn()
+
+    expect(daysAsked()).toHaveLength(2)
+    expect(path()).toBe('M0.00,75.00L100.00,0.00L200.00,150.00')
+  })
+
+  test('and an answer still out when the creator left draws nothing', async () => {
+    const answers: ((read: VideoDaysRead) => void)[] = []
+    days = () => new Promise((resolve) => answers.push(resolve))
+    await showPage('video-analytics-hub-7-days')
+    await leaveAndReturn()
+    expect(answers).toHaveLength(2)
+
+    answers[0]?.(engaged(3))
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(lines()).toEqual([])
+
+    answers[1]?.(engaged(3, 6))
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(path()).toBe('M0.00,75.00L100.00,0.00')
+  })
+
+  test('and a failed read leaves the figure, with no line, key or hover row', async () => {
+    await showPage('video-analytics-hub-7-days')
+    expect(lines()).toHaveLength(1)
+
+    days = { state: 'failed' }
+    await leaveAndReturn()
+
+    expect(hosts()).toHaveLength(2)
+    expect(lines()).toEqual([])
+    expect(keyed()).toBe(false)
+    expect(await cardAt(0)).toBeUndefined()
+  })
 })
 
 describe('the card Studio opens on a hovered day', () => {
