@@ -74,3 +74,15 @@ Give the chart a separate operation for leaving a period. Invalidate the daily r
 ## Verdict
 
 0 CRITICAL, 0 HIGH, 1 MEDIUM, 0 LOW. Finding 1 blocks the merge. The page pills had no proven break.
+
+## Remediation — 2026-12-30
+
+| Finding    | Commit                                                                     | Proof                                                                                                                                                                                                                 | Comments added | Verify verdict                       |
+| ---------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ------------------------------------ |
+| 1 (MEDIUM) | `ad6d1ed8` back on 7 days, the chart line could end a day before the total | red→green: the brief's `return-to-week.test.ts` command, and three new tests in `apps/extension/src/surfaces/chart-line.test.ts` (a day processed meanwhile, an answer still out on leaving, a failed read on return) | 0              | proved by execution, no verify agent |
+
+On Node 24.22.1, the full suite passed before the commit (381 files, 8,747 tests and 2 expected failures), with lint and the type check. After it, a comment in the test file was deleted and its helper renamed, and the extension's surface tests and the repro passed again at `ad6d1ed8`.
+
+## Approach decisions
+
+- The chart line has two ways down. `takeDown` removes what is drawn and keeps the days read, for a redraw or a pending read. `leavePeriod` also forgets the days and the line worked out from them, and `place` in `analytics.ts` calls it on each pass whose period has no line, before it waits on the figure. It uses the eligibility `hubMetricsIn` already works out (`charted`) and the read identity check `daysOf` already has.
