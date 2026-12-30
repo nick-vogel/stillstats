@@ -27,6 +27,7 @@
 - **The line's place (carried forward from `stillstats#866`):** Measured from where its own host lands, never from Studio's chart container (`position: static`), and only once the key (`data-chart-line`) is up.
 - **Hover-card day lookup (`stillstats#917`, carried forward from Review 1):** Nothing in Studio's hover card is read. The hovered day is mapped geometrically from `line.dot-follow-domain-line` against `.mouseCapturePane` via `pointAt` (`< 0.25`-day tolerance), using the `DayPoint[]` already computed for the chart line, and suppressed immediately whenever the period chip or x-axis date labels no longer match the active line.
 - **Hover-card vertical placement (`stillstats#917`, added by `530f090c`):** Studio reuses `ytcp-hover-card-view-model` with the previous day's row still attached and clears `.aplos-hovercard-content` (detaching `lift`) each time it places the card. `keepHoverRow` therefore treats `ours?.lift.isConnected && ours.body === card?.body` as the same placement, measures `placed` *before* removing the old row when Studio re-placed the card, and offsets `lift.style.marginTop` by `room && -Math.min(added, room)` so the card stays 10 px above the dot across row/no-row transitions while remaining unmoved when clamped at `hoverCardTop` (`10px`).
+- **Top-of-window test (`stillstats#917`, added by review 3's remediation):** A card clamped at the window's top is asserted at exactly `hoverCardTop` (`toBe(10)`), never as a lower bound, as the neighbouring `gap()` tests assert exactly `10`.
 
 ## Prior-review closure
 
@@ -305,3 +306,13 @@ Tests added/modified in `882a5e19..HEAD`: 7 test blocks (10 cases) in `apps/exte
 ## Verdict
 
 **Not ready to open PR** — **0 CRITICAL, 0 HIGH, 1 MEDIUM, 2 LOW** confirmed findings. Gate before opening the PR: fix **Finding 1 (MEDIUM)** (`apps/extension/src/surfaces/chart-line.test.ts:508-515`) so `renderHoverRow`'s new `room &&` guard has real red-to-green test coverage. **Finding 2 (LOW)** and **Finding 3 (LOW, Comment hygiene)** can be fixed in the same pass or tracked as follow-ups alongside the open LOW items from Reviews 1 and 2, and the live Studio Chrome hand check remains required before enabling `release_studio_chart_line`.
+
+## Remediation — 2026-12-29
+
+| Finding | Commit | Proof | Comments added | Verify verdict |
+| --- | --- | --- | --- | --- |
+| 1 (MEDIUM) | `a982e704` the top-of-window test passed with the card moved down | red→green: `pnpm exec vitest run apps/extension/src/surfaces/chart-line.test.ts -t "stays at the top of the window"` fails 3/3 with `room &&` removed from `render.ts:498` (`expected 30 to be 10`), passes 3/3 with it in place | 0 | proved by execution |
+| 2 (LOW) | — deferred | — | — | below MEDIUM, out of this pass |
+| 3 (LOW) | — deferred | — | — | below MEDIUM, out of this pass |
+
+Two more mutations of `render.ts:498` with `room &&` kept, each run once: the clamp to `room` dropped (`room && -added`) fails 1/3 (dot at 113, `expected 5 to be 10`), and a lift of `0px` fails 1/3 (dot at 113, `expected 25 to be 10`).
