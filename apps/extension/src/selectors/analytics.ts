@@ -102,6 +102,19 @@ export function hubViewsChartIn(section: Element) {
 }
 
 /**
+ * The card Studio opens on its Views chart under the creator's pointer, from the first hover on, and
+ * the guide line that stands on the chart's hovered day: the element whose content Studio makes anew
+ * for each day, the box in it that holds the day and its number, and the guide. Studio keeps all of
+ * them, hidden, once the pointer leaves. Nothing in the card is read (stillstats#917).
+ */
+export function hubHoverCardIn({ holder }: { holder: Element }) {
+  const content = holder.parentElement?.querySelector('.aplos-hovercard .aplos-hovercard-content')
+  const body = content?.querySelector('ytcp-hover-card-view-model')
+  const guide = holder.querySelector('line.dot-follow-domain-line')
+  return content && body && guide ? { content, body, guide } : null
+}
+
+/**
  * The words of the selected period on the new page, and whether it was picked from the More menu,
  * whose chip then takes the period's words, or null while Studio marks none.
  */

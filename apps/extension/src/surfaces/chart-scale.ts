@@ -11,6 +11,11 @@ export interface ChartPoint {
   y: number
 }
 
+/** A point that stands for one day, with that day's engaged views. */
+export interface DayPoint extends ChartPoint {
+  engagedViews: number
+}
+
 /** A day of the video's engaged views, YYYY-MM-DD in Pacific Time. */
 export interface EngagedDay {
   day: string
@@ -195,7 +200,7 @@ export function spanSincePublish({
 }
 
 /** The points, or none when there is none or one is above the scale, which was then misread. */
-const onScale = (points: ChartPoint[]): ChartPoint[] | undefined =>
+const onScale = <Point extends ChartPoint>(points: Point[]): Point[] | undefined =>
   points.length > 0 && points.every(({ y }) => y <= 1) ? points : undefined
 
 /**
@@ -212,17 +217,26 @@ export function linePoints({
   lastDay: string
   length: number
   top: number
-}): ChartPoint[] | undefined {
+}): DayPoint[] | undefined {
   const start = Date.parse(dayFrom(lastDay, 1 - length))
   return onScale(
     days.flatMap(({ day, engagedViews }) => {
       const index = Math.round((Date.parse(day) - start) / dayMs)
       return index >= 0 && index < length
-        ? [{ x: index / (length - 1), y: engagedViews / top }]
+        ? [{ x: index / (length - 1), y: engagedViews / top, engagedViews }]
         : []
     }),
   )
 }
+
+/**
+ * The point of the day at `x` on a chart of `length` days, or none when that day has no point yet or
+ * `x` stands on no day: a quarter of a day off is a chart that was misread.
+ */
+export const pointAt = (
+  points: readonly DayPoint[],
+  { x, length }: { x: number; length: number },
+): DayPoint | undefined => points.find((point) => Math.abs(point.x - x) * (length - 1) < 0.25)
 
 /** When `day` ends in Pacific Time, which is 7 or 8 hours behind UTC. */
 function endOfPacificDay(day: string): number {

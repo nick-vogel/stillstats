@@ -123,6 +123,16 @@ svg { position: absolute; overflow: visible; pointer-events: none; }
 path { fill: none; stroke: ${chartLineColour}; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 `
 
+// The day's engaged views in the card Studio opens on its Views chart (stillstats#917), under
+// Studio's number: small, so the card grows as little as it can.
+const hoverRowStyle = `
+:host { display: block; font: 12px/16px Roboto, Arial, sans-serif; white-space: nowrap; }
+.row { display: flex; align-items: center; gap: 4px; color: inherit; }
+.row svg { height: 12px; width: 12px; flex: none; }
+.number { font-weight: 700; }
+.words { opacity: 0.7; }
+`
+
 // A page's line: the analytics page's above Studio's key metric card, outside it, and the Content
 // list's under Studio's page title. The mark, then "Data from Stillstats as of" the day the figures
 // run through, with the analytics page's link to the video in the web app, or the state's line.
@@ -445,6 +455,55 @@ export function renderChartLine({
   svg.style.left = `${box.left - origin.left}px`
   svg.style.top = `${box.top - origin.top}px`
   return host
+}
+
+/** Studio leaves this much room between its hover card and the top of the window. */
+const hoverCardTop = 10
+
+/**
+ * Puts `figure`, a day's engaged views, under Studio's number in its hover card, whose `body` holds
+ * the two, or nothing for a day with none, and answers how to take it out. Studio has placed the
+ * card just above the day's dot by then, for the height the body had, `placed`, so an element before
+ * the body moves it by what that height is off, up as far as the window has room, and the dot stays
+ * in sight. A card at the window's top is beside the dot, whatever its height, and is not moved.
+ */
+export function renderHoverRow({
+  document,
+  surface,
+  content,
+  body,
+  placed,
+  figure,
+}: {
+  document: Document
+  surface: ExtensionSurface
+  content: Element
+  body: Element
+  placed: DOMRect
+  figure: string | undefined
+}): { lift: HTMLElement; remove: () => void } {
+  const row = element(document, 'div', { className: 'row' })
+  const host = hostOf(document, surface, hoverRowStyle, row)
+  if (figure !== undefined) {
+    row.append(
+      markOf(document),
+      element(document, 'span', { className: 'number', text: figure }),
+      element(document, 'span', { className: 'words', text: surfaceText.label }),
+    )
+    body.append(host)
+  }
+  const added = body.getBoundingClientRect().height - placed.height
+  const room = Math.max(0, placed.top - hoverCardTop)
+  const lift = hostOf(document, surface, '')
+  lift.style.marginTop = `${room && -Math.min(added, room)}px`
+  content.prepend(lift)
+  return {
+    lift,
+    remove() {
+      host.remove()
+      lift.remove()
+    },
+  }
 }
 
 /**
