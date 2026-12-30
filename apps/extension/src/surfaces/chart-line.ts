@@ -125,6 +125,12 @@ export function viewsChartLine({ ask, locale }: Pick<SurfaceOptions, 'ask' | 'lo
   return {
     takeDown,
 
+    leavePeriod(): void {
+      read = undefined
+      worked = undefined
+      takeDown()
+    },
+
     /** Takes the line down once Studio shows another period or draws the section anew. */
     sweep(): void {
       if (!up) return

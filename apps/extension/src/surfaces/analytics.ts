@@ -194,6 +194,7 @@ export function videoAnalyticsPage(options: SurfaceOptions): Surface {
         return 'not-found'
       }
       const { videoId, youtubeChannelId, header, card, viewsNumberRow, period, charted } = found
+      if (!charted) chartLine.leavePeriod()
       const { window, label } = period
       // The new page changes period with no navigation, so a read may land after the creator picked
       // another one, or while Studio marks none. A detached header is Studio's redraw, which the
