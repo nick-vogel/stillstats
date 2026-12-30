@@ -505,12 +505,12 @@ describe('the card Studio opens on a hovered day', () => {
     }
   })
 
-  test.each([113, 98, 91])('is not moved past the top of the window, dot at %i', async (at) => {
+  test.each([113, 98, 91])('stays at the top of the window, dot at %i', async (at) => {
     await showPage('video-analytics-hub-7-days')
     dotTop = at
     for (const share of [0, 1 / 6, 1]) {
       await cardAt(share)
-      expect(cardBody()?.getBoundingClientRect().top).toBeGreaterThanOrEqual(10)
+      expect(cardBody()?.getBoundingClientRect().top).toBe(10)
     }
   })
 
