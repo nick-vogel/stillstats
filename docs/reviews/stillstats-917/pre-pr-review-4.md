@@ -34,9 +34,11 @@ Of the 3 findings in `docs/reviews/stillstats-917/pre-pr-review-3.md`:
 - **Partially fixed:** 0.
 - **Untouched / deferred (2 LOW):** Finding 2 (LOW, mid-hover `viewsChartLine.draw()` redraw) and Finding 3 (LOW, Comment hygiene at `chart-line.test.ts:476`) were intentionally deferred below MEDIUM per Review 3's closure table, alongside the open LOW follow-ups from `pre-pr-review-1.md` and `pre-pr-review-2.md`.
 
+Finding 1 (MEDIUM) from `pre-pr-review-3.md` is closed, and commit `a982e704` introduced no regressions.
+
 ## Confirmed Issues
 
-None. Finding 1 (MEDIUM) from `pre-pr-review-3.md` is closed, and commit `a982e704` introduced no regressions.
+None.
 
 ## Needs Further Investigation
 
