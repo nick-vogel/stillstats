@@ -283,6 +283,9 @@ function signal(group, name) {
 
 const ending = new Map()
 
+/** How long the end of a session waits between two looks at the machine's processes. */
+const lookEveryMs = 500
+
 /** Ends a session and all it started: asks first, and stops asking after five seconds. */
 function end(child, tree) {
   if (!ending.has(child)) ending.set(child, endGroups(child, tree))
@@ -292,16 +295,21 @@ function end(child, tree) {
 async function endGroups(child, tree) {
   const began = Date.now()
   const asked = new Set()
-  // Looks again each time, since a session can start a command while it ends. Ten seconds in all:
-  // nothing ends a process that is stuck in the kernel.
+  let looked = Number.NEGATIVE_INFINITY
+  // Looks again, since a session can start a command while it ends. Ten seconds in all: nothing ends
+  // a process that is stuck in the kernel.
   for (let waited = 0; waited < 10_000; waited = Date.now() - began) {
     // Before the look: whatever these started last is there to find once they are gone.
     const left = [...asked].filter((group) => signal(group, waited < 5000 ? 0 : 'SIGKILL'))
-    const found = [...groupsOf(child, tree)].filter(
-      (group) => !asked.has(group) && signal(group, 'SIGTERM'),
-    )
-    for (const group of found) asked.add(group)
-    if (left.length + found.length === 0) break
+    // A look lists every process on the machine, so while some are left the next one waits.
+    if (left.length === 0 || waited - looked >= lookEveryMs) {
+      looked = waited
+      const found = [...groupsOf(child, tree)].filter(
+        (group) => !asked.has(group) && signal(group, 'SIGTERM'),
+      )
+      for (const group of found) asked.add(group)
+      if (left.length + found.length === 0) break
+    }
     await sleep(100)
   }
   // What the session wrote last can still be on its way. A process that got away can hold these open
