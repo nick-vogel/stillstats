@@ -1,0 +1,138 @@
+import { spawnSync } from 'node:child_process'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+import { changesOnlyDocs, docsOnly, passedBefore } from './ci-plan.mjs'
+import { runFromRepoRoot } from './lib/repo-root.mjs'
+import { testTempDir } from './lib/test-temp-dir.mjs'
+
+runFromRepoRoot()
+
+const files = (...names) => ({ status: 'ahead', files: names.map((filename) => ({ filename })) })
+const check = (name, conclusion, slug = 'github-actions') => ({ name, conclusion, app: { slug } })
+const suite = 'Lint, type check and test'
+const images = 'Build, smoke-run and push the images'
+const green = [check(suite, 'success'), check(images, 'success')]
+
+describe('changesOnlyDocs', () => {
+  it.each([[['docs/deploy.md', 'docs/reviews/a/repro/b.test.ts', 'AGENTS.md']]])(
+    'takes %j',
+    (names) => expect(changesOnlyDocs(files(...names))).toBe(true),
+  )
+
+  it.each([
+    [['docs/deploy.md', 'apps/web/src/App.tsx']],
+    [['packages/releases/content/app/2026.12.30.md']],
+    [['apps/extension/README.md']],
+    [['.claude/rules/testing.md']],
+    [['.github/workflows/ci.yml']],
+    [['package.json']],
+    [[]],
+  ])('refuses %j', (names) => expect(changesOnlyDocs(files(...names))).toBe(false))
+
+  it('refuses a file moved into docs, which leaves the place it had', () => {
+    const moved = { filename: 'docs/old.ts', previous_filename: 'apps/web/src/old.ts' }
+    expect(changesOnlyDocs({ files: [moved] })).toBe(false)
+  })
+
+  it('refuses a list as long as GitHub cuts one, and an answer with no list', () => {
+    const names = Array.from({ length: 300 }, (_, at) => `docs/${at}.md`)
+    expect(changesOnlyDocs(files(...names.slice(1)))).toBe(true)
+    expect(changesOnlyDocs(files(...names))).toBe(false)
+    expect(changesOnlyDocs({})).toBe(false)
+  })
+})
+
+describe('passedBefore', () => {
+  it('takes two green checks, and images left out by an earlier docs push', () => {
+    expect(passedBefore(green)).toBe(true)
+    expect(passedBefore([check(suite, 'success'), check(images, 'skipped')])).toBe(true)
+  })
+
+  it.each([
+    ['no checks', []],
+    ['a red suite', [check(suite, 'failure'), check(images, 'success')]],
+    ['a cancelled suite', [check(suite, 'cancelled'), check(images, 'success')]],
+    ['a skipped suite', [check(suite, 'skipped'), check(images, 'success')]],
+    ['a suite still running', [check(suite, null), check(images, 'success')]],
+    ['red images', [check(suite, 'success'), check(images, 'failure')]],
+    ['no images', [check(suite, 'success')]],
+    ['one green and one red suite', [...green, check(suite, 'failure')]],
+    [
+      'a check of that name from another app',
+      [check(suite, 'success', 'x'), check(images, 'success')],
+    ],
+  ])('refuses %s', (_, runs) => expect(passedBefore(runs)).toBe(false))
+})
+
+describe('docsOnly', () => {
+  const pullRequest = { base: { sha: 'base' }, head: { sha: 'head' } }
+  const push = { action: 'synchronize', before: 'before', pull_request: pullRequest }
+  const code = files('apps/web/src/App.tsx', 'docs/a.md')
+  const answers = (over) => {
+    const all = {
+      'compare/base...head': code,
+      'compare/before...head': files('docs/a.md'),
+      'commits/before/check-runs?filter=latest&per_page=100': { check_runs: green },
+      ...over,
+    }
+    return async (path) => all[path] ?? Promise.reject(new Error(`unasked: ${path}`))
+  }
+  const decide = (event, over) => docsOnly({ eventName: 'pull_request', event, get: answers(over) })
+
+  it('takes a docs push on a green commit, and a pull request of docs alone', async () => {
+    expect(await decide(push)).toBe(true)
+    const opened = { action: 'opened', pull_request: pullRequest }
+    expect(await decide(opened, { 'compare/base...head': files('README.md') })).toBe(true)
+  })
+
+  it('runs everything for code, a red commit before, a force push, a new pull request and a push to main', async () => {
+    const red = { check_runs: [check(suite, 'failure'), check(images, 'success')] }
+    expect(await decide(push, { 'compare/before...head': code })).toBe(false)
+    expect(
+      await decide(push, { 'commits/before/check-runs?filter=latest&per_page=100': red }),
+    ).toBe(false)
+    expect(
+      await decide(push, {
+        'compare/before...head': { ...files('docs/a.md'), status: 'diverged' },
+      }),
+    ).toBe(false)
+    expect(await decide({ action: 'opened', pull_request: pullRequest })).toBe(false)
+    expect(await docsOnly({ eventName: 'push', event: {}, get: answers() })).toBe(false)
+  })
+})
+
+it('runs everything, and passes, when GitHub cannot be read', () => {
+  const dir = testTempDir('ci-plan-')
+  const output = join(dir, 'output')
+  writeFileSync(output, '')
+  const event = join(dir, 'event.json')
+  writeFileSync(
+    event,
+    JSON.stringify({
+      action: 'synchronize',
+      before: 'b',
+      pull_request: { base: { sha: 'a' }, head: { sha: 'c' } },
+    }),
+  )
+  const result = spawnSync(
+    process.execPath,
+    [fileURLToPath(new URL('./ci-plan.mjs', import.meta.url))],
+    {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        GITHUB_API_URL: 'http://127.0.0.1:1',
+        GITHUB_EVENT_NAME: 'pull_request',
+        GITHUB_EVENT_PATH: event,
+        GITHUB_OUTPUT: output,
+        GITHUB_REPOSITORY: 'example/repo',
+        GITHUB_TOKEN: 'none',
+      },
+    },
+  )
+  expect(result.status).toBe(0)
+  expect(result.stdout).toContain('::warning::')
+  expect(readFileSync(output, 'utf8')).toBe('docs_only=false\n')
+})
