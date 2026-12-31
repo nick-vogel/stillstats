@@ -1,6 +1,7 @@
 // Test only: `app-*.test.ts` renders App against this stand-in for the API. No production file
 // imports it.
 
+import './without-owner-stacks.ts'
 import { CSPProvider } from '@base-ui/react/csp-provider'
 import {
   type AdminFeedbackMessage,
