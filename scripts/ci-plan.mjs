@@ -55,6 +55,9 @@ export function passedBefore(checkRuns) {
 export async function docsOnly({ eventName, event, get }) {
   if (eventName !== 'pull_request') return false
   const { base, head } = event.pull_request
+  // Only main is sure to have passed. A branch that did not would lend its code this run's green
+  // checks when the pull request is pointed at main later.
+  if (base.ref !== 'main') return false
   if (changesOnlyDocs(await get(`compare/${base.sha}...${head.sha}`))) return true
   if (event.action !== 'synchronize' || !event.before) return false
   const push = await get(`compare/${event.before}...${head.sha}`)

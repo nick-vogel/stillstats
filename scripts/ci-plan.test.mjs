@@ -67,7 +67,7 @@ describe('passedBefore', () => {
 })
 
 describe('docsOnly', () => {
-  const pullRequest = { base: { sha: 'base' }, head: { sha: 'head' } }
+  const pullRequest = { base: { ref: 'main', sha: 'base' }, head: { sha: 'head' } }
   const push = { action: 'synchronize', before: 'before', pull_request: pullRequest }
   const code = files('apps/web/src/App.tsx', 'docs/a.md')
   const answers = (over) => {
@@ -85,6 +85,13 @@ describe('docsOnly', () => {
     expect(await decide(push)).toBe(true)
     const opened = { action: 'opened', pull_request: pullRequest }
     expect(await decide(opened, { 'compare/base...head': files('README.md') })).toBe(true)
+  })
+
+  it('runs everything for a pull request into a branch other than main', async () => {
+    const stacked = { ...pullRequest, base: { ref: 'feature', sha: 'base' } }
+    const docs = { 'compare/base...head': files('README.md') }
+    expect(await decide({ action: 'opened', pull_request: stacked }, docs)).toBe(false)
+    expect(await decide({ ...push, pull_request: stacked })).toBe(false)
   })
 
   it('runs everything for code, a red commit before, a force push, a new pull request and a push to main', async () => {
@@ -113,7 +120,7 @@ it('runs everything, and passes, when GitHub cannot be read', () => {
     JSON.stringify({
       action: 'synchronize',
       before: 'b',
-      pull_request: { base: { sha: 'a' }, head: { sha: 'c' } },
+      pull_request: { base: { ref: 'main', sha: 'a' }, head: { sha: 'c' } },
     }),
   )
   const result = spawnSync(
