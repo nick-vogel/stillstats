@@ -19,4 +19,4 @@ Every `pnpm typecheck` checks every file of 19 projects from nothing. TypeScript
 
 ## 4. What is the risk?
 
-Low. The harm to look for is a stale file that hides an error.
+Medium. The harm to look for is a stale file that hides an error. TypeScript 7.0.2 had that fault for a changed global declaration, so this needs 7.1.2 or later.

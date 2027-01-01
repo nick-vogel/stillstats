@@ -127,3 +127,9 @@ Branch adds no tests (Phase 4.5 tautology audit skipped).
 ## Verdict
 
 **Not ready.** Fix Finding 1 (HIGH: upgrade `typescript` from `^7.0.2` to `^7.1.2` in `package.json` and `pnpm-lock.yaml`, verified with `docs/reviews/stillstats-incremental-typecheck/repro/global-scope-stale-cache.mjs`) before opening the PR.
+
+## Remediation
+
+| Finding | Verdict | Commit     | Proof                                                                 |
+| ------- | ------- | ---------- | --------------------------------------------------------------------- |
+| 1       | fixed   | `37f6d4b2` | The repro fails 5 of 5 on TypeScript 7.0.2 and passes 5 of 5 on 7.1.2 |
