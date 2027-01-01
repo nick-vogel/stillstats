@@ -105,4 +105,4 @@ One MEDIUM merge blocker (1) and one LOW follow-up (2). Zero CRITICAL and zero H
 
 | Finding | Verdict | Commit     | Proof                                                               |
 | ------- | ------- | ---------- | ------------------------------------------------------------------- |
-| 1       | fixed   | `d582c46d` | The repro and the new test fail before the commit and pass after it |
+| 1       | fixed   | `cd7bbbc1` | The repro and the new test fail before the commit and pass after it |

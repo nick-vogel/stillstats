@@ -9,12 +9,12 @@
 
 ## What was verified and how
 
-| Check | Method | Result |
-| --- | --- | --- |
-| Checkout | Verified origin, repository instructions, clean starting status, merge base and commit types. | Stillstats, expected branch and instructions. |
-| Fix selection | Ran `git log --reverse --format='%H %s' d440b8e1..HEAD --grep "pre-PR review 2 finding"` and compared the result with the remediation table. | Zero matches. The table names one commit with a different subject. |
-| Project tests on macOS | Ran `pnpm test:tooling` and `pnpm test:evals` on Node 24.22.1 at HEAD. | 293/293 tooling tests and 194/194 evals passed. |
-| Earlier run outside the supported range | Ran the same commands on Node 24.16.0. | 292/293 tooling and 193/194 evals passed. The author address check and the committed page check each timed out. Both passed on the supported runtime. |
+| Check                                   | Method                                                                                                                                       | Result                                                                                                                                                |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Checkout                                | Verified origin, repository instructions, clean starting status, merge base and commit types.                                                | Stillstats, expected branch and instructions.                                                                                                         |
+| Fix selection                           | Ran `git log --reverse --format='%H %s' d440b8e1..HEAD --grep "pre-PR review 2 finding"` and compared the result with the remediation table. | Zero matches. The table names one commit with a different subject.                                                                                    |
+| Project tests on macOS                  | Ran `pnpm test:tooling` and `pnpm test:evals` on Node 24.22.1 at HEAD.                                                                       | 293/293 tooling tests and 194/194 evals passed.                                                                                                       |
+| Earlier run outside the supported range | Ran the same commands on Node 24.16.0.                                                                                                       | 292/293 tooling and 193/194 evals passed. The author address check and the committed page check each timed out. Both passed on the supported runtime. |
 
 **Overall:** The commit selection was empty. The suites passed on the supported runtime, but this re-check confirms no fix and makes no parent-to-HEAD regression claim.
 
