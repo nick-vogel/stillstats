@@ -1,7 +1,8 @@
 # Testing
 
-Keep `pnpm test` fast, low-friction, and focused on real runtime regressions so it can run locally on every change and
-before every merge (`docs/merge-rules.md`) without making a laptop chug.
+Before a commit, run only the test files for what you changed (`pnpm test <files>`). CI runs the whole suite on the pull
+request before every merge (`docs/merge-rules.md`). Keep `pnpm test` fast, low-friction, and focused on real runtime
+regressions, so that neither makes a laptop chug or a pull request wait.
 
 ## Rules
 
