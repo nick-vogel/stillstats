@@ -10,5 +10,8 @@ export default defineConfig({
     env: { PATH: pastGitLauncher(process.env.PATH ?? '') },
     provide: { pathBefore: process.env.PATH ?? '' },
     maxWorkers: process.env.VITEST_MAX_WORKERS ? Number(process.env.VITEST_MAX_WORKERS) : 2,
+    // Most of these tests start other programs, whose own limits run to 10 seconds, and a busy laptop
+    // starts them slowly. Vitest's 5 seconds failed healthy tests there, and each took a rerun.
+    testTimeout: 30_000,
   },
 })
