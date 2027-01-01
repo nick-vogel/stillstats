@@ -19,7 +19,8 @@ const check = (name, conclusion, slug = 'github-actions', status = 'completed') 
 const answer = (runs) => ({ total_count: runs.length, check_runs: runs })
 const suite = 'Lint, type check and test'
 const images = 'Build, smoke-run and push the images'
-const green = [check(suite, 'success'), check(images, 'success')]
+const plan = check('Plan the run against main', 'success')
+const green = [check(suite, 'success'), check(images, 'success'), plan]
 
 describe('changesOnlyDocs', () => {
   it.each([[['docs/deploy.md', 'docs/reviews/a/repro/b.test.ts', 'AGENTS.md']]])(
@@ -53,26 +54,35 @@ describe('changesOnlyDocs', () => {
 describe('passedBefore', () => {
   it('takes two green checks, and images left out by an earlier docs push', () => {
     expect(passedBefore(answer(green))).toBe(true)
-    expect(passedBefore(answer([check(suite, 'success'), check(images, 'skipped')]))).toBe(true)
+    expect(passedBefore(answer([check(suite, 'success'), check(images, 'skipped'), plan]))).toBe(
+      true,
+    )
   })
 
   it.each([
     ['no checks', []],
-    ['a red suite', [check(suite, 'failure'), check(images, 'success')]],
-    ['a cancelled suite', [check(suite, 'cancelled'), check(images, 'success')]],
-    ['a skipped suite', [check(suite, 'skipped'), check(images, 'success')]],
-    ['a suite still running', [check(suite, null, undefined, 'in_progress'), green[1]]],
+    ['checks of a run that did not say its target', green.slice(0, 2)],
+    [
+      'checks of a run against another branch',
+      [...green.slice(0, 2), check('Plan the run against feature', 'success')],
+    ],
+    ['one run against main and one not', [...green, check('Plan the run against feature', null)]],
+    ['a target named by another app', [...green.slice(0, 2), { ...plan, app: { slug: 'x' } }]],
+    ['a red suite', [check(suite, 'failure'), check(images, 'success'), plan]],
+    ['a cancelled suite', [check(suite, 'cancelled'), check(images, 'success'), plan]],
+    ['a skipped suite', [check(suite, 'skipped'), check(images, 'success'), plan]],
+    ['a suite still running', [check(suite, null, undefined, 'in_progress'), green[1], plan]],
     ['a second suite still running', [...green, check(suite, null, undefined, 'queued')]],
     [
       'a conclusion on a run not completed',
-      [check(suite, 'success', undefined, 'in_progress'), green[1]],
+      [check(suite, 'success', undefined, 'in_progress'), green[1], plan],
     ],
-    ['red images', [check(suite, 'success'), check(images, 'failure')]],
-    ['no images', [check(suite, 'success')]],
+    ['red images', [check(suite, 'success'), check(images, 'failure'), plan]],
+    ['no images', [check(suite, 'success'), plan]],
     ['one green and one red suite', [...green, check(suite, 'failure')]],
     [
       'a check of that name from another app',
-      [check(suite, 'success', 'x'), check(images, 'success')],
+      [check(suite, 'success', 'x'), check(images, 'success'), plan],
     ],
   ])('refuses %s', (_, runs) => expect(passedBefore(answer(runs))).toBe(false))
 
@@ -112,7 +122,7 @@ describe('docsOnly', () => {
   })
 
   it('runs everything for code, a red commit before, a force push, a new pull request and a push to main', async () => {
-    const red = answer([check(suite, 'failure'), check(images, 'success')])
+    const red = answer([check(suite, 'failure'), check(images, 'success'), plan])
     expect(await decide(push, { 'compare/before...head': code })).toBe(false)
     expect(
       await decide(push, { 'commits/before/check-runs?filter=latest&per_page=100': red }),
@@ -159,6 +169,13 @@ it('runs everything, and passes, when GitHub cannot be read', () => {
   expect(result.status).toBe(0)
   expect(result.stdout).toContain('::warning::')
   expect(readFileSync(output, 'utf8')).toBe('docs_only=false\n')
+})
+
+it('the plan names the branch its run was against, as the next run reads it', () => {
+  const workflow = readFileSync('.github/workflows/ci.yml', 'utf8')
+  expect(workflow).toMatch(
+    /^ {4}name: Plan the run against \$\{\{ github\.base_ref \|\| github\.ref_name \}\}$/m,
+  )
 })
 
 it('no job after the plan is skipped because the plan failed', () => {

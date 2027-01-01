@@ -2,9 +2,9 @@
 // read has changed. It prints `docs_only=true` or `docs_only=false` for GITHUB_OUTPUT.
 //
 // Two runs qualify. The first is of a pull request that changes only docs. The second is of a push
-// that changes only docs on top of a commit whose required checks passed. Both rest on the ruleset
-// of main, which merges only a branch that is up to date: when main moves, the branch takes main's
-// code in a push of its own, and that push runs everything.
+// that changes only docs on top of a commit whose required checks passed against main. Both rest on
+// the ruleset of main, which merges only a branch that is up to date: when main moves, the branch
+// takes main's code in a push of its own, and that push runs everything.
 //
 // Whatever it cannot tell runs everything: an answer GitHub does not give, a force push, a list of
 // files too long to be whole.
@@ -14,6 +14,9 @@ import { pathToFileURL } from 'node:url'
 /** The checks main requires, by name (docs/merge-rules.md). */
 const suiteCheck = 'Lint, type check and test'
 const imagesCheck = 'Build, smoke-run and push the images'
+
+/** How ci.yml names the job that runs this, with the branch the run merged the commit into. */
+const planAgainst = 'Plan the run against '
 
 /** GitHub's compare answer holds at most this many files. */
 const mostFiles = 300
@@ -33,15 +36,20 @@ export function changesOnlyDocs(comparison) {
 }
 
 /**
- * Whether both required checks passed on a commit, from its latest check runs. The images job is
- * skipped on a run this script cut short, and that run's suite check then says it was right to.
+ * Whether both required checks passed on a commit merged into main, from its latest check runs. The
+ * images job is skipped on a run this script cut short, and that run's suite check then says it was
+ * right to.
  */
 export function passedBefore(answer) {
   const runs = answer?.check_runs
   // GitHub gives one page of them, and a red run could be on the next.
   if (!Array.isArray(runs) || !(answer.total_count <= runs.length)) return false
+  const ours = runs.filter((run) => run.app?.slug === 'github-actions')
+  // A run of the same commit into another branch tested other code, and its checks have these names.
+  const plans = ours.filter((run) => run.name.startsWith(planAgainst))
+  if (!plans.length || plans.some((run) => run.name !== `${planAgainst}main`)) return false
   const allEnded = (name, ...conclusions) => {
-    const named = runs.filter((run) => run.name === name && run.app?.slug === 'github-actions')
+    const named = ours.filter((run) => run.name === name)
     return (
       named.length > 0 &&
       named.every((run) => run.status === 'completed' && conclusions.includes(run.conclusion))

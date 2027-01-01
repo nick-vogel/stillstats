@@ -27,7 +27,8 @@ jobs:
   # failed or was skipped, this one included, so each job after this one says in its own `if` what it
   # waits for.
   plan:
-    name: Plan the run
+    # The next run reads the branch from this name (scripts/ci-plan.mjs).
+    name: Plan the run against ${{ github.base_ref || github.ref_name }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions:
