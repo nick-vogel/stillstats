@@ -15,7 +15,9 @@ The merge owner (`/km:merge-owner`) reads this file before its first gate. Read 
   `pnpm test` in ten shards, `pnpm lint`, `pnpm typecheck`, `pnpm test:tooling` and
   `pnpm test:evals` in the `tooling` job (`Lint, type check and test`), and,
   beside them, the image smoke run (`Build, smoke-run and push the images`). Both checks are
-  required, and the ruleset requires a PR to be up to date with `main` (turned on 2026-11-27). The
+  required, and the ruleset requires a PR to be up to date with `main` (turned on 2026-11-27). A push
+  that changes only docs on top of a green commit leaves out the shards and the images
+  (`scripts/ci-plan.mjs`), and the images check then reads as skipped, which GitHub counts as passed. The
   push to `main` does not run the suite again, so this rule is what makes the merge commit's code
   the code CI tested. When `main` moved under a PR, run `gh pr update-branch <n>` and wait for both
   checks again.
