@@ -21,6 +21,31 @@ env:
   WORKER_IMAGE: ghcr.io/${{ github.repository }}-worker
 
 jobs:
+  # Whether this run can leave out the suite and the images: a pull request, or a push to one on top
+  # of a green commit, that changes only docs (scripts/ci-plan.mjs). It answers no when it cannot
+  # tell, and the jobs below run when it fails. By default GitHub skips a job when any job before it
+  # failed or was skipped, this one included, so each job after this one says in its own `if` what it
+  # waits for.
+  plan:
+    # The next run reads the branch from this name (scripts/ci-plan.mjs).
+    name: Plan the run against ${{ github.base_ref || github.ref_name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      checks: read
+      contents: read
+    outputs:
+      docs_only: ${{ steps.plan.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
+      - id: plan
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/ci-plan.mjs
+
   # The suite runs on the pull request only. The push that merges it would run it again on the same
   # code: main requires the check, and requires a pull request to be up to date with main before it
   # merges, so the merge commit's code is the code the pull request tested. Without that branch
@@ -31,7 +56,8 @@ jobs:
   # of its shard: split a test file that takes much over 30s here before adding shards.
   test:
     name: Shard ${{ matrix.shard }} of ${{ strategy.job-total }}
-    if: github.event_name == 'pull_request'
+    needs: [plan]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.plan.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -112,7 +138,8 @@ jobs:
   # request runs from 2026-12-20 to 2026-12-27, 320s at the median.
   flag-values:
     name: Production flag values, shard ${{ matrix.shard }} of ${{ strategy.job-total }}
-    if: github.event_name == 'pull_request'
+    needs: [plan]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.plan.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -185,16 +212,18 @@ jobs:
   # check per shard, under the shard's name. A required job that is skipped reports success
   # (GitHub Docs, "Using conditions to control job execution"), so this one runs on any result of
   # the shards, the tooling suites and the production-values check, a cancelled run included, and
-  # fails unless each passed.
+  # fails unless each passed. The shards and the production-values check may be skipped, and only when
+  # the plan left them out.
   check:
     name: Lint, type check and test
-    needs: [test, flag-values, tooling]
+    needs: [plan, test, flag-values, tooling]
     if: ${{ always() && github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Every shard, tooling suite and production-values check passed
         env:
+          SUITE: ${{ needs.plan.outputs.docs_only == 'true' && 'skipped' || 'success' }}
           SHARDS: ${{ needs.test.result }}
           FLAG_VALUES: ${{ needs.flag-values.result }}
           TOOLING: ${{ needs.tooling.result }}
@@ -202,8 +231,9 @@ jobs:
           echo "The shards ended in: $SHARDS"
           echo "The production-values check ended in: $FLAG_VALUES"
           echo "The tooling suites ended in: $TOOLING"
-          test "$SHARDS" = success
-          test "$FLAG_VALUES" = success
+          echo "The plan wants the suite to have ended in: $SUITE"
+          test "$SHARDS" = "$SUITE"
+          test "$FLAG_VALUES" = "$SUITE"
           test "$TOOLING" = success
 
   # The smoke run covers what the test suite cannot: the migrations run from the API image as the
@@ -212,10 +242,13 @@ jobs:
   # tag; deploy-staging moves staging once the staging migration succeeds, and only a published
   # release moves latest.
   #
-  # It waits for no other job, so on a pull request it runs beside the suite. On a push the suite
-  # is skipped, and nothing deploys before this job passes.
+  # It waits for the plan alone, so on a pull request it runs beside the suite. On a push the suite
+  # is skipped, and nothing deploys before this job passes. Skipped, as on a run of docs alone, it
+  # reports success to the ruleset.
   images:
     name: Build, smoke-run and push the images
+    needs: [plan]
+    if: ${{ !cancelled() && needs.plan.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -371,7 +404,7 @@ jobs:
   migrate-staging:
     name: Migrate the staging database
     needs: [images]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: ${{ !cancelled() && needs.images.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     environment: staging
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -403,7 +436,7 @@ jobs:
   deploy-staging:
     name: Deploy staging through Dokploy
     needs: [migrate-staging]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: ${{ !cancelled() && needs.migrate-staging.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     environment: staging
     runs-on: ubuntu-latest
     timeout-minutes: 5
