@@ -8,22 +8,22 @@
 
 ## What was verified and how
 
-| Check | Method | Result |
-| --- | --- | --- |
-| Checkout and surface | Checked origin, instructions, merge base, commit types and clean starting status. Read the code diff and the brief. | Helper +30, tests +31, tooling config +2, brief +22, prior review +157 counted only. |
-| Branch suites on Node 24.22.1 | `pnpm test:tooling` and `pnpm test:evals` on macOS | 293/293 tooling and 194/194 evals passed. |
-| Baseline control | Same tree with the base tooling config in a temporary directory, excluding the new test file. | One timeout in each suite, 289/290 tooling and 193/194 evals. The eval timeout also had a cleanup error. No full-suite speed estimate. |
-| Initial run with the shell's Node 26 | Same two commands, outside the declared engine range. | 293/293 tooling and 193/194 evals. The same grader timed out under the base config on Node 24. The supported runtime is the gate here. |
-| Finder failure and empty lookup | Run the focused Mac integration test with a missing developer directory, then with no Git on PATH. | Broke, finding 1. The assertion got both cases backwards. |
-| Equivalent launcher path | Resolve the executable with a trailing slash before a second system entry. | Broke, finding 2. |
-| Standard Mac | Compare lookup to the developer tool and execute Git. | Held. |
-| Earlier executable and concurrency | Eight concurrent child processes alternating between a temporary earlier Git and the default. | Held. Four of each, no crossovers. |
-| Other platforms | Inject Linux and Windows with a counting finder. | Held. Zero lookups, identical strings. |
-| Duplicate entries and retry | Apply the helper twice to a path containing empty entries and two system directories. | Held for executable selection. Duplicate insertions remain. |
-| Other executables | Run Python with and without Homebrew before the system path. | Held for interpreter and version. |
-| Integration control | Run the new test against the base config with the ordinary launcher path. | Held. The assertion failed as expected. |
-| Processor time | Two batches of 50 successful `git rev-parse --is-inside-work-tree` calls per path, original, changed, changed, original. | Held. Summed user and system time for 100 calls was 1.26 s original and 0.43 s changed. Excludes one-time discovery and all suite work. |
-| Default test and CI isolation | Diff the default config, package scripts and workflows and trace config imports. | Cleared. No changes to these files. |
+| Check                                | Method                                                                                                                   | Result                                                                                                                                  |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Checkout and surface                 | Checked origin, instructions, merge base, commit types and clean starting status. Read the code diff and the brief.      | Helper +30, tests +31, tooling config +2, brief +22, prior review +157 counted only.                                                    |
+| Branch suites on Node 24.22.1        | `pnpm test:tooling` and `pnpm test:evals` on macOS                                                                       | 293/293 tooling and 194/194 evals passed.                                                                                               |
+| Baseline control                     | Same tree with the base tooling config in a temporary directory, excluding the new test file.                            | One timeout in each suite, 289/290 tooling and 193/194 evals. The eval timeout also had a cleanup error. No full-suite speed estimate.  |
+| Initial run with the shell's Node 26 | Same two commands, outside the declared engine range.                                                                    | 293/293 tooling and 193/194 evals. The same grader timed out under the base config on Node 24. The supported runtime is the gate here.  |
+| Finder failure and empty lookup      | Run the focused Mac integration test with a missing developer directory, then with no Git on PATH.                       | Broke, finding 1. The assertion got both cases backwards.                                                                               |
+| Equivalent launcher path             | Resolve the executable with a trailing slash before a second system entry.                                               | Broke, finding 2.                                                                                                                       |
+| Standard Mac                         | Compare lookup to the developer tool and execute Git.                                                                    | Held.                                                                                                                                   |
+| Earlier executable and concurrency   | Eight concurrent child processes alternating between a temporary earlier Git and the default.                            | Held. Four of each, no crossovers.                                                                                                      |
+| Other platforms                      | Inject Linux and Windows with a counting finder.                                                                         | Held. Zero lookups, identical strings.                                                                                                  |
+| Duplicate entries and retry          | Apply the helper twice to a path containing empty entries and two system directories.                                    | Held for executable selection. Duplicate insertions remain.                                                                             |
+| Other executables                    | Run Python with and without Homebrew before the system path.                                                             | Held for interpreter and version.                                                                                                       |
+| Integration control                  | Run the new test against the base config with the ordinary launcher path.                                                | Held. The assertion failed as expected.                                                                                                 |
+| Processor time                       | Two batches of 50 successful `git rev-parse --is-inside-work-tree` calls per path, original, changed, changed, original. | Held. Summed user and system time for 100 calls was 1.26 s original and 0.43 s changed. Excludes one-time discovery and all suite work. |
+| Default test and CI isolation        | Diff the default config, package scripts and workflows and trace config imports.                                         | Cleared. No changes to these files.                                                                                                     |
 
 **Overall:** The ordinary Mac path selects the developer Git and the direct measurement supports the optimization. Correct the integration assertion before merge. An alternate spelling of the system directory still misses the optimization.
 
@@ -100,3 +100,9 @@ Recognize the absolute system directory with optional trailing slashes when choo
 ## Verdict
 
 One MEDIUM merge blocker (1) and one LOW follow-up (2). Zero CRITICAL and zero HIGH. No changes to implementation or tests in this review.
+
+## Remediation
+
+| Finding | Verdict | Commit     | Proof                                                               |
+| ------- | ------- | ---------- | ------------------------------------------------------------------- |
+| 1       | fixed   | `d582c46d` | The repro and the new test fail before the commit and pass after it |
