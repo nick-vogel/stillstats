@@ -36,19 +36,18 @@ export function changesOnlyDocs(comparison) {
  * Whether both required checks passed on a commit, from its latest check runs. The images job is
  * skipped on a run this script cut short, and that run's suite check then says it was right to.
  */
-export function passedBefore(checkRuns) {
-  const conclusionsOf = (name) =>
-    (checkRuns ?? [])
-      .filter((run) => run.name === name && run.app?.slug === 'github-actions')
-      .map((run) => run.conclusion)
-  const suite = conclusionsOf(suiteCheck)
-  const images = conclusionsOf(imagesCheck)
-  return (
-    suite.length > 0 &&
-    suite.every((conclusion) => conclusion === 'success') &&
-    images.length > 0 &&
-    images.every((conclusion) => conclusion === 'success' || conclusion === 'skipped')
-  )
+export function passedBefore(answer) {
+  const runs = answer?.check_runs
+  // GitHub gives one page of them, and a red run could be on the next.
+  if (!Array.isArray(runs) || !(answer.total_count <= runs.length)) return false
+  const allEnded = (name, ...conclusions) => {
+    const named = runs.filter((run) => run.name === name && run.app?.slug === 'github-actions')
+    return (
+      named.length > 0 &&
+      named.every((run) => run.status === 'completed' && conclusions.includes(run.conclusion))
+    )
+  }
+  return allEnded(suiteCheck, 'success') && allEnded(imagesCheck, 'success', 'skipped')
 }
 
 /** Decides for an event, reading GitHub through `get(path)`, which answers parsed JSON. */
@@ -63,10 +62,7 @@ export async function docsOnly({ eventName, event, get }) {
   const push = await get(`compare/${event.before}...${head.sha}`)
   // `ahead`: the commit before is an ancestor, so the files are all that the push changed.
   if (push.status !== 'ahead' || !changesOnlyDocs(push)) return false
-  const { check_runs: checkRuns } = await get(
-    `commits/${event.before}/check-runs?filter=latest&per_page=100`,
-  )
-  return passedBefore(checkRuns)
+  return passedBefore(await get(`commits/${event.before}/check-runs?filter=latest&per_page=100`))
 }
 
 async function main() {

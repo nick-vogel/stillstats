@@ -10,7 +10,13 @@ import { testTempDir } from './lib/test-temp-dir.mjs'
 runFromRepoRoot()
 
 const files = (...names) => ({ status: 'ahead', files: names.map((filename) => ({ filename })) })
-const check = (name, conclusion, slug = 'github-actions') => ({ name, conclusion, app: { slug } })
+const check = (name, conclusion, slug = 'github-actions', status = 'completed') => ({
+  name,
+  status,
+  conclusion,
+  app: { slug },
+})
+const answer = (runs) => ({ total_count: runs.length, check_runs: runs })
 const suite = 'Lint, type check and test'
 const images = 'Build, smoke-run and push the images'
 const green = [check(suite, 'success'), check(images, 'success')]
@@ -46,8 +52,8 @@ describe('changesOnlyDocs', () => {
 
 describe('passedBefore', () => {
   it('takes two green checks, and images left out by an earlier docs push', () => {
-    expect(passedBefore(green)).toBe(true)
-    expect(passedBefore([check(suite, 'success'), check(images, 'skipped')])).toBe(true)
+    expect(passedBefore(answer(green))).toBe(true)
+    expect(passedBefore(answer([check(suite, 'success'), check(images, 'skipped')]))).toBe(true)
   })
 
   it.each([
@@ -55,7 +61,12 @@ describe('passedBefore', () => {
     ['a red suite', [check(suite, 'failure'), check(images, 'success')]],
     ['a cancelled suite', [check(suite, 'cancelled'), check(images, 'success')]],
     ['a skipped suite', [check(suite, 'skipped'), check(images, 'success')]],
-    ['a suite still running', [check(suite, null), check(images, 'success')]],
+    ['a suite still running', [check(suite, null, undefined, 'in_progress'), green[1]]],
+    ['a second suite still running', [...green, check(suite, null, undefined, 'queued')]],
+    [
+      'a conclusion on a run not completed',
+      [check(suite, 'success', undefined, 'in_progress'), green[1]],
+    ],
     ['red images', [check(suite, 'success'), check(images, 'failure')]],
     ['no images', [check(suite, 'success')]],
     ['one green and one red suite', [...green, check(suite, 'failure')]],
@@ -63,7 +74,13 @@ describe('passedBefore', () => {
       'a check of that name from another app',
       [check(suite, 'success', 'x'), check(images, 'success')],
     ],
-  ])('refuses %s', (_, runs) => expect(passedBefore(runs)).toBe(false))
+  ])('refuses %s', (_, runs) => expect(passedBefore(answer(runs))).toBe(false))
+
+  it('refuses a list GitHub cut short, and an answer without a count or a list', () => {
+    expect(passedBefore({ total_count: 101, check_runs: green })).toBe(false)
+    expect(passedBefore({ check_runs: green })).toBe(false)
+    expect(passedBefore({ total_count: 0 })).toBe(false)
+  })
 })
 
 describe('docsOnly', () => {
@@ -74,7 +91,7 @@ describe('docsOnly', () => {
     const all = {
       'compare/base...head': code,
       'compare/before...head': files('docs/a.md'),
-      'commits/before/check-runs?filter=latest&per_page=100': { check_runs: green },
+      'commits/before/check-runs?filter=latest&per_page=100': answer(green),
       ...over,
     }
     return async (path) => all[path] ?? Promise.reject(new Error(`unasked: ${path}`))
@@ -95,7 +112,7 @@ describe('docsOnly', () => {
   })
 
   it('runs everything for code, a red commit before, a force push, a new pull request and a push to main', async () => {
-    const red = { check_runs: [check(suite, 'failure'), check(images, 'success')] }
+    const red = answer([check(suite, 'failure'), check(images, 'success')])
     expect(await decide(push, { 'compare/before...head': code })).toBe(false)
     expect(
       await decide(push, { 'commits/before/check-runs?filter=latest&per_page=100': red }),
