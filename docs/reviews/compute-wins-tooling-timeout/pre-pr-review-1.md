@@ -8,20 +8,20 @@
 
 ## What was verified and how
 
-| Check | Method | Result |
-| --- | --- | --- |
-| Checkout | Checked the Stillstats origin, instructions, branch, merge-base, commit objects, diff and starting status | Clean, with no merged project branch ahead of the base |
-| Tooling | `pnpm test:tooling` | 290 passed in 14 files |
-| Evals | `pnpm test:evals` | 194 passed in 4 files |
-| App sample | `pnpm test apps/web/src/analytics-request.test.ts` | 5 passed on both runtimes |
-| Scanner controls | Ran the four unmodified tests matching `linear time` on Node 24 | All passed. The in-process hex case took 34 ms in this run |
-| In-process scan | Ran the existing hex test with the same quadratic scan under both configs | Broke. The base rejected it and HEAD accepted it |
-| Child failure | Delayed the spaces case's child by 8 seconds before its program ran | Held. It received SIGTERM and the test failed at 4,138 ms |
-| Two successive programs | Added 2.7 seconds of startup to each real SVG command | Held. Both returned successfully and the test passed beyond five seconds |
-| Concurrent deadlines | Ran 5.5 and 31 second waits alongside a short override with the CI worker setting | Held. The first passed and the second timed out at 30,000 ms |
-| Overrides | Ran explicit 0, 100, 25,000 and 60,000 ms cases and a suite with 20,000 ms | Held. The 100 ms deadline fired independently and the other four effective limits matched |
-| App isolation | Ran a 5.5 second wait through the app config while the tooling probes ran | Held. The app test timed out at 5,000 ms |
-| Other callers | Searched for config references, CI invocations and child limits, then compared scripts, lint, evals, package scripts and the app config to base | Cleared. No second config change or child limit edit |
+| Check                   | Method                                                                                                                                          | Result                                                                                    |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Checkout                | Checked the Stillstats origin, instructions, branch, merge-base, commit objects, diff and starting status                                       | Clean, with no merged project branch ahead of the base                                    |
+| Tooling                 | `pnpm test:tooling`                                                                                                                             | 290 passed in 14 files                                                                    |
+| Evals                   | `pnpm test:evals`                                                                                                                               | 194 passed in 4 files                                                                     |
+| App sample              | `pnpm test apps/web/src/analytics-request.test.ts`                                                                                              | 5 passed on both runtimes                                                                 |
+| Scanner controls        | Ran the four unmodified tests matching `linear time` on Node 24                                                                                 | All passed. The in-process hex case took 34 ms in this run                                |
+| In-process scan         | Ran the existing hex test with the same quadratic scan under both configs                                                                       | Broke. The base rejected it and HEAD accepted it                                          |
+| Child failure           | Delayed the spaces case's child by 8 seconds before its program ran                                                                             | Held. It received SIGTERM and the test failed at 4,138 ms                                 |
+| Two successive programs | Added 2.7 seconds of startup to each real SVG command                                                                                           | Held. Both returned successfully and the test passed beyond five seconds                  |
+| Concurrent deadlines    | Ran 5.5 and 31 second waits alongside a short override with the CI worker setting                                                               | Held. The first passed and the second timed out at 30,000 ms                              |
+| Overrides               | Ran explicit 0, 100, 25,000 and 60,000 ms cases and a suite with 20,000 ms                                                                      | Held. The 100 ms deadline fired independently and the other four effective limits matched |
+| App isolation           | Ran a 5.5 second wait through the app config while the tooling probes ran                                                                       | Held. The app test timed out at 5,000 ms                                                  |
+| Other callers           | Searched for config references, CI invocations and child limits, then compared scripts, lint, evals, package scripts and the app config to base | Cleared. No second config change or child limit edit                                      |
 
 The full tooling and eval runs used the shell's Node 26.3.0, which warned about the engine range. The probes, scanner controls and repeat app sample used the project's Node 24.22.1. The app sample covers one file. For Vitest 5.1.2 the runs checked the [default timeout](https://vitest.dev/config/testtimeout) and [per-test options](https://vitest.dev/api/test) against the official docs (rung 3).
 
