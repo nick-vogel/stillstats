@@ -29,7 +29,7 @@
 
 ## Confirmed Issues
 
-### 1. The Mac check fails on a correct fallback and passes with no Git at all (MEDIUM)
+### 1. The Mac check fails on a correct fallback and passes with no Git at all — MEDIUM
 
 - **Location:** `scripts/lib/past-git-launcher.test.mjs:26-30`
 - **Attribution:** Introduced. Neither the test nor the helper exists in the merge base. `git log --oneline --reverse -S"not.toBe('/usr/bin/git')" origin/main..HEAD -- scripts` identifies `a57946a7` (Start the real git, not Apple's launcher, in the tooling suites).
@@ -58,7 +58,7 @@ Replace the negative assertion with a check of which executable the worker selec
 - **Do not touch:** The default suite, CI and worker limits are separate (dismissal 8).
 - **Proof:** On a Mac with working developer tools run `node docs/reviews/compute-wins-git-launcher/repro/launcher.mjs fallback` and `node docs/reviews/compute-wins-git-launcher/repro/launcher.mjs missing`. Both probes exit 1 on HEAD and should exit 0 after correction. The second expects the nested test to reject a missing executable.
 
-### 2. A trailing slash leaves the launcher first (LOW)
+### 2. A trailing slash leaves the launcher first — LOW
 
 - **Location:** `scripts/lib/past-git-launcher.mjs:26-29`
 - **Attribution:** Pre-existing, exposed. The base `vitest.tooling.config.ts` supplied no PATH override and ran the launcher in both spellings. `git log --oneline --reverse -S'pastGitLauncher' origin/main..HEAD -- scripts vitest.tooling.config.ts` identifies `a57946a7` (Start the real git, not Apple's launcher, in the tooling suites) as adding the optimization that misses this case.
