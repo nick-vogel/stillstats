@@ -303,10 +303,10 @@ async function endGroups(child, tree) {
     const left = [...asked].filter((group) => signal(group, waited < 5000 ? 0 : 'SIGKILL'))
     // A look lists every process on the machine, so while some are left the next one waits.
     if (left.length === 0 || waited - looked >= lookEveryMs) {
-      looked = waited
       const found = [...groupsOf(child, tree)].filter(
         (group) => !asked.has(group) && signal(group, 'SIGTERM'),
       )
+      looked = Date.now() - began
       for (const group of found) asked.add(group)
       if (left.length + found.length === 0) break
     }

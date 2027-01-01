@@ -7,6 +7,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
@@ -568,6 +569,48 @@ ${act}
     },
     25_000,
   )
+
+  it.concurrent('waits half a second after a slow look at the processes before the next', async ({
+    onTestFinished: whenDone,
+  }) => {
+    const seen = scratch(whenDone)
+    const { dir, repo, args } = start({
+      whenDone,
+      body: `#!/usr/bin/env node
+import { writeFileSync } from 'node:fs'
+process.on('SIGTERM', () => {})
+writeFileSync('${join(seen, 'ready')}', '')
+setInterval(() => {}, 1000)
+`,
+    })
+    // The first command of a look, at the 0.4 seconds it takes on a busy Mac.
+    const bin = scratch(whenDone)
+    writeFileSync(
+      join(bin, 'ps'),
+      `#!/bin/sh
+[ "$1" = -axo ] && { : > "${seen}/look-$$"; sleep 0.4; }
+exec /bin/ps "$@"
+`,
+      { mode: 0o755 },
+    )
+    const env = { ...process.env, TMPDIR: dir, PATH: `${bin}:${process.env.PATH}` }
+    const runnerProcess = spawn(process.execPath, args, { cwd: repo, env, stdio: 'ignore' })
+    const ended = new Promise((resolve) => runnerProcess.on('close', resolve))
+    whenDone(() => void runnerProcess.kill('SIGKILL'))
+    await vi.waitFor(() => expect(readdirSync(seen)).toContain('ready'), 10_000)
+
+    runnerProcess.kill('SIGTERM')
+    await ended
+
+    const looks = readdirSync(seen)
+      .filter((name) => name.startsWith('look-'))
+      .map((name) => statSync(join(seen, name)).mtimeMs)
+      .sort((a, b) => a - b)
+    // The last look comes at once, since the kill leaves nothing to wait for.
+    const gaps = looks.slice(1, -1).map((look, at) => look - looks[at])
+    expect(gaps.length).toBeGreaterThan(1)
+    expect(Math.min(...gaps)).toBeGreaterThan(850)
+  }, 25_000)
 
   it.for([
     ['a folder in it', (repo) => ['--out', join(repo, 'results')]],
