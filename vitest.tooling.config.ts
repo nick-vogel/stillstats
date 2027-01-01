@@ -8,7 +8,6 @@ export default defineConfig({
   test: {
     include: ['scripts/**/*.test.mjs', 'lint/**/*.test.mjs', 'evals/**/*.test.mjs'],
     env: { PATH: pastGitLauncher(process.env.PATH ?? '') },
-    provide: { pathBefore: process.env.PATH ?? '' },
     maxWorkers: process.env.VITEST_MAX_WORKERS ? Number(process.env.VITEST_MAX_WORKERS) : 2,
   },
 })

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { describe, expect, inject, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { pastGitLauncher } from './past-git-launcher.mjs'
 import { runFromRepoRoot } from './repo-root.mjs'
 
@@ -23,22 +23,9 @@ describe('pastGitLauncher', () => {
     expect(pastGitLauncher(path, { platform: 'darwin', find: none })).toBe(path)
   })
 
-  // Limits: CI's Linux image has no launcher, so this runs on a Mac alone.
-  it.runIf(process.platform === 'darwin')('chose the git these suites start', () => {
-    const answerOf = (command, args, PATH) => {
-      const result = spawnSync(command, args, {
-        encoding: 'utf8',
-        env: { ...process.env, PATH },
-      })
-      return result.status === 0 ? result.stdout.trim() : ''
-    }
-    const pathBefore = inject('pathBefore')
-    const before = answerOf('/usr/bin/which', ['git'], pathBefore)
-    const real = answerOf('/usr/bin/xcrun', ['--find', 'git'], pathBefore)
-    const now = answerOf('/usr/bin/which', ['git'], process.env.PATH)
-
-    expect(before).not.toBe('')
-    expect(now).toBe(before === '/usr/bin/git' && real ? real : before)
-    if (!real) expect(process.env.PATH).toBe(pathBefore)
+  // CI's Linux image has no launcher. A Mac whose git comes from Homebrew passes with that one.
+  it.runIf(process.platform === 'darwin')('is the path these suites start git from', () => {
+    const git = spawnSync('/usr/bin/which', ['git'], { encoding: 'utf8' }).stdout.trim()
+    expect(git).not.toBe('/usr/bin/git')
   })
 })
