@@ -23,8 +23,9 @@ env:
 jobs:
   # Whether this run can leave out the suite and the images: a pull request, or a push to one on top
   # of a green commit, that changes only docs (scripts/ci-plan.mjs). It answers no when it cannot
-  # tell, and the jobs below run when it fails. It runs on a push to main too, where it answers no: a
-  # skipped job here would skip every job after `images`, the staging deploy included.
+  # tell, and the jobs below run when it fails. By default GitHub skips a job when any job before it
+  # failed or was skipped, this one included, so each job after this one says in its own `if` what it
+  # waits for.
   plan:
     name: Plan the run
     runs-on: ubuntu-latest
@@ -402,7 +403,7 @@ jobs:
   migrate-staging:
     name: Migrate the staging database
     needs: [images]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: ${{ !cancelled() && needs.images.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     environment: staging
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -434,7 +435,7 @@ jobs:
   deploy-staging:
     name: Deploy staging through Dokploy
     needs: [migrate-staging]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: ${{ !cancelled() && needs.migrate-staging.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     environment: staging
     runs-on: ubuntu-latest
     timeout-minutes: 5

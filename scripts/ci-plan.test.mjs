@@ -160,3 +160,16 @@ it('runs everything, and passes, when GitHub cannot be read', () => {
   expect(result.stdout).toContain('::warning::')
   expect(readFileSync(output, 'utf8')).toBe('docs_only=false\n')
 })
+
+it('no job after the plan is skipped because the plan failed', () => {
+  const jobs = readFileSync('.github/workflows/ci.yml', 'utf8').split(/^ {2}(?=[\w-]+:$)/m)
+  const waiting = jobs.filter((job) => /^ {4}needs:/m.test(job))
+  expect(waiting.length).toBeGreaterThan(4)
+  for (const job of waiting) {
+    expect(job, job.split(':')[0]).toMatch(/^ {4}if: \$\{\{ (!cancelled|always)\(\)/m)
+  }
+  for (const before of ['images', 'migrate-staging']) {
+    const after = waiting.find((job) => job.includes(`    needs: [${before}]\n`))
+    expect(after).toContain(`needs.${before}.result == 'success'`)
+  }
+})
