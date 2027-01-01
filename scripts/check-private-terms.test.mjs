@@ -868,7 +868,7 @@ describe('pnpm check:private', () => {
         expect(scanText('it', `${run} ${tailnetIPv6}`)).toEqual([
           'it holds an IPv6 address outside 2001:db8::/32',
         ])
-    })
+    }, 5_000)
 
     it('passes SVG path data that Biome wraps onto its own line, and still fails an address in the d of another element', async () => {
       const first = await scratch()
